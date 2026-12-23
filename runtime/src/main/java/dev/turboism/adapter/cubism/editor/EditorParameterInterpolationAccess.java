@@ -161,7 +161,8 @@ final class EditorParameterInterpolationAccess {
                         var paletteListener =
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                     Object pack = call("cubism.editor-model.app-controller.complete-pack", app);
-                                    if (target.type() == ParameterBindingTargetType.ART_MESH) {
+                                    if (target.type() == ParameterBindingTargetType.ART_MESH
+                                            || target.type() == ParameterBindingTargetType.ART_PATH) {
                                         call("cubism.editor-model.complete-pack.update-part-palette", pack, true);
                                     } else {
                                         call("cubism.editor-model.complete-pack.update-deformer-palette", pack, true);
@@ -250,6 +251,7 @@ final class EditorParameterInterpolationAccess {
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PARAMETER_PALETTE,
                         target.type() == ParameterBindingTargetType.ART_MESH
+                                        || target.type() == ParameterBindingTargetType.ART_PATH
                                 ? EditorRefreshRequirement.PART_PALETTE
                                 : EditorRefreshRequirement.DEFORMER_PALETTE,
                         EditorRefreshRequirement.CANVAS,
@@ -300,9 +302,35 @@ final class EditorParameterInterpolationAccess {
     private TargetSnapshot captureTarget(ParameterBindingTarget target, Object source) {
         return switch (target.type()) {
             case ART_MESH -> captureArtMesh(new ArtMeshId(target.id()), source);
+            case ART_PATH -> captureArtPath(source);
             case WARP_DEFORMER -> captureWarp(new DeformerId(target.id()), source);
             case ROTATION_DEFORMER -> captureRotation(new DeformerId(target.id()), source);
         };
+    }
+
+    private TargetSnapshot captureArtPath(Object source) {
+        List<?> forms = list(call("cubism.editor-model.art-path-source.keyforms", source));
+        List<Float> opacities = forms.stream()
+                .map(form -> number(call("cubism.editor-model.drawable-form.opacity", form)))
+                .toList();
+        Set<String> sourceFormGuids = new LinkedHashSet<>();
+        int samplesPerForm = 0;
+        for (Object form : forms) {
+            sourceFormGuids.add(guid(call("cubism.editor-model.semantic-form.guid", form)));
+            if (samplesPerForm == 0) {
+                samplesPerForm = list(call("cubism.editor-model.art-path-form.positions", form))
+                        .size();
+            }
+        }
+        String sourceGuid = guid(call("cubism.editor-model.art-mesh-source.guid", source));
+        return new TargetSnapshot(
+                ParameterBindingTargetType.ART_PATH,
+                List.of(sourceGuid, List.copyOf(sourceFormGuids), samplesPerForm),
+                List.copyOf(opacities),
+                List.of(),
+                List.of(),
+                Set.copyOf(sourceFormGuids),
+                samplesPerForm);
     }
 
     private TargetSnapshot captureArtMesh(ArtMeshId id, Object source) {
@@ -511,9 +539,32 @@ final class EditorParameterInterpolationAccess {
             ParameterBindingTargetType type, Object form, int expectedSamples, Fingerprint fingerprint) {
         return switch (type) {
             case ART_MESH -> fingerprintArtMeshForm(form, expectedSamples, fingerprint);
+            case ART_PATH -> fingerprintArtPathForm(form, expectedSamples, fingerprint);
             case WARP_DEFORMER -> fingerprintWarpForm(form, expectedSamples, fingerprint);
             case ROTATION_DEFORMER -> fingerprintRotationForm(form, fingerprint);
         };
+    }
+
+    private int fingerprintArtPathForm(Object form, int expectedPoints, Fingerprint fingerprint) {
+        List<?> points = list(call("cubism.editor-model.art-path-form.positions", form));
+        if (points.size() != expectedPoints) {
+            throw new IllegalStateException("Cached/source ArtPath control-point counts differ.");
+        }
+        fingerprint.integer(points.size());
+        for (Object point : points) {
+            Object curvePos = call("cubism.editor-model.art-path-point.curve-point-position", point);
+            Object vec = call("cubism.editor-model.spline-curve-point.point", curvePos);
+            float x = number(call("cubism.editor-model.vector.x", vec));
+            float y = number(call("cubism.editor-model.vector.y", vec));
+            if (!Float.isFinite(x) || !Float.isFinite(y)) {
+                throw new IllegalStateException("Nonfinite interpolation ArtPath control point.");
+            }
+            fingerprint.integer(Float.floatToIntBits(x));
+            fingerprint.integer(Float.floatToIntBits(y));
+        }
+        fingerprint.integer((Integer) call("cubism.editor-model.drawable-form.draw-order", form));
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.drawable-form.opacity", form))));
+        return points.size();
     }
 
     private int fingerprintArtMeshForm(Object form, int expectedVertices, Fingerprint fingerprint) {
@@ -706,14 +757,18 @@ final class EditorParameterInterpolationAccess {
         requiredAliases.addAll(
                 switch (type) {
                     case ART_MESH -> EditorParameterInterpolationSelectorContract.ART_MESH_REQUIRED_ALIASES;
+                    case ART_PATH -> EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES;
                     case WARP_DEFORMER -> EditorParameterInterpolationSelectorContract.WARP_REQUIRED_ALIASES;
                     case ROTATION_DEFORMER -> EditorParameterInterpolationSelectorContract.ROTATION_REQUIRED_ALIASES;
                 });
+        String capabilityId = type == ParameterBindingTargetType.ART_PATH
+                ? EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID
+                : EditorParameterInterpolationSelectorContract.CAPABILITY_ID;
         if (EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream()
                         .noneMatch(resolver::isExactCubismVersion)
                 || !resolver.authorizesFeature(
                         EditorParameterInterpolationSelectorContract.ADAPTER_SLICE_ID,
-                        EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
+                        capabilityId,
                         Set.copyOf(requiredAliases))) {
             throw new UnsupportedOperationException("Native interpolation requires exact verified evidence; Cubism "
                     + resolver.cubismVersion() + " does not carry it.");
@@ -723,6 +778,7 @@ final class EditorParameterInterpolationAccess {
     private static String targetFamily(ParameterBindingTargetType type) {
         return switch (type) {
             case ART_MESH -> "art-mesh";
+            case ART_PATH -> "art-path";
             case WARP_DEFORMER -> "warp-deformer";
             case ROTATION_DEFORMER -> "rotation-deformer";
         };

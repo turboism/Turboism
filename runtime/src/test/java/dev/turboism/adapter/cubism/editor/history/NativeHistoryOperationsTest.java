@@ -508,4 +508,48 @@ class NativeHistoryOperationsTest {
                 Optional.empty(),
                 Optional.of("history.relation.other-side-unknown"));
     }
+
+    @Test
+    void artPathPropertyAndGeometryChangesResolveToTypedArtPathOperations() {
+        final var cases = java.util.Map.of(
+                "name", CubismOperation.SET_ART_PATH_NAME,
+                "id", CubismOperation.SET_ART_PATH_ID,
+                "visible", CubismOperation.SET_ART_PATH_VISIBLE,
+                "locked", CubismOperation.SET_ART_PATH_LOCKED,
+                "opacity", CubismOperation.SET_ART_PATH_OPACITY,
+                "drawOrder", CubismOperation.SET_ART_PATH_DRAW_ORDER,
+                "brushGuid", CubismOperation.SET_ART_PATH_BRUSH_GUID,
+                "curveType", CubismOperation.SET_ART_PATH_CURVE_TYPE,
+                "controlPointPositions", CubismOperation.SET_ART_PATH_CONTROL_POINTS);
+        for (var entry : cases.entrySet()) {
+            final HistoryEntryDetail detail = new HistoryEntryDetail(
+                    "Edit ArtPath",
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(new HistoryTarget("ART_PATH", Optional.of("ArtPath1"), Optional.of("Hair Line"))),
+                    List.of(change(entry.getKey())),
+                    Optional.empty(),
+                    Optional.empty());
+            final NativeHistoryOperations.Resolution resolved = NativeHistoryOperations.resolve(detail);
+            assertEquals(entry.getValue(), resolved.operation(), "property " + entry.getKey());
+            assertEquals(Optional.of("ArtPath1"), resolved.subjectId(), "property " + entry.getKey());
+        }
+    }
+
+    @Test
+    void semanticHistoryOperationCatalogAdmitsArtPathObjectAndFormDescriptors() {
+        for (String property : List.of("opacity", "drawOrder", "controlPointPositions")) {
+            final var descriptor =
+                    dev.turboism.adapter.cubism.editor.history.decoder.SemanticHistoryOperationCatalog.descriptor(
+                            "ART_PATH", property);
+            assertTrue(descriptor.isPresent(), "form descriptor missing for ART_PATH." + property);
+            assertTrue(descriptor.orElseThrow().formScoped(), "ART_PATH." + property + " must be form-scoped");
+        }
+        for (String property : List.of("name", "id", "visible", "locked", "brushGuid", "curveType", "keyforms")) {
+            final var descriptor =
+                    dev.turboism.adapter.cubism.editor.history.decoder.SemanticHistoryOperationCatalog.descriptor(
+                            "ART_PATH", property);
+            assertTrue(descriptor.isPresent(), "object descriptor missing for ART_PATH." + property);
+        }
+    }
 }

@@ -23318,7 +23318,10 @@
       "cubism.texture-atlas.layout.write",
       "cubism.texture-atlas.native-layout-invocation",
       "ui.object-context-menu.contribute",
-      "cubism.editor-model.art-path-inspector.write"
+      "cubism.editor-model.art-path-inspector.write",
+      "cubism.editor-model.art-path.authoring.write",
+      "cubism.editor-model.art-path.parameter-bindings.write",
+      "cubism.editor-model.art-path.parameter-interpolation.write"
     ],
     "artifactName": "${artifactName}",
     "artifactSize": "${artifactSize}",

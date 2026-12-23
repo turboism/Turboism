@@ -451,6 +451,9 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                             .map(a -> new BindingAxis(a.parameterId(), a.keys(), a))
                             .toList());
         }
+        if (target.type() == ParameterBindingTargetType.ART_PATH) {
+            return artPathBindingSnapshot(source);
+        }
         if (target.type() == ParameterBindingTargetType.ROTATION_DEFORMER) {
             final var value = new EditorRotationAuthoringReadAccess(resolver).read(new DeformerId(target.id()), source);
             return new BindingSnapshot(
@@ -480,7 +483,7 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
         resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
         final Object pack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
         resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
-        if (type == ParameterBindingTargetType.ART_MESH) {
+        if (type == ParameterBindingTargetType.ART_MESH || type == ParameterBindingTargetType.ART_PATH) {
             resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         } else {
             resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
@@ -488,10 +491,45 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
         resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);
     }
 
+    private BindingSnapshot artPathBindingSnapshot(final Object source) {
+        final String sourceGuid = String.valueOf(resolver.invoke(
+                "cubism.editor-model.guid.value", resolver.invoke("cubism.editor-model.art-mesh-source.guid", source)));
+        final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+        final List<?> rawBindings = (List<?>) resolver.invoke("cubism.editor-model.keyform-grid.bindings", grid);
+        final java.util.ArrayList<BindingAxis> axes = new java.util.ArrayList<>();
+        if (rawBindings != null) {
+            for (Object binding : rawBindings) {
+                final Object paramSource =
+                        resolver.invoke("cubism.editor-model.keyform-binding.parameter-source", binding);
+                final Object paramIdObj = resolver.invoke("cubism.editor-model.parameter-source.id", paramSource);
+                final String paramId = String.valueOf(resolver.invoke("cubism.editor-model.id.value", paramIdObj));
+                final List<?> rawKeys = (List<?>) resolver.invoke("cubism.editor-model.keyform-binding.keys", binding);
+                final List<Float> keys = rawKeys == null
+                        ? List.of()
+                        : rawKeys.stream().map(v -> ((Number) v).floatValue()).toList();
+                axes.add(new BindingAxis(new ParameterId(paramId), keys, List.of(paramId, keys)));
+            }
+        }
+        final List<?> forms = (List<?>) resolver.invoke("cubism.editor-model.art-path-source.keyforms", source);
+        final List<List<Object>> formSummary = forms == null
+                ? List.of()
+                : forms.stream()
+                        .map(form -> List.<Object>of(
+                                String.valueOf(resolver.invoke(
+                                        "cubism.editor-model.guid.value",
+                                        resolver.invoke("cubism.editor-model.semantic-form.guid", form))),
+                                resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
+                                resolver.invoke("cubism.editor-model.drawable-form.opacity", form)))
+                        .toList();
+        return new BindingSnapshot(
+                List.of(sourceGuid, List.copyOf(axes), formSummary), List.of(sourceGuid), List.copyOf(axes));
+    }
+
     private void requireAuthorized(final ParameterBindingTargetType type) {
         final String capability =
                 switch (type) {
                     case ART_MESH -> EditorParameterBindingWriteSelectorContract.ART_MESH_CAPABILITY_ID;
+                    case ART_PATH -> EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID;
                     case WARP_DEFORMER -> EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID;
                     case ROTATION_DEFORMER -> EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID;
                 };

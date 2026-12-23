@@ -9,6 +9,7 @@ public final class EditorParameterBindingWriteSelectorContract {
     public static final String ART_MESH_CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-bindings.write";
     public static final String WARP_CAPABILITY_ID = "cubism.editor-model.warp-deformer.parameter-bindings.write";
     public static final String ROTATION_CAPABILITY_ID = "cubism.editor-model.rotation-deformer.parameter-bindings.write";
+    public static final String ART_PATH_CAPABILITY_ID = "cubism.editor-model.art-path.parameter-bindings.write";
 
     /** Recovery primitive additionally required inside a root transaction. */
     public static final Set<String> TRANSACTION_REQUIRED_ALIASES = Set.of(

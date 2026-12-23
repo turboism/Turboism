@@ -120,7 +120,7 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedUndoable = Map.of(
                         McpArtPathDomain.ART_PATHS_WRITE,
-                        Set.of("rename", "set_id", "edit", "delete"),
+                        Set.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete"),
                         McpGlueDomain.GLUES_WRITE,
                         Set.of(
                                 "set_name",

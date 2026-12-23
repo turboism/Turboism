@@ -1,0 +1,46 @@
+package dev.turboism.sdk.cubism.model;
+
+import dev.turboism.sdk.CubismEditor;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/** Immutable ArtPath authoring geometry committed as one Editor operation. */
+@CubismEditor(from = "5.1.00")
+public record ArtPathGeometry(
+        List<ArtPathPoint> controlPoints, boolean closed, Optional<String> brushGuid, Optional<String> curveType) {
+
+    public ArtPathGeometry {
+        controlPoints = copyPoints(controlPoints);
+        if (controlPoints.isEmpty()) {
+            throw new IllegalArgumentException("controlPoints must not be empty");
+        }
+        brushGuid = normalizeOptional(brushGuid, "brushGuid");
+        curveType = normalizeOptional(curveType, "curveType");
+    }
+
+    /** Creates an open ArtPath geometry with default brush and curve type. */
+    public ArtPathGeometry(final List<ArtPathPoint> controlPoints) {
+        this(controlPoints, false, Optional.empty(), Optional.empty());
+    }
+
+    /** Creates an ArtPath geometry with explicit closed flag and default brush/curve type. */
+    public ArtPathGeometry(final List<ArtPathPoint> controlPoints, final boolean closed) {
+        this(controlPoints, closed, Optional.empty(), Optional.empty());
+    }
+
+    private static List<ArtPathPoint> copyPoints(final List<ArtPathPoint> values) {
+        final List<ArtPathPoint> copy = List.copyOf(Objects.requireNonNull(values, "controlPoints"));
+        copy.forEach(value -> Objects.requireNonNull(value, "controlPoints element"));
+        return copy;
+    }
+
+    private static Optional<String> normalizeOptional(final Optional<String> value, final String name) {
+        final Optional<String> nonNull = Objects.requireNonNull(value, name);
+        if (nonNull.isEmpty()) {
+            return Optional.empty();
+        }
+        final String trimmed = nonNull.orElseThrow().trim();
+        return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+    }
+}

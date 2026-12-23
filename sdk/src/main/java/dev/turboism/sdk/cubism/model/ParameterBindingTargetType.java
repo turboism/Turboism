@@ -6,6 +6,7 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public enum ParameterBindingTargetType {
     ART_MESH,
+    ART_PATH,
     WARP_DEFORMER,
     ROTATION_DEFORMER
 }

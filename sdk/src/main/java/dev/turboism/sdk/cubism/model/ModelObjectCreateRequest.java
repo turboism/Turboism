@@ -10,6 +10,7 @@ import java.util.Optional;
 public sealed interface ModelObjectCreateRequest
         permits ModelObjectCreateRequest.Part,
                 ModelObjectCreateRequest.ArtMesh,
+                ModelObjectCreateRequest.ArtPath,
                 ModelObjectCreateRequest.WarpDeformer,
                 ModelObjectCreateRequest.RotationDeformer,
                 ModelObjectCreateRequest.Glue {
@@ -48,6 +49,22 @@ public sealed interface ModelObjectCreateRequest
         @Override
         public ModelObjectKind kind() {
             return ModelObjectKind.ART_MESH;
+        }
+    }
+
+    /** Creates an ArtPath with explicit geometry under a Part or Deformer parent. */
+    @CubismEditor(from = "5.1.00")
+    record ArtPath(String name, Optional<ModelObjectReference> parent, ArtPathGeometry geometry)
+            implements ModelObjectCreateRequest {
+        public ArtPath {
+            name = ModelObjectDescriptor.normalizeName(name);
+            parent = checkedParent(parent, false);
+            geometry = Objects.requireNonNull(geometry, "geometry");
+        }
+
+        @Override
+        public ModelObjectKind kind() {
+            return ModelObjectKind.ART_PATH;
         }
     }
 
@@ -120,7 +137,10 @@ public sealed interface ModelObjectCreateRequest
         if (partOnly && kind != ModelObjectKind.PART) {
             throw new IllegalArgumentException("a Part parent must also be a Part");
         }
-        if (!partOnly && (kind == ModelObjectKind.ART_MESH || kind == ModelObjectKind.GLUE)) {
+        if (!partOnly
+                && (kind == ModelObjectKind.ART_MESH
+                        || kind == ModelObjectKind.ART_PATH
+                        || kind == ModelObjectKind.GLUE)) {
             throw new IllegalArgumentException(kind + " cannot be used as a parent");
         }
         return parent;

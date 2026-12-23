@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -10,6 +11,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
@@ -20,6 +22,7 @@ import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
@@ -629,6 +632,111 @@ final class EditorObjectReadCore {
             }
         }
         return points.size();
+    }
+
+    void requireArtPathAuthoringAuthorized() {
+        requireArtPathReadAuthorized();
+        if (!resolver.authorizesFeature(
+                EditorArtPathAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+                EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES)) {
+            throw unavailable("Editor ArtPath authoring requires exact verified Cubism 5.1+ host evidence.");
+        }
+    }
+
+    List<ArtPathPoint> artPathControlPoints(final Object model, final Object artPathSource) {
+        requireArtPathAuthoringAuthorized();
+        final Object form = artPathForm(model, artPathSource);
+        final List<?> points = list(
+                resolver.invoke("cubism.editor-model.art-path-form.positions", form), "Editor ArtPath control points");
+        final ArrayList<ArtPathPoint> result = new ArrayList<>(points.size());
+        for (Object point : points) {
+            if (!resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
+                throw unavailable("Editor ArtPath control point type is invalid.");
+            }
+            final Object rawPointId = resolver.invoke("cubism.editor-model.art-path-point.ctrl-pt-id", point);
+            final Optional<String> pointId = (rawPointId instanceof String text && !text.isBlank())
+                    ? Optional.of(text.trim())
+                    : Optional.empty();
+            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-point-position", point);
+            final Object vec = resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
+            final float x = number(resolver.invoke("cubism.editor-model.vector.x", vec), "ArtPath point x");
+            final float y = number(resolver.invoke("cubism.editor-model.vector.y", vec), "ArtPath point y");
+            final float width =
+                    number(resolver.invoke("cubism.editor-model.art-path-point.width", point), "ArtPath point width");
+            final float opacity = number(
+                    resolver.invoke("cubism.editor-model.art-path-point.opacity", point), "ArtPath point opacity");
+            final Object nativeColor = resolver.invoke("cubism.editor-model.art-path-point.color", point);
+            final Color color = new Color(
+                    number(resolver.invoke(ALIAS_RED, nativeColor), RED),
+                    number(resolver.invoke(ALIAS_GREEN, nativeColor), GREEN),
+                    number(resolver.invoke(ALIAS_BLUE, nativeColor), BLUE),
+                    number(resolver.invoke(ALIAS_ALPHA, nativeColor), ALPHA));
+            final boolean corner =
+                    Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-point.is-corner", point));
+            result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
+        }
+        return List.copyOf(result);
+    }
+
+    boolean artPathClosed(final Object model, final Object artPathSource) {
+        requireArtPathAuthoringAuthorized();
+        final Object form = artPathForm(model, artPathSource);
+        return Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-form.is-closed", form));
+    }
+
+    List<ArtMeshId> artPathClippingMaskIds(
+            final String identity, final Object modelSource, final Object model, final Object artPathSource) {
+        return maskIds(identity, modelSource, model, artPathSource);
+    }
+
+    boolean artPathInvertClippingMask(final Object artPathSource) {
+        return sourceFlag(
+                "cubism.editor-model.art-mesh-source.inverted-mask", artPathSource, "ArtPath inverted-mask state");
+    }
+
+    Object buildNativeArtPathPoint(final Object drawableGuid, final ArtPathPoint point) {
+        final Object nativePoint = resolver.construct("cubism.editor-model.art-path-point.create", drawableGuid);
+        final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-point-position", nativePoint);
+        final Object vec = resolver.construct(
+                "cubism.editor-model.vector.create",
+                Float.valueOf(point.position().x()),
+                Float.valueOf(point.position().y()));
+        resolver.invoke("cubism.editor-model.spline-curve-point.set-point", curvePos, vec);
+        resolver.invoke("cubism.editor-model.art-path-point.set-width", nativePoint, Float.valueOf(point.width()));
+        resolver.invoke("cubism.editor-model.art-path-point.set-opacity", nativePoint, Float.valueOf(point.opacity()));
+        final Object color = resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
+        resolver.invoke(
+                "cubism.editor-model.float-color.set-red",
+                color,
+                Float.valueOf(point.color().red()));
+        resolver.invoke(
+                "cubism.editor-model.float-color.set-green",
+                color,
+                Float.valueOf(point.color().green()));
+        resolver.invoke(
+                "cubism.editor-model.float-color.set-blue",
+                color,
+                Float.valueOf(point.color().blue()));
+        resolver.invoke(
+                "cubism.editor-model.float-color.set-alpha",
+                color,
+                Float.valueOf(point.color().alpha()));
+        resolver.invoke("cubism.editor-model.art-path-point.set-corner", nativePoint, Boolean.valueOf(point.corner()));
+        return nativePoint;
+    }
+
+    Object resolveNativeLineAlgorithm(final String curveType) {
+        final String requested = curveType == null ? "" : curveType.trim();
+        if (requested.isEmpty()) {
+            throw new IllegalArgumentException("curveType must not be blank");
+        }
+        final String normalized = requested.toUpperCase(Locale.ROOT);
+        try {
+            return resolver.invokeStatic("cubism.editor-model.art-path-line-algorithm.value-of", normalized);
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Unsupported ArtPath curveType: " + requested);
+        }
     }
 
     private Kind deformerKind(final Object instance, final Object objectSource) {

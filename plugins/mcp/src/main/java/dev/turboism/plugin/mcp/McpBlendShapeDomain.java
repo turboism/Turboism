@@ -23,6 +23,7 @@ final class McpBlendShapeDomain {
     private static final float KEY_EPSILON = 1e-4F;
     private static final float MAX_OPACITY = 1.0F;
     private static final String ART_MESH = "art_mesh";
+    private static final String ART_PATH = "art_path";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
     private static final String LABEL = "MCP author blend shapes";
@@ -276,7 +277,8 @@ final class McpBlendShapeDomain {
             return Optional.empty();
         }
         if (baseGeom.rotation() != null) {
-            throw new IllegalArgumentException("transform/pointDeltas require art_mesh or warp_deformer target");
+            throw new IllegalArgumentException(
+                    "transform/pointDeltas require art_mesh, art_path, or warp_deformer target");
         }
         List<Point2> working = baseGeom.positions();
         if (hasTransform) {
@@ -406,6 +408,7 @@ final class McpBlendShapeDomain {
         final String id = McpDomainSupport.text(map.get("objectId"), ID_LIMIT);
         return switch (McpDomainSupport.text(map.get("kind"), ID_LIMIT)) {
             case ART_MESH -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
+            case ART_PATH -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
             default -> throw new IllegalArgumentException("Unsupported kind: " + map.get("kind"));
@@ -415,6 +418,7 @@ final class McpBlendShapeDomain {
     private static String kindName(final ParameterBindingTargetType type) {
         return switch (type) {
             case ART_MESH -> ART_MESH;
+            case ART_PATH -> ART_PATH;
             case WARP_DEFORMER -> WARP_DEFORMER;
             case ROTATION_DEFORMER -> ROTATION_DEFORMER;
             default -> type.name().toLowerCase(Locale.ROOT);

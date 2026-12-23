@@ -391,6 +391,16 @@ public final class EditorBackedCubismModelAccess
                     parent.deformer(),
                     -1,
                     artMesh.geometry());
+        } else if (request instanceof ModelObjectCreateRequest.ArtPath artPath) {
+            created = hierarchyEditAccess.createArtPathSource(
+                    editorModel.identity,
+                    editorModel.source,
+                    editorModel.model,
+                    artPath.name(),
+                    parent.source(),
+                    parent.deformer(),
+                    -1,
+                    artPath.geometry());
         } else if (request instanceof ModelObjectCreateRequest.WarpDeformer warp) {
             created = hierarchyEditAccess.createWarpSource(
                     editorModel.identity,

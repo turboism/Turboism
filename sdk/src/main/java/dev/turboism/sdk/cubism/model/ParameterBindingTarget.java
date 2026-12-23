@@ -2,6 +2,7 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import java.util.Objects;
 
@@ -24,6 +25,17 @@ public record ParameterBindingTarget(ParameterBindingTargetType type, String id)
     public static ParameterBindingTarget artMesh(final ArtMeshId id) {
         return new ParameterBindingTarget(
                 ParameterBindingTargetType.ART_MESH,
+                Objects.requireNonNull(id, "id").value());
+    }
+
+    /**
+     * @param id ArtPath that owns the binding
+     * @return a target naming that ArtPath
+     * @throws NullPointerException if {@code id} is {@code null}
+     */
+    public static ParameterBindingTarget artPath(final ArtPathId id) {
+        return new ParameterBindingTarget(
+                ParameterBindingTargetType.ART_PATH,
                 Objects.requireNonNull(id, "id").value());
     }
 

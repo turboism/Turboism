@@ -4,8 +4,10 @@ import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.*;
 
 import dev.turboism.adapter.cubism.editor.EditorObjectReadCore.*;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -49,6 +51,22 @@ final class EditorObjectBindingReadAccess {
                     .filter(binding -> binding.parameterId().equals(parameterId))
                     .forEach(result::add);
         }
+        if (resolver.authorizesFeature(
+                EditorArtPathSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathSelectorContract.CAPABILITY_ID,
+                EditorArtPathSelectorContract.READ_ALIASES)) {
+            for (ArtPathRef value : core.artPathRefs(identity, source, model)) {
+                parameterBindings(
+                                identity,
+                                source,
+                                model,
+                                value.source(),
+                                ParameterBindingTarget.artPath(new ArtPathId(value.id())))
+                        .stream()
+                        .filter(binding -> binding.parameterId().equals(parameterId))
+                        .forEach(result::add);
+            }
+        }
         for (DeformerRef value : core.deformerRefs(identity, source, model)) {
             final ParameterBindingTarget target = value.kind() == Kind.WARP
                     ? ParameterBindingTarget.warpDeformer(new DeformerId(value.id()))
@@ -79,6 +97,12 @@ final class EditorObjectBindingReadAccess {
                         .map(ObjectRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("ArtMesh", target.id()));
+            case ART_PATH ->
+                core.artPathRefs(identity, source, model).stream()
+                        .filter(value -> value.id().equals(target.id()))
+                        .map(ArtPathRef::source)
+                        .findFirst()
+                        .orElseThrow(() -> stale("ArtPath", target.id()));
             case WARP_DEFORMER, ROTATION_DEFORMER ->
                 core.deformerRefs(identity, source, model).stream()
                         .filter(value -> value.id().equals(target.id()))
