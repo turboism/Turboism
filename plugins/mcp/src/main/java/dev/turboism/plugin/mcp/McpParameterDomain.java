@@ -19,7 +19,6 @@ import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
-import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
@@ -1050,9 +1049,17 @@ final class McpParameterDomain {
     }
 
     private static List<ParameterBinding> targetBindings(final CubismModel model, final ParameterBindingTarget target) {
-        final List<ParameterBinding> bindings = target.type() == ParameterBindingTargetType.ART_MESH
-                ? model.drawables().find(new ArtMeshId(target.id())).getParameterBindings()
-                : model.deformers().find(new DeformerId(target.id())).getParameterBindings();
+        final List<ParameterBinding> bindings =
+                switch (target.type()) {
+                    case ART_MESH ->
+                        model.drawables().find(new ArtMeshId(target.id())).getParameterBindings();
+                    case WARP_DEFORMER, ROTATION_DEFORMER ->
+                        model.deformers().find(new DeformerId(target.id())).getParameterBindings();
+                    case GLUE ->
+                        model.parameters().all().stream()
+                                .flatMap(parameter -> parameter.getParameterBindings().stream())
+                                .toList();
+                };
         return bindings.stream()
                 .filter(binding -> binding.target().equals(target))
                 .toList();
