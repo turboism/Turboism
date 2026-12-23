@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
@@ -53,25 +54,37 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
                             target.overlayOwner(),
                             target.overlayMethodDescriptor()));
 
-    static final WeaveSpec<WarpDeformEditTarget> SPEC = new WeaveSpec<>(
-            ADMISSION,
-            FEATURE_NAME,
-            VerifiedWarpDeformEditAccelerationInstaller::resolve,
-            new WeavePlan<>(
-                    VerifiedWarpDeformEditAccelerationInstaller::targets,
-                    VerifiedWarpDeformEditAccelerationInstaller::sitesProven),
-            (target, launch) -> {
-                final WarpDeformEditBridge bridge = new WarpDeformEditBridge(launch.hostLoader());
-                return BridgeLayer.of(bridge::install, bridge);
-            },
-            WeaveEffects.none());
-
     private final InstallContext context;
     private final VerifiedHookHandle<WarpDeformEditTarget> handle =
             new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
+    private ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private WarpDeformEditBridge bridge;
 
     VerifiedWarpDeformEditAccelerationInstaller(final InstallContext context) {
+        this(context, null);
+    }
+
+    VerifiedWarpDeformEditAccelerationInstaller(
+            final InstallContext context, final ProjectFileLifecycleCoordinator projectFileLifecycle) {
         this.context = context;
+        this.projectFileLifecycle = projectFileLifecycle;
+    }
+
+    private WeaveSpec<WarpDeformEditTarget> spec() {
+        return new WeaveSpec<>(
+                ADMISSION,
+                FEATURE_NAME,
+                VerifiedWarpDeformEditAccelerationInstaller::resolve,
+                new WeavePlan<>(
+                        VerifiedWarpDeformEditAccelerationInstaller::targets,
+                        VerifiedWarpDeformEditAccelerationInstaller::sitesProven),
+                (target, launch) -> {
+                    final WarpDeformEditBridge created =
+                            new WarpDeformEditBridge(launch.hostLoader(), projectFileLifecycle);
+                    this.bridge = created;
+                    return BridgeLayer.of(created::install, created);
+                },
+                WeaveEffects.none());
     }
 
     /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
@@ -145,7 +158,28 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
 
     @Override
     public synchronized void install() throws Exception {
-        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
+    }
+
+    @Override
+    public synchronized void bind(final HookEnvironment environment) {
+        if (environment == null) {
+            return;
+        }
+        environment
+                .runtime()
+                .map(runtime -> runtime.hostAccess().projectFileLifecycle())
+                .ifPresent(this::bindProjectFileLifecycle);
+    }
+
+    synchronized void bindProjectFileLifecycle(final ProjectFileLifecycleCoordinator lifecycle) {
+        if (lifecycle == null) {
+            return;
+        }
+        this.projectFileLifecycle = lifecycle;
+        if (bridge != null) {
+            bridge.attachProjectFileLifecycle(lifecycle);
+        }
     }
 
     /** Returns whether the weave removed and restored all rewritten classes cleanly. */
@@ -156,5 +190,6 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
     @Override
     public synchronized void close() {
         handle.close();
+        bridge = null;
     }
 }

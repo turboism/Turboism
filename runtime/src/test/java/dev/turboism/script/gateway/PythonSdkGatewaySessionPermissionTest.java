@@ -25,17 +25,22 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -557,6 +562,210 @@ final class PythonSdkGatewaySessionPermissionTest {
             // Regular SDK enums continue to serialize as $e frames
             final Object enumWire = session.toWire(PluginService.MESH_EDIT);
             assertEquals(Map.of("$e", PluginService.class.getName(), "v", PluginService.MESH_EDIT.name()), enumWire);
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void everyUiHostCapabilityServiceMethodHasExactPermissionEnforcementAndCompleteness() throws Exception {
+        final Set<String> expectedUnprivileged = Set.of("currentColorMode", "hostLocale");
+        final Map<String, String> expectedPrivileged = Map.ofEntries(
+                Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),
+                Map.entry("viewport", PermissionIds.TURBOISM_UI_VIEWPORT_READ),
+                Map.entry("requestFile", PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST),
+                Map.entry("createNewAnimationProject", PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                Map.entry("contributeSettings", PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE),
+                Map.entry("notifyStatus", PermissionIds.TURBOISM_UI_STATUS_NOTIFY),
+                Map.entry("notifyCanvasHint", PermissionIds.TURBOISM_UI_CANVAS_HINT),
+                Map.entry("notifyDismissibleCanvasHint", PermissionIds.TURBOISM_UI_CANVAS_HINT),
+                Map.entry("showCanvasHintWhile", PermissionIds.TURBOISM_UI_CANVAS_HINT),
+                Map.entry("contributeOverlay", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
+                Map.entry("contributeBoundingBoxOverlayButton", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
+                Map.entry("openDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("confirmDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("choose", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openChoiceDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openFormDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openSelectionTableDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openColorPicker", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openDirectory", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("contributeEmbeddedPanel", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("contributeRecentProjectBoard", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("contributeCollapsibleSection", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("activateEmbeddedPanel", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("activateEmbeddedPanelFloating", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("listPaletteTabs", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("openPaletteFlyout", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                Map.entry("contributeContextMenu", PermissionIds.TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE),
+                Map.entry("contributeMainToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE),
+                Map.entry("contributeHorizontalToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE),
+                Map.entry("contributeVerticalToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE),
+                Map.entry("contributePaletteToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE),
+                Map.entry("contributePaletteFilter", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE));
+
+        // Reflect over every public non-static method on UiHostCapabilityService (excluding isAvailable)
+        final Set<String> reflectedMethods = new TreeSet<>();
+        for (final Method method : UiHostCapabilityService.class.getMethods()) {
+            if (method.getDeclaringClass() == Object.class || Modifier.isStatic(method.getModifiers())) {
+                continue;
+            }
+            if ("isAvailable".equals(method.getName())) {
+                continue;
+            }
+            reflectedMethods.add(method.getName());
+        }
+
+        final Set<String> classifiedMethods = new TreeSet<>();
+        classifiedMethods.addAll(expectedUnprivileged);
+        classifiedMethods.addAll(expectedPrivileged.keySet());
+        assertEquals(
+                reflectedMethods,
+                classifiedMethods,
+                "Every non-probe public instance method on UiHostCapabilityService must be classified");
+
+        final Set<String> allUiHostPermissions = Set.copyOf(expectedPrivileged.values());
+
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final UiHostCapabilityService uiHost = stubService(UiHostCapabilityService.class);
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(UiHostCapabilityService.class, uiHost)
+                    .permissions(allUiHostPermissions.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            // 1. Unprivileged narrowed session resolves UiHostCapabilityService, allows isAvailable,
+            // currentColorMode, and hostLocale, and blocks all privileged methods.
+            final RecordingDispatchTable unprivilegedDispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry unprivilegedHandles = new ObjectHandleRegistry();
+            unprivilegedHandles.openBucket(OWNER_ID, scope);
+            final PythonSdkGatewaySession unprivilegedSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(),
+                    unprivilegedHandles,
+                    unprivilegedDispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final PluginContext unprivilegedNarrowed =
+                    (PluginContext) unprivilegedHandles.resolve(OWNER_ID, unprivilegedSession.rootContextHandleId());
+            assertTrue(
+                    unprivilegedNarrowed
+                            .services()
+                            .find(UiHostCapabilityService.class)
+                            .isPresent(),
+                    "Unprivileged narrowed session must resolve UiHostCapabilityService for unprivileged reads");
+            assertTrue(unprivilegedNarrowed.services().installed().contains(PluginService.UI_HOST));
+
+            final long unprivilegedHandle =
+                    unprivilegedHandles.register(OWNER_ID, uiHost, UiHostCapabilityService.class.getName());
+            assertEquals(
+                    "ok:isAvailable",
+                    unprivilegedSession.handleOverload(
+                            UiHostCapabilityService.class.getName(), "isAvailable", unprivilegedHandle, List.of()));
+            for (final String methodName : expectedUnprivileged) {
+                assertEquals(
+                        "ok:" + methodName,
+                        unprivilegedSession.handleOverload(
+                                UiHostCapabilityService.class.getName(), methodName, unprivilegedHandle, List.of()),
+                        "Unprivileged method must succeed without permissions: " + methodName);
+            }
+            for (final String methodName : expectedPrivileged.keySet()) {
+                assertThrows(
+                        CubismPermissionException.class,
+                        () -> unprivilegedSession.handleOverload(
+                                UiHostCapabilityService.class.getName(), methodName, unprivilegedHandle, List.of()),
+                        "Privileged method must be denied without permissions: " + methodName);
+            }
+
+            // 2. For every privileged method, verify that holding all permissions EXCEPT the required one
+            // fails closed, and holding ONLY the required permission succeeds.
+            for (final Map.Entry<String, String> entry : expectedPrivileged.entrySet()) {
+                final String methodName = entry.getKey();
+                final String requiredPermission = entry.getValue();
+
+                final Set<String> withoutRequired = new LinkedHashSet<>(allUiHostPermissions);
+                withoutRequired.remove(requiredPermission);
+
+                final RecordingDispatchTable deniedDispatcher = new RecordingDispatchTable();
+                final ObjectHandleRegistry deniedHandles = new ObjectHandleRegistry();
+                deniedHandles.openBucket(OWNER_ID, scope);
+                final PythonSdkGatewaySession deniedSession = new PythonSdkGatewaySession(
+                        OWNER_ID,
+                        callerContext,
+                        withoutRequired,
+                        deniedHandles,
+                        deniedDispatcher,
+                        null,
+                        (cb, ctx, args) -> {},
+                        Duration.ofSeconds(3));
+                final long deniedHandle =
+                        deniedHandles.register(OWNER_ID, uiHost, UiHostCapabilityService.class.getName());
+                assertThrows(
+                        CubismPermissionException.class,
+                        () -> deniedSession.handleOverload(
+                                UiHostCapabilityService.class.getName(), methodName, deniedHandle, List.of()),
+                        "Method must fail without " + requiredPermission + ": " + methodName);
+                assertEquals(
+                        0,
+                        deniedDispatcher.invocations.size(),
+                        "Denied method must not reach dispatcher: " + methodName);
+
+                final RecordingDispatchTable allowedDispatcher = new RecordingDispatchTable();
+                final ObjectHandleRegistry allowedHandles = new ObjectHandleRegistry();
+                allowedHandles.openBucket(OWNER_ID, scope);
+                final PythonSdkGatewaySession allowedSession = new PythonSdkGatewaySession(
+                        OWNER_ID,
+                        callerContext,
+                        Set.of(requiredPermission),
+                        allowedHandles,
+                        allowedDispatcher,
+                        null,
+                        (cb, ctx, args) -> {},
+                        Duration.ofSeconds(3));
+                final PluginContext allowedNarrowed =
+                        (PluginContext) allowedHandles.resolve(OWNER_ID, allowedSession.rootContextHandleId());
+                assertTrue(
+                        allowedNarrowed
+                                .services()
+                                .find(UiHostCapabilityService.class)
+                                .isPresent(),
+                        "Narrowed session with only " + requiredPermission + " must resolve UiHostCapabilityService");
+                final long allowedHandle =
+                        allowedHandles.register(OWNER_ID, uiHost, UiHostCapabilityService.class.getName());
+                assertEquals(
+                        "ok:" + methodName,
+                        allowedSession.handleOverload(
+                                UiHostCapabilityService.class.getName(), methodName, allowedHandle, List.of()),
+                        "Method must succeed with " + requiredPermission + ": " + methodName);
+            }
+
+            // 3. Unknown / unmapped method on UiHostCapabilityService must still fail closed even when all
+            // UI host permissions are granted.
+            final RecordingDispatchTable allPermDispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry allPermHandles = new ObjectHandleRegistry();
+            allPermHandles.openBucket(OWNER_ID, scope);
+            final PythonSdkGatewaySession allPermSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    allUiHostPermissions,
+                    allPermHandles,
+                    allPermDispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long allPermHandle =
+                    allPermHandles.register(OWNER_ID, uiHost, UiHostCapabilityService.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> allPermSession.handleOverload(
+                            UiHostCapabilityService.class.getName(), "unknownUiHostMethod", allPermHandle, List.of()));
+            assertEquals(0, allPermDispatcher.invocations.size());
         } finally {
             scope.close();
         }

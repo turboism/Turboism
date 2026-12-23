@@ -12,6 +12,9 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -280,6 +283,40 @@ final class McpMaskDomainTest {
         assertEquals(0, f.transactions);
     }
 
+    @Test
+    void readsAndWritesPartClippingMasksAndFailsClosedWhenPre53() {
+        var f = new Fixture();
+        var read = f.read(Map.of("kind", "part", "objectIds", List.of("part1")));
+        assertEquals(true, read.get("ok"));
+        @SuppressWarnings("unchecked")
+        var readObjects = (List<Map<String, Object>>) read.get("objects");
+        assertEquals(1, readObjects.size());
+        assertEquals("part1", readObjects.get(0).get("objectId"));
+        assertEquals(List.of(), readObjects.get(0).get("maskIds"));
+
+        // Invalid maskId referencing non-drawable fails preflight before opening transaction
+        var bad = f.write(Map.of("kind", "part", "replacements", List.of(edit("part1", List.of("missing"), true))));
+        assertEquals(false, bad.get("ok"));
+        assertEquals("NOT_FOUND", bad.get("error"));
+        assertEquals(0, f.transactions);
+
+        // Valid write updates both maskIds and invertClippingMask inside one transaction
+        var write = f.write(Map.of("kind", "part", "replacements", List.of(edit("part1", List.of("a", "b"), true))));
+        assertEquals(true, write.get("ok"));
+        assertEquals("COMMITTED", write.get("transactionOutcome"));
+        assertEquals(1, f.transactions);
+        assertEquals(List.of("a", "b"), f.parts.get("part1").masks());
+        assertEquals(true, f.parts.get("part1").inverted());
+
+        // Pre-5.3 host fails closed and rolls back without partial writes
+        f.part53Supported = false;
+        var pre53 = f.write(Map.of("kind", "part", "replacements", List.of(edit("part1", List.of("c"), false))));
+        assertEquals(false, pre53.get("ok"));
+        assertEquals("ROLLED_BACK", pre53.get("transactionOutcome"));
+        assertEquals(List.of("a", "b"), f.parts.get("part1").masks());
+        assertEquals(true, f.parts.get("part1").inverted());
+    }
+
     static Map<String, Object> edit(String id, List<String> masks, boolean invert) {
         return Map.of("objectId", id, "maskIds", masks, "inverted", invert);
     }
@@ -291,8 +328,10 @@ final class McpMaskDomainTest {
         String document = "doc";
         int writes, transactions;
         boolean failAfterFirst, unavailable;
+        boolean part53Supported = true;
         List<PsdClipMaskDocumentSnapshot> sources = List.of();
         final Map<String, ObjectState> objects = new LinkedHashMap<>();
+        final Map<String, ObjectState> parts = new LinkedHashMap<>();
 
         @SuppressWarnings("unchecked")
         final CubismModel model = proxy(CubismModel.class, (name, args) -> {
@@ -301,6 +340,11 @@ final class McpMaskDomainTest {
                 return proxy(Drawables.class, (m, a) -> switch (m) {
                     case "all" -> objects.keySet().stream().map(this::drawable).toList();
                     case "find" -> drawable(((ArtMeshId) a[0]).value());
+                    default -> throw new AssertionError(m);
+                });
+            if (name.equals("parts"))
+                return proxy(Parts.class, (m, a) -> switch (m) {
+                    case "find" -> part(((PartId) a[0]).value());
                     default -> throw new AssertionError(m);
                 });
             if (name.equals("replaceArtMeshClipMasks")) {
@@ -351,12 +395,46 @@ final class McpMaskDomainTest {
             });
         }
 
+        @SuppressWarnings("unchecked")
+        private Part part(String id) {
+            if (!parts.containsKey(id)) throw new NoSuchElementException("Unknown Part: " + id);
+            return proxy(Part.class, (n, v) -> {
+                var state = parts.get(id);
+                return switch (n) {
+                    case "id" -> new PartId(id);
+                    case "parentId" -> Optional.ofNullable(state.parent).map(PartId::new);
+                    case "maskIds" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield state.masks.stream().map(ArtMeshId::new).toList();
+                    }
+                    case "invertClippingMask" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield state.inverted;
+                    }
+                    case "setMaskIds" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        var ids = ((List<ArtMeshId>) v[0])
+                                .stream().map(ArtMeshId::value).toList();
+                        parts.put(id, new ObjectState(state.guid, ids, state.inverted, state.parent));
+                        yield null;
+                    }
+                    case "setInvertClippingMask" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        parts.put(id, new ObjectState(state.guid, state.masks, (Boolean) v[0], state.parent));
+                        yield null;
+                    }
+                    default -> throw new AssertionError("Unexpected Part SDK call " + n);
+                };
+            });
+        }
+
         final AuthoringTransactionService service = new AuthoringTransactionService() {
             public <T> AuthoringTransactionResult<T> execute(
                     AuthoringTransactionOptions options, AuthoringTransactionWork<T> work) {
                 transactions++;
                 if (unavailable) return AuthoringTransactionResult.unavailable("simulated.unavailable");
                 var original = Map.copyOf(objects);
+                var originalParts = Map.copyOf(parts);
                 var start = history();
                 T value;
                 try {
@@ -366,9 +444,11 @@ final class McpMaskDomainTest {
                             new AuthoringTransactionReceipt("tx", options.label(), start, history(), Optional.empty());
                     objects.clear();
                     objects.putAll(original);
+                    parts.clear();
+                    parts.putAll(originalParts);
                     return AuthoringTransactionResult.rolledBack(receipt, "simulated.rollback");
                 }
-                boolean changed = !original.equals(objects);
+                boolean changed = !original.equals(objects) || !originalParts.equals(parts);
                 if (changed) revision++;
                 var receipt = new AuthoringTransactionReceipt(
                         "tx", options.label(), start, history(), changed ? Optional.of("entry") : Optional.empty());
@@ -390,6 +470,7 @@ final class McpMaskDomainTest {
         Fixture() {
             for (String id : List.of("a", "b", "c"))
                 objects.put(id, new ObjectState("guid-" + id, List.of(), false, null));
+            parts.put("part1", new ObjectState("part1", List.of(), false, null));
         }
 
         Map<String, Object> binding() {
@@ -415,6 +496,10 @@ final class McpMaskDomainTest {
 
         Map<String, Object> read(String... ids) {
             return call(McpMaskDomain.READ, Map.of("objectIds", List.of(ids)));
+        }
+
+        Map<String, Object> read(Map<String, Object> args) {
+            return call(McpMaskDomain.READ, args);
         }
 
         Map<String, Object> write(Map<String, Object> args) {

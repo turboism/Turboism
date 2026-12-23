@@ -53,7 +53,11 @@ final class McpMultiDomainTransactionTest {
             McpAnimationDomain.BAKE,
             McpAnimationExportDomain.PLAN,
             McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-            McpPsdRoundTripDomain.REPLACE);
+            McpPsdRoundTripDomain.REPLACE,
+            McpMirrorDomain.WARP,
+            McpMirrorDomain.INSPECT,
+            McpMirrorDomain.APPLY,
+            McpMirrorDomain.ART_MESH_READ);
 
     @TempDir
     Path temporaryDirectory;
