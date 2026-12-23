@@ -12,7 +12,6 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.json.Json;
-import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileWriteResult;
@@ -306,7 +305,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                     }));
         } catch (CancellationException failure) {
             finish(job, "CANCELLED", "CANCELLED_BEFORE_WRITE");
-        } catch (BudgetExceeded failure) {
+        } catch (McpDomainSupport.Budget failure) {
             finish(job, "NOT_WRITTEN", "BUDGET_EXCEEDED");
         } catch (IOException failure) {
             finish(job, "NOT_WRITTEN", "ENCODING_FAILED");
@@ -424,7 +423,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
     private static void verifySource(
             final AnimationDocument document, final AnimationScene scene, final Map<String, Object> expected) {
         if (!expected.equals(summarizeSource(document, scene))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
     }
 
@@ -698,17 +697,10 @@ final class McpAnimationExportDomain implements AutoCloseable {
     }
 
     private static String code(final RuntimeException failure) {
-        if (failure instanceof Stale) return "STALE_STATE";
-        if (failure instanceof BudgetExceeded) return "BUDGET_EXCEEDED";
         if (failure instanceof NoActiveDocument) return "NO_ACTIVE_DOCUMENT";
         if (failure instanceof NoAnimationDocument) return "NO_ANIMATION_DOCUMENT";
-        if (failure instanceof NoSuchElementException) return "NOT_FOUND";
-        if (failure instanceof SecurityException || failure instanceof CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (failure instanceof UnsupportedOperationException || failure instanceof CubismEditorApiUnavailableException)
-            return "UNAVAILABLE";
-        if (failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "EXPORT_ADMISSION_OR_EXECUTION_FAILED";
+        if (failure instanceof CubismEditorApiUnavailableException) return "UNAVAILABLE";
+        return McpDomainSupport.errorCode(failure, "EXPORT_ADMISSION_OR_EXECUTION_FAILED");
     }
 
     private record Plan(
@@ -727,10 +719,6 @@ final class McpAnimationExportDomain implements AutoCloseable {
 
     private record Key(String session, String id) {}
 
-    private static final class Stale extends RuntimeException {}
-
-    private static final class BudgetExceeded extends RuntimeException {}
-
     private static final class NoActiveDocument extends RuntimeException {}
 
     private static final class NoAnimationDocument extends RuntimeException {}
@@ -746,7 +734,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
         @Override
         public void write(final int b) {
             if (delegate.size() + 1 > limit) {
-                throw new BudgetExceeded();
+                throw new McpDomainSupport.Budget();
             }
             delegate.write(b);
         }
@@ -754,7 +742,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
         @Override
         public void write(final byte[] b, final int off, final int len) {
             if (delegate.size() + len > limit) {
-                throw new BudgetExceeded();
+                throw new McpDomainSupport.Budget();
             }
             delegate.write(b, off, len);
         }

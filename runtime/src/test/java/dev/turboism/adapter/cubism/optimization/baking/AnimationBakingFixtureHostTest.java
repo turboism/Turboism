@@ -126,17 +126,30 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(1, woven.readIntField(woven.headerPanel, "paintCount"));
         assertEquals(1, woven.readIntField(woven.graphEditor, "paintCount"));
         assertEquals(1, woven.readIntField(woven.viewportPanel, "displayCount"));
-
-        // Bake-scoped lookup cache eliminated repeated linear scans.
-        assertEquals(180 * 48, stockOut.trackLinearScans);
-        assertEquals(180 * 48, stockOut.curveLinearScans);
-        assertEquals(
-                48,
-                wovenOut.trackLinearScans,
-                "Track lookup scan should run once per parameter per bake; snapshot="
-                        + AnimationBakingBridge.snapshot());
-        assertEquals(48, wovenOut.curveLinearScans, "Curve builder lookup scan should run once per parameter per bake");
         assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsExited"));
+    }
+
+    @Test
+    void motionSyncBakeSuppressesRepaintsAndFormAnimationInvalidatesStructuralState() throws Exception {
+        final HostHarness woven = HostHarness.woven(compiledHostClasses, fakeHostJar);
+
+        final BakeOutput wovenOut = woven.runMotionSyncBake(90, 24, 2, 45);
+
+        assertEquals(0, wovenOut.headerPaints, "Timeline header repaints must be suppressed during Motion Sync bake");
+        assertEquals(0, wovenOut.graphPaints, "Graph Editor repaints must be suppressed during Motion Sync bake");
+        assertEquals(0, wovenOut.viewportDisplays, "Viewport displays must be suppressed during Motion Sync bake");
+        assertEquals(1, wovenOut.headerFlushes, "Timeline header must receive one post-bake refresh");
+        assertEquals(1, wovenOut.graphFlushes, "Graph Editor must receive one post-bake refresh");
+        assertEquals(1, wovenOut.viewportFlushes, "Viewport must receive one post-bake refresh");
+        assertEquals(1, woven.readIntField(woven.groupTrack, "formAnimCount"));
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsExited"));
+        assertEquals(3L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
     }
 
     @Test
@@ -165,30 +178,28 @@ final class AnimationBakingFixtureHostTest {
     }
 
     @Test
-    void sceneBakePropagatesDirtyParametersAndForcesFullEvaluationOnFormAnimationOrStructureChange() throws Exception {
-        final HostHarness stock = HostHarness.unwoven(compiledHostClasses);
+    void formAnimationMethodInvalidatesActiveBridgeState() throws Exception {
         final HostHarness woven = HostHarness.woven(compiledHostClasses, fakeHostJar);
+        final AnimationBakingBridge.SessionToken token = AnimationBakingBridge.enterBakeSession(
+                woven.groupTrack, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            final double[] frame = {1.0d, 2.0d};
+            assertNull(AnimationBakingBridge.computeDirtyParameters(woven.groupTrack, frame, 1L, false));
+            assertArrayEquals(
+                    new int[0], AnimationBakingBridge.computeDirtyParameters(woven.groupTrack, frame, 1L, false));
 
-        final BakeOutput stockOut = stock.runSceneBake(120, 40, 40, 80);
-        final BakeOutput wovenOut = woven.runSceneBake(120, 40, 40, 80);
-
-        // Exact IEEE-754 parity across the entire scene bake including form-animation and structural change frames.
-        assertEquals(stockOut.keyframes.length, wovenOut.keyframes.length);
-        for (int i = 0; i < stockOut.keyframes.length; i++) {
-            assertEquals(
-                    Double.doubleToRawLongBits(stockOut.keyframes[i]),
-                    Double.doubleToRawLongBits(wovenOut.keyframes[i]),
-                    "Scene bake mismatch at index " + i);
+            // Calling woven updateTrackInstance_testImpl_forFA invalidates structural state via
+            // SLOT_INVALIDATE_STRUCTURE.
+            woven.groupTrack
+                    .getClass()
+                    .getDeclaredMethod("updateTrackInstance_testImpl_forFA")
+                    .invoke(woven.groupTrack);
+            assertNull(
+                    AnimationBakingBridge.computeDirtyParameters(woven.groupTrack, frame, 1L, false),
+                    "Form-animation hook must invalidate structural state for the track group");
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
         }
-
-        // Stock evaluates all parameters on every frame; accelerated path evaluates only dirty parameters
-        // except on frame 0, form-animation frame (40), and structural-change frame (80).
-        assertEquals(120, stockOut.fullEvaluations);
-        assertEquals(
-                3, wovenOut.fullEvaluations, "Only frame 0, form-animation frame, and structural frame need full eval");
-        assertTrue(wovenOut.dirtyParameterEvaluations < stockOut.dirtyParameterEvaluations / 3);
-        assertEquals(0, wovenOut.headerPaints);
-        assertEquals(1, wovenOut.headerFlushes);
     }
 
     @Test
@@ -222,9 +233,10 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(AnimationBakingTransformer.Outcome.PATCHED, transformer.outcome());
 
         // Already-woven bytes -> rejected, returns null (no double-weaving).
-        final AnimationBakingTransformer premainTransformer = new AnimationBakingTransformer();
-        assertNull(premainTransformer.transform(expectedLoader, owner, null, validDomain, patched));
-        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, premainTransformer.outcome());
+        final AnimationBakingTransformer alreadyWovenCheck =
+                new AnimationBakingTransformer(expectedLoader, fakeHostJar, Map.of(owner, patched), target);
+        assertNull(alreadyWovenCheck.transform(expectedLoader, owner, null, validDomain, patched));
+        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, alreadyWovenCheck.outcome());
 
         // Corrupted/mismatched bytes -> rejected, returns null.
         final byte[] truncated = Arrays.copyOf(original, 16);
@@ -244,12 +256,7 @@ final class AnimationBakingFixtureHostTest {
         final ProtectionDomain validDomain =
                 new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
 
-        // Premain mode must fail closed when DISPLAY_CANVAS_FIELD is missing.
-        final AnimationBakingTransformer premainTransformer = new AnimationBakingTransformer();
-        assertNull(premainTransformer.transform(loader, owner, null, validDomain, brokenBytes));
-        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, premainTransformer.outcome());
-
-        // Reference-validated mode must also fail closed when DISPLAY_CANVAS_FIELD is missing.
+        // Reference-validated mode must fail closed when DISPLAY_CANVAS_FIELD is missing.
         final AnimationBakingTarget target =
                 AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
         final AnimationBakingTransformer validatedTransformer =
@@ -326,10 +333,6 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(0, wovenOut.headerPaints);
         assertEquals(0, wovenOut.graphPaints);
         assertEquals(0, wovenOut.viewportDisplays);
-        assertEquals(BENCHMARK_FRAMES * BENCHMARK_PARAMS, stockOut.trackLinearScans);
-        assertEquals(BENCHMARK_FRAMES * BENCHMARK_PARAMS, stockOut.curveLinearScans);
-        assertEquals(BENCHMARK_PARAMS, wovenOut.trackLinearScans);
-        assertEquals(BENCHMARK_PARAMS, wovenOut.curveLinearScans);
 
         Arrays.sort(stockSamples);
         Arrays.sort(wovenSamples);
@@ -343,7 +346,10 @@ final class AnimationBakingFixtureHostTest {
                         + (wovenMedianNanos / NANOS_PER_MILLIS)
                         + "ms)");
 
-        // Verify disabling the runtime toggle reverts intermediate repaints and lookup scans to stock behavior.
+        // Verify disabling the runtime toggle reverts intermediate repaints to stock behavior
+        // without altering session counters or active depth.
+        final long enteredBefore = AnimationBakingBridge.snapshot().get("sessionsEntered");
+        final long exitedBefore = AnimationBakingBridge.snapshot().get("sessionsExited");
         AnimationBakingBridge.setEnabled(false);
         final BakeOutput disabledOut = woven.runPhysicsBake(
                 DISABLED_CHECK_FRAMES, DISABLED_CHECK_PARAMS, DISABLED_CHECK_SUBSTEPS, NO_CANCELLATION);
@@ -351,10 +357,9 @@ final class AnimationBakingFixtureHostTest {
                 DISABLED_CHECK_FRAMES,
                 disabledOut.headerPaints,
                 "Disabling runtime toggle must restore stock repaint behavior");
-        assertEquals(
-                DISABLED_CHECK_FRAMES * DISABLED_CHECK_PARAMS,
-                disabledOut.trackLinearScans,
-                "Disabling runtime toggle must bypass lookup cache");
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(enteredBefore, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+        assertEquals(exitedBefore, AnimationBakingBridge.snapshot().get("sessionsExited"));
     }
 
     private record BakeOutput(
@@ -364,11 +369,7 @@ final class AnimationBakingFixtureHostTest {
             int viewportDisplays,
             int headerFlushes,
             int graphFlushes,
-            int viewportFlushes,
-            int trackLinearScans,
-            int curveLinearScans,
-            int fullEvaluations,
-            int dirtyParameterEvaluations) {}
+            int viewportFlushes) {}
 
     private static final class HostHarness {
         private final ClassLoader loader;
@@ -378,8 +379,7 @@ final class AnimationBakingFixtureHostTest {
         private final Object viewportWrapper;
         private final Object viewportPanel;
         private final Object groupTrack;
-        private final Object modelTrack;
-        private final Object sceneInstance;
+        private final Object bakeRunner;
         private final Class<?> commandsClass;
 
         private HostHarness(final ClassLoader loader) throws Exception {
@@ -394,9 +394,7 @@ final class AnimationBakingFixtureHostTest {
             final Class<?> viewportClass = loader.loadClass("com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$c");
             final Class<?> groupClass =
                     loader.loadClass("com.live2d.cubism.doc.animation.movie.track.CMvTrack_Group_Instance");
-            final Class<?> modelClass =
-                    loader.loadClass("com.live2d.cubism.doc.animation.movie.track.CMvTrack_Live2DModel_Instance");
-            final Class<?> sceneClass = loader.loadClass("com.live2d.cubism.doc.animation.CSceneInstance");
+            final Class<?> runnerClass = loader.loadClass("com.live2d.cubism.testfixture.BakeRunner");
             this.commandsClass = loader.loadClass("com.live2d.cubism.appCtrlImpl.a");
 
             this.headerPanel = headerClass.getDeclaredConstructor().newInstance();
@@ -405,11 +403,10 @@ final class AnimationBakingFixtureHostTest {
             this.viewportPanel =
                     viewportClass.getDeclaredConstructor(viewportWrapperClass).newInstance(viewportWrapper);
             this.groupTrack = groupClass.getDeclaredConstructor().newInstance();
-            this.modelTrack = modelClass.getDeclaredConstructor().newInstance();
-            final Constructor<?> sceneCtor =
-                    sceneClass.getDeclaredConstructor(groupClass, modelClass, headerClass, graphClass, viewportClass);
-            this.sceneInstance = sceneCtor.newInstance(groupTrack, modelTrack, headerPanel, graphEditor, viewportPanel);
-            this.appCtrl = appCtrlClass.getDeclaredConstructor(sceneClass).newInstance(sceneInstance);
+            final Constructor<?> runnerCtor =
+                    runnerClass.getDeclaredConstructor(groupClass, headerClass, graphClass, viewportClass);
+            this.bakeRunner = runnerCtor.newInstance(groupTrack, headerPanel, graphEditor, viewportPanel);
+            this.appCtrl = appCtrlClass.getDeclaredConstructor(runnerClass).newInstance(bakeRunner);
         }
 
         static HostHarness unwoven(final Map<String, byte[]> classes) throws Exception {
@@ -431,26 +428,26 @@ final class AnimationBakingFixtureHostTest {
         BakeOutput runPhysicsBake(
                 final int frames, final int paramCount, final int physicsSubsteps, final int cancelAtFrame)
                 throws Exception {
-            final Method configure = sceneInstance
+            final Method configure = bakeRunner
                     .getClass()
-                    .getDeclaredMethod("configurePhysicsBake", int.class, int.class, int.class, int.class);
-            configure.invoke(sceneInstance, frames, paramCount, physicsSubsteps, cancelAtFrame);
+                    .getDeclaredMethod("configureBake", int.class, int.class, int.class, int.class, int.class);
+            configure.invoke(bakeRunner, frames, paramCount, physicsSubsteps, cancelAtFrame, -1);
 
             final Method bakePhysics = commandsClass.getDeclaredMethod("h", appCtrl.getClass());
             bakePhysics.invoke(null, appCtrl);
             return collectOutput();
         }
 
-        BakeOutput runSceneBake(
-                final int frames, final int paramCount, final int formAnimFrame, final int structuralFrame)
+        BakeOutput runMotionSyncBake(
+                final int frames, final int paramCount, final int physicsSubsteps, final int formAnimFrame)
                 throws Exception {
-            final Method configure = sceneInstance
+            final Method configure = bakeRunner
                     .getClass()
-                    .getDeclaredMethod("configureSceneBake", int.class, int.class, int.class, int.class);
-            configure.invoke(sceneInstance, frames, paramCount, formAnimFrame, structuralFrame);
+                    .getDeclaredMethod("configureBake", int.class, int.class, int.class, int.class, int.class);
+            configure.invoke(bakeRunner, frames, paramCount, physicsSubsteps, NO_CANCELLATION, formAnimFrame);
 
-            final Method updateScene = sceneInstance.getClass().getDeclaredMethod("updateSceneForBake");
-            updateScene.invoke(sceneInstance);
+            final Method bakeMotionSync = commandsClass.getDeclaredMethod("g", appCtrl.getClass());
+            bakeMotionSync.invoke(null, appCtrl);
             return collectOutput();
         }
 
@@ -473,8 +470,8 @@ final class AnimationBakingFixtureHostTest {
         }
 
         private BakeOutput collectOutput() throws Exception {
-            final Field kfField = sceneInstance.getClass().getDeclaredField("bakedKeyframes");
-            final double[] keyframes = (double[]) kfField.get(sceneInstance);
+            final Field kfField = bakeRunner.getClass().getDeclaredField("bakedKeyframes");
+            final double[] keyframes = (double[]) kfField.get(bakeRunner);
             return new BakeOutput(
                     keyframes.clone(),
                     readIntField(headerPanel, "paintCount"),
@@ -482,11 +479,7 @@ final class AnimationBakingFixtureHostTest {
                     readIntField(viewportPanel, "displayCount"),
                     readIntField(headerPanel, "repaintCount"),
                     readIntField(graphEditor, "repaintCount"),
-                    readIntField(viewportWrapper, "repaintCount"),
-                    readIntField(modelTrack, "trackLinearScans"),
-                    readIntField(modelTrack, "curveLinearScans"),
-                    readIntField(modelTrack, "fullEvaluations"),
-                    readIntField(modelTrack, "dirtyParameterEvaluations"));
+                    readIntField(viewportWrapper, "repaintCount"));
         }
     }
 
@@ -558,10 +551,10 @@ final class AnimationBakingFixtureHostTest {
         final Map<String, String> sources = new LinkedHashMap<>();
         sources.put("com/live2d/cubism/CEAppCtrl.java", """
                 package com.live2d.cubism;
-                import com.live2d.cubism.doc.animation.CSceneInstance;
+                import com.live2d.cubism.testfixture.BakeRunner;
                 public final class CEAppCtrl {
-                    public final CSceneInstance scene;
-                    public CEAppCtrl(CSceneInstance scene) { this.scene = scene; }
+                    public final BakeRunner runner;
+                    public CEAppCtrl(BakeRunner runner) { this.runner = runner; }
                 }
                 """);
         sources.put("com/live2d/cubism/appCtrlImpl/a.java", """
@@ -569,10 +562,10 @@ final class AnimationBakingFixtureHostTest {
                 import com.live2d.cubism.CEAppCtrl;
                 public final class a {
                     public static void h(CEAppCtrl ctrl) {
-                        ctrl.scene.executePhysicsBakeLoop();
+                        ctrl.runner.executeBakeLoop();
                     }
                     public static void g(CEAppCtrl ctrl) {
-                        ctrl.scene.executePhysicsBakeLoop();
+                        ctrl.runner.executeBakeLoop();
                     }
                 }
                 """);
@@ -650,104 +643,15 @@ final class AnimationBakingFixtureHostTest {
                     }
                 }
                 """);
-        sources.put("com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance.java", """
-                package com.live2d.cubism.doc.animation.movie.track;
-                import java.util.ArrayList;
-                import java.util.List;
-                import java.util.function.Function;
-                public final class CMvTrack_Live2DModel_Instance {
-                    public final List<String> paramIds = new ArrayList<>();
-                    public final List<Object> paramTracks = new ArrayList<>();
-                    public final List<Object> curveBuilders = new ArrayList<>();
-                    public int trackLinearScans;
-                    public int curveLinearScans;
-                    public int fullEvaluations;
-                    public int dirtyParameterEvaluations;
-                    public double[] cachedEvaluated = new double[0];
-
-                    public void initTracks(int paramCount) {
-                        paramIds.clear();
-                        paramTracks.clear();
-                        curveBuilders.clear();
-                        trackLinearScans = 0;
-                        curveLinearScans = 0;
-                        fullEvaluations = 0;
-                        dirtyParameterEvaluations = 0;
-                        cachedEvaluated = new double[paramCount];
-                        for (int i = 0; i < paramCount; i++) {
-                            String id = "Param_" + i;
-                            paramIds.add(id);
-                            paramTracks.add("Track_" + i);
-                            curveBuilders.add("Curve_" + i);
-                        }
-                    }
-
-                    public Object findParameterTrack(String paramId) {
-                        trackLinearScans++;
-                        for (int i = 0; i < paramIds.size(); i++) {
-                            if (paramIds.get(i).equals(paramId)) {
-                                return paramTracks.get(i);
-                            }
-                        }
-                        return null;
-                    }
-
-                    public Object findCurveBuilder(Object track) {
-                        curveLinearScans++;
-                        for (int i = 0; i < paramTracks.size(); i++) {
-                            if (paramTracks.get(i) == track) {
-                                return curveBuilders.get(i);
-                            }
-                        }
-                        return null;
-                    }
-
-                    @SuppressWarnings("unchecked")
-                    public double[] evaluateFrame(double[] params, long structuralVersion, boolean formAnim) {
-                        int[] dirty = null;
-                        Object slot = System.getProperties().get("turboism.animationBaking.slot.dirtyParams");
-                        if (slot instanceof Function<?, ?> fn) {
-                            Object res = ((Function<Object, Object>) fn).apply(
-                                    new Object[] {this, params, structuralVersion, formAnim});
-                            if (res instanceof int[] arr) {
-                                dirty = arr;
-                            }
-                        }
-                        if (dirty == null) {
-                            fullEvaluations++;
-                            for (int i = 0; i < params.length; i++) {
-                                cachedEvaluated[i] = evaluateOne(i, params[i]);
-                                dirtyParameterEvaluations++;
-                            }
-                        } else {
-                            for (int idx : dirty) {
-                                cachedEvaluated[idx] = evaluateOne(idx, params[idx]);
-                                dirtyParameterEvaluations++;
-                            }
-                        }
-                        return cachedEvaluated;
-                    }
-
-                    private static double evaluateOne(int index, double v) {
-                        double acc = v;
-                        for (int k = 0; k < 24; k++) {
-                            acc = acc * 0.999999d + (index * 1e-6d);
-                        }
-                        return acc;
-                    }
-                }
-                """);
-        sources.put("com/live2d/cubism/doc/animation/CSceneInstance.java", """
-                package com.live2d.cubism.doc.animation;
+        sources.put("com/live2d/cubism/testfixture/BakeRunner.java", """
+                package com.live2d.cubism.testfixture;
                 import com.live2d.cubism.doc.animation.movie.track.CMvTrack_Group_Instance;
-                import com.live2d.cubism.doc.animation.movie.track.CMvTrack_Live2DModel_Instance;
                 import com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor;
                 import com.live2d.cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel;
                 import com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper;
                 import java.util.concurrent.CancellationException;
-                public final class CSceneInstance {
+                public final class BakeRunner {
                     private final CMvTrack_Group_Instance groupTrack;
-                    private final CMvTrack_Live2DModel_Instance modelTrack;
                     private final HeaderRowEditPanel headerPanel;
                     private final GraphEditor graphEditor;
                     private final GLJPanelWrapper.c viewportPanel;
@@ -757,47 +661,27 @@ final class AnimationBakingFixtureHostTest {
                     private int physicsSubsteps;
                     private int cancelAtFrame = -1;
                     private int formAnimFrame = -1;
-                    private int structuralFrame = -1;
                     public double[] bakedKeyframes = new double[0];
 
-                    public CSceneInstance(
+                    public BakeRunner(
                             CMvTrack_Group_Instance groupTrack,
-                            CMvTrack_Live2DModel_Instance modelTrack,
                             HeaderRowEditPanel headerPanel,
                             GraphEditor graphEditor,
                             GLJPanelWrapper.c viewportPanel) {
                         this.groupTrack = groupTrack;
-                        this.modelTrack = modelTrack;
                         this.headerPanel = headerPanel;
                         this.graphEditor = graphEditor;
                         this.viewportPanel = viewportPanel;
                     }
 
-                    public void configurePhysicsBake(int frames, int paramCount, int physicsSubsteps, int cancelAtFrame) {
+                    public void configureBake(
+                            int frames, int paramCount, int physicsSubsteps, int cancelAtFrame, int formAnimFrame) {
                         this.frames = frames;
                         this.paramCount = paramCount;
                         this.physicsSubsteps = physicsSubsteps;
                         this.cancelAtFrame = cancelAtFrame;
-                        this.formAnimFrame = -1;
-                        this.structuralFrame = -1;
-                        this.headerPanel.paintCount = 0;
-                        this.headerPanel.repaintCount = 0;
-                        this.graphEditor.paintCount = 0;
-                        this.graphEditor.repaintCount = 0;
-                        this.viewportPanel.displayCount = 0;
-                        if (this.viewportPanel.a != null) {
-                            this.viewportPanel.a.repaintCount = 0;
-                        }
-                        this.modelTrack.initTracks(paramCount);
-                    }
-
-                    public void configureSceneBake(int frames, int paramCount, int formAnimFrame, int structuralFrame) {
-                        this.frames = frames;
-                        this.paramCount = paramCount;
-                        this.physicsSubsteps = 1;
-                        this.cancelAtFrame = -1;
                         this.formAnimFrame = formAnimFrame;
-                        this.structuralFrame = structuralFrame;
+                        this.groupTrack.formAnimCount = 0;
                         this.headerPanel.paintCount = 0;
                         this.headerPanel.repaintCount = 0;
                         this.graphEditor.paintCount = 0;
@@ -806,10 +690,9 @@ final class AnimationBakingFixtureHostTest {
                         if (this.viewportPanel.a != null) {
                             this.viewportPanel.a.repaintCount = 0;
                         }
-                        this.modelTrack.initTracks(paramCount);
                     }
 
-                    public void executePhysicsBakeLoop() {
+                    public void executeBakeLoop() {
                         bakedKeyframes = new double[frames * paramCount];
                         float[] velocity = new float[paramCount];
                         float[] position = new float[paramCount];
@@ -819,8 +702,10 @@ final class AnimationBakingFixtureHostTest {
                             if (cancelAtFrame >= 0 && frame == cancelAtFrame) {
                                 throw new CancellationException("User cancelled baking at frame " + frame);
                             }
+                            if (formAnimFrame >= 0 && frame == formAnimFrame) {
+                                groupTrack.updateTrackInstance_testImpl_forFA();
+                            }
                             for (int p = 0; p < paramCount; p++) {
-                                // Exact IEEE-754 float substep order matching PhysicsAccelerationTarget contract.
                                 float pos = position[p];
                                 float vel = velocity[p];
                                 float targetInput = (float) Math.sin((frame + p) * 0.05d);
@@ -831,47 +716,7 @@ final class AnimationBakingFixtureHostTest {
                                 }
                                 position[p] = pos;
                                 velocity[p] = vel;
-
-                                String paramId = modelTrack.paramIds.get(p);
-                                Object track = modelTrack.findParameterTrack(paramId);
-                                Object curve = modelTrack.findCurveBuilder(track);
-                                if (curve == null) {
-                                    throw new IllegalStateException("Missing curve builder for " + paramId);
-                                }
                                 bakedKeyframes[frame * paramCount + p] = (double) pos;
-                            }
-                            headerPanel.paint_exe(null);
-                            graphEditor.paint_exe(null);
-                            viewportPanel.display();
-                        }
-                    }
-
-                    public void updateSceneForBake() {
-                        bakedKeyframes = new double[frames * paramCount];
-                        double[] params = new double[paramCount];
-                        long structuralVersion = 1L;
-
-                        for (int frame = 0; frame < frames; frame++) {
-                            if (frame == structuralFrame) {
-                                structuralVersion++;
-                            }
-                            boolean formAnim = (frame == formAnimFrame);
-                            if (formAnim) {
-                                groupTrack.updateTrackInstance_testImpl_forFA();
-                            }
-                            // Only 4 animated parameters change per frame; the rest stay constant.
-                            for (int p = 0; p < Math.min(4, paramCount); p++) {
-                                params[p] = Math.sin((frame + 1) * 0.1d + p);
-                            }
-                            double[] evaluated = modelTrack.evaluateFrame(params, structuralVersion, formAnim);
-                            for (int p = 0; p < paramCount; p++) {
-                                String paramId = modelTrack.paramIds.get(p);
-                                Object track = modelTrack.findParameterTrack(paramId);
-                                Object curve = modelTrack.findCurveBuilder(track);
-                                if (curve == null) {
-                                    throw new IllegalStateException("Missing curve builder for " + paramId);
-                                }
-                                bakedKeyframes[frame * paramCount + p] = evaluated[p];
                             }
                             headerPanel.paint_exe(null);
                             graphEditor.paint_exe(null);

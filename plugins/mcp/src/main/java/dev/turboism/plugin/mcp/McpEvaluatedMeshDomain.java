@@ -56,16 +56,18 @@ final class McpEvaluatedMeshDomain {
                     authoringId = text(args.get("authoringSnapshotId"));
             var initial = context.get();
             if (!text(args.get("documentId")).equals(initial.binding().get("documentId"))
-                    || !text(args.get("modelId")).equals(initial.binding().get("modelId"))) throw new Stale();
+                    || !text(args.get("modelId")).equals(initial.binding().get("modelId")))
+                throw new McpDomainSupport.Stale();
             var authoring = snapshots.get(authoringId, session);
             if (!authoring.kind().equals("art_mesh")
                     || !authoring.objectId().equals(id)
                     || !authoring.binding().equals(initial.binding())
-                    || !(authoring.nativeSnapshot() instanceof ArtMeshAuthoringSnapshot stored)) throw new Stale();
+                    || !(authoring.nativeSnapshot() instanceof ArtMeshAuthoringSnapshot stored))
+                throw new McpDomainSupport.Stale();
             int offset = index(args.getOrDefault("offset", 0), Integer.MAX_VALUE),
                     limit = index(args.getOrDefault("limit", 128), 512);
             if (limit < 1) throw new IllegalArgumentException();
-            verifyAuthoring(initial, authoring);
+            McpStoredSnapshotVerification.verify(authoring, initial, context);
             McpAuthoringSnapshotStore.Entry sampled;
             if (args.containsKey("snapshotId")) {
                 sampled = snapshots.get(text(args.get("snapshotId")), session);
@@ -73,7 +75,8 @@ final class McpEvaluatedMeshDomain {
                         || !sampled.objectId().equals(id)
                         || !sampled.sourceGuid().equals(authoring.sourceGuid())
                         || !sampled.binding().equals(initial.binding())
-                        || !authoringId.equals(sampled.rows().get(0).get("authoringSnapshotId"))) throw new Stale();
+                        || !authoringId.equals(sampled.rows().get(0).get("authoringSnapshotId")))
+                    throw new McpDomainSupport.Stale();
             } else {
                 if (offset != 0) throw new IllegalArgumentException();
                 var nativeSample =
@@ -81,10 +84,11 @@ final class McpEvaluatedMeshDomain {
                 validate(nativeSample, id, stored);
                 var rows = project(nativeSample, authoringId);
                 if (!nativeSample.equals(
-                        initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot())) throw new Stale();
-                verifyAuthoring(initial, authoring);
+                        initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot()))
+                    throw new McpDomainSupport.Stale();
+                McpStoredSnapshotVerification.verify(authoring, initial, context);
                 int bytes = Json.stringify(rows).getBytes(StandardCharsets.UTF_8).length;
-                if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new Budget();
+                if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new McpDomainSupport.Budget();
                 sampled = snapshots.put(
                         session,
                         initial.binding(),
@@ -96,12 +100,14 @@ final class McpEvaluatedMeshDomain {
                         bytes,
                         authoringId);
             }
-            if (!(sampled.nativeSnapshot() instanceof ArtMeshEvaluationSnapshot nativeSample)) throw new Stale();
+            if (!(sampled.nativeSnapshot() instanceof ArtMeshEvaluationSnapshot nativeSample))
+                throw new McpDomainSupport.Stale();
             validate(nativeSample, id, stored);
             // Each page is from one immutable sample; a changed native sample/pose rejects further pages.
             if (!nativeSample.equals(
-                    initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot())) throw new Stale();
-            verifyAuthoring(initial, authoring);
+                    initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot()))
+                throw new McpDomainSupport.Stale();
+            McpStoredSnapshotVerification.verify(authoring, initial, context);
             if (offset > sampled.rows().size()) throw new IllegalArgumentException();
             int end = offset + Math.min(limit, sampled.rows().size() - offset);
             Map<String, Object> output;
@@ -123,7 +129,7 @@ final class McpEvaluatedMeshDomain {
                 value.put("nextOffset", end < sampled.rows().size() ? end : null);
                 output = value;
                 if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length <= 240 * 1024) break;
-                if (end - offset <= 1) throw new Budget();
+                if (end - offset <= 1) throw new McpDomainSupport.Budget();
                 end = offset + (end - offset) / 2;
             }
             return envelope(output);
@@ -141,34 +147,17 @@ final class McpEvaluatedMeshDomain {
         }
     }
 
-    private void verifyAuthoring(McpStoredAuthoringDomain.Context initial, McpAuthoringSnapshotStore.Entry expected) {
-        var now = context.get();
-        if (!initial.binding().equals(now.binding())) throw new Stale();
-        var drawable = now.model().drawables().find(new ArtMeshId(expected.objectId()));
-        if (!expected.nativeSnapshot().equals(drawable.authoringSnapshot())) throw new Stale();
-        var parent = expected.rows().stream()
-                .filter(r -> "parent_space".equals(r.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
-        if (!Objects.equals(
-                        parent.get("parentPartId"),
-                        drawable.parentPartId().map(v -> v.value()).orElse(null))
-                || !Objects.equals(
-                        parent.get("parentDeformerId"),
-                        drawable.parentDeformerId().map(v -> v.value()).orElse(null))) throw new Stale();
-        if (!initial.binding().equals(context.get().binding())) throw new Stale();
-    }
-
     private static void validate(ArtMeshEvaluationSnapshot sample, String id, ArtMeshAuthoringSnapshot authoring) {
         if (!sample.artMeshId().value().equals(id) || !sample.sourceGuid().equals(authoring.sourceGuid()))
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         if (sample.liveParameters().parameters().size() > MAX_PARAMETERS
-                || sample.consumedParameters().parameters().size() > MAX_PARAMETERS) throw new Budget();
+                || sample.consumedParameters().parameters().size() > MAX_PARAMETERS)
+            throw new McpDomainSupport.Budget();
         if (sample.calculatedForm().isPresent()) {
             var form = sample.calculatedForm().get();
-            if (form.positions().size() > MAX_POINTS) throw new Budget();
+            if (form.positions().size() > MAX_POINTS) throw new McpDomainSupport.Budget();
             if (form.positions().size()
-                    != authoring.sourceGeometry().positions().size()) throw new Stale();
+                    != authoring.sourceGeometry().positions().size()) throw new McpDomainSupport.Stale();
             text(form.coordinateType());
         }
         for (var state : List.of(sample.liveParameters(), sample.consumedParameters()))
@@ -268,18 +257,6 @@ final class McpEvaluatedMeshDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_FAILED";
+        return McpDomainSupport.errorCode(e, "READ_FAILED");
     }
-
-    private static final class Stale extends IllegalStateException {}
-
-    private static final class Budget extends IllegalArgumentException {}
 }

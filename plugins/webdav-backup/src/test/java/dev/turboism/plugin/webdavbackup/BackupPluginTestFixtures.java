@@ -53,7 +53,7 @@ final class BackupPluginTestFixtures {
             this(logger, registry, bus, null, null);
         }
 
-        private FakeContext(
+        FakeContext(
                 final RecordingPluginLogger logger,
                 final GatedRegistry registry,
                 final RecordingEventBus bus,
@@ -222,7 +222,7 @@ final class BackupPluginTestFixtures {
     }
 
     /** Registry whose registerSchema completes only when the test says so. */
-    static final class GatedRegistry extends InMemoryConfigRegistry {
+    static class GatedRegistry extends InMemoryConfigRegistry {
         final CompletableFuture<Void> gate = new CompletableFuture<>();
 
         /** When set, every typed read reports an unavailable store instead of a value. */

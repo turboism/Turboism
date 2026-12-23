@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Audit GitHub Actions workflows for unpinned runners, non-SHA tags, and blocked Node 20 SHAs."""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+BLOCKED_NODE20_SHAS: dict[str, str] = {
+    "0057852bfaa89a56745cba8c7296529d2fc39830": (
+        "actions/cache (Node 20 v4) -> upgrade to "
+        "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0"
+    ),
+    "0400d5f644dc74513175e3cd8d07132dd4860809": (
+        "actions/cache (Node 20 v4) -> upgrade to "
+        "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0"
+    ),
+    "ea165f8d65b6e75b540449e92b4886f43607fa02": (
+        "actions/upload-artifact (Node 20 v4) -> upgrade to "
+        "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2"
+    ),
+    "634f93cb2916e3fdff6788551b99b062d0335ce0": (
+        "actions/download-artifact (Node 20 v5) -> upgrade to "
+        "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2"
+    ),
+    "d3f86a106a0bac45b974a628896c90dbdf5c8093": (
+        "actions/download-artifact (Node 20 v4) -> upgrade to "
+        "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2"
+    ),
+    "11bd71901bbe5b1630ceea73d27597364c9af683": (
+        "actions/checkout (Node 20 v4) -> upgrade to "
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
+    ),
+    "11d5960a326750d5838078e36cf38b85af677262": (
+        "actions/checkout (Node 20 v4) -> upgrade to "
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
+    ),
+    "49933ea5288caeca8642d1e84afbd3f7d6820020": (
+        "actions/setup-node (Node 20 v4) -> upgrade to "
+        "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0"
+    ),
+    "a26af69be951a213d495a4c3e4e4022e16d87065": (
+        "actions/setup-python (Node 20 v5) -> upgrade to "
+        "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0"
+    ),
+}
+
+RUN_BLOCK_RE = re.compile(r"^(\s*(?:-\s+)?)run\s*:\s*([|>](?:[+-]\d*|\d*[+-]?)?)(?:\s+#.*)?$")
+RUNS_ON_RE = re.compile(r"^(\s*(?:-\s+)?)runs-on\s*:(.*)$")
+MATRIX_RUNNER_RE = re.compile(r"^(\s*(?:-\s+)?)runner\s*:(.*)$")
+USES_RE = re.compile(r"^(\s*(?:-\s+)?)uses\s*:(.*)$")
+LATEST_RUNNER_RE = re.compile(r"\b[A-Za-z0-9._-]+-latest\b", re.IGNORECASE)
+FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def strip_inline_comment(value: str) -> str:
+    """Remove an unquoted YAML inline `#` comment."""
+    in_single = False
+    in_double = False
+    for index, ch in enumerate(value):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            if index == 0 or value[index - 1].isspace():
+                return value[:index].strip()
+    return value.strip()
+
+
+def unquote(value: str) -> str:
+    cleaned = value.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
+        return cleaned[1:-1].strip()
+    return cleaned
+
+
+def audit_workflow_text(text: str, display_path: str) -> list[str]:
+    """Audit a single workflow YAML document and return a list of violation messages."""
+    violations: list[str] = []
+    lines = text.splitlines()
+    index = 0
+    total = len(lines)
+
+    while index < total:
+        raw = lines[index]
+        stripped = raw.lstrip()
+        if not stripped or stripped.startswith("#"):
+            index += 1
+            continue
+
+        # Skip indented block scalars for `run: |` / `run: >` so shell code never false-positives.
+        run_block = RUN_BLOCK_RE.match(raw)
+        if run_block:
+            key_indent = len(run_block.group(1))
+            index += 1
+            while index < total:
+                block_line = lines[index]
+                if not block_line.strip():
+                    index += 1
+                    continue
+                if len(block_line) - len(block_line.lstrip()) <= key_indent:
+                    break
+                index += 1
+            continue
+
+        runs_on_match = RUNS_ON_RE.match(raw)
+        if runs_on_match:
+            key_indent = len(runs_on_match.group(1))
+            value = strip_inline_comment(runs_on_match.group(2))
+            if value:
+                for latest in LATEST_RUNNER_RE.findall(value):
+                    violations.append(
+                        f"{display_path}:{index + 1}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
+                    )
+                index += 1
+            else:
+                # Multi-line YAML sequence under `runs-on:`
+                index += 1
+                while index < total:
+                    seq_line = lines[index]
+                    seq_stripped = seq_line.lstrip()
+                    if not seq_stripped or seq_stripped.startswith("#"):
+                        index += 1
+                        continue
+                    if len(seq_line) - len(seq_stripped) <= key_indent:
+                        break
+                    seq_val = strip_inline_comment(seq_stripped.lstrip("-").strip())
+                    for latest in LATEST_RUNNER_RE.findall(seq_val):
+                        violations.append(
+                            f"{display_path}:{index + 1}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
+                        )
+                    index += 1
+            continue
+
+        matrix_runner_match = MATRIX_RUNNER_RE.match(raw)
+        if matrix_runner_match:
+            value = strip_inline_comment(matrix_runner_match.group(2))
+            for latest in LATEST_RUNNER_RE.findall(value):
+                violations.append(
+                    f"{display_path}:{index + 1}: unpinned runner '{latest}' in matrix runner definition"
+                )
+            index += 1
+            continue
+
+        uses_match = USES_RE.match(raw)
+        if uses_match:
+            ref = unquote(strip_inline_comment(uses_match.group(2)))
+            if ref and not ref.startswith("./"):
+                if "@" not in ref:
+                    violations.append(
+                        f"{display_path}:{index + 1}: unpinned action reference '{ref}' (must pin a 40-character commit SHA)"
+                    )
+                else:
+                    action_name, pin = ref.rsplit("@", 1)
+                    if not FULL_SHA_RE.match(pin):
+                        violations.append(
+                            f"{display_path}:{index + 1}: non-SHA tag '{pin}' in uses '{ref}' (must pin a 40-character commit SHA)"
+                        )
+                    elif pin.lower() in BLOCKED_NODE20_SHAS:
+                        detail = BLOCKED_NODE20_SHAS[pin.lower()]
+                        violations.append(
+                            f"{display_path}:{index + 1}: blocked Node 20 action SHA '{action_name}@{pin}' ({detail})"
+                        )
+            index += 1
+            continue
+
+        index += 1
+
+    return violations
+
+
+def collect_workflow_files(workflows_dir: Path) -> list[Path]:
+    if not workflows_dir.is_dir():
+        return []
+    files = list(workflows_dir.glob("*.yml")) + list(workflows_dir.glob("*.yaml"))
+    return sorted(set(files))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Audit GitHub Actions workflows for unpinned runners, non-SHA tags, and blocked Node 20 SHAs."
+    )
+    parser.add_argument(
+        "--workflows-dir",
+        type=Path,
+        default=None,
+        help="Path to the .github/workflows directory (defaults to <repo>/.github/workflows).",
+    )
+    parser.add_argument(
+        "paths",
+        nargs="*",
+        type=Path,
+        help="Optional explicit workflow files or directories to audit.",
+    )
+    args = parser.parse_args(argv)
+
+    repo_root = Path(__file__).resolve().parent.parent
+    files: list[Path] = []
+    if args.paths:
+        for path in args.paths:
+            if path.is_dir():
+                files.extend(collect_workflow_files(path))
+            elif path.is_file():
+                files.append(path)
+            else:
+                print(f"ERROR: path does not exist: {path}", file=sys.stderr)
+                return 1
+        files = sorted(set(files))
+    else:
+        workflows_dir = args.workflows_dir or (repo_root / ".github" / "workflows")
+        files = collect_workflow_files(workflows_dir)
+
+    if not files:
+        print("ERROR: no workflow files found to audit.", file=sys.stderr)
+        return 1
+
+    all_violations: list[str] = []
+    for wf_path in files:
+        try:
+            display = wf_path.resolve().relative_to(repo_root).as_posix()
+        except ValueError:
+            display = str(wf_path)
+        all_violations.extend(audit_workflow_text(wf_path.read_text(encoding="utf-8"), display))
+
+    if all_violations:
+        print("Workflow audit failed:", file=sys.stderr)
+        for violation in all_violations:
+            print(f"  - {violation}", file=sys.stderr)
+        return 1
+
+    print(f"OK: audited {len(files)} workflow file(s) with 0 violations.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

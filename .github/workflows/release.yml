@@ -129,7 +129,7 @@ jobs:
         # or corrupt boundary falls back to a full scan. The key carries the commit
         # and run identity because cache keys are immutable: a key built only from
         # the rules hash would keep returning the first boundary forever.
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/remote-hygiene-boundary.json
           key: remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -175,7 +175,7 @@ jobs:
           cache: gradle
 
       - name: Restore Gradle build and SDK reference caches
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/build-cache-1
@@ -332,7 +332,7 @@ jobs:
         # after it re-packages the documents into the ZIP/installer, so the promotion workflow keeps
         # downloading one unchanged name and still never rebuilds. Nightly is never signed.
         if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED != 'true' || needs.preflight.outputs.channel == 'nightly'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -349,7 +349,7 @@ jobs:
 
       - name: Upload the signable payload for the protected signing job
         if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true' && needs.preflight.outputs.channel != 'nightly'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -455,7 +455,7 @@ jobs:
           cache: gradle
 
       - name: Restore Gradle build and SDK reference caches
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/build-cache-1
@@ -561,7 +561,7 @@ jobs:
 
       - name: Upload verified candidate payload
         if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -577,7 +577,7 @@ jobs:
 
       - name: Upload the signable payload for the protected signing job
         if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -658,7 +658,7 @@ jobs:
           java-version: '17'
 
       - name: Download verified release candidate payload
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-candidate
@@ -744,7 +744,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ needs.allocate-build.outputs.run_attempt }}
           path: build/nightly-candidate

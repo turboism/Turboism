@@ -62,7 +62,12 @@ val checkSdkApiCurrent by
             "Verifies the public SDK surface matches the reviewed current snapshot and keeps the plugin-consumer guard."
         dependsOn(generateSdkApiReport)
         inputs.files(sdkApiCurrent, sdkApiCurrentReport, sdkApiHelperFiles, sdkNoPluginConsumerList)
-        inputs.files(fileTree("plugins") { include("*/src/main/java/**/*.java") })
+        inputs.files(
+            fileTree("plugins") {
+                include("*/src/main/java/**/*.java")
+                include("shared/*/src/main/java/**/*.java")
+            }
+        )
         workingDir(rootDir)
         commandLine(
             "python3",

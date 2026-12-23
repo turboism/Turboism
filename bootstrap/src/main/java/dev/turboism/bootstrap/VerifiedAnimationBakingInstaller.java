@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Verified admission, bytecode weaving, bridge lifecycle, and restoration for animation baking
@@ -34,16 +33,10 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
 
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
 
-    static final int EXPECTED_OWNERS = 7;
+    static final int EXPECTED_OWNERS = 5;
 
     private static final String FEATURE_NAME = "animation baking";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("animation baking");
-    private static final Set<String> REQUIRED_OWNERS = Set.of(
-            AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER,
-            AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER,
-            AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER,
-            AnimationBakingTarget.GRAPH_EDITOR_OWNER,
-            AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER);
 
     private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
             ReviewedTargetContractSupport.candidates(
@@ -59,19 +52,34 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
                                     target.bakeMotionSyncMethod(),
                                     AnimationBakingTarget.BAKE_COMMAND_DESCRIPTOR),
                             new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER,
+                                    AnimationBakingTarget.UPDATE_TRACK_GROUP_FOR_FA_METHOD,
+                                    updateTrackInstanceForFaDescriptor(target)),
+                            new ReviewedHostContract.MethodSignatureSpec(
                                     AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER,
                                     AnimationBakingTarget.PAINT_EXE_METHOD,
                                     AnimationAccelerationTarget.paintExeDescriptor()),
                             new ReviewedHostContract.MethodSignatureSpec(
                                     AnimationBakingTarget.GRAPH_EDITOR_OWNER,
                                     AnimationBakingTarget.PAINT_EXE_METHOD,
-                                    AnimationAccelerationTarget.paintExeDescriptor())),
+                                    AnimationAccelerationTarget.paintExeDescriptor()),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER,
+                                    target.viewportDisplayMethod(),
+                                    EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR)),
                     target -> List.of(
                             target.bakePhysicsMethod(),
                             target.bakeMotionSyncMethod(),
-                            target.sceneBakeMethod(),
+                            updateTrackInstanceForFaDescriptor(target),
                             target.viewportDisplayMethod(),
                             target.targetClasses()));
+
+    private static String updateTrackInstanceForFaDescriptor(final AnimationBakingTarget target) {
+        return AnimationAccelerationTarget.forReviewedVersion(target.version())
+                .orElseThrow(() -> new IllegalStateException(
+                        "missing animation acceleration contract for reviewed Cubism " + target.version()))
+                .updateTrackInstanceForFaDescriptor();
+    }
 
     private final InstallContext context;
     private final VerifiedHookHandle<AnimationBakingTarget> handle =
@@ -137,18 +145,9 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
         }
         final AnimationBakingTransformer transformer = new AnimationBakingTransformer(
                 source.loader(), source.artifact(), references, target, buildComposedShapes(references, target));
-        for (final String requiredOwner : REQUIRED_OWNERS) {
-            if (!transformer.expectsRewriteFor(requiredOwner)) {
-                throw new IllegalStateException(
-                        "animation baking mandatory owner lacks eligible methods: " + requiredOwner);
-            }
-        }
         final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
         for (int index = 0; index < loadedClasses.size(); index++) {
             final String internalName = owners.get(index);
-            if (!transformer.expectsRewriteFor(internalName)) {
-                continue;
-            }
             final Class<?> loaded = loadedClasses.get(index);
             weaveTargets.add(WeaveTarget.single(
                     loaded, transformer, 1, () -> transformer.matchesFor(internalName), transformer::failure));
