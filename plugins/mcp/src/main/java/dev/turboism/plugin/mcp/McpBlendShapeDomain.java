@@ -28,6 +28,10 @@ final class McpBlendShapeDomain {
     private static final String LABEL = "MCP author blend shapes";
     private static final String MODE_DELTA = "DELTA";
     private static final String MODE_TARGET = "TARGET";
+    private static final String ACTION_UPSERT = "upsert";
+    private static final String ACTION_DELETE_KEY = "delete_key";
+    private static final String ACTION_UNBIND = "unbind";
+    private static final String ACTION_MOVE_KEY = "move_key";
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -166,6 +170,9 @@ final class McpBlendShapeDomain {
     private static Map<String, List<Float>> collectPlannedKeys(final List<Map<String, Object>> ops) {
         final Map<String, List<Float>> map = new LinkedHashMap<>();
         for (Map<String, Object> op : ops) {
+            if (!ACTION_UPSERT.equals(actionOf(op))) {
+                continue;
+            }
             final ParameterBindingTarget target = targetOf(op);
             final String paramId = McpDomainSupport.text(op.get("parameterId"), ID_LIMIT);
             final String pairKey = pairKey(target, paramId);
@@ -188,6 +195,17 @@ final class McpBlendShapeDomain {
         return map;
     }
 
+    private static String actionOf(final Map<String, Object> op) {
+        if (!op.containsKey("action")) {
+            return ACTION_UPSERT;
+        }
+        final String action = McpDomainSupport.text(op.get("action"), 32);
+        return switch (action) {
+            case ACTION_UPSERT, ACTION_DELETE_KEY, ACTION_UNBIND, ACTION_MOVE_KEY -> action;
+            default -> throw new IllegalArgumentException("Unsupported BlendShape action: " + action);
+        };
+    }
+
     private static String pairKey(final ParameterBindingTarget target, final String paramId) {
         return target.type().name() + ":" + target.id() + ":" + paramId;
     }
@@ -201,6 +219,26 @@ final class McpBlendShapeDomain {
             throw new IllegalArgumentException("Parameter is not a BLEND_SHAPE parameter: " + paramId.value());
         }
         final BlendShapeOperations blend = model.parameterBindings(paramId).blendShapes(target);
+        final String action = actionOf(op);
+        if (ACTION_DELETE_KEY.equals(action)) {
+            if (!op.containsKey("key")) {
+                throw new IllegalArgumentException("delete_key requires key");
+            }
+            blend.deleteKey(McpBlendShapeValues.number(op.get("key")));
+            return;
+        }
+        if (ACTION_UNBIND.equals(action)) {
+            blend.unbind();
+            return;
+        }
+        if (ACTION_MOVE_KEY.equals(action)) {
+            if (!op.containsKey("fromKey") || !op.containsKey("toKey")) {
+                throw new IllegalArgumentException("move_key requires fromKey and toKey");
+            }
+            blend.moveKey(McpBlendShapeValues.number(op.get("fromKey")), McpBlendShapeValues.number(op.get("toKey")));
+            return;
+        }
+
         Snapshot snapshot = blend.snapshot();
         final String paramGuid = parameter.guid();
 
@@ -253,6 +291,15 @@ final class McpBlendShapeDomain {
                 }
                 blend.writeOpacity(targetKey, opacity);
             }
+            if (op.containsKey("drawOrder")) {
+                blend.writeDrawOrder(targetKey, McpBlendShapeValues.drawOrder(op.get("drawOrder")));
+            }
+            if (op.containsKey("multiplyColor")) {
+                blend.writeMultiplyColor(targetKey, McpBlendShapeValues.color(op.get("multiplyColor")));
+            }
+            if (op.containsKey("screenColor")) {
+                blend.writeScreenColor(targetKey, McpBlendShapeValues.color(op.get("screenColor")));
+            }
         }
         if (op.containsKey("weightLimits")) {
             blend.setWeightLimits(McpBlendShapeValues.limits(op.get("weightLimits")));
@@ -304,6 +351,10 @@ final class McpBlendShapeDomain {
                 model.parameterBindings(blendParams.get(0).id()).blendShapes(target);
         final Snapshot shared = firstOps.snapshot();
         final Map<String, Float> opacities = safeOpacities(firstOps);
+        final Map<String, Integer> drawOrders =
+                target.type() == ParameterBindingTargetType.ART_MESH ? safeDrawOrders(firstOps) : Map.of();
+        final Map<String, Color> multiplyColors = safeMultiplyColors(firstOps);
+        final Map<String, Color> screenColors = safeScreenColors(firstOps);
         final Map<String, List<Key>> keysByParamGuid = new LinkedHashMap<>();
         for (Key key : shared.keys()) {
             keysByParamGuid
@@ -311,9 +362,19 @@ final class McpBlendShapeDomain {
                     .add(key);
         }
 
+        final String baseGuid = shared.base().formGuid();
         final LinkedHashMap<String, Object> baseMap = new LinkedHashMap<>();
-        baseMap.put("formGuid", shared.base().formGuid());
-        baseMap.put("opacity", opacities.getOrDefault(shared.base().formGuid(), MAX_OPACITY));
+        baseMap.put("formGuid", baseGuid);
+        baseMap.put("opacity", opacities.getOrDefault(baseGuid, MAX_OPACITY));
+        if (drawOrders.containsKey(baseGuid)) {
+            baseMap.put("drawOrder", drawOrders.get(baseGuid));
+        }
+        if (multiplyColors.containsKey(baseGuid)) {
+            baseMap.put("multiplyColor", McpBlendShapeValues.color(multiplyColors.get(baseGuid)));
+        }
+        if (screenColors.containsKey(baseGuid)) {
+            baseMap.put("screenColor", McpBlendShapeValues.color(screenColors.get(baseGuid)));
+        }
         if (includeGeometry) {
             baseMap.put("geometry", McpBlendShapeValues.form(shared.base()).get("geometry"));
         }
@@ -332,10 +393,20 @@ final class McpBlendShapeDomain {
                             .weightLimits();
             final List<Map<String, Object>> keyRows = new ArrayList<>(boundKeys.size());
             for (Key k : boundKeys) {
+                final String formGuid = k.form().formGuid();
                 final LinkedHashMap<String, Object> entry = new LinkedHashMap<>();
                 entry.put("key", k.value());
-                entry.put("formGuid", k.form().formGuid());
-                entry.put("opacity", opacities.getOrDefault(k.form().formGuid(), MAX_OPACITY));
+                entry.put("formGuid", formGuid);
+                entry.put("opacity", opacities.getOrDefault(formGuid, MAX_OPACITY));
+                if (drawOrders.containsKey(formGuid)) {
+                    entry.put("drawOrder", drawOrders.get(formGuid));
+                }
+                if (multiplyColors.containsKey(formGuid)) {
+                    entry.put("multiplyColor", McpBlendShapeValues.color(multiplyColors.get(formGuid)));
+                }
+                if (screenColors.containsKey(formGuid)) {
+                    entry.put("screenColor", McpBlendShapeValues.color(screenColors.get(formGuid)));
+                }
                 if (includeGeometry) {
                     entry.put("geometry", McpBlendShapeValues.form(k.form()).get("geometry"));
                 }
@@ -364,6 +435,30 @@ final class McpBlendShapeDomain {
     private static Map<String, Float> safeOpacities(final BlendShapeOperations ops) {
         try {
             return ops.formOpacities();
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static Map<String, Integer> safeDrawOrders(final BlendShapeOperations ops) {
+        try {
+            return ops.formDrawOrders();
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static Map<String, Color> safeMultiplyColors(final BlendShapeOperations ops) {
+        try {
+            return ops.formMultiplyColors();
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static Map<String, Color> safeScreenColors(final BlendShapeOperations ops) {
+        try {
+            return ops.formScreenColors();
         } catch (RuntimeException ignored) {
             return Map.of();
         }
