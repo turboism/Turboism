@@ -95,7 +95,7 @@ jobs:
         # Same boundary cache as the candidate build; tips are content-addressed
         # SHAs, so reusing a newer verified boundary for an older candidate SHA
         # only skips commits already covered by a past clean scan.
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/remote-hygiene-boundary.json
           key: remote-hygiene-boundary-v1-${{ hashFiles('release-tools/scripts/check_remote_hygiene.py') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -107,7 +107,7 @@ jobs:
         run: python3 release-tools/scripts/check_remote_hygiene.py -C release-source --all --boundary-file "$RUNNER_TEMP/remote-hygiene-boundary.json"
 
       - name: Download verified candidate payload
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ steps.source.outputs.artifact_name }}
           path: build/github-release-fallback/candidate
