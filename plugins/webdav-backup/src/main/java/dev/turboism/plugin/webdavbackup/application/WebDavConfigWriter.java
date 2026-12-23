@@ -1,16 +1,13 @@
 package dev.turboism.plugin.webdavbackup.application;
 
+import dev.turboism.plugin.settingsbinding.ConfigRevisionBridge;
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
-import dev.turboism.sdk.config.ConfigError;
-import dev.turboism.sdk.config.ConfigErrorCode;
 import dev.turboism.sdk.config.ConfigKey;
-import dev.turboism.sdk.config.ConfigReadResult;
-import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Revision-chained reader/writer for {@link WebDavConfigSchema} used by both
@@ -28,7 +25,6 @@ public final class WebDavConfigWriter {
     public static final int MAX_URL_LENGTH = 512;
     public static final int MAX_USERNAME_LENGTH = 256;
     public static final int MAX_PASSWORD_LENGTH = 512;
-    private static final long IO_TIMEOUT_MILLIS = 1_500L;
 
     /** Explicit intent for updating the stored password key. */
     public enum PasswordUpdate {
@@ -37,47 +33,20 @@ public final class WebDavConfigWriter {
         REPLACE
     }
 
-    private final PluginConfigRegistry registry;
-    private long revision;
+    private final ConfigRevisionBridge bridge;
 
     public WebDavConfigWriter(final PluginConfigRegistry registry) {
-        this.registry = Objects.requireNonNull(registry, "registry");
+        this.bridge = new ConfigRevisionBridge(Objects.requireNonNull(registry, "registry"));
     }
 
     /** Reads a single typed key from the registry, falling back to its default. */
     public synchronized <T> T read(final ConfigKey<T> key) {
-        try {
-            final ConfigReadResult<T> result =
-                    registry.read(key).toCompletableFuture().get(IO_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-            if (result != null && result.value() != null) {
-                revision = result.value().revision();
-                return result.value().value() != null ? result.value().value() : key.defaultValue();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (Exception ignored) {
-            // Fall back to schema default when config read is unavailable.
-        }
-        return key.defaultValue();
+        return bridge.read(key);
     }
 
     /** Writes a single typed key with one automatic retry on revision conflict. */
     public synchronized <T> boolean write(final ConfigKey<T> key, final T value) {
-        ConfigWriteResult result = writeOnce(key, value);
-        if (result != null
-                && !result.written()
-                && result.error()
-                        .map(ConfigError::code)
-                        .filter(ConfigErrorCode.REVISION_CONFLICT::equals)
-                        .isPresent()) {
-            read(key);
-            result = writeOnce(key, value);
-        }
-        if (result != null && result.written()) {
-            revision = result.revision();
-            return true;
-        }
-        return false;
+        return bridge.write(key, value);
     }
 
     /**
@@ -156,18 +125,26 @@ public final class WebDavConfigWriter {
         return ok;
     }
 
-    /** True when {@code raw} is an http(s) endpoint without embedded credentials. */
+    /** True when {@code raw} is an http(s) endpoint with a non-blank host and no embedded credentials. */
     public static boolean isSupportedUrl(final String raw) {
+        return isSupportedUrl(raw, true);
+    }
+
+    /**
+     * True when {@code raw} is an http(s) endpoint without embedded credentials, optionally
+     * requiring a non-blank host.
+     */
+    static boolean isSupportedUrl(final String raw, final boolean requireHost) {
         if (raw == null || raw.isBlank()) {
             return false;
         }
         try {
             final URI uri = URI.create(raw.strip());
             final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-            return ("http".equals(scheme) || "https".equals(scheme))
-                    && uri.getHost() != null
-                    && !uri.getHost().isBlank()
-                    && uri.getUserInfo() == null;
+            final boolean supportedScheme = "http".equals(scheme) || "https".equals(scheme);
+            final boolean validHost =
+                    !requireHost || (uri.getHost() != null && !uri.getHost().isBlank());
+            return supportedScheme && validHost && uri.getUserInfo() == null;
         } catch (IllegalArgumentException invalid) {
             return false;
         }
@@ -185,20 +162,12 @@ public final class WebDavConfigWriter {
 
     /** Parses an integer within {@code [min, max]}, returning {@code null} when invalid. */
     public static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final int parsed = Integer.parseInt(raw.strip());
-            return (parsed >= min && parsed <= max) ? parsed : null;
-        } catch (NumberFormatException invalid) {
-            return null;
-        }
+        return SettingsContributionSupport.parseBoundedIntOrNull(raw, min, max);
     }
 
     /** Truncates {@code raw} to at most {@code maxLength} characters. */
     public static String clampString(final String raw, final int maxLength) {
-        return raw.length() > maxLength ? raw.substring(0, maxLength) : raw;
+        return SettingsContributionSupport.clampString(raw, maxLength);
     }
 
     private static int clampInt(final Integer value, final int min, final int max, final int fallback) {
@@ -216,19 +185,6 @@ public final class WebDavConfigWriter {
             return WebDavConfig.RemoteTrigger.valueOf(value);
         } catch (IllegalArgumentException unknown) {
             return WebDavConfig.RemoteTrigger.SAVE_TRIGGERED;
-        }
-    }
-
-    private <T> ConfigWriteResult writeOnce(final ConfigKey<T> key, final T value) {
-        try {
-            return registry.write(key, value, revision)
-                    .toCompletableFuture()
-                    .get(IO_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception ignored) {
-            return null;
         }
     }
 }
