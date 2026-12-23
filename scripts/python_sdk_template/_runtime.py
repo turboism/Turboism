@@ -28,10 +28,12 @@ import threading
 import traceback
 import types
 import weakref
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Generic, TypeVar
+
+_T = TypeVar("_T")
 
 PROTOCOL_VERSION = 2
 MAX_FRAME_BYTES = 16 * 1024 * 1024
@@ -610,7 +612,7 @@ class SdkObject:
         return f"<{self.__class__.__name__} handle={self._handle_id}>"
 
 
-class SdkFuture:
+class SdkFuture(Generic[_T]):
     """Non-blocking handle-backed proxy for an asynchronous Java ``CompletionStage``."""
 
     def __init__(self, handle_id: int, connection: BridgeConnection) -> None:
@@ -624,7 +626,7 @@ class SdkFuture:
         self._has_error = False
         self._result: Any = None
         self._error: BaseException | None = None
-        self._callbacks: list[Callable[[SdkFuture], Any]] = []
+        self._callbacks: list[Callable[[SdkFuture[_T]], Any]] = []
 
     def done(self) -> bool:
         """Returns ``True`` if the future completed normally, failed, or was cancelled."""
@@ -636,7 +638,7 @@ class SdkFuture:
         with self._lock:
             return self._cancelled
 
-    def result(self, timeout: float | None = None) -> Any:
+    def result(self, timeout: float | None = None) -> _T:
         """Waits up to ``timeout`` seconds for completion and returns the decoded result."""
         if not self._event.wait(timeout):
             raise TimeoutError(f"SdkFuture(handle={self._handle_id}) timed out after {timeout}s")
@@ -669,7 +671,7 @@ class SdkFuture:
             )
         return cancelled
 
-    def add_done_callback(self, fn: Callable[[SdkFuture], Any]) -> None:
+    def add_done_callback(self, fn: Callable[[SdkFuture[_T]], Any]) -> None:
         """Registers a callback invoked with this ``SdkFuture`` when it completes."""
         invoke_now = False
         with self._lock:
@@ -721,11 +723,11 @@ class SdkFuture:
             with contextlib.suppress(Exception):
                 cb(self)
 
-    def __await__(self) -> Iterator[Any]:
+    def __await__(self) -> Generator[Any, None, _T]:
         loop = asyncio.get_running_loop()
-        py_fut: asyncio.Future[Any] = loop.create_future()
+        py_fut: asyncio.Future[_T] = loop.create_future()
 
-        def _resolve(sdk_fut: SdkFuture) -> None:
+        def _resolve(sdk_fut: SdkFuture[_T]) -> None:
             if py_fut.done():
                 return
             try:
@@ -1321,7 +1323,7 @@ class BridgeConnection:
         self._handle_lock = threading.Lock()
         self._handle_proxies: weakref.WeakValueDictionary[int, SdkObject] = weakref.WeakValueDictionary()
         self._future_lock = threading.Lock()
-        self._futures: dict[int, SdkFuture] = {}
+        self._futures: dict[int, SdkFuture[Any]] = {}
         self._early_future_results: dict[int, dict[str, Any]] = {}
         self._shm_ack_lock = threading.Lock()
         self._last_shm_acked_req_id = 0
@@ -1505,9 +1507,9 @@ class BridgeConnection:
     def cancel_future(self, handle_id: int) -> bool:
         return bool(self.request("FUT_CANCEL", {"h": int(handle_id)}))
 
-    def _register_or_resolve_future(self, raw: dict[str, Any]) -> SdkFuture:
+    def _register_or_resolve_future(self, raw: dict[str, Any]) -> SdkFuture[Any]:
         fid = int(raw["$fut"])
-        fut = SdkFuture(fid, self)
+        fut: SdkFuture[Any] = SdkFuture(fid, self)
         if raw.get("done"):
             if raw.get("ok"):
                 fut._complete_ok(raw.get("v"))
