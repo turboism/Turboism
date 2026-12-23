@@ -386,6 +386,79 @@ public interface CubismModel {
         throw new UnsupportedOperationException("Cubism ArtPath access is unavailable.");
     }
 
+    /**
+     * Returns the model's Eye Blink and Lip Sync parameter groups ({@code CEffectParameterGroups}).
+     *
+     * <p>These groups are separate from UI parameter palette folders ({@link #parameterGroups()}).</p>
+     *
+     * @return typed Eye Blink and Lip Sync parameter groups
+     * @throws UnsupportedOperationException when the backend does not expose verified effect parameter groups
+     */
+    @CubismEditor(from = "5.0.00")
+    default EffectParameterGroups effectParameterGroups() {
+        throw new UnsupportedOperationException("Cubism Eye Blink and Lip Sync parameter groups are unavailable.");
+    }
+
+    /**
+     * Replaces the model's Eye Blink and Lip Sync parameter groups in a single native Editor Undo step.
+     *
+     * <p>All referenced parameter IDs are validated against the active model before mutating.</p>
+     *
+     * @param spec replacement Eye Blink and Lip Sync parameter groups
+     * @return updated Eye Blink and Lip Sync parameter groups
+     * @throws IllegalArgumentException when {@code spec} is null or references an unknown parameter ID
+     * @throws UnsupportedOperationException when the backend does not expose verified effect parameter group writes
+     */
+    @CubismEditor(from = "5.0.00")
+    default EffectParameterGroups replaceEffectParameterGroups(final EffectParameterGroups.DocumentSpec spec) {
+        java.util.Objects.requireNonNull(spec, "spec");
+        throw new UnsupportedOperationException(
+                "Cubism Eye Blink and Lip Sync parameter group writing is unavailable.");
+    }
+
+    /**
+     * Returns the model's MotionSync settings ({@code CMotionSyncSettingSourceSet}).
+     *
+     * @return typed MotionSync settings projection
+     * @throws UnsupportedOperationException when the backend does not expose verified MotionSync settings
+     */
+    @CubismEditor(from = "5.1.00")
+    default MotionSyncSettings motionSyncSettings() {
+        throw new UnsupportedOperationException("Cubism MotionSync settings are unavailable.");
+    }
+
+    /**
+     * Replaces the model's MotionSync settings in a single native Editor Undo step.
+     *
+     * <p>All referenced parameter IDs are validated against the active model before mutating.</p>
+     *
+     * @param spec replacement MotionSync settings document
+     * @return updated MotionSync settings projection
+     * @throws IllegalArgumentException when {@code spec} is null or references an unknown parameter ID
+     * @throws UnsupportedOperationException when the backend does not expose verified MotionSync writes
+     */
+    @CubismEditor(from = "5.1.00")
+    default MotionSyncSettings replaceMotionSyncSettings(final MotionSyncSettings.DocumentSpec spec) {
+        java.util.Objects.requireNonNull(spec, "spec");
+        throw new UnsupportedOperationException("Cubism MotionSync settings writing is unavailable.");
+    }
+
+    /**
+     * Performs non-dialog programmatic MotionSync baking using the host's verified MotionSync analyzer
+     * and baking acceleration hooks.
+     *
+     * @param request baking request specifying setting ID, audio file, FPS, options, and optional timeline target
+     * @return baked parameter keyframes and write summary
+     * @throws IllegalArgumentException when {@code request} is null, references an unknown setting or parameter,
+     *     or specifies an invalid audio file
+     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog MotionSync baking
+     */
+    @CubismEditor(from = "5.1.00")
+    default MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.BakeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
+    }
+
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */
     void update();
 }
