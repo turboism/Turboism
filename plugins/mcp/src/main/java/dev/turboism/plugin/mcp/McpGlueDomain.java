@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
@@ -65,7 +66,7 @@ final class McpGlueDomain {
 
     private static McpVersionSupport readVersionSupport() {
         return McpVersionSupport.exact(
-                GLUE_CAPABILITY_ID,
+                "cubism.editor-model.objects.read",
                 SUPPORTED_VERSIONS,
                 List.of(
                         McpVersionSupport.OperationSupport.available(
@@ -87,7 +88,14 @@ final class McpGlueDomain {
     private static McpVersionSupport writeVersionSupport() {
         final ArrayList<McpVersionSupport.OperationSupport> operations = new ArrayList<>();
         for (String operation : List.of(
-                "set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b", "create", "delete")) {
+                "set_name",
+                "set_id",
+                "set_intensity",
+                "set_drawable_a",
+                "set_drawable_b",
+                "set_vertex_bindings",
+                "create",
+                "delete")) {
             operations.add(McpVersionSupport.OperationSupport.available(
                     operation,
                     McpOperationEffect.UNDOABLE_WRITE,
@@ -196,6 +204,7 @@ final class McpGlueDomain {
                         case "set_intensity" -> setIntensity(checked);
                         case "set_drawable_a" -> setDrawable(checked, true);
                         case "set_drawable_b" -> setDrawable(checked, false);
+                        case "set_vertex_bindings" -> setVertexBindings(checked);
                         case "create" -> create(checked);
                         case "delete" -> delete(checked);
                         default ->
@@ -204,7 +213,7 @@ final class McpGlueDomain {
                                     "NOT_APPLIED",
                                     "INVALID_ARGUMENT",
                                     "operation must be set_name, set_id, set_intensity, set_drawable_a, "
-                                            + "set_drawable_b, create, or delete",
+                                            + "set_drawable_b, set_vertex_bindings, create, or delete",
                                     null,
                                     null);
                     });
@@ -300,14 +309,30 @@ final class McpGlueDomain {
                 arguments, "set_intensity", requiredString(arguments, "id"), value -> value.setIntensity(intensity));
     }
 
+    private Map<String, Object> setVertexBindings(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "vertexBindings", "expectedState");
+        final List<GlueVertexBinding> bindings = requiredVertexBindings(arguments, "vertexBindings");
+        return mutate(
+                arguments,
+                "set_vertex_bindings",
+                requiredString(arguments, "id"),
+                value -> value.setVertexBindings(bindings));
+    }
+
     private Map<String, Object> create(final Map<String, Object> arguments) {
-        only(arguments, "operation", "name", "drawableAId", "drawableBId", "expectedState");
+        only(arguments, "operation", "name", "drawableAId", "drawableBId", "vertexBindings", "expectedState");
         final String name = requiredBoundedString(arguments, "name", 1, 1024);
         final String drawableAId = requiredBoundedString(arguments, "drawableAId", 1, 256);
         final String drawableBId = requiredBoundedString(arguments, "drawableBId", 1, 256);
+        final List<GlueVertexBinding> vertexBindings =
+                arguments.containsKey("vertexBindings") ? requiredVertexBindings(arguments, "vertexBindings") : null;
         final Context beforeContext = context();
         requireExpectedState(arguments.get("expectedState"), beforeContext);
-        final Glue created = beforeContext.glues().create(name, new ArtMeshId(drawableAId), new ArtMeshId(drawableBId));
+        final Glue created = vertexBindings == null
+                ? beforeContext.glues().create(name, new ArtMeshId(drawableAId), new ArtMeshId(drawableBId))
+                : beforeContext
+                        .glues()
+                        .create(name, new ArtMeshId(drawableAId), new ArtMeshId(drawableBId), vertexBindings);
         final String createdId = created.id().value();
         final Context afterContext = context();
         final Map<String, Object> after = glue(afterContext.glues().find(new GlueId(createdId)));
@@ -575,7 +600,20 @@ final class McpGlueDomain {
                 entry(
                         "parameterIds",
                         checked.parameterIds().stream().map(id -> id.value()).toList()),
+                entry(
+                        "vertexBindings",
+                        checked.vertexBindings().stream()
+                                .map(McpGlueDomain::vertexBinding)
+                                .toList()),
                 entry("availability", "AVAILABLE"));
+    }
+
+    private static Map<String, Object> vertexBinding(final GlueVertexBinding binding) {
+        return linked(
+                entry("vertexIndexA", binding.vertexIndexA()),
+                entry("vertexIndexB", binding.vertexIndexB()),
+                entry("weightA", binding.weightA()),
+                entry("weightB", binding.weightB()));
     }
 
     private static Map<String, Object> success(final String operation, final Context context, final Object result) {
@@ -726,10 +764,18 @@ final class McpGlueDomain {
                                         List.of("operation", "id", "drawableId")),
                                 object(
                                         linked(
+                                                entry("operation", constant("set_vertex_bindings")),
+                                                entry("id", boundedStringSchema(1, 256)),
+                                                entry("vertexBindings", arraySchema(vertexBindingSchema())),
+                                                entry("expectedState", stateTokenSchema())),
+                                        List.of("operation", "id", "vertexBindings")),
+                                object(
+                                        linked(
                                                 entry("operation", constant("create")),
                                                 entry("name", boundedStringSchema(1, 1024)),
                                                 entry("drawableAId", boundedStringSchema(1, 256)),
                                                 entry("drawableBId", boundedStringSchema(1, 256)),
+                                                entry("vertexBindings", arraySchema(vertexBindingSchema())),
                                                 entry("expectedState", stateTokenSchema())),
                                         List.of("operation", "name", "drawableAId", "drawableBId")),
                                 object(
@@ -764,6 +810,7 @@ final class McpGlueDomain {
                                                                 "set_intensity",
                                                                 "set_drawable_a",
                                                                 "set_drawable_b",
+                                                                "set_vertex_bindings",
                                                                 "create",
                                                                 "delete"))),
                                                 entry("outcome", enumSchema(List.of("APPLIED", "NO_CHANGE"))),
@@ -901,6 +948,7 @@ final class McpGlueDomain {
                         entry("drawableAId", stringSchema()),
                         entry("drawableBId", stringSchema()),
                         entry("parameterIds", arraySchema(stringSchema())),
+                        entry("vertexBindings", arraySchema(vertexBindingSchema())),
                         entry("availability", constant("AVAILABLE"))),
                 List.of(
                         "id",
@@ -910,7 +958,20 @@ final class McpGlueDomain {
                         "drawableAId",
                         "drawableBId",
                         "parameterIds",
+                        "vertexBindings",
                         "availability"));
+    }
+
+    private static Map<String, Object> vertexBindingSchema() {
+        return object(
+                linked(
+                        entry("vertexIndexA", integerSchema(0, null)),
+                        entry("vertexIndexB", integerSchema(0, null)),
+                        entry("weightA", linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0))),
+                        entry(
+                                "weightB",
+                                linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0)))),
+                List.of("vertexIndexA", "vertexIndexB", "weightA", "weightB"));
     }
 
     private static Map<String, Object> providerSchema() {
@@ -1032,6 +1093,32 @@ final class McpGlueDomain {
             result.put(key, entry.getValue());
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    private static List<GlueVertexBinding> requiredVertexBindings(final Map<String, Object> values, final String key) {
+        final Object raw = values.get(key);
+        if (!(raw instanceof List<?> items)) {
+            throw new IllegalArgumentException(key + " must be an array");
+        }
+        final ArrayList<GlueVertexBinding> result = new ArrayList<>(items.size());
+        for (int index = 0; index < items.size(); index++) {
+            final Map<String, Object> item = copyObject(items.get(index), key + "[" + index + "]");
+            only(item, "vertexIndexA", "vertexIndexB", "weightA", "weightB");
+            result.add(new GlueVertexBinding(
+                    requiredInteger(item, "vertexIndexA", 0, Integer.MAX_VALUE),
+                    requiredInteger(item, "vertexIndexB", 0, Integer.MAX_VALUE),
+                    requiredFloat(item, "weightA", 0.0F, 1.0F),
+                    requiredFloat(item, "weightB", 0.0F, 1.0F)));
+        }
+        return List.copyOf(result);
+    }
+
+    private static int requiredInteger(
+            final Map<String, Object> values, final String key, final int minimum, final int maximum) {
+        if (!values.containsKey(key)) {
+            throw new IllegalArgumentException(key + " is required");
+        }
+        return optionalInteger(values, key, minimum, minimum, maximum);
     }
 
     private static float requiredFloat(

@@ -261,7 +261,7 @@ final class EditSessionOps {
                 "Editor parameter enumeration");
     }
 
-    /** The palette type of one object source; unknown kinds report {@link EditObjectKind#ART_PATH}. */
+    /** The palette type of one object source; fails closed on unknown host source types. */
     EditObjectKind kindOf(final EditSessionOpsAccess access, final Object source) {
         if (access.isInstance("cubism.editor-model.part-source.class", source)) {
             return EditObjectKind.PART;
@@ -278,7 +278,10 @@ final class EditSessionOps {
         if (access.isInstance("cubism.editor-model.glue-source.class", source)) {
             return EditObjectKind.GLUE;
         }
-        return EditObjectKind.ART_PATH;
+        if (access.isInstance("cubism.editor-model.art-path-source.class", source)) {
+            return EditObjectKind.ART_PATH;
+        }
+        throw unavailable("Editor object source type is unsupported.");
     }
 
     /**
@@ -332,6 +335,7 @@ final class EditSessionOps {
             case WARP_DEFORMER -> EditObjectKind.WARP_DEFORMER;
             case ROTATION_DEFORMER -> EditObjectKind.ROTATION_DEFORMER;
             case GLUE -> EditObjectKind.GLUE;
+            case ART_PATH -> EditObjectKind.ART_PATH;
         };
     }
 

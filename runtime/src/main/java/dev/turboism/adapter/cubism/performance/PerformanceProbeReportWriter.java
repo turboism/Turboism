@@ -61,7 +61,11 @@ public final class PerformanceProbeReportWriter {
             final PerformanceProbeRecorder.Snapshot snapshot)
             throws IOException {
         final boolean images = "images".equals(scenario);
-        if (!images && !"camera".equals(scenario) && !"edit".equals(scenario)) {
+        final boolean memoryScenario = "memory".equals(scenario);
+        final boolean workflowsScenario = "workflows".equals(scenario);
+        final boolean startupScenario = "startup".equals(scenario);
+        final boolean extendedSession = memoryScenario || workflowsScenario || startupScenario;
+        if (!images && !extendedSession && !"camera".equals(scenario) && !"edit".equals(scenario)) {
             throw new IllegalArgumentException("unsupported performance probe scenario");
         }
         if (images
@@ -73,7 +77,7 @@ public final class PerformanceProbeReportWriter {
         }
         final Map<String, Object> report = new LinkedHashMap<>();
         report.put("format", "turboism.cubism.performance-probe");
-        report.put("schemaVersion", images ? 2 : 1);
+        report.put("schemaVersion", extendedSession ? 3 : (images ? 2 : 1));
         report.put("cubismVersion", requireText(cubismVersion, "cubismVersion"));
         report.put("artifactSha256", artifactSha256);
         report.put("scenario", scenario);
@@ -90,13 +94,13 @@ public final class PerformanceProbeReportWriter {
                         snapshot.failures()));
         final Map<String, Object> metrics = new LinkedHashMap<>();
         snapshot.metrics().forEach((metric, value) -> {
-            if (!images && metric.id() > PerformanceProbeMetric.REINIT_MODEL_INSTANCE_EXE.id()) return;
+            if (!includeMetricInScenario(metric, images, workflowsScenario)) return;
             final Map<String, Object> reading = new LinkedHashMap<>();
             reading.put("calls", value.calls());
             reading.put("sampled", value.sampled());
             reading.put("totalNanos", value.totalNanos());
             reading.put("maxNanos", value.maxNanos());
-            if (images) {
+            if (images || workflowsScenario) {
                 final PerformanceProbeRecorder.LatencySnapshot latency = value.latency();
                 reading.put(
                         "latency",
@@ -109,6 +113,17 @@ public final class PerformanceProbeReportWriter {
             metrics.put(metricName(metric), reading);
         });
         report.put("metrics", metrics);
+        if (extendedSession) {
+            if (snapshot.runtimeMemory() != null) {
+                report.put("runtimePeakMemory", serializeRuntimeMemory(snapshot.runtimeMemory()));
+            }
+            if (workflowsScenario && snapshot.coreWorkflows() != null) {
+                report.put("coreWorkflowLatency", serializeCoreWorkflows(snapshot.coreWorkflows()));
+            }
+            if (snapshot.startupTimeline() != null) {
+                report.put("startupTimeline", serializeStartupTimeline(snapshot.startupTimeline()));
+            }
+        }
         final Map<String, Long> clipMask = ClipMaskProbeBridge.installedSnapshot();
         if (!clipMask.isEmpty()) {
             report.put("clipMask", new LinkedHashMap<>(clipMask));
@@ -133,6 +148,77 @@ public final class PerformanceProbeReportWriter {
         final Path target = output.toAbsolutePath().normalize();
         Files.createDirectories(target.getParent());
         DurableFile.at(target).withOptions(PREFER_ATOMIC_REPLACE).replace(bytes);
+    }
+
+    private static boolean includeMetricInScenario(
+            final PerformanceProbeMetric metric, final boolean images, final boolean workflowsScenario) {
+        if (metric.id() <= PerformanceProbeMetric.REINIT_MODEL_INSTANCE_EXE.id()) {
+            return true;
+        }
+        if (images && metric.id() <= PerformanceProbeMetric.TEXTURE_REDRAW.id()) {
+            return true;
+        }
+        return workflowsScenario && metric.isCoreWorkflow();
+    }
+
+    private static Map<String, Object> serializeRuntimeMemory(
+            final PerformanceProbeMemoryTracker.RuntimeMemorySnapshot memory) {
+        final Map<String, Object> section = new LinkedHashMap<>();
+        section.put("metricId", "runtime-peak-memory");
+        section.put("sampleCount", memory.sampleCount());
+        section.put("rssAvailable", memory.rssAvailable());
+        section.put("steadyStateMiB", serializeMemoryBreakdown(memory.steadyStateMiB()));
+        section.put("peakMiB", serializeMemoryBreakdown(memory.peakMiB()));
+        final Map<String, Object> oom = new LinkedHashMap<>();
+        oom.put("detected", memory.oomDetected());
+        oom.put("count", memory.oomCount());
+        section.put("oom", oom);
+        final Map<String, Object> edtFreeze = new LinkedHashMap<>();
+        edtFreeze.put("detected", memory.edtFreezeDetected());
+        edtFreeze.put("count", memory.edtFreezeCount());
+        edtFreeze.put("maxStallMs", memory.edtMaxStallMs());
+        edtFreeze.put("thresholdMs", memory.edtFreezeThresholdMs());
+        section.put("edtFreeze", edtFreeze);
+        return section;
+    }
+
+    private static Map<String, Object> serializeMemoryBreakdown(
+            final PerformanceProbeMemoryTracker.MemoryBreakdown breakdown) {
+        final Map<String, Object> map = new LinkedHashMap<>();
+        map.put("jvmHeapMiB", breakdown.jvmHeapMiB());
+        map.put("jvmNonHeapMiB", breakdown.jvmNonHeapMiB());
+        map.put("jvmTotalMiB", breakdown.jvmTotalMiB());
+        map.put("processRssMiB", breakdown.processRssMiB());
+        return map;
+    }
+
+    private static Map<String, Object> serializeCoreWorkflows(
+            final PerformanceProbeRecorder.CoreWorkflowTelemetrySnapshot workflows) {
+        final Map<String, Object> section = new LinkedHashMap<>();
+        section.put("metricId", "core-workflow-latency");
+        section.put("combinedWallClockLatencyMs", workflows.combinedWallClockLatencyMs());
+        final Map<String, Object> entries = new LinkedHashMap<>();
+        workflows.workflows().forEach((name, reading) -> {
+            final Map<String, Object> item = new LinkedHashMap<>();
+            item.put("invocations", reading.invocations());
+            item.put("wallClockLatencyMs", reading.wallClockLatencyMs());
+            item.put("maxWallClockLatencyMs", reading.maxWallClockLatencyMs());
+            item.put("peakMemoryDeltaMiB", reading.peakMemoryDeltaMiB());
+            entries.put(name, item);
+        });
+        section.put("workflows", entries);
+        return section;
+    }
+
+    private static Map<String, Object> serializeStartupTimeline(
+            final PerformanceProbeStartupTimeline.Snapshot timeline) {
+        final Map<String, Object> section = new LinkedHashMap<>();
+        section.put("metricId", "host-startup-time");
+        section.put("preRuntimeMs", timeline.preRuntimeMs());
+        section.put("hostObservedMs", timeline.hostObservedMs());
+        section.put("loadingWindowClosedMs", timeline.loadingWindowClosedMs());
+        section.put("complete", timeline.isComplete());
+        return section;
     }
 
     private static String requireText(final String value, final String name) {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.sdk.cubism.edit.EditAlphaBlend;
 import dev.turboism.sdk.cubism.edit.EditArtMeshData;
+import dev.turboism.sdk.cubism.edit.EditArtPathData;
 import dev.turboism.sdk.cubism.edit.EditColorBlend;
 import dev.turboism.sdk.cubism.edit.EditDeformerAttachMode;
 import dev.turboism.sdk.cubism.edit.EditGlueData;
@@ -200,6 +201,9 @@ final class EditApiWire {
             glue.parentId().ifPresent(parent -> json.put("ParentId", parent.value()));
             json.put("Intensity", glue.intensity());
             putLabelColor(json, glue.labelColor());
+        } else if (data instanceof EditArtPathData) {
+            throw new IllegalArgumentException(
+                    "Official External API 1.1.0 GetObject wire format does not support ART_PATH payloads.");
         }
         return json;
     }
@@ -217,7 +221,11 @@ final class EditApiWire {
         if (data instanceof EditWarpDeformerData warp) {
             return warp.name();
         }
-        return ((EditGlueData) data).name();
+        if (data instanceof EditGlueData glue) {
+            return glue.name();
+        }
+        throw new IllegalArgumentException(
+                "Official External API 1.1.0 GetObject wire format does not support ART_PATH payloads.");
     }
 
     private static void putIdList(final ObjectNode json, final String field, final List<ModelObjectId> ids) {

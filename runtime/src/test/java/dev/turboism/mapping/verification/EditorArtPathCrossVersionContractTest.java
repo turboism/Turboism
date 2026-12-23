@@ -1,0 +1,113 @@
+package dev.turboism.mapping.verification;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Exact-version authorization guard for the Cubism 5.1+ ArtPath read/write slice. */
+final class EditorArtPathCrossVersionContractTest {
+
+    private static final List<VersionCase> SUPPORTED_VERSIONS = List.of(
+            new VersionCase(
+                    "5.1.00",
+                    ReviewedHostArtifacts.CUBISM_5_1_00,
+                    "build/generated/verification/cubism-5.1.00-editor-model.json"),
+            new VersionCase(
+                    "5.1.03",
+                    ReviewedHostArtifacts.CUBISM_5_1_03,
+                    "build/generated/verification/cubism-5.1.03-editor-model.json"),
+            new VersionCase(
+                    "5.2.00",
+                    ReviewedHostArtifacts.CUBISM_5_2_00,
+                    "build/generated/verification/cubism-5.2.00-editor-model.json"),
+            new VersionCase(
+                    "5.2.03",
+                    ReviewedHostArtifacts.CUBISM_5_2_03,
+                    "build/generated/verification/cubism-5.2.03-editor-model.json"),
+            new VersionCase(
+                    "5.3.00",
+                    ReviewedHostArtifacts.CUBISM_5_3_00,
+                    "build/generated/verification/cubism-5.3.00-editor-model.json"),
+            new VersionCase(
+                    "5.3.05",
+                    ReviewedHostArtifacts.CUBISM_5_3_05,
+                    "build/generated/verification/cubism-5.3.05-editor-model.json"));
+
+    private static final List<VersionCase> PRE_ART_PATH_VERSIONS = List.of(
+            new VersionCase(
+                    "5.0.00",
+                    ReviewedHostArtifacts.CUBISM_5_0_00,
+                    "build/generated/verification/cubism-5.0.00-editor-model.json"),
+            new VersionCase(
+                    "5.0.06",
+                    ReviewedHostArtifacts.CUBISM_5_0_06,
+                    "build/generated/verification/cubism-5.0.06-editor-model.json"));
+
+    @Test
+    void eachCubism51PlusManifestRequiresTheCompleteArtPathContract() {
+        for (VersionCase version : SUPPORTED_VERSIONS) {
+            final PinnedVerifiedResolverWorkflow.Manifest manifest =
+                    EditorModelVerificationManifest.forArtifact(version.artifact());
+
+            assertTrue(
+                    manifest.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
+                    version.version() + " must admit the exact ArtPath capability");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorArtPathSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath selector alias");
+        }
+    }
+
+    @Test
+    void pre51ManifestsFailClosedWithoutArtPathCapability() {
+        for (VersionCase version : PRE_ART_PATH_VERSIONS) {
+            final PinnedVerifiedResolverWorkflow.Manifest manifest =
+                    EditorModelVerificationManifest.forArtifact(version.artifact());
+
+            assertFalse(
+                    manifest.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
+                    version.version() + " must not admit the ArtPath capability");
+        }
+    }
+
+    @Test
+    void eachCommittedCubism51PlusRecordContainsTheCompleteArtPathContract() throws Exception {
+        for (VersionCase version : SUPPORTED_VERSIONS) {
+            final Path path = projectRoot().resolve(version.recordPath());
+            final StaticVerificationRecord record =
+                    new StaticVerificationRecordLoader().load(path).record();
+            final Set<String> aliases = new HashSet<>();
+            for (StaticSelector selector : record.selectors()) {
+                aliases.add(selector.alias());
+            }
+
+            assertEquals(version.version(), record.cubismVersion());
+            assertEquals(version.artifact().sha256(), record.artifact().sha256());
+            assertTrue(
+                    record.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
+                    path + " must declare the ArtPath capability");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath selector alias");
+        }
+    }
+
+    private static Path projectRoot() {
+        Path current = Path.of("").toAbsolutePath().normalize();
+        while (current != null && !Files.isRegularFile(current.resolve("settings.gradle.kts"))) {
+            current = current.getParent();
+        }
+        if (current == null) throw new IllegalStateException("project root is unavailable");
+        return current;
+    }
+
+    private record VersionCase(String version, HostArtifactDigest artifact, String recordPath) {}
+}

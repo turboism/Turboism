@@ -1,0 +1,42 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.validation.plugin-smoke",
+  "name": "Shared Plugin Host Smoke Probe",
+  "version": "0.0.0",
+  "description": "Shared task-local lifecycle, service-registration, and UI-activation smoke probe for first-party plugins on a real Cubism Editor host.",
+  "entrypoints": [
+    "dev.turboism.validation.pluginsmoke.PluginSmokeHostValidationPlugin"
+  ],
+  "turboismApi": "[0.67.0,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Verifies active Cubism model availability during plugin lifecycle smoke validation."
+    }
+  ],
+  "capabilities": [],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "category": "utility",
+  "tags": [
+    "validation",
+    "smoke"
+  ]
+}

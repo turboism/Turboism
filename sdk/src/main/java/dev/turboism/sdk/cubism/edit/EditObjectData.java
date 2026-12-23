@@ -5,14 +5,18 @@ import dev.turboism.sdk.CubismEditor;
 /**
  * The typed {@code Data} payload of an object read ({@code GetObject} result).
  *
- * <p>Sealed to the five object types the editor can actually return. {@link
- * EditObjectKind#ART_PATH} has no data payload here: the official API does not support reading
- * ArtPath data, so requests for ArtPath objects fail closed instead of producing a partially
- * populated record.
+ * <p>Sealed to the six object types the editor can return, including {@link EditArtPathData} for
+ * typed {@link EditSession} callers (official External API 1.1.0 routes continue to reject ArtPath
+ * payloads at the wire boundary).
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public sealed interface EditObjectData
-        permits EditArtMeshData, EditPartData, EditWarpDeformerData, EditRotationDeformerData, EditGlueData {
+        permits EditArtMeshData,
+                EditArtPathData,
+                EditPartData,
+                EditWarpDeformerData,
+                EditRotationDeformerData,
+                EditGlueData {
 
     /** Returns the object type this payload describes. */
     EditObjectKind kind();

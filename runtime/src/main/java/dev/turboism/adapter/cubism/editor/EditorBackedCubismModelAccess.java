@@ -22,7 +22,12 @@ import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterValueWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorWarpMirrorSelectorContract;
@@ -36,6 +41,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorService;
+import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Canvas;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -440,6 +446,7 @@ public final class EditorBackedCubismModelAccess
                 switch (parent.kind()) {
                     case PART -> model.parts().find(new PartId(parent.id()));
                     case ART_MESH -> throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
+                    case ART_PATH -> throw new IllegalArgumentException("an ArtPath cannot be used as a parent");
                     case GLUE -> throw new IllegalArgumentException("a Glue cannot be used as a parent");
                     case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(parent.id()));
                     case ROTATION_DEFORMER -> model.rotationDeformers().find(new DeformerId(parent.id()));
@@ -1070,6 +1077,94 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.EffectParameterGroups effectParameterGroups() {
+            if (!resolver.authorizesFeature(
+                    EditorEffectParameterGroupsReadSelectorContract.ADAPTER_SLICE_ID,
+                    EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
+                    EditorEffectParameterGroupsReadSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Eye Blink and Lip Sync parameter group reading is unavailable on Cubism "
+                                + resolver.cubismVersion() + ".");
+            }
+            return NativeEffectParameterGroupsBridge.read(
+                    resolver, EditorBackedCubismModelAccess.this::requireCurrent, identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.EffectParameterGroups replaceEffectParameterGroups(
+                final dev.turboism.sdk.cubism.model.EffectParameterGroups.DocumentSpec spec) {
+            if (!resolver.authorizesFeature(
+                    EditorEffectParameterGroupsWriteSelectorContract.ADAPTER_SLICE_ID,
+                    EditorEffectParameterGroupsWriteSelectorContract.CAPABILITY_ID,
+                    EditorEffectParameterGroupsWriteSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Eye Blink and Lip Sync parameter group writing is unavailable on Cubism "
+                                + resolver.cubismVersion() + ".");
+            }
+            return NativeEffectParameterGroupsBridge.replace(
+                    resolver,
+                    EditorBackedCubismModelAccess.this::requireCurrent,
+                    physicsAuthoringRuntime,
+                    identity,
+                    source,
+                    model,
+                    spec);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.MotionSyncSettings motionSyncSettings() {
+            if (!resolver.authorizesFeature(
+                    EditorMotionSyncReadSelectorContract.ADAPTER_SLICE_ID,
+                    EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
+                    EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "MotionSync settings reading is unavailable on Cubism " + resolver.cubismVersion() + ".");
+            }
+            return NativeMotionSyncBridge.read(
+                    resolver, EditorBackedCubismModelAccess.this::requireCurrent, identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.MotionSyncSettings replaceMotionSyncSettings(
+                final dev.turboism.sdk.cubism.model.MotionSyncSettings.DocumentSpec spec) {
+            if (!resolver.authorizesFeature(
+                    EditorMotionSyncWriteSelectorContract.ADAPTER_SLICE_ID,
+                    EditorMotionSyncWriteSelectorContract.CAPABILITY_ID,
+                    EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "MotionSync settings writing is unavailable on Cubism " + resolver.cubismVersion() + ".");
+            }
+            return NativeMotionSyncBridge.replace(
+                    resolver,
+                    EditorBackedCubismModelAccess.this::requireCurrent,
+                    physicsAuthoringRuntime,
+                    identity,
+                    source,
+                    model,
+                    spec);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
+                final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+            if (!resolver.authorizesFeature(
+                    EditorMotionSyncBakeSelectorContract.ADAPTER_SLICE_ID,
+                    EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+                    EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "MotionSync baking is unavailable on Cubism " + resolver.cubismVersion() + ".");
+            }
+            return NativeMotionSyncBridge.bake(
+                    resolver,
+                    EditorBackedCubismModelAccess.this::requireCurrent,
+                    identity,
+                    source,
+                    model,
+                    this,
+                    request);
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
             return documentReadAccess.autoYure(identity, source, model);
         }
@@ -1208,6 +1303,12 @@ public final class EditorBackedCubismModelAccess
         public Glues glues() {
             current();
             return objectReadAccess.glues(identity, source, model);
+        }
+
+        @Override
+        public ArtPaths artPaths() {
+            current();
+            return objectReadAccess.artPaths(identity, source, model);
         }
 
         @Override

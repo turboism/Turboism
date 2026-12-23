@@ -364,7 +364,11 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
                 new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
-                        editorCommands, permissionGate, editorFiles, () -> !scopeClosed.get()),
+                        editorCommands,
+                        permissionGate,
+                        editorFiles,
+                        () -> !scopeClosed.get(),
+                        editorObjectLifecycle.semantic()),
                 backupCoordinator);
         return new CubismEditorApiAvailabilityInterceptor(
                         cubismEditorVersion, admittedCubismCapabilities, admittedCubismGeneration)

@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyResult;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
@@ -13,6 +16,7 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 /** Pins the ordered texture-atlas lifecycle states the runtime producers publish. */
@@ -117,6 +121,91 @@ class TextureAtlasLifecycleEventTest {
         } finally {
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void atlasReconnectAndStateResetsEmitReinitializeTextureAtlasWithHostUiOrigin() throws Exception {
+        final var scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("atlas-reinit-observer");
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch delivered = new CountDownLatch(6);
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
+                if (event.operation().operation() == CubismOperation.REINITIALIZE_TEXTURE_ATLAS) {
+                    assertEquals(
+                            CubismOperationOrigin.HOST_UI, event.operation().origin());
+                    if (event instanceof CubismOperationLifecycleEvent.On) {
+                        phases.add("on:" + event.operation().subjectId().orElse(""));
+                        delivered.countDown();
+                    } else if (event instanceof CubismOperationLifecycleEvent.After after) {
+                        phases.add("after:" + after.confirmed() + ":"
+                                + event.operation().subjectId().orElse(""));
+                        delivered.countDown();
+                    }
+                }
+            });
+            owner.activate();
+
+            final AtomicReference<TextureAtlasAuthoringState> state = new AtomicReference<>(atlasState("atlas-1", 5L));
+            final TextureAtlasLayoutProvider mutableProvider = new TextureAtlasLayoutProvider() {
+                @Override
+                public Optional<TextureAtlasAuthoringState> current() {
+                    return Optional.ofNullable(state.get());
+                }
+
+                @Override
+                public ApplyOutcome apply(
+                        final TextureAtlasAuthoringState expected, final TextureAtlasLayoutPlan plan) {
+                    return ApplyOutcome.NO_CHANGE;
+                }
+            };
+
+            final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();
+            coordinator.attachEventBroker(broker);
+            // Initial connect establishes baseline without emitting REINITIALIZE_TEXTURE_ATLAS.
+            coordinator.connect(mutableProvider);
+            assertTrue(coordinator.current().isPresent());
+
+            // 1. Atlas identity replacement within same document/model.
+            state.set(atlasState("atlas-2", 0L));
+            assertTrue(coordinator.current().isPresent());
+
+            // 2. Revision reset on the same atlas.
+            state.set(atlasState("atlas-2", 3L));
+            assertTrue(coordinator.current().isPresent());
+            state.set(atlasState("atlas-2", 0L));
+            assertTrue(coordinator.current().isPresent());
+
+            // 3. Provider deactivation and reconnection.
+            coordinator.deactivate();
+            coordinator.connect(mutableProvider);
+
+            assertTrue(delivered.await(2, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "on:atlas-2",
+                            "after:true:atlas-2",
+                            "on:atlas-2",
+                            "after:true:atlas-2",
+                            "on:atlas-2",
+                            "after:true:atlas-2"),
+                    phases);
+            coordinator.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private static TextureAtlasAuthoringState atlasState(final String atlasId, final long revision) {
+        return new TextureAtlasAuthoringState(
+                "document",
+                "model",
+                atlasId,
+                revision,
+                new dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints(1, 1, 0, 0, 1, false, false),
+                List.of(),
+                emptyPlan());
     }
 
     private static TextureAtlasAuthoringState rejectingState() {

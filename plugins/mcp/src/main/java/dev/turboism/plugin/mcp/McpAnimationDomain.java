@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.ArrayList;
@@ -43,7 +44,9 @@ final class McpAnimationDomain {
     }
 
     McpToolCatalog tools() {
-        final List<String> versions =
+        final List<String> readAndPlaybackVersions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> writeVersions =
                 ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
@@ -53,13 +56,13 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.read",
-                                versions,
+                                readAndPlaybackVersions,
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "animation_timeline_read",
                                         McpOperationEffect.READ,
                                         false,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        versions,
+                                        readAndPlaybackVersions,
                                         "Reads animation scenes, tracks, attributes, keyframes, and Bezier handles."))),
                         execution,
                         this::read),
@@ -70,14 +73,14 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
-                                versions,
+                                writeVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_scene_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
+                                                writeVersions,
                                                 "Mutates animation scene lifecycle, scene properties, and track hierarchy/properties inside the scene's native Undo envelope."))),
                         execution,
                         this::sceneWrite),
@@ -88,15 +91,15 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
-                                versions,
+                                writeVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_keyframe_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Mutates animation keyframes, curve types, and Bezier handles inside the scene's native Undo envelope."))),
+                                                writeVersions,
+                                                "Mutates animation keyframes, curve types, Bezier handles, and attribute flags inside the scene's native Undo envelope."))),
                         execution,
                         this::keyframeWrite),
                 McpRegisteredTool.typed(
@@ -105,14 +108,14 @@ final class McpAnimationDomain {
                         McpExecutionAffinity.UI_THREAD,
                         false,
                         McpVersionSupport.exact(
-                                "cubism.editor-model.animation-timeline.playback",
-                                versions,
+                                "cubism.editor-model.animation-playback",
+                                readAndPlaybackVersions,
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "animation_playback_control",
                                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                                         false,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        versions,
+                                        readAndPlaybackVersions,
                                         "Reads/seeks scene playhead frame and activates animation scenes."))),
                         execution,
                         this::playback),
@@ -123,14 +126,14 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
-                                versions,
+                                writeVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_curve_bake",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
+                                                writeVersions,
                                                 "Two-phase evaluated curve baking: samples across frame range, restores playhead, writes in one Undo step."))),
                         execution,
                         this::bake)));
@@ -265,6 +268,12 @@ final class McpAnimationDomain {
                     createdGuid = scene.addGroupTrack(requireText(args.get("name"), "name"))
                             .guid();
                 }
+                case "addTrack" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    createdGuid = scene.addTrack(
+                                    parseTrackKind(args.get("trackKind")), requireText(args.get("name"), "name"))
+                            .guid();
+                }
                 case "removeTrack" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
                             .removeTrack(requireText(args.get("trackGuid"), "trackGuid"));
@@ -314,6 +323,24 @@ final class McpAnimationDomain {
                     final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     createdGuid = track.addChildGroup(requireText(args.get("name"), "name"))
                             .guid();
+                }
+                case "addChildTrack" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    createdGuid = track.addChildTrack(
+                                    parseTrackKind(args.get("trackKind")), requireText(args.get("name"), "name"))
+                            .guid();
+                }
+                case "setTrackUserDataEvent" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.setUserDataEvent(
+                            requireInt(args.get("frame"), "frame"), requireString(args.get("value"), "value"));
+                }
+                case "removeTrackUserDataEvent" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.removeUserDataEvent(requireInt(args.get("frame"), "frame"));
                 }
                 case "moveChildTrack" -> {
                     final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
@@ -408,6 +435,22 @@ final class McpAnimationDomain {
                             ? parseCurveType(args.get("curveType"))
                             : scene.defaultCurveType();
                     attribute.recordKeyframe(requireInt(args.get("frame"), "frame"), curveType);
+                    affected = 1;
+                }
+                case "setAttributeProperties" -> {
+                    boolean updated = false;
+                    if (args.get("active") != null) {
+                        attribute.setActive(requireBool(args.get("active"), "active"));
+                        updated = true;
+                    }
+                    if (args.get("editable") != null) {
+                        attribute.setEditable(requireBool(args.get("editable"), "editable"));
+                        updated = true;
+                    }
+                    if (!updated) {
+                        throw new IllegalArgumentException(
+                                "setAttributeProperties requires at least one of active or editable");
+                    }
                     affected = 1;
                 }
                 default -> throw new IllegalArgumentException("Unsupported keyframe action: " + action);
@@ -688,6 +731,22 @@ final class McpAnimationDomain {
         } catch (IllegalArgumentException failure) {
             throw new IllegalArgumentException("Invalid curveType: " + name, failure);
         }
+    }
+
+    private static AnimationTrackKind parseTrackKind(final Object raw) {
+        final String name = requireText(raw, "trackKind");
+        try {
+            return AnimationTrackKind.valueOf(name);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid trackKind: " + name, failure);
+        }
+    }
+
+    private static String requireString(final Object raw, final String name) {
+        if (!(raw instanceof String text)) {
+            throw new IllegalArgumentException(name + " must be a string");
+        }
+        return text;
     }
 
     private static AnimationBezierHandle optionalHandle(final Object raw) {

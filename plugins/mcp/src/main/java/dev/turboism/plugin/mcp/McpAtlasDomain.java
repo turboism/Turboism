@@ -79,7 +79,7 @@ final class McpAtlasDomain implements AutoCloseable {
                                         McpVersionSupport.OperationSupport.available(
                                                 "complete_rectangle_snapshot",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Server-retained complete-atlas target; no native invocation target, render or UI change."))),
@@ -97,7 +97,7 @@ final class McpAtlasDomain implements AutoCloseable {
                                         McpVersionSupport.OperationSupport.available(
                                                 "complete_rectangle_plan",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Deterministic height-descending shelf plan on issued complete constraints; no optimality or write admission claim."))),
@@ -107,7 +107,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpAtlasSchemas.definition(APPLY),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.DIRECT,
-                        true,
+                        false,
                         McpVersionSupport.exact(
                                 "cubism.texture-atlas.layout",
                                 versions,

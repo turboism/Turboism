@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.io.*;
@@ -11,8 +12,22 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class McpMocPackageTest {
-    static final CubismMocExportSettings SETTINGS =
-            new CubismMocExportSettings(0, 0, 100, false, false, false, false, true);
+    static final CubismMocExportSettings SETTINGS = new CubismMocExportSettings(
+            0, 0, 100, false, false, false, false, true, false, Optional.empty(), true, false);
+
+    static final String NATIVE_MODEL_JSON = """
+            {
+              "Version": 3,
+              "FileReferences": {
+                "Moc": "character.moc3",
+                "Textures": [
+                  "character.2048/texture_00.png",
+                  "character.2048/texture_01.png"
+                ]
+              },
+              "Groups": []
+            }
+            """;
 
     static byte[] moc() {
         var bytes = new byte[64];
@@ -29,7 +44,10 @@ class McpMocPackageTest {
                 List.of(
                         new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432}),
                         new CubismExportTexture(1, 2, new int[] {0xffabcdef, 0xff000000})),
-                SETTINGS);
+                SETTINGS,
+                Optional.empty(),
+                Optional.of(NATIVE_MODEL_JSON),
+                Optional.empty());
     }
 
     @Test
@@ -78,7 +96,8 @@ class McpMocPackageTest {
         assertThrows(
                 McpMocPackage.Budget.class,
                 () -> McpMocPackage.build(export(), new McpMocPackage.Budgets(1024, 100, 4), Map.of(), "source"));
-        var empty = new CubismMocExport(moc(), List.of(), SETTINGS);
+        var empty = new CubismMocExport(
+                moc(), List.of(), SETTINGS, Optional.empty(), Optional.of(NATIVE_MODEL_JSON), Optional.empty());
         assertThrows(
                 McpMocPackage.Budget.class,
                 () -> McpMocPackage.build(empty, new McpMocPackage.Budgets(1024, 4096, 4), Map.of(), "source"));
@@ -96,32 +115,112 @@ class McpMocPackageTest {
         var map = new LinkedHashMap<>(valid);
         map.put("path", "forbidden");
         assertThrows(IllegalArgumentException.class, () -> McpMocPackage.settings(map));
+
+        var withTarget = new LinkedHashMap<>(valid);
+        withTarget.put("targetFormat", "V4_02_00");
+        var parsedTarget = McpMocPackage.settings(withTarget);
+        assertEquals(Optional.of(CubismMocFormat.V4_02_00), parsedTarget.targetFormat());
+        assertTrue(parsedTarget.includeModelJson());
+        assertFalse(parsedTarget.includePhysicsJson());
+        assertEquals("V4_02_00", McpMocPackage.project(parsedTarget).get("targetFormat"));
     }
 
     @Test
     void archiveIncludesOptionalDisplayInfoAndPhysicsInZipAndModelReferences() throws Exception {
-        var settingsWithDisplay = new CubismMocExportSettings(0, 0, 100, false, false, false, false, true, true);
+        var settingsWithDisplay = new CubismMocExportSettings(
+                0, 0, 100, false, false, false, false, true, true, Optional.of(CubismMocFormat.V5_00_00), true, false);
+        var nativeJson = """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "hero.moc3",
+                    "Textures": ["hero.2048/texture_00.png"],
+                    "DisplayInfo": "hero.cdi3.json",
+                    "Physics": "hero.physics3.json",
+                    "Pose": "hero.pose3.json"
+                  },
+                  "Groups": [],
+                  "HitAreas": [{"Id": "HitArea", "Name": "Head"}]
+                }
+                """;
         var exportWithDisplay = new CubismMocExport(
                 moc(),
                 List.of(new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432})),
                 settingsWithDisplay,
-                Optional.of("{\"Version\":3,\"Parameters\":[]}"));
+                Optional.of("{\"Version\":3,\"Parameters\":[]}"),
+                Optional.of(nativeJson),
+                Optional.empty());
+        var state = new McpImageBindingDomainTest.Fixture().binding();
         var archive = McpMocPackage.build(
                 exportWithDisplay,
                 new McpMocPackage.Budgets(1024, 8192, 4),
-                Map.of(),
+                state,
                 "source",
+                MocVersion.V5_0,
                 "{\"Version\":3,\"PhysicsSettings\":[]}");
         var entries = unzip(archive.bytes());
         assertTrue(entries.containsKey("model.cdi3.json"));
         assertTrue(entries.containsKey("model.physics3.json"));
         var model = Json.parseObject(entries.get("model.model3.json"));
         var refs = (Map<?, ?>) model.get("FileReferences");
+        assertEquals("model.moc3", refs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png"), refs.get("Textures"));
         assertEquals("model.cdi3.json", refs.get("DisplayInfo"));
         assertEquals("model.physics3.json", refs.get("Physics"));
+        assertFalse(refs.containsKey("Pose"));
+        for (Object value : refs.values()) {
+            if (value instanceof String path) {
+                assertTrue(entries.containsKey(path), "Missing ZIP entry for " + path);
+            } else if (value instanceof List<?> paths) {
+                for (Object item : paths) {
+                    assertTrue(entries.containsKey(item), "Missing ZIP entry for " + item);
+                }
+            }
+        }
+        assertEquals(List.of(Map.of("Id", "HitArea", "Name", "Head")), model.get("HitAreas"));
+        assertEquals("MOC_STATIC_PACKAGE", archive.manifest().get("format"));
+        assertEquals(
+                Map.of("version", "V5_0", "consistency", "CONSISTENT"),
+                archive.manifest().get("mocValidation"));
         var omitted = (List<?>) archive.manifest().get("omittedAssets");
         assertFalse(omitted.contains("displayInfo"));
         assertFalse(omitted.contains("physics"));
+        assertTrue(omitted.contains("eyeBlink/lipSyncGroups"));
+        assertNull(McpJsonSchema.explain(archive.manifest(), McpMocExportSchemas.manifest()));
+    }
+
+    @Test
+    void archiveFallsBackToSyntheticModelJsonWhenNativeModelJsonIsAbsent() throws Exception {
+        var settingsWithoutNative = new CubismMocExportSettings(0, 0, 100, false, false, false, false, true);
+        var exportWithoutNative = new CubismMocExport(
+                moc(),
+                List.of(new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432})),
+                settingsWithoutNative);
+        var archive = McpMocPackage.build(
+                exportWithoutNative,
+                new McpMocPackage.Budgets(1024, 4096, 4),
+                Map.of(),
+                "source",
+                MocVersion.V4_2,
+                null);
+        var entries = unzip(archive.bytes());
+        var model = Json.parseObject(entries.get("model.model3.json"));
+        assertEquals(3, ((Number) model.get("Version")).intValue());
+        var refs = (Map<?, ?>) model.get("FileReferences");
+        assertEquals("model.moc3", refs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png"), refs.get("Textures"));
+        assertEquals(
+                Map.of("version", "V4_2", "consistency", "CONSISTENT"),
+                archive.manifest().get("mocValidation"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpMocPackage.build(
+                        exportWithoutNative,
+                        new McpMocPackage.Budgets(1024, 4096, 4),
+                        Map.of(),
+                        "source",
+                        MocVersion.UNKNOWN,
+                        null));
     }
 
     static Map<String, byte[]> unzip(byte[] bytes) throws IOException {

@@ -229,6 +229,9 @@ public final class PointInTriangleAccelerator {
         }
         final int queryCount = inputs.length >>> 1;
         final double[] weights = new double[TRI_INDICES_STRIDE];
+        final boolean aliased =
+                outputs.length > 0 && (outputs == inputs || outputs == srcPositions || outputs == dstPositions);
+        final float[] writeTarget = aliased ? new float[outputs.length] : outputs;
         for (int q = 0; q < queryCount; q++) {
             final int qOff = q << 1;
             final float px = inputs[qOff];
@@ -292,8 +295,11 @@ public final class PointInTriangleAccelerator {
             final float y = (float) (dstPositions[d0 + 1] * weights[0]
                     + dstPositions[d1 + 1] * weights[1]
                     + dstPositions[d2 + 1] * weights[2]);
-            outputs[qOff] = x;
-            outputs[qOff + 1] = y;
+            writeTarget[qOff] = x;
+            writeTarget[qOff + 1] = y;
+        }
+        if (aliased) {
+            System.arraycopy(writeTarget, 0, outputs, 0, outputs.length);
         }
         return outputs;
     }

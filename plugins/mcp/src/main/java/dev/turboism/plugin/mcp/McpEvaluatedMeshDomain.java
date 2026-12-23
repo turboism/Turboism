@@ -39,7 +39,7 @@ final class McpEvaluatedMeshDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "calculated_observation",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Native calculated-form observation only; exact-host and rendering-configuration admission remains authoritative. No forced update, Core substitution or freshness/success proof."))),

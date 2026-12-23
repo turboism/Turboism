@@ -125,6 +125,35 @@ final class CubismEditorApiAvailabilityInterceptor {
                 Set.of("cubism.editor-ui.file-commands"));
         // Liveness answers whether a backend object exists, not which slice backs it.
         overrides.put(method(commandService, "isAvailable"), Set.of());
+        final Class<?> cubismModel = dev.turboism.sdk.cubism.model.CubismModel.class;
+        overrides.put(
+                method(cubismModel, "physicsSettings"),
+                Set.of("cubism.editor-model.read", "cubism.editor-model.physics.read"));
+        overrides.put(
+                method(
+                        cubismModel,
+                        "replacePhysicsSettings",
+                        dev.turboism.sdk.cubism.model.PhysicsSettings.DocumentSpec.class),
+                Set.of("cubism.editor-model.read", "cubism.editor-model.physics.write"));
+        final Class<?> bindingOps = dev.turboism.sdk.cubism.model.ParameterBindingOperations.class;
+        overrides.put(
+                method(bindingOps, "interpolation", dev.turboism.sdk.cubism.model.ParameterBindingTarget.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
+        overrides.put(
+                method(
+                        bindingOps,
+                        "setInterpolation",
+                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.class,
+                        dev.turboism.sdk.cubism.model.ParameterInterpolation.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
+        final Class<?> bindingBatchOps = dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations.class;
+        overrides.put(
+                method(
+                        bindingBatchOps,
+                        "setInterpolations",
+                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.class,
+                        Map.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
         return Map.copyOf(overrides);
     }
 
@@ -339,7 +368,7 @@ final class CubismEditorApiAvailabilityInterceptor {
 
     private void enforce(final MethodDispatch dispatch) {
         final CubismEditorAvailabilityPolicy.Resolution resolution = dispatch.resolution;
-        if (!resolution.restricted()) {
+        if (!resolution.restricted() && !dispatch.methodCapabilityRestricted) {
             return;
         }
         final Optional<String> current = Objects.requireNonNull(activeVersion.get(), "activeVersion.get()");
@@ -367,15 +396,17 @@ final class CubismEditorApiAvailabilityInterceptor {
         // range boundaries declared for the host that is actually running.
         return capabilities.containsAll(dispatch.requiredCapabilities)
                 && (!dispatch.textureWrite || capabilities.contains("cubism.editor-model.texture.write"))
-                && current.isPresent()
-                && dispatch.resolution.permits(current.orElseThrow());
+                && (!dispatch.resolution.restricted()
+                        || (current.isPresent() && dispatch.resolution.permits(current.orElseThrow())));
     }
 
     private static MethodDispatch computeDispatch(final Class<?> sdkInterface, final Method method) {
         final CubismEditorAvailabilityPolicy.Resolution resolution =
                 CubismEditorAvailabilityResolver.resolve(sdkInterface, method);
         final Set<String> interfaceCapabilities = REQUIRED_CAPABILITIES.getOrDefault(sdkInterface, Set.of());
-        final Set<String> requiredCapabilities = METHOD_CAPABILITIES.getOrDefault(method, interfaceCapabilities);
+        final Set<String> methodOverride = METHOD_CAPABILITIES.get(method);
+        final Set<String> requiredCapabilities = methodOverride != null ? methodOverride : interfaceCapabilities;
+        final boolean methodCapabilityRestricted = methodOverride != null && !methodOverride.isEmpty();
         final boolean textureWrite = isTextureWrite(method);
         final int parameterCount = method.getParameterCount();
         final MethodHandle handle = unreflectOrNull(method, parameterCount);
@@ -384,6 +415,7 @@ final class CubismEditorApiAvailabilityInterceptor {
         return new MethodDispatch(
                 resolution,
                 requiredCapabilities,
+                methodCapabilityRestricted,
                 textureWrite,
                 apiId(method),
                 handle,
@@ -415,6 +447,7 @@ final class CubismEditorApiAvailabilityInterceptor {
     private static final class MethodDispatch {
         private final CubismEditorAvailabilityPolicy.Resolution resolution;
         private final Set<String> requiredCapabilities;
+        private final boolean methodCapabilityRestricted;
         private final boolean textureWrite;
         private final String apiId;
         private final MethodHandle handle;
@@ -426,6 +459,7 @@ final class CubismEditorApiAvailabilityInterceptor {
         private MethodDispatch(
                 final CubismEditorAvailabilityPolicy.Resolution resolution,
                 final Set<String> requiredCapabilities,
+                final boolean methodCapabilityRestricted,
                 final boolean textureWrite,
                 final String apiId,
                 final MethodHandle handle,
@@ -435,6 +469,7 @@ final class CubismEditorApiAvailabilityInterceptor {
                 final boolean pluginServiceDirectoryRequire) {
             this.resolution = resolution;
             this.requiredCapabilities = requiredCapabilities;
+            this.methodCapabilityRestricted = methodCapabilityRestricted;
             this.textureWrite = textureWrite;
             this.apiId = apiId;
             this.handle = handle;

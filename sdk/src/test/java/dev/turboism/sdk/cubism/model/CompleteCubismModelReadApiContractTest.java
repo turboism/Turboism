@@ -18,19 +18,23 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismModel.class,
                 "animationDocuments",
+                "artPaths",
                 "autoYure",
+                "bakeMotionSync",
                 "canvas",
                 "currentModelInstance",
                 "defaultKeyformLocked",
                 "deformers",
                 "drawables",
                 "editLevel",
+                "effectParameterGroups",
                 "exportMoc",
                 "glues",
                 "id",
                 "mocInfo",
                 "modelEditing",
                 "modelInstances",
+                "motionSyncSettings",
                 "name",
                 "namingIndex",
                 "parameterBindingBatch",
@@ -45,6 +49,8 @@ class CompleteCubismModelReadApiContractTest {
                 "renameDeformers",
                 "renderPixels",
                 "replaceArtMeshClipMasks",
+                "replaceEffectParameterGroups",
+                "replaceMotionSyncSettings",
                 "replacePhysicsSettings",
                 "rotationDeformers",
                 "setDefaultKeyformLocked",
@@ -60,6 +66,30 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");
         assertMethods(Canvas.class, "heightPixels", "originXPixels", "originYPixels", "pixelsPerUnit", "widthPixels");
+        assertMethods(ArtPaths.class, "all", "find", "providerVersion", "remove");
+        assertMethods(
+                ArtPath.class,
+                "brushGuid",
+                "controlPointCount",
+                "curveType",
+                "drawOrder",
+                "getOpacity",
+                "id",
+                "index",
+                "locked",
+                "lockedInHierarchy",
+                "name",
+                "parentDeformerId",
+                "parentPartId",
+                "setDrawOrder",
+                "setId",
+                "setLocked",
+                "setName",
+                "setOpacity",
+                "setParent",
+                "setVisible",
+                "visible",
+                "visibleInHierarchy");
         assertMethods(
                 Part.class,
                 "alphaComposition",
@@ -287,7 +317,9 @@ class CompleteCubismModelReadApiContractTest {
                 "setDrawableB",
                 "setId",
                 "setIntensity",
-                "setName");
+                "setName",
+                "setVertexBindings",
+                "vertexBindings");
         assertMethods(
                 ParameterBindingBatchOperations.class,
                 "invert",

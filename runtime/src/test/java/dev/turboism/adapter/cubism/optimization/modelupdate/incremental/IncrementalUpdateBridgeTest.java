@@ -962,6 +962,14 @@ class IncrementalUpdateBridgeTest {
             deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
             assertEquals(1L, bridge.snapshot().get("meshDeformed"));
             // No normal-return callback: the previous native update failed or was interrupted.
+            // activeDepth remains > 0, so subsequent updates fail closed until invalidate() resets it.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            bridge.invalidate();
             begin().accept(world.epoch());
             assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
             end().accept(world.epoch());
@@ -1437,5 +1445,250 @@ class IncrementalUpdateBridgeTest {
         assertNull(
                 props().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
                 "closing sole IncrementalUpdateBridge must remove owned MUTATION_VERSION_PROPERTY slot");
+    }
+
+    @Test
+    void deformerAnimatedFormClearedAfterFullAndIncrementalFramesRecomputesOnceThenSkips() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        Object animForm = make(loader, N + "doc/model/deformer/warp/CWarpDeformerForm");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // 1) Animated during the initial FULL baseline frame.
+            set(world.parent, "aform", animForm);
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
+            set(world.parent, "dirty", false);
+            set(world.child, "dirty", false);
+            end().accept(world.epoch());
+
+            // Animation clears on the next (incremental) frame: child visited before parent must still
+            // see parent in previousAnimatedObjects via ancestorChanged and deform once.
+            set(world.parent, "aform", null);
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            mark().accept(world.child, world.model);
+            assertTrue((boolean) field(world.child, "dirty"), "child must re-evaluate when parent animation clears");
+            mark().accept(world.parent, world.model);
+            assertTrue((boolean) field(world.parent, "dirty"), "parent must re-evaluate when its animation clears");
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}),
+                    "mesh under cleared animated deformer must deform once");
+            set(world.parent, "dirty", false);
+            set(world.child, "dirty", false);
+            end().accept(world.epoch());
+
+            // Following unchanged frame resumes incremental skipping.
+            begin().accept(world.epoch());
+            mark().accept(world.child, world.model);
+            mark().accept(world.parent, world.model);
+            assertFalse((boolean) field(world.parent, "dirty"));
+            assertFalse((boolean) field(world.child, "dirty"));
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            // 2) Animated during an INCREMENTAL frame, then cleared on the following frame.
+            set(world.parent, "aform", animForm);
+            begin().accept(world.epoch());
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            assertTrue((boolean) field(world.parent, "dirty"));
+            assertTrue((boolean) field(world.child, "dirty"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            set(world.parent, "dirty", false);
+            set(world.child, "dirty", false);
+            end().accept(world.epoch());
+
+            set(world.parent, "aform", null);
+            begin().accept(world.epoch());
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            assertTrue((boolean) field(world.parent, "dirty"));
+            assertTrue((boolean) field(world.child, "dirty"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            set(world.parent, "dirty", false);
+            set(world.child, "dirty", false);
+            end().accept(world.epoch());
+
+            // Subsequent stable frame skips again.
+            begin().accept(world.epoch());
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            assertFalse((boolean) field(world.parent, "dirty"));
+            assertFalse((boolean) field(world.child, "dirty"));
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+        }
+    }
+
+    @Test
+    void artMeshAnimatedFormClearedAfterFullAndIncrementalFramesDeformsOnceThenSkips() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        Object meshAnim = make(loader, N + "doc/model/drawable/artMesh/CArtMeshForm");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // 1) Animated ArtMesh during the initial FULL baseline frame.
+            set(world.mesh, "aform", meshAnim);
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            // Animation clears on the next (incremental) frame: ArtMesh must deform once.
+            set(world.mesh, "aform", null);
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}),
+                    "ArtMesh must deform once after animation clears following a full frame");
+            end().accept(world.epoch());
+
+            // Following unchanged frame resumes skipping.
+            begin().accept(world.epoch());
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            // 2) Animated ArtMesh during an INCREMENTAL frame, then cleared on the next frame.
+            set(world.mesh, "aform", meshAnim);
+            begin().accept(world.epoch());
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            set(world.mesh, "aform", null);
+            begin().accept(world.epoch());
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}),
+                    "ArtMesh must deform once after animation clears following an incremental frame");
+            end().accept(world.epoch());
+
+            // Subsequent stable frame resumes skipping.
+            begin().accept(world.epoch());
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+        }
+    }
+
+    @Test
+    void reentrantSameThreadBeginUpdateFailsClosedWithoutPrematureCommit() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Establish completed baseline.
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+
+            // Start outer incremental update.
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            form().accept(world.parentForm);
+            mark().accept(world.parent, world.model);
+            assertTrue((boolean) field(world.parent, "dirty"));
+            set(world.parent, "dirty", false);
+            set(world.child, "dirty", false);
+
+            // Reentrant same-thread beginUpdate must fail closed and disable skip-interpolation.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            mark().accept(world.child, world.model);
+            assertTrue((boolean) field(world.child, "dirty"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            set(world.child, "dirty", false);
+
+            // Inner afterUpdate must not commit completedUpdate and must keep skip-interpolation off.
+            end().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+
+            // Remaining outer work stays in full mode.
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+
+            // Outer afterUpdate finishes nesting without committing an invalidated baseline.
+            end().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+
+            // Next top-level update must run a full baseline before incremental reuse resumes.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+        }
+    }
+
+    @Test
+    void afterUpdateResetsSkipInterpolationFlagOnExit() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            assertFalse(
+                    (boolean) field(loader.of(N + "view/ay"), "e"),
+                    "afterUpdate must reset host skip-interpolation to false on exit");
+        }
+    }
+
+    @Test
+    void closePreservesStaticConfiguredDefaults() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        set(world.model, "affecters", List.of(make(loader, N + "doc/model/affecter/glue/CGlue")));
+        IncrementalUpdateBridge.setConfiguredDefault(true);
+        IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
+        try {
+            IncrementalUpdateBridge first = installed(loader);
+            first.close();
+
+            assertTrue(
+                    IncrementalUpdateBridge.flagEnabled(),
+                    "close() must preserve configuredDefault for subsequent bridges");
+            try (IncrementalUpdateBridge second = installed(loader)) {
+                assertNull(
+                        second.affecterReuseRefusal(),
+                        "close() must preserve configuredAffecterDefault for subsequent bridges");
+                begin().accept(world.epoch());
+                end().accept(world.epoch());
+                begin().accept(world.epoch());
+                assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+                end().accept(world.epoch());
+            }
+        } finally {
+            IncrementalUpdateBridge.setConfiguredDefault(false);
+            IncrementalUpdateBridge.setAffecterConfiguredDefault(false);
+        }
     }
 }

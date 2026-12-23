@@ -3,9 +3,11 @@ package dev.turboism.automesh;
 import dev.turboism.automesh.host.AutoMeshFunnel;
 import dev.turboism.automesh.host.AutoMeshResolvedTarget;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.Drawable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -80,7 +82,20 @@ public final class FakeAutoMeshWrite implements AutoMeshEditableWrite<AutoMeshRe
      * @return a target with opaque host handles
      */
     public static AutoMeshResolvedTarget target(final AutoMeshFunnel funnel, final Drawable drawable) {
-        return new AutoMeshResolvedTarget(funnel, drawable, new Object(), new Object(), new Object());
+        return target(funnel, drawable, Optional.empty());
+    }
+
+    /**
+     * Builds one resolved target that reports an authored texture input.
+     *
+     * @param funnel the funnel that delivered the target
+     * @param drawable the SDK view of the ArtMesh
+     * @param textureInput the texture input the target's raster comes from
+     * @return a target with opaque host handles and the given texture input
+     */
+    public static AutoMeshResolvedTarget target(
+            final AutoMeshFunnel funnel, final Drawable drawable, final Optional<ArtMeshTextureInput> textureInput) {
+        return new AutoMeshResolvedTarget(funnel, drawable, new Object(), new Object(), new Object(), textureInput);
     }
 
     /**
@@ -91,6 +106,6 @@ public final class FakeAutoMeshWrite implements AutoMeshEditableWrite<AutoMeshRe
      * @return a target whose host exposed no editable mesh
      */
     public static AutoMeshResolvedTarget withoutEditableMesh(final AutoMeshFunnel funnel, final Drawable drawable) {
-        return new AutoMeshResolvedTarget(funnel, drawable, new Object(), null, new Object());
+        return new AutoMeshResolvedTarget(funnel, drawable, new Object(), null, new Object(), Optional.empty());
     }
 }

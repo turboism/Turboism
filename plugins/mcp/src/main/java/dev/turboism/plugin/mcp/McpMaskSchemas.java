@@ -7,6 +7,7 @@ import java.util.*;
 /** Schemas for clipping mask reads, direct batched writes (including clearing), and PSD mask import. */
 final class McpMaskSchemas {
     private static final int MAX_TARGETS = 64;
+    private static final List<String> KINDS = List.of(McpMaskDomain.KIND_ART_MESH, McpMaskDomain.KIND_PART);
 
     private McpMaskSchemas() {}
 
@@ -25,6 +26,7 @@ final class McpMaskSchemas {
                 properties(
                         entry("documentId", id()),
                         entry("modelId", id()),
+                        entry(McpMaskDomain.KIND, enumSchema(KINDS)),
                         entry(McpMaskDomain.INCLUDE_DEPENDENCIES, booleanSchema()),
                         entry("objectIds", nonEmptyBoundedArray(id(), McpMaskDomain.MAX_OBJECTS))),
                 List.of("objectIds"));
@@ -47,11 +49,12 @@ final class McpMaskSchemas {
                 List.of("ok"));
         return linked(
                 entry("name", McpMaskDomain.READ),
-                entry("title", "Read ArtMesh clipping masks"),
+                entry("title", "Read ArtMesh or Part clipping masks"),
                 entry(
                         "description",
-                        "Read up to 64 ArtMeshes. Include transitive mask sources by default (up to 256 total objects). "
-                                + "Use includeDependencies:false to return only requested objects with their direct maskIds and inverted flags."),
+                        "Read up to 64 ArtMeshes (default kind:'art_mesh') or Parts (kind:'part' on Cubism 5.3+). "
+                                + "For ArtMeshes, includes transitive mask sources by default (up to 256 total objects); "
+                                + "use includeDependencies:false to return only requested objects with their direct maskIds and inverted flags."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -66,6 +69,7 @@ final class McpMaskSchemas {
     private static Map<String, Object> writeDefinition() {
         final Map<String, Object> replacement = object(
                 properties(
+                        entry(McpMaskDomain.KIND, enumSchema(KINDS)),
                         entry("objectId", id()),
                         entry("maskIds", boundedArray(id(), McpMaskDomain.MAX_OBJECTS)),
                         entry("inverted", booleanSchema())),
@@ -74,6 +78,7 @@ final class McpMaskSchemas {
                 properties(
                         entry("documentId", id()),
                         entry("modelId", id()),
+                        entry(McpMaskDomain.KIND, enumSchema(KINDS)),
                         entry("replacements", nonEmptyBoundedArray(replacement, MAX_TARGETS))),
                 List.of("replacements"));
         final Map<String, Object> output = linked(
@@ -91,10 +96,10 @@ final class McpMaskSchemas {
                 entry("additionalProperties", true));
         return linked(
                 entry("name", McpMaskDomain.WRITE),
-                entry("title", "Batch write or clear ArtMesh clipping masks"),
+                entry("title", "Batch write or clear ArtMesh or Part clipping masks"),
                 entry(
                         "description",
-                        "Replaces or clears (pass maskIds=[]) clipping masks and optional inverted flags on up to 64 ArtMeshes in one Undo transaction. Rejects self-clipping and newly introduced mask cycles."),
+                        "Replaces or clears (pass maskIds=[]) clipping masks and optional inverted flags on up to 64 ArtMeshes (default kind:'art_mesh') or Parts (kind:'part' on Cubism 5.3+) in one Undo transaction. Rejects self-clipping and newly introduced mask cycles."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(

@@ -493,6 +493,7 @@ public final class StreamingXmlDeserializeBridge {
                         continue;
                     }
                     final Object elem = scanner.materializeCurrentElement(jdomBuilder);
+                    drainDeferredFloatBatchesIfPending();
                     final Object instance = host.serializerCreateInstance.invokeExact(serializer, elem, xmlReader);
                     if (instance != null) {
                         readObjectRefs.put(id, instance);
@@ -500,6 +501,7 @@ public final class StreamingXmlDeserializeBridge {
                     }
                 } else {
                     final Object elem = scanner.materializeCurrentElement(jdomBuilder);
+                    drainDeferredFloatBatchesIfPending();
                     final Object instance = host.serializerCreateInstance.invokeExact(serializer, elem, xmlReader);
                     if (instance != null) {
                         readObjectRefs.put(id, instance);
@@ -511,17 +513,21 @@ public final class StreamingXmlDeserializeBridge {
             final int afterSharedPos = scanner.getPos();
             for (final SharedEntry entry : entries) {
                 if (entry.materializedElement != null) {
+                    drainDeferredFloatBatchesIfPending();
                     host.serializerSetupInstance.invokeExact(
                             entry.serializer, entry.materializedElement, entry.instance, xmlReader);
                     if (host.postProcessType.isInstance(entry.instance)) {
+                        drainDeferredFloatBatchesIfPending();
                         host.onDeserialized.invokeExact(entry.instance, entry.materializedElement, xmlReader);
                     }
                 } else if (entry.deferJdom) {
                     scanner.seek(entry.startOffset);
                     scanner.readStartTagAtCurrentPos();
                     final Object elem = scanner.materializeCurrentElement(jdomBuilder);
+                    drainDeferredFloatBatchesIfPending();
                     host.serializerSetupInstance.invokeExact(entry.serializer, elem, entry.instance, xmlReader);
                     if (host.postProcessType.isInstance(entry.instance)) {
+                        drainDeferredFloatBatchesIfPending();
                         host.onDeserialized.invokeExact(entry.instance, elem, xmlReader);
                     }
                 } else {
@@ -771,10 +777,13 @@ public final class StreamingXmlDeserializeBridge {
 
         private Object deserializeViaLocalJdom(final Object serializer) throws Throwable {
             final Object elem = scanner.materializeCurrentElement(jdomBuilder);
+            drainDeferredFloatBatchesIfPending();
             final Object instance = host.serializerCreateInstance.invokeExact(serializer, elem, xmlReader);
             if (instance != null) {
+                drainDeferredFloatBatchesIfPending();
                 host.serializerSetupInstance.invokeExact(serializer, elem, instance, xmlReader);
                 if (host.postProcessType.isInstance(instance)) {
+                    drainDeferredFloatBatchesIfPending();
                     host.onDeserialized.invokeExact(instance, elem, xmlReader);
                 }
             }
@@ -817,11 +826,25 @@ public final class StreamingXmlDeserializeBridge {
             }
         }
 
+        private void drainDeferredFloatBatchesIfPending() {
+            if (pendingFloatBatch != null || (floatParseFutures != null && !floatParseFutures.isEmpty())) {
+                awaitDeferredFloatBatches();
+            }
+        }
+
         private void awaitDeferredFloatBatches() {
             final DeferredFloatBatch tail = pendingFloatBatch;
             pendingFloatBatch = null;
             if (tail != null) {
-                tail.run();
+                try {
+                    tail.run();
+                } catch (final Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    if (failure instanceof Utf8XmlPullScanner.StreamingAbortException abort) {
+                        throw abort;
+                    }
+                    throw new Utf8XmlPullScanner.StreamingAbortException("Deferred float[] parse failed");
+                }
             }
             final List<Future<?>> futures = floatParseFutures;
             if (futures == null || futures.isEmpty()) {
@@ -853,8 +876,8 @@ public final class StreamingXmlDeserializeBridge {
             }
             if (firstFailure != null) {
                 FatalErrors.rethrowIfFatal(firstFailure);
-                if (firstFailure instanceof RuntimeException runtime) {
-                    throw runtime;
+                if (firstFailure instanceof Utf8XmlPullScanner.StreamingAbortException abort) {
+                    throw abort;
                 }
                 throw new Utf8XmlPullScanner.StreamingAbortException("Parallel float[] parse failed");
             }
@@ -1116,6 +1139,7 @@ public final class StreamingXmlDeserializeBridge {
                         populateClassObject(superSerializer, target);
                     } else {
                         final Object superElem = scanner.materializeCurrentElement(jdomBuilder);
+                        drainDeferredFloatBatchesIfPending();
                         host.serializerSetupInstance.invokeExact(superSerializer, superElem, target, xmlReader);
                     }
                     continue;
@@ -1144,8 +1168,12 @@ public final class StreamingXmlDeserializeBridge {
             final Field backingField = (Field) host.getBackingField.invokeExact(propertySet);
             if (kProperty != null && host.kMutableProperty1Type.isInstance(kProperty)) {
                 final Object value = deserializeCurrentElement();
+                if (DeserializeReflectFastBridge.invokesHostSetter(propertySet, kProperty, backingField)) {
+                    drainDeferredFloatBatchesIfPending();
+                }
                 if (!DeserializeReflectFastBridge.trySetMutableProperty(
                         propertySet, kProperty, backingField, target, value)) {
+                    drainDeferredFloatBatchesIfPending();
                     invokeKotlinSetterFallback(kProperty, target, value);
                 }
                 return;

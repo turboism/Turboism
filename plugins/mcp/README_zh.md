@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.28
+version: 0.68.29
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.28` |
+| 版本 | `0.68.29` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 83 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 130 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -45,7 +45,11 @@ interface: swing
 <!-- compatibility:begin -->
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.
 完整功能（审核版本）：5.3.00–5.3.05。
+- Alpha 合成（混合模式） 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增混合模式（RGB 与 Alpha 独立合成）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 可绘制对象 Alpha 合成写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增混合模式（RGB 与 Alpha 独立合成）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件剪贴蒙版 ID 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 部件 Alpha 合成写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增混合模式（RGB 与 Alpha 独立合成）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 部件剪贴蒙版写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件不透明度写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 原生纹理图集编辑器会话访问 仅 5.2.00–5.3.05（5.0.00–5.1.03 待确认）
 - 外部编辑会话 API（edit()） 不适用于 5.0.00–5.1.01（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
@@ -302,7 +306,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 80 个类型化工具工作流。 |
+| `mcp.tools` | 发布 130 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -358,9 +362,9 @@ url = "http://127.0.0.1:43123/mcp"
 - 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call`、`resources/read` 以及发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）同样需要 Bearer 令牌。
 - 未实现 GET SSE、资源订阅、列表变更通知、进度通知和 MCP Tasks。
 - 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
-- 在 MCP 会话无需接受原始路径即可获得真实 `UserFileHandle` 授权之前，`EditorFileCommandRequest`、导入/导出、另存为、备份和其他基于句柄的文件工作流始终不可用。
+- 基于句柄的 `EditorFileCommandRequest` 工作流（打开 `.cmo3`/`.can3`、导入 PSD、另存为、CSV 导入/导出、模板导入/导出、物理设置导出、通过包范围写入授权导出嵌入式 MOC3、导入动画场景、导出动作和替换模型）通过专用的 `turboism.documents.*` 工具公开，使用 `turboism.files.request_grant` 颁发的一次性 `UserFileHandle` 授权而不接受原始文件路径；外部文件副作用不可撤销（Undo），且原生 `EXECUTED` 不构成磁盘持久化或重新打开验证的证明。
 - 不公开通用 SDK 调用、反射、任意原生成员、shell 执行、原始路径、对话框自动化和生命周期注册 API。
-- 性能采样、画布/配置文件、物理/动画、纹理像素导入及通过 MCP 应用图集布局、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。
+- 性能采样、画布/配置文件、纹理像素导入、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。纹理库增删、物理模拟/预设、动画编辑/导出和图集布局规划/应用已由上述类型化工具提供。
 - 删除操作具有破坏性。默认会拒绝被引用的对象；必须显式请求级联。
 
 ## 故障排除
@@ -373,6 +377,19 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.29
+
+- 新增眼部闪烁与口型同步效果参数组工具（`turboism.effect_parameter_groups.read`、`turboism.effect_parameter_groups.apply`），覆盖 Cubism Editor 5.0.00–5.3.05，并与 UI 面板参数文件夹严格区分。
+- 新增 MotionSync 设置读取、可撤销替换及免对话框编程式 WAV 烘焙工具（`turboism.motion_sync.read`、`turboism.motion_sync.apply`），覆盖 Cubism Editor 5.1.00–5.3.05。
+- 新增胶水（Glue）顶点权重编辑（`turboism.glues.read` 权重读取与 `turboism.glues.write` 的 `set_vertex_bindings`）以及 `turboism.parameter_bindings.write` 的事务型 `GLUE` 参数绑定目标。
+- 扩展 `turboism.authoring.blend_shapes.read`/`.apply`，补齐 `delete_key`、`unbind`、`move_key`、`drawOrder`、`multiplyColor` 与 `screenColor` 融合变形编辑。
+- 为 `turboism.authoring.properties.read`/`.write` 补齐 Cubism 5.3 部件（Part）属性读写（`alphaComposition`、`multiplyColor`、`screenColor`、`maskIds`、`defaultOrder`、`shortName`、`editColor`、`sketch`）以及可绘制对象 `Drawable#setAlphaComposition` 支持。
+- 为 `turboism.authoring.masks.read`/`.write` 新增可选 `kind` 选择器（默认 `art_mesh`，支持 `part`），提供部件剪贴蒙版与 `invertClippingMask` 批量更新、预检校验及 5.3 以下宿主的 fail-closed 回滚。
+- 新增无状态 `turboism.authoring.mirror.*` 工具域（`warp`、`inspect`、`apply`、`art_mesh.read`、`art_mesh.control`），并将 `McpSdkCoverageGuardTest` 升级为自动扫描完整 `dev.turboism.sdk.cubism` 公开接口面。
+- 将 `turboism.export.moc.*` 扩展至 Cubism 5.0.00–5.3.05，支持 `settings.targetFormat` 与规范化原生 `model3.json` 输出，并强制 `McpRegisteredTool` 能力/事务注册一致性。
+- 新增 12 个基于授权句柄的 `turboism.documents.*` 工作流工具（CSV 导入/导出、模板、物理/动作/嵌入式 MOC3 导出、动画场景导入、模型替换），支持 `turboism.documents.open` 打开 `.can3` 与 `turboism.files.request_grant` 的 `bundleScoped` 包级写入授权。
+- 将 `turboism.animation.*` 与 `turboism.export.animation.*` 门控统一至 Cubism 5.0.00–5.3.05，补齐 `RuntimeAnimationExporter` 导出一致性并新增时间轴写动作（`addTrack`、`addChildTrack`、`setTrackUserDataEvent`、`removeTrackUserDataEvent`、`setAttributeProperties`）。
 
 ### 0.68.2
 

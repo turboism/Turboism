@@ -20,14 +20,28 @@ public enum PerformanceProbeMetric {
     PNG_ENCODE(1),
     IMAGE_ARCHIVE(1),
     ATLAS_REBUILD(1),
-    TEXTURE_REDRAW(1);
+    TEXTURE_REDRAW(1),
+    /** Core workflow: opening a model project document. */
+    WORKFLOW_OPEN_MODEL(1, "openModelProject"),
+    /** Core workflow: exporting Cubism runtime files. */
+    WORKFLOW_EXPORT_RUNTIME(1, "exportRuntimeFiles"),
+    /** Core workflow: opening the texture atlas editor. */
+    WORKFLOW_OPEN_TEXTURE_ATLAS(1, "openTextureAtlas"),
+    /** Core workflow: baking animation keyframes/curves. */
+    WORKFLOW_ANIMATION_BAKING(1, "animationBaking");
 
     private static final PerformanceProbeMetric[] ALL = values();
 
     private final int sampleEvery;
+    private final String coreWorkflowKey;
 
     PerformanceProbeMetric(final int sampleEvery) {
+        this(sampleEvery, null);
+    }
+
+    PerformanceProbeMetric(final int sampleEvery, final String coreWorkflowKey) {
         this.sampleEvery = sampleEvery;
+        this.coreWorkflowKey = coreWorkflowKey;
     }
 
     int sampleEvery() {
@@ -36,6 +50,21 @@ public enum PerformanceProbeMetric {
 
     int id() {
         return ordinal();
+    }
+
+    /**
+     * @return {@code true} when this metric measures one of the four core Cubism Editor workflows
+     */
+    public boolean isCoreWorkflow() {
+        return coreWorkflowKey != null;
+    }
+
+    /**
+     * @return canonical JSON workflow key (e.g. {@code "openModelProject"}) for core workflow
+     *     metrics, or {@code null} for non-workflow metrics
+     */
+    public String coreWorkflowKey() {
+        return coreWorkflowKey;
     }
 
     /**

@@ -160,8 +160,11 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private final Set<Object> changedForms = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> markedDeformers = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Object> previousAnimatedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Object> currentAnimatedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
     private Thread observedThread;
+    private int activeDepth;
     private WeakReference<Object> lastViewContext = new WeakReference<>(null);
     private WeakReference<Object> lastModel = new WeakReference<>(null);
     private volatile boolean epochFull = true, epochUnsafe = true, priorSkipInterpolation;
@@ -398,6 +401,11 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
 
     /** Invalidates all baseline and pending epoch state so subsequent epochs re-evaluate natively. */
     public synchronized void invalidate() {
+        activeDepth = 0;
+        invalidateEpochState();
+    }
+
+    private void invalidateEpochState() {
         completedUpdate = null;
         pendingUpdate = null;
         lastModel = new WeakReference<>(null);
@@ -406,6 +414,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         epochUnsafe = true;
         changedForms.clear();
         markedDeformers.clear();
+        previousAnimatedObjects.clear();
+        currentAnimatedObjects.clear();
         visited.clear();
         childMap = null;
         childMapModel = null;
@@ -448,6 +458,15 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      */
     private synchronized void beginUpdate(final Object args) {
         try {
+            activeDepth++;
+            if (activeDepth > 1) {
+                completedUpdate = null;
+                pendingUpdate = null;
+                epochFull = true;
+                epochUnsafe = true;
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+                return;
+            }
             epochFull = true;
             epochUnsafe = true;
             UpdateBaseline previous = completedUpdate;
@@ -472,7 +491,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             final boolean modelChanged = model != previousModel;
 
             if (threadSwitched || modelChanged || viewContextChanged) {
-                invalidate();
+                invalidateEpochState();
                 previous = null;
                 lastModel = new WeakReference<>(model);
                 lastViewContext = new WeakReference<>(ctx);
@@ -481,6 +500,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             epochs.increment();
             changedForms.clear();
             markedDeformers.clear();
+            currentAnimatedObjects.clear();
             childMap = null;
             childMapModel = null;
             final Object editMode = ctx == null ? null : (Object) getCurrentEditMode.invokeExact(ctx);
@@ -571,13 +591,18 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 if (deformer != null) setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
                 return;
             }
+            final boolean animated = (Object) deformerAnimatedForm.invokeExact(deformer) != null;
+            if (animated) {
+                currentAnimatedObjects.add(deformer);
+            }
             if (epochFull) {
                 setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
                 return;
             }
-            final boolean dirty = (boolean) getDirty.invokeExact(deformer)
+            final boolean dirty = animated
+                    || previousAnimatedObjects.contains(deformer)
+                    || (boolean) getDirty.invokeExact(deformer)
                     || changedForms.contains((Object) deformerInterpolatedForm.invokeExact(deformer))
-                    || (Object) deformerAnimatedForm.invokeExact(deformer) != null
                     || ancestorChanged(deformer, model);
             if (dirty) {
                 setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
@@ -612,10 +637,15 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             if (guid == null) return false;
             final Object parent = (Object) getDeformer.invokeExact(model, guid);
             if (parent == null || parent == current) return false;
-            if (markedDeformers.contains(parent)
+            final boolean parentAnimated = (Object) deformerAnimatedForm.invokeExact(parent) != null;
+            if (parentAnimated) {
+                currentAnimatedObjects.add(parent);
+            }
+            if (parentAnimated
+                    || previousAnimatedObjects.contains(parent)
+                    || markedDeformers.contains(parent)
                     || (boolean) getDirty.invokeExact(parent)
-                    || changedForms.contains((Object) deformerInterpolatedForm.invokeExact(parent))
-                    || (Object) deformerAnimatedForm.invokeExact(parent) != null) {
+                    || changedForms.contains((Object) deformerInterpolatedForm.invokeExact(parent))) {
                 return true;
             }
             current = parent;
@@ -673,12 +703,17 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 throw new IllegalStateException("deform args absent");
             }
             final Object preDeform = args[0], target3 = args[1], out = args[2], mesh = args[3];
+            final boolean animated = mesh != null && (Object) meshAnimatedForm.invokeExact(mesh) != null;
+            if (animated) {
+                currentAnimatedObjects.add(mesh);
+            }
             final boolean deform = epochFull
                     || epochUnsafe
                     || target3 == null
                     || out == null
+                    || animated
+                    || (mesh != null && previousAnimatedObjects.contains(mesh))
                     || changedForms.contains((Object) meshInterpolatedForm.invokeExact(mesh))
-                    || (Object) meshAnimatedForm.invokeExact(mesh) != null
                     || markedDeformers.contains(target3);
             if (!deform) {
                 meshSkipped.increment();
@@ -706,6 +741,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             return;
         }
         try {
+            if (activeDepth > 0) {
+                activeDepth--;
+            }
+            if (activeDepth > 0) {
+                pendingUpdate = null;
+                return;
+            }
             final UpdateBaseline completed = pendingUpdate;
             pendingUpdate = null;
             if (completed != null
@@ -714,7 +756,10 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                     && pair[0] == completed.model()
                     && pair[1] == completed.context()) {
                 completedUpdate = completed;
+                previousAnimatedObjects.clear();
+                previousAnimatedObjects.addAll(currentAnimatedObjects);
             }
+            currentAnimatedObjects.clear();
             if (!Boolean.getBoolean(PROBE_PROPERTY)
                     || !(args instanceof Object[] pair)
                     || pair.length < 1
@@ -751,6 +796,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             epochFull = true;
             epochUnsafe = true;
             failures.increment();
+        } finally {
+            try {
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                failures.increment();
+            }
         }
     }
 
@@ -908,19 +960,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     public synchronized void close() {
         active.set(false);
         observedThread = null;
-        lastViewContext = new WeakReference<>(null);
-        lastModel = new WeakReference<>(null);
-        configuredDefault = false;
-        configuredAffecterDefault = false;
-        completedUpdate = null;
-        pendingUpdate = null;
-        changedForms.clear();
-        markedDeformers.clear();
-        visited.clear();
-        childMap = null;
-        childMapModel = null;
-        epochFull = true;
-        epochUnsafe = true;
+        activeDepth = 0;
+        invalidateEpochState();
         try {
             setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.valueOf(priorSkipInterpolation));
         } catch (Throwable failure) {

@@ -15,8 +15,11 @@ import dev.turboism.sdk.cubism.mirror.WarpMirrorRequest;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -148,11 +151,12 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
     private Capture capture(final NativeBinding binding, final WarpMirrorRequest request) {
         final List<EditorObjectReadAccess.NativeObjectRef> all =
                 objects.nativeObjects(binding.identity(), binding.source(), binding.model());
-        final EditorObjectReadAccess.NativeObjectRef root = all.stream()
-                .filter(value -> value.id().equals(request.target().value()))
-                .findFirst()
-                .orElseThrow(
-                        () -> blocked(WarpMirrorBlockerCode.TARGET_MISSING, "The selected Warp no longer exists."));
+        final Map<String, EditorObjectReadAccess.NativeObjectRef> byId = indexById(all);
+        final EditorObjectReadAccess.NativeObjectRef root =
+                byId.get(request.target().value());
+        if (root == null) {
+            throw blocked(WarpMirrorBlockerCode.TARGET_MISSING, "The selected Warp no longer exists.");
+        }
         if (!root.kind().equals("WARP")) {
             throw blocked(WarpMirrorBlockerCode.TARGET_MISSING, "The selected object is not a Warp deformer.");
         }
@@ -174,7 +178,7 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         }
 
         final List<EditorObjectReadAccess.NativeObjectRef> descendants = descendants(all, root.id());
-        ancestors(all, root);
+        ancestors(byId, root);
         final ArrayList<EvaluatedState> evaluated = new ArrayList<>();
         final ArrayList<DirectCompensation> direct = new ArrayList<>();
         for (EditorObjectReadAccess.NativeObjectRef descendant : descendants) {
@@ -890,24 +894,39 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         return canvas;
     }
 
-    private List<EditorObjectReadAccess.NativeObjectRef> ancestors(
+    static Map<String, EditorObjectReadAccess.NativeObjectRef> indexById(
+            final List<EditorObjectReadAccess.NativeObjectRef> all) {
+        final int capacity = Math.max(16, (int) (all.size() / 0.75f) + 1);
+        final HashMap<String, EditorObjectReadAccess.NativeObjectRef> byId = new HashMap<>(capacity);
+        for (EditorObjectReadAccess.NativeObjectRef object : all) {
+            byId.putIfAbsent(object.id(), object);
+        }
+        return byId;
+    }
+
+    static List<EditorObjectReadAccess.NativeObjectRef> ancestors(
             final List<EditorObjectReadAccess.NativeObjectRef> all, final EditorObjectReadAccess.NativeObjectRef root) {
+        return ancestors(indexById(all), root);
+    }
+
+    static List<EditorObjectReadAccess.NativeObjectRef> ancestors(
+            final Map<String, EditorObjectReadAccess.NativeObjectRef> byId,
+            final EditorObjectReadAccess.NativeObjectRef root) {
         final ArrayList<EditorObjectReadAccess.NativeObjectRef> result = new ArrayList<>();
+        final HashSet<EditorObjectReadAccess.NativeObjectRef> visited = new HashSet<>();
         String targetId = root.targetDeformerId();
         while (targetId != null && !targetId.isBlank()) {
-            final String expectedId = targetId;
-            final EditorObjectReadAccess.NativeObjectRef ancestor = all.stream()
-                    .filter(value -> value.id().equals(expectedId))
-                    .findFirst()
-                    .orElseThrow(() -> blocked(
-                            WarpMirrorBlockerCode.UNAVAILABLE,
-                            "The Warp parent-deformer context could not be resolved."));
+            final EditorObjectReadAccess.NativeObjectRef ancestor = byId.get(targetId);
+            if (ancestor == null) {
+                throw blocked(
+                        WarpMirrorBlockerCode.UNAVAILABLE, "The Warp parent-deformer context could not be resolved.");
+            }
             if (!ancestor.kind().equals("WARP") && !ancestor.kind().equals("ROTATION")) {
                 throw blocked(
                         WarpMirrorBlockerCode.UNAVAILABLE,
                         "The Warp parent context contains an unsupported object kind.");
             }
-            if (result.contains(ancestor)) {
+            if (!visited.add(ancestor)) {
                 throw blocked(WarpMirrorBlockerCode.UNAVAILABLE, "The Warp parent-deformer context is cyclic.");
             }
             result.add(ancestor);
@@ -916,22 +935,40 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         return List.copyOf(result);
     }
 
-    private static List<EditorObjectReadAccess.NativeObjectRef> descendants(
+    static List<EditorObjectReadAccess.NativeObjectRef> descendants(
             final List<EditorObjectReadAccess.NativeObjectRef> all, final String rootId) {
+        Objects.requireNonNull(rootId, "rootId");
+        final HashMap<String, List<EditorObjectReadAccess.NativeObjectRef>> childrenByParent = new HashMap<>();
+        for (EditorObjectReadAccess.NativeObjectRef object : all) {
+            final String parentId = object.targetDeformerId();
+            if (parentId == null || object.id().equals(rootId)) {
+                continue;
+            }
+            childrenByParent
+                    .computeIfAbsent(parentId, ignored -> new ArrayList<>())
+                    .add(object);
+        }
+
         final ArrayList<EditorObjectReadAccess.NativeObjectRef> result = new ArrayList<>();
-        boolean changed;
-        do {
-            changed = false;
-            for (EditorObjectReadAccess.NativeObjectRef object : all) {
-                if (result.contains(object) || object.id().equals(rootId)) continue;
-                final boolean child = Objects.equals(object.targetDeformerId(), rootId)
-                        || result.stream().anyMatch(parent -> Objects.equals(object.targetDeformerId(), parent.id()));
-                if (child) {
-                    result.add(object);
-                    changed = true;
+        final ArrayDeque<String> queue = new ArrayDeque<>();
+        final HashSet<String> expandedParents = new HashSet<>();
+        final HashSet<EditorObjectReadAccess.NativeObjectRef> seen = new HashSet<>();
+        queue.add(rootId);
+        expandedParents.add(rootId);
+        while (!queue.isEmpty()) {
+            final List<EditorObjectReadAccess.NativeObjectRef> children = childrenByParent.get(queue.removeFirst());
+            if (children == null) {
+                continue;
+            }
+            for (EditorObjectReadAccess.NativeObjectRef child : children) {
+                if (seen.add(child)) {
+                    result.add(child);
+                }
+                if (expandedParents.add(child.id())) {
+                    queue.addLast(child.id());
                 }
             }
-        } while (changed);
+        }
         return List.copyOf(result);
     }
 
