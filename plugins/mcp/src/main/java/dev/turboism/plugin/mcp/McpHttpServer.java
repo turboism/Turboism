@@ -554,6 +554,10 @@ final class McpHttpServer implements AutoCloseable {
         final McpPhysicsDomain physics = new McpPhysicsDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
+        final McpRotate3DDomain rotate3d = new McpRotate3DDomain(execution, storedAuthoring::context);
+        final McpParameterControllerDomain parameterControllers =
+                new McpParameterControllerDomain(execution, storedAuthoring::context);
+        final McpAutoFaceDomain autoFace = new McpAutoFaceDomain(execution, storedAuthoring::context);
         final McpEffectParameterGroupsDomain effectParameterGroups =
                 new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
         final McpMotionSyncDomain motionSync =
@@ -632,6 +636,9 @@ final class McpHttpServer implements AutoCloseable {
                         spatialSummary.tools(),
                         physics.tools(),
                         autoYure.tools(),
+                        rotate3d.tools(),
+                        parameterControllers.tools(),
+                        autoFace.tools(),
                         effectParameterGroups.tools(),
                         motionSync.tools(),
                         validation.tools(),

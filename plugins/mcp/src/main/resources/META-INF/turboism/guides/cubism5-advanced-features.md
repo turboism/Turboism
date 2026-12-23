@@ -156,6 +156,7 @@ The tool simulates a 3D camera projection. It writes XY nine-cell keyforms, incl
 
 - Check all nine XY poses after you update keyforms.
 - Verify the facial centerline, nose, mouth, and both eyes at the four diagonal corners.
+- In Turboism MCP (`5.1.00–5.3.05`), use `turboism.rotate_3d.read` to inspect existing bindings and `turboism.rotate_3d.apply` (`apply_binding`, `remove_binding`) to update 3D Rotation settings headlessly inside standalone native Undo.
 
 ## 5. AI Generation Tools
 
@@ -219,6 +220,7 @@ If the full-body generator already created the facial deformers, skip the first 
 - Adjust the transformation level for perspective squeeze.
 - Generate the four facial corners after you set both levels.
 - Verify both eyes, brows, mouth, and jaw at all four corners before delivery.
+- In Turboism MCP (`5.0.00–5.3.05`), call `turboism.auto_face.status` to confirm local ONNX model files without network downloads, then call `turboism.auto_face.apply` (`generate_deformers`, `generate_motion`) inside standalone native Undo.
 
 ## 6. Cubism 5.2 and 5.3 Tools
 
@@ -257,6 +259,7 @@ Cubism 5.3 adds new brush shapes and Warp Deformer frame helpers.
 - A child vertex can cross a parent Warp Deformer boundary at a key. Use the Cubism 5.3 auto-expand frame helper in this case.
   The helper expands the parent frame without discarding the parent motion.
 - Verify the expanded frame and child containment after every expansion.
+- In Turboism MCP (Cubism `5.1.00–5.3.05`), use `turboism.art_paths.read` and `turboism.art_paths.write` (`create`, `set_geometry`, `set_brush`, `edit`, `rename`, `set_id`, `delete`) to author ArtPath strokes and bind parameters with `target.type: "art_path"`.
 
 ### 6.4 Offscreen Drawing and Blend Modes
 

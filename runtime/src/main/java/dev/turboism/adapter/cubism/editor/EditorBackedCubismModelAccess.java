@@ -406,6 +406,16 @@ public final class EditorBackedCubismModelAccess
                     parent.deformer(),
                     -1,
                     artMesh.geometry());
+        } else if (request instanceof ModelObjectCreateRequest.ArtPath artPath) {
+            created = hierarchyEditAccess.createArtPathSource(
+                    editorModel.identity,
+                    editorModel.source,
+                    editorModel.model,
+                    artPath.name(),
+                    parent.source(),
+                    parent.deformer(),
+                    -1,
+                    artPath.geometry());
         } else if (request instanceof ModelObjectCreateRequest.WarpDeformer warp) {
             created = hierarchyEditAccess.createWarpSource(
                     editorModel.identity,
@@ -1177,6 +1187,21 @@ public final class EditorBackedCubismModelAccess
         @Override
         public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
             return documentReadAccess.autoYure(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.Rotate3D rotate3d() {
+            return documentReadAccess.rotate3d(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.ParameterControllers parameterControllers() {
+            return documentReadAccess.parameterControllers(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.AutoFace autoFace() {
+            return documentReadAccess.autoFace(identity, source, model);
         }
 
         @Override

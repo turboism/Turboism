@@ -7,11 +7,19 @@ import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.unavailabl
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.ParameterBinding;
+import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
+import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.List;
@@ -30,6 +38,7 @@ final class EditorArtPathReadViews {
     private final VerifiedMemberResolver resolver;
     private final EditorObjectReadAccess.CurrentGuard currentGuard;
     private final EditorObjectReadCore core;
+    private final EditorObjectBindingReadAccess bindingReads;
     private final EditorObjectInspectorAccess inspector;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
 
@@ -37,11 +46,13 @@ final class EditorArtPathReadViews {
             final VerifiedMemberResolver resolver,
             final EditorObjectReadAccess.CurrentGuard currentGuard,
             final EditorObjectReadCore core,
+            final EditorObjectBindingReadAccess bindingReads,
             final EditorObjectInspectorAccess inspector,
             final EditorObjectHierarchyEditAccess hierarchyEditAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.core = Objects.requireNonNull(core, "core");
+        this.bindingReads = Objects.requireNonNull(bindingReads, "bindingReads");
         this.inspector = Objects.requireNonNull(inspector, "inspector");
         this.hierarchyEditAccess = hierarchyEditAccess;
     }
@@ -160,6 +171,56 @@ final class EditorArtPathReadViews {
         }
 
         @Override
+        public List<ArtPathPoint> controlPoints() {
+            return core.artPathControlPoints(model, current().source());
+        }
+
+        @Override
+        public boolean closed() {
+            return core.artPathClosed(model, current().source());
+        }
+
+        @Override
+        public List<ArtMeshId> clippingMaskIds() {
+            return core.artPathClippingMaskIds(
+                    identity, modelSource, model, current().source());
+        }
+
+        @Override
+        public boolean invertClippingMask() {
+            return core.artPathInvertClippingMask(current().source());
+        }
+
+        @Override
+        public List<ParameterBinding> getParameterBindings() {
+            final ArtPathRef value = current();
+            return bindingReads.parameterBindings(
+                    identity,
+                    modelSource,
+                    model,
+                    value.source(),
+                    ParameterBindingTarget.artPath(new ArtPathId(value.id())));
+        }
+
+        @Override
+        public List<ParameterBinding> getNormalParameterBindings() {
+            current();
+            return getParameterBindings().stream()
+                    .filter(binding -> binding.family() == ParameterBindingFamily.KEYFORM_GRID)
+                    .filter(binding -> !bindingReads.parameterCombined(model, binding.parameterId()))
+                    .toList();
+        }
+
+        @Override
+        public List<ParameterBinding> getCombinedParameterBindings() {
+            current();
+            return getParameterBindings().stream()
+                    .filter(binding -> binding.family() == ParameterBindingFamily.KEYFORM_GRID)
+                    .filter(binding -> bindingReads.parameterCombined(model, binding.parameterId()))
+                    .toList();
+        }
+
+        @Override
         public void setName(final String name) {
             final ArtPathRef value = current();
             inspector.setArtPathName(identity, modelSource, model, value, name);
@@ -193,6 +254,42 @@ final class EditorArtPathReadViews {
         public void setDrawOrder(final int drawOrder) {
             final ArtPathRef value = current();
             inspector.setArtPathDrawOrder(identity, modelSource, model, value, drawOrder);
+        }
+
+        @Override
+        public void setControlPoints(final List<ArtPathPoint> controlPoints) {
+            final ArtPathRef value = current();
+            inspector.setArtPathControlPoints(identity, modelSource, model, value, controlPoints);
+        }
+
+        @Override
+        public void setBrushGuid(final Optional<String> brushGuid) {
+            final ArtPathRef value = current();
+            inspector.setArtPathBrushGuid(identity, modelSource, model, value, brushGuid);
+        }
+
+        @Override
+        public void setCurveType(final String curveType) {
+            final ArtPathRef value = current();
+            inspector.setArtPathCurveType(identity, modelSource, model, value, curveType);
+        }
+
+        @Override
+        public void setClosed(final boolean closed) {
+            final ArtPathRef value = current();
+            inspector.setArtPathClosed(identity, modelSource, model, value, closed);
+        }
+
+        @Override
+        public void setClippingMaskIds(final List<ArtMeshId> maskIds) {
+            final ArtPathRef value = current();
+            inspector.setArtPathClippingMaskIds(identity, modelSource, model, value, maskIds);
+        }
+
+        @Override
+        public void setInvertClippingMask(final boolean inverted) {
+            final ArtPathRef value = current();
+            inspector.setArtPathInvertClippingMask(identity, modelSource, model, value, inverted);
         }
 
         @Override
@@ -244,6 +341,56 @@ final class EditorArtPathReadViews {
                     .findFirst()
                     .map(ref -> (ArtPath) new EditorArtPath(identity, source, model, ref))
                     .orElseThrow(() -> new NoSuchElementException("Cubism ArtPath is absent: " + id.value()));
+        }
+
+        @Override
+        public ArtPath create(
+                final String name, final Optional<ModelObjectReference> parent, final ArtPathGeometry geometry) {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(parent, "parent");
+            Objects.requireNonNull(geometry, "geometry");
+            return EditorHostThread.dispatch("Cubism ArtPath creation", () -> {
+                requireHierarchyEditAccess();
+                final Object parentSource;
+                final boolean parentIsDeformer;
+                if (parent.isEmpty()) {
+                    parentSource = null;
+                    parentIsDeformer = false;
+                } else {
+                    final ModelObjectReference parentRef = parent.orElseThrow();
+                    if (parentRef.kind() == ModelObjectKind.PART) {
+                        final List<?> parts = EditorObjectReadCore.list(
+                                resolver.invoke("cubism.editor-model.model-source.parts", source),
+                                "Editor Part collection");
+                        Object foundPart = null;
+                        for (Object part : parts) {
+                            if (parentRef.id().equals(core.objectId(part))) {
+                                foundPart = part;
+                                break;
+                            }
+                        }
+                        if (foundPart == null) {
+                            throw new NoSuchElementException("Cubism Part is absent: " + parentRef.id());
+                        }
+                        parentSource = foundPart;
+                        parentIsDeformer = false;
+                    } else if (parentRef.kind() == ModelObjectKind.WARP_DEFORMER
+                            || parentRef.kind() == ModelObjectKind.ROTATION_DEFORMER) {
+                        parentSource = core.deformerRefs(identity, source, model).stream()
+                                .filter(def -> def.id().equals(parentRef.id()))
+                                .map(EditorObjectReadCore.DeformerRef::source)
+                                .findFirst()
+                                .orElseThrow(() ->
+                                        new NoSuchElementException("Cubism Deformer is absent: " + parentRef.id()));
+                        parentIsDeformer = true;
+                    } else {
+                        throw new IllegalArgumentException(parentRef.kind() + " cannot be used as a parent");
+                    }
+                }
+                final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createArtPathSource(
+                        identity, source, model, name, parentSource, parentIsDeformer, -1, geometry);
+                return find(new ArtPathId(created.id()));
+            });
         }
 
         @Override
