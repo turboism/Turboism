@@ -395,6 +395,87 @@ class SelectionObservationPublisherTest {
     }
 
     @Test
+    void modelIdentityResetWithinSameDocumentEmitsReinitializeModel() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        source.replaceDocument("doc-1", "content-1", "model-1");
+        harness(source);
+        final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch delivered = new CountDownLatch(2);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.model-reinit-op");
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+            final dev.turboism.sdk.cubism.event.CubismOperationEvent op = event.operation();
+            if (op.operation() == dev.turboism.sdk.cubism.event.CubismOperation.REINITIALIZE_MODEL) {
+                assertEquals(dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI, op.origin());
+                if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On) {
+                    phases.add("ON:" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After after) {
+                    phases.add(
+                            "AFTER:" + after.confirmed() + ":" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                }
+            }
+        });
+        owner.activate();
+
+        awaitBaselineCommit();
+        source.replaceDocument("doc-1", "content-1", "model-2");
+
+        assertTrue(
+                delivered.await(5, TimeUnit.SECONDS),
+                "model identity reset within the same document must publish REINITIALIZE_MODEL On and After");
+        assertEquals(List.of("ON:model-2", "AFTER:true:model-2"), phases);
+    }
+
+    @Test
+    void documentReloadTransitionsEmitReloadDocumentWithHostUiOrigin() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        source.replaceDocument("doc-1", "content-1", "model-1");
+        harness(source);
+        final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch firstReload = new CountDownLatch(2);
+        final CountDownLatch secondReload = new CountDownLatch(4);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.doc-reload-op");
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+            final dev.turboism.sdk.cubism.event.CubismOperationEvent op = event.operation();
+            if (op.operation() == dev.turboism.sdk.cubism.event.CubismOperation.RELOAD_DOCUMENT) {
+                assertEquals(dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI, op.origin());
+                if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On) {
+                    phases.add("ON:" + op.subjectId().orElse(""));
+                    firstReload.countDown();
+                    secondReload.countDown();
+                } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After after) {
+                    phases.add(
+                            "AFTER:" + after.confirmed() + ":" + op.subjectId().orElse(""));
+                    firstReload.countDown();
+                    secondReload.countDown();
+                }
+            }
+        });
+        owner.activate();
+
+        awaitBaselineCommit();
+        // Same contentId with a new documentId represents a host-side reload.
+        source.replaceDocument("doc-2", "content-1", "model-2");
+        assertTrue(firstReload.await(5, TimeUnit.SECONDS), "same-content document reload must emit RELOAD_DOCUMENT");
+
+        // Same documentId returning after transient absence also represents a reload.
+        source.replaceDocument(null);
+        Await.condition(
+                "transient detach not observed",
+                () -> broker.observationBaseline(SelectionObservation.class)
+                        .get()
+                        .summary()
+                        .activeDocumentId()
+                        .isEmpty(),
+                Duration.ofSeconds(5));
+        source.replaceDocument("doc-2", "content-1", "model-2");
+        assertTrue(
+                secondReload.await(5, TimeUnit.SECONDS), "same-document return after detach must emit RELOAD_DOCUMENT");
+        assertEquals(List.of("ON:doc-2", "AFTER:true:doc-2", "ON:doc-2", "AFTER:true:doc-2"), phases);
+    }
+
+    @Test
     void sessionSourcePollTicksInvokeActiveDocumentOnceAndNeverActiveProject() throws Exception {
         final MutableProjectWorkspace workspace = new MutableProjectWorkspace();
         workspace.openDocument(modelDocument("doc-1", "model-1"));
@@ -517,6 +598,7 @@ class SelectionObservationPublisherTest {
         private final AtomicLong invalidationToken = new AtomicLong();
         private volatile List<String> selectedObjectIds = List.of();
         private volatile HostDocument activeDocument;
+        private volatile HostModel activeModel = MODEL;
 
         void replaceSelection(final List<String> next) {
             selectedObjectIds = List.copyOf(next);
@@ -524,10 +606,23 @@ class SelectionObservationPublisherTest {
         }
 
         void replaceDocument(final String documentId) {
+            replaceDocument(documentId, null, MODEL.modelId());
+        }
+
+        void replaceDocument(final String documentId, final String contentId, final String modelId) {
+            final HostModel model = new HostModel(modelId, "Model", List.of(PARAMETER), List.of(MESH), List.of());
+            activeModel = model;
             activeDocument = documentId == null
                     ? null
                     : new HostDocument(
-                            documentId, documentId, documentId + ".cmo3", Optional.empty(), Optional.of(MODEL));
+                            documentId,
+                            documentId,
+                            DocumentKind.MODEL,
+                            documentId + ".cmo3",
+                            Optional.empty(),
+                            Optional.ofNullable(contentId),
+                            Optional.of(model),
+                            Optional.empty());
             invalidationToken.incrementAndGet();
         }
 
@@ -543,7 +638,7 @@ class SelectionObservationPublisherTest {
 
         @Override
         public Optional<HostModel> activeModel() {
-            return Optional.of(MODEL);
+            return Optional.ofNullable(activeModel);
         }
 
         @Override
