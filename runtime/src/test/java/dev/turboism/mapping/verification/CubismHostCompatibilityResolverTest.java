@@ -89,32 +89,29 @@ class CubismHostCompatibilityResolverTest {
                 artifact, null, name -> candidate.recordFileName().equals(name) ? validRecord : null);
         assertTrue(unmutated.slices().get("editor-model").admitted(), "sanity check: slice admitted with validRecord");
 
-        // 2. Admission with mutation: mutate artifact only after candidate record was queried and cached
+        // 2. Admission with mutation: mutate the artifact after the session pins its pre-probe digest.
         final byte[] originalBytes = Files.readAllBytes(artifact);
-        final java.util.concurrent.atomic.AtomicBoolean recordReturned =
-                new java.util.concurrent.atomic.AtomicBoolean(false);
         final java.util.concurrent.atomic.AtomicBoolean mutated = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-        final java.util.List<String> queried = new java.util.ArrayList<>();
+        final java.util.List<String> queried = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         final CompatibilityResolution mutatedResolution =
                 CubismHostCompatibilityResolver.resolve(artifact, null, name -> {
                     queried.add(name);
                     if (candidate.recordFileName().equals(name)) {
-                        recordReturned.set(true);
-                        return validRecord;
-                    }
-                    if (recordReturned.get() && mutated.compareAndSet(false, true)) {
-                        try {
-                            final long size = Files.size(artifact);
-                            final var mtime = Files.getLastModifiedTime(artifact);
-                            final byte[] bytes = originalBytes.clone();
-                            bytes[bytes.length - 1] ^= 0x55;
-                            Files.write(artifact, bytes);
-                            assertEquals(size, Files.size(artifact));
-                            Files.setLastModifiedTime(artifact, mtime);
-                        } catch (IOException e) {
-                            throw new RuntimeException(e);
+                        if (mutated.compareAndSet(false, true)) {
+                            try {
+                                final long size = Files.size(artifact);
+                                final var mtime = Files.getLastModifiedTime(artifact);
+                                final byte[] bytes = originalBytes.clone();
+                                bytes[bytes.length - 1] ^= 0x55;
+                                Files.write(artifact, bytes);
+                                assertEquals(size, Files.size(artifact));
+                                Files.setLastModifiedTime(artifact, mtime);
+                            } catch (IOException e) {
+                                throw new RuntimeException(e);
+                            }
                         }
+                        return validRecord;
                     }
                     return null;
                 });

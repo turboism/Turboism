@@ -58523,6 +58523,186 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.official-export.user-data-json-create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser",
+        "memberName": "<init>",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.official_export.user_data_json_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.user-data-json-format",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Z)Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.official_export.user_data_json_format"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.model-json-set-user-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cy",
+        "memberName": "d",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04,5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04,5.2.00-5.2.03",
+          "id": "cubism.mapping.official_export.model_json_set_user_data_cy"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.model-json-set-user-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cz",
+        "memberName": "d",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.official_export.model_json_set_user_data_cz"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.model-json-set-user-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP",
+        "memberName": "d",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.04",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.04",
+          "id": "cubism.mapping.official_export.model_json_set_user_data_cP"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.official-export.model-json-set-user-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cQ",
+        "memberName": "d",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.05",
+      "mappingId": [
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.official_export.model_json_set_user_data_cQ"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.art-path-source.create",
         "kind": "constructor",
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
@@ -60563,7 +60743,10 @@
         1423,
         1424,
         1425,
-        1503
+        1503,
+        1511,
+        1512,
+        1513
       ]
     },
     {
@@ -61772,7 +61955,10 @@
         1423,
         1424,
         1425,
-        1503
+        1503,
+        1511,
+        1512,
+        1513
       ]
     },
     {
@@ -62982,7 +63168,10 @@
         1423,
         1424,
         1425,
-        1503
+        1503,
+        1511,
+        1512,
+        1513
       ]
     },
     {
@@ -64192,7 +64381,10 @@
         1423,
         1424,
         1425,
-        1504
+        1504,
+        1511,
+        1512,
+        1514
       ]
     },
     {
@@ -65533,10 +65725,7 @@
         1507,
         1511,
         1512,
-        1513,
         1514,
-        1515,
-        1516,
         1517,
         1518,
         1519,
@@ -65552,7 +65741,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -66893,10 +67088,7 @@
         1507,
         1511,
         1512,
-        1513,
         1514,
-        1515,
-        1516,
         1517,
         1518,
         1519,
@@ -66912,7 +67104,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -68260,10 +68458,7 @@
         1507,
         1511,
         1512,
-        1513,
         1514,
-        1515,
-        1516,
         1517,
         1518,
         1519,
@@ -68279,7 +68474,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -69633,9 +69834,6 @@
         1511,
         1512,
         1513,
-        1514,
-        1515,
-        1516,
         1517,
         1518,
         1519,
@@ -69651,7 +69849,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -71005,9 +71209,6 @@
         1511,
         1512,
         1513,
-        1514,
-        1515,
-        1516,
         1517,
         1518,
         1519,
@@ -71023,7 +71224,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -72403,10 +72610,7 @@
         1509,
         1511,
         1512,
-        1513,
-        1514,
         1515,
-        1516,
         1517,
         1518,
         1519,
@@ -72422,7 +72626,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -73811,10 +74021,7 @@
         1509,
         1511,
         1512,
-        1513,
-        1514,
         1515,
-        1516,
         1517,
         1518,
         1519,
@@ -73830,7 +74037,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -75219,10 +75432,7 @@
         1509,
         1511,
         1512,
-        1513,
-        1514,
         1515,
-        1516,
         1517,
         1518,
         1519,
@@ -75238,7 +75448,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -76627,10 +76843,7 @@
         1509,
         1511,
         1512,
-        1513,
-        1514,
         1515,
-        1516,
         1517,
         1518,
         1519,
@@ -76646,7 +76859,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     },
     {
@@ -78035,9 +78254,6 @@
         1510,
         1511,
         1512,
-        1513,
-        1514,
-        1515,
         1516,
         1517,
         1518,
@@ -78054,7 +78270,13 @@
         1529,
         1530,
         1531,
-        1532
+        1532,
+        1533,
+        1534,
+        1535,
+        1536,
+        1537,
+        1538
       ]
     }
   ],

@@ -664,7 +664,7 @@ final class PythonSdkGatewaySessionPermissionTest {
 
     @Test
     void everyUiHostCapabilityServiceMethodHasExactPermissionEnforcementAndCompleteness() throws Exception {
-        final Set<String> expectedUnprivileged = Set.of("currentColorMode", "hostLocale");
+        final Set<String> expectedUnprivileged = Set.of("currentColorMode", "hostLocale", "themeTokens");
         final Map<String, String> expectedPrivileged = Map.ofEntries(
                 Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),
                 Map.entry("viewport", PermissionIds.TURBOISM_UI_VIEWPORT_READ),
@@ -685,6 +685,8 @@ final class PythonSdkGatewaySessionPermissionTest {
                 Map.entry("openSelectionTableDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
                 Map.entry("openColorPicker", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
                 Map.entry("openDirectory", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openProgressDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+                Map.entry("openCardWindow", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
                 Map.entry("contributeEmbeddedPanel", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
                 Map.entry("contributeRecentProjectBoard", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
                 Map.entry("contributeCollapsibleSection", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),

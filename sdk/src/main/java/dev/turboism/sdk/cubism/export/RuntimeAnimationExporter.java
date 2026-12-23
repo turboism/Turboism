@@ -264,13 +264,7 @@ public final class RuntimeAnimationExporter {
         Objects.requireNonNull(settings, "settings");
         final List<Map<String, Object>> parameters = new ArrayList<>();
         if (!settings.expressionParameters().isEmpty()) {
-            for (RuntimeAnimationExportSettings.ExpressionParameter param : settings.expressionParameters()) {
-                final Map<String, Object> item = new LinkedHashMap<>();
-                item.put("Id", param.id());
-                item.put("Value", param.value());
-                item.put("Blend", param.blend());
-                parameters.add(item);
-            }
+            appendExplicitExpressionParameters(settings.expressionParameters(), parameters);
         } else {
             final int sampleFrame = scene.playheadFrame();
             final AnimationCurveType defaultCurveType = scene.defaultCurveType();
@@ -301,11 +295,65 @@ public final class RuntimeAnimationExporter {
                 parameters.add(item);
             }
         }
+        return formatExp3Json(parameters, settings.fadeInTime(), settings.fadeOutTime());
+    }
 
+    /**
+     * Serializes a validated Cubism Expression3 ({@code .exp3.json}) document directly from a
+     * {@link CubismModel} without requiring an {@link AnimationScene}.
+     *
+     * <p>When {@code settings.expressionParameters()} is empty and {@code model} is non-null,
+     * current values of {@code model.parameters()} are captured with {@code "Overwrite"} blending.</p>
+     *
+     * @param model optional active Cubism model used to snapshot parameters when explicit parameters are empty
+     * @param settings export settings controlling expression parameters and fade timings
+     * @return validated {@code .exp3.json} document text
+     */
+    public static String exportExp3Json(final CubismModel model, final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(settings, "settings");
+        final List<Map<String, Object>> parameters = new ArrayList<>();
+        if (!settings.expressionParameters().isEmpty()) {
+            appendExplicitExpressionParameters(settings.expressionParameters(), parameters);
+        } else if (model != null) {
+            final Set<String> seen = new LinkedHashSet<>();
+            for (dev.turboism.sdk.cubism.model.Parameter parameter :
+                    model.parameters().all()) {
+                final String paramId = parameter.id().value();
+                if (!seen.add(paramId)) {
+                    continue;
+                }
+                final double value = parameter.getValue();
+                if (!Double.isFinite(value)) {
+                    continue;
+                }
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("Id", paramId);
+                item.put("Value", value);
+                item.put("Blend", EXP3_DEFAULT_BLEND);
+                parameters.add(item);
+            }
+        }
+        return formatExp3Json(parameters, settings.fadeInTime(), settings.fadeOutTime());
+    }
+
+    private static void appendExplicitExpressionParameters(
+            final List<RuntimeAnimationExportSettings.ExpressionParameter> source,
+            final List<Map<String, Object>> target) {
+        for (RuntimeAnimationExportSettings.ExpressionParameter param : source) {
+            final Map<String, Object> item = new LinkedHashMap<>();
+            item.put("Id", param.id());
+            item.put("Value", param.value());
+            item.put("Blend", param.blend());
+            target.add(item);
+        }
+    }
+
+    private static String formatExp3Json(
+            final List<Map<String, Object>> parameters, final double fadeInTime, final double fadeOutTime) {
         final Map<String, Object> root = new LinkedHashMap<>();
         root.put("Type", "Live2D Expression");
-        root.put("FadeInTime", settings.fadeInTime());
-        root.put("FadeOutTime", settings.fadeOutTime());
+        root.put("FadeInTime", fadeInTime);
+        root.put("FadeOutTime", fadeOutTime);
         root.put("Parameters", parameters);
         final String json = Json.stringify(root);
         validate(RuntimeAnimationAssetKind.EXP3, json);

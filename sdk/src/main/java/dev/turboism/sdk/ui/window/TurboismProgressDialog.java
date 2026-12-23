@@ -47,7 +47,26 @@ public final class TurboismProgressDialog implements AutoCloseable {
 
     /** Opens the window, or brings an existing window to the front. */
     public void show() {
-        open(null, null);
+        open(null, null, false);
+    }
+
+    /**
+     * Opens the modeless window with a cancellation button, or brings an existing window to the front.
+     * @param cancelLabel localized cancellation button label
+     * @param onCancel callback invoked on the event thread when cancellation is requested
+     */
+    public void show(final String cancelLabel, final Runnable onCancel) {
+        Objects.requireNonNull(cancelLabel, "cancelLabel");
+        Objects.requireNonNull(onCancel, "onCancel");
+        onEdt(() -> {
+            if (closed.get()) return;
+            final JButton cancelButton = new JButton(cancelLabel);
+            cancelButton.addActionListener(event -> {
+                cancelButton.setEnabled(false);
+                onCancel.run();
+            });
+            open(null, cancelButton, false);
+        });
     }
 
     /**
@@ -55,7 +74,7 @@ public final class TurboismProgressDialog implements AutoCloseable {
      * @param owner parent window
      */
     public void show(final Window owner) {
-        open(Objects.requireNonNull(owner, "owner"), null);
+        open(Objects.requireNonNull(owner, "owner"), null, false);
     }
 
     /**
@@ -64,15 +83,15 @@ public final class TurboismProgressDialog implements AutoCloseable {
      * @param cancel cancellation button that also controls the window close action
      */
     public void showModal(final Window owner, final JButton cancel) {
-        open(Objects.requireNonNull(owner), Objects.requireNonNull(cancel));
+        open(Objects.requireNonNull(owner), Objects.requireNonNull(cancel), true);
     }
 
-    private void open(final Window owner, final JButton cancel) {
+    private void open(final Window owner, final JButton cancel, final boolean modal) {
         onEdt(() -> {
             if (closed.get()) return;
             if (dialog == null) {
                 final Window parent = owner != null ? owner : editorOwner();
-                dialog = TurboismWindowFactory.dialog(parent, title, cancel != null);
+                dialog = TurboismWindowFactory.dialog(parent, title, modal);
                 if (dialog == null) return;
                 dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
                 dialog.setResizable(false);
@@ -146,6 +165,16 @@ public final class TurboismProgressDialog implements AutoCloseable {
             if (closed.get()) return;
             this.value = value;
             this.maximum = maximum;
+            if (progress != null) applyProgress();
+        });
+    }
+
+    /** Switches the progress bar to indeterminate mode. */
+    public void setIndeterminate() {
+        onEdt(() -> {
+            if (closed.get()) return;
+            this.value = 0;
+            this.maximum = 0;
             if (progress != null) applyProgress();
         });
     }
