@@ -11,6 +11,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
+import dev.turboism.sdk.ui.settings.SettingsControl;
 import java.awt.GraphicsEnvironment;
 import java.util.Locale;
 import java.util.Optional;
@@ -433,6 +434,24 @@ class CoreWindowsTest {
     }
 
     @Test
+    void aboutHtmlUsesDistinctThemeTokensInLightAndDarkModes() {
+        final String lightHtml = InfoWindows.aboutHtml(I18N, "0.70.19", dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        final String darkHtml = InfoWindows.aboutHtml(I18N, "0.70.19", dev.turboism.sdk.ui.UiHostColorMode.DARK);
+
+        assertTrue(lightHtml.contains("background:#ffffff;color:#1f2937;"));
+        assertTrue(lightHtml.contains(".links a{color:#155dfc;}"));
+
+        assertTrue(darkHtml.contains("background:#202020;color:#e5e2e1;"));
+        assertTrue(darkHtml.contains(".links a{color:#8ab4f8;}"));
+        assertFalse(darkHtml.contains("background:#ffffff;"));
+
+        assertEquals(
+                dev.turboism.sdk.ui.window.TurboismThemeTokens.warningForeground(true),
+                ShellThemeTokens.warningForeground(true));
+        assertEquals(dev.turboism.sdk.ui.window.TurboismThemeTokens.linkHex(false), ShellThemeTokens.linkHex(false));
+    }
+
+    @Test
     void aboutLinksOnlyAdmitHttpAndHttpsUris() {
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_HOMEPAGE));
         assertTrue(ShellWindowHost.httpLinkAllowed(UpdateWindows.UPDATE_DOWNLOAD_PAGE));
@@ -453,12 +472,12 @@ class CoreWindowsTest {
     }
 
     @Test
-    void pluginMarketLinkUsesOfficialUrlAndAutoUpdateCheckBoxPersistsToggle() {
+    void pluginMarketLinkUsesOfficialUrlAndSettingsTogglePersistsAutoUpdate() {
         assertEquals("https://turboism.dev/plugins", PluginManagementWindows.PLUGIN_MARKET_PAGE);
         assertTrue(ShellWindowHost.httpLinkAllowed(PluginManagementWindows.PLUGIN_MARKET_PAGE));
         final java.util.List<String> observed = new java.util.ArrayList<>();
         final boolean[] saved = {true};
-        final CorePluginManagement management = new CorePluginManagementWithAutoUpdate(saved);
+        final CorePluginManagementWithAutoUpdate management = new CorePluginManagementWithAutoUpdate(saved);
         try (ShellWindowHost host = new ShellWindowHost()) {
             final PluginManagementWindows windows = new PluginManagementWindows(
                     host, I18N, java.util.List::of, management, (owner, panel, row, control) -> () -> true);
@@ -467,13 +486,11 @@ class CoreWindowsTest {
                 assertTrue(windows.openPluginMarketPage());
                 assertEquals(java.util.List.of("https://turboism.dev/plugins"), observed);
 
-                final JCheckBox checkBox = windows.createPluginAutoUpdateCheckBox();
-                assertTrue(checkBox.isSelected());
-                assertTrue(checkBox.isEnabled());
-                checkBox.setSelected(false);
-                for (final java.awt.event.ActionListener listener : checkBox.getActionListeners()) {
-                    listener.actionPerformed(new java.awt.event.ActionEvent(checkBox, 0, "toggle"));
-                }
+                final SettingsControl.Toggle toggle =
+                        (SettingsControl.Toggle) CoreUpdateSettingsContribution.createPluginUpdates(I18N, management)
+                                .control();
+                assertTrue(toggle.binding().read());
+                toggle.binding().write(false);
                 assertFalse(saved[0]);
             } finally {
                 PluginManagementWindows.clearTestUpdateUrlObserver();

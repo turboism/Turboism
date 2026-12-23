@@ -85,7 +85,21 @@ final class McpBatchHelp {
                             "parameterId",
                             "ParamSmile",
                             "keys",
-                            List.of(0, 1)));
+                            List.of(0, 1)),
+            McpParameterInterpolationDomain.APPLY,
+                    Map.of(
+                            "kind",
+                            "art_mesh",
+                            "objectId",
+                            "ArtMesh1",
+                            "parameterId",
+                            "ParamAngleX",
+                            "method",
+                            "ELLIPSE",
+                            "insertPointCount",
+                            2,
+                            "angleScale",
+                            1.0));
     private static final String GUIDE =
             " For read-only help, send " + McpJsonSupport.stringify(Map.of(OPERATIONS, REQUEST)) + " alone.";
 

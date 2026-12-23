@@ -4,6 +4,8 @@ import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.UiHostColorMode;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -52,6 +54,64 @@ final class GraphPanel extends JComponent {
 
     private static final int MARGIN = 40;
 
+    /** Theme-aware color palette for graph canvas, edges, nodes, and legend. */
+    record GraphPalette(
+            Color canvasBackground,
+            Color zoomText,
+            Color nodeText,
+            Color nodeCountText,
+            Color legendText,
+            Color nodeOutline,
+            Color selectionOutline,
+            Color editorHighlightOutline,
+            Color selectionEdge,
+            Color normalEdge,
+            Color invertedEdge,
+            Color bothFill,
+            Color pureMaskFill,
+            Color userFill,
+            Color invertedUserFill,
+            Color unrelatedFill,
+            Color hiddenLegendSwatch) {}
+
+    private static final GraphPalette LIGHT_PALETTE = new GraphPalette(
+            TurboismThemeTokens.surfaceBackground(UiHostColorMode.LIGHT),
+            TurboismThemeTokens.textMuted(UiHostColorMode.LIGHT),
+            TurboismThemeTokens.textPrimary(UiHostColorMode.LIGHT),
+            TurboismThemeTokens.textMuted(UiHostColorMode.LIGHT),
+            TurboismThemeTokens.textPrimary(UiHostColorMode.LIGHT),
+            new Color(60, 60, 60),
+            new Color(220, 40, 40),
+            new Color(230, 120, 20),
+            new Color(220, 40, 40),
+            new Color(80, 120, 200, 180),
+            new Color(200, 80, 80, 160),
+            new Color(255, 230, 180),
+            new Color(210, 240, 210),
+            new Color(210, 225, 255),
+            new Color(170, 230, 235),
+            new Color(235, 235, 235),
+            new Color(200, 200, 200));
+
+    private static final GraphPalette DARK_PALETTE = new GraphPalette(
+            TurboismThemeTokens.surfaceBackground(UiHostColorMode.DARK),
+            TurboismThemeTokens.textMuted(UiHostColorMode.DARK),
+            TurboismThemeTokens.textPrimary(UiHostColorMode.DARK),
+            TurboismThemeTokens.textMuted(UiHostColorMode.DARK),
+            TurboismThemeTokens.textPrimary(UiHostColorMode.DARK),
+            new Color(160, 167, 180),
+            new Color(255, 107, 107),
+            new Color(255, 183, 77),
+            new Color(255, 107, 107),
+            new Color(130, 175, 255, 200),
+            new Color(255, 115, 115, 190),
+            new Color(102, 74, 24),
+            new Color(34, 84, 52),
+            new Color(36, 66, 116),
+            new Color(24, 86, 98),
+            new Color(64, 68, 76),
+            new Color(56, 59, 66));
+
     /** Toggleable classes, where the user and user.inverted legend items share the user class. */
     private static final List<String> CATEGORIES = List.of("user", "mask", "both", "unrelated");
 
@@ -90,7 +150,7 @@ final class GraphPanel extends JComponent {
         this.state = state;
         this.localization = localization;
         this.onNodeClick = onNodeClick;
-        setBackground(Color.WHITE);
+        setBackground(TurboismThemeTokens.surfaceBackground());
         setOpaque(true);
         rebuild();
         addMouseListener(new MouseAdapter() {
@@ -600,19 +660,25 @@ final class GraphPanel extends JComponent {
         return legendHitBounds.isEmpty() ? List.of() : new ArrayList<>(legendHitBounds);
     }
 
+    /** Resolves the graph palette for the given host color mode. */
+    static GraphPalette paletteFor(final UiHostColorMode mode) {
+        return TurboismThemeTokens.isDark(mode) ? DARK_PALETTE : LIGHT_PALETTE;
+    }
+
     @Override
     protected void paintComponent(final Graphics graphics) {
         super.paintComponent(graphics);
         final Graphics2D g2 = (Graphics2D) graphics.create();
         try {
+            final GraphPalette palette = paletteFor(TurboismThemeTokens.currentColorMode());
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(Color.WHITE);
+            g2.setColor(palette.canvasBackground());
             g2.fillRect(0, 0, getWidth(), getHeight());
 
             // The legend and the zoom indicator paint before the transform, in screen coordinates at a fixed top-left
             // corner.
-            drawLegend(g2);
-            g2.setColor(new Color(130, 130, 130));
+            drawLegend(g2, palette);
+            g2.setColor(palette.zoomText());
             g2.setFont(g2.getFont().deriveFont(Font.PLAIN, 11f));
             g2.drawString(String.format("%.0f%%", scale * 100), 10, 36);
 
@@ -634,8 +700,8 @@ final class GraphPanel extends JComponent {
                             && (maskGuid.equals(selectedGuid) || record.guid().equals(selectedGuid));
                     g2.setColor(
                             touchesSelection
-                                    ? new Color(220, 40, 40)
-                                    : (record.inverted() ? new Color(200, 80, 80, 160) : new Color(80, 120, 200, 180)));
+                                    ? palette.selectionEdge()
+                                    : (record.inverted() ? palette.invertedEdge() : palette.normalEdge()));
                     g2.setStroke(touchesSelection ? new BasicStroke(2.5f) : new BasicStroke(1.2f));
                     drawArrow(g2, mask.x, mask.y, user.x, user.y, NODE_RADIUS);
                 }
@@ -649,28 +715,28 @@ final class GraphPanel extends JComponent {
                 final ClipMaskRecord record = node.record;
                 final boolean isMask = state.maskUsers().containsKey(record.guid());
                 final boolean hasMask = record.hasMasks();
-                final Color fill = resolveFill(isMask, hasMask, record.inverted());
+                final Color fill = resolveFill(isMask, hasMask, record.inverted(), palette);
                 g2.setColor(fill);
                 g2.fillOval(node.x - NODE_RADIUS, node.y - NODE_RADIUS, NODE_RADIUS * 2, NODE_RADIUS * 2);
                 final boolean inSelection = selectionSet.contains(record.guid());
                 final boolean highlighted = highlightedGuids.contains(record.guid());
                 g2.setColor(
                         inSelection
-                                ? new Color(220, 40, 40)
-                                : (highlighted ? new Color(230, 120, 20) : new Color(60, 60, 60)));
+                                ? palette.selectionOutline()
+                                : (highlighted ? palette.editorHighlightOutline() : palette.nodeOutline()));
                 g2.setStroke(new BasicStroke(inSelection || highlighted ? 3.2f : 1.4f));
                 g2.drawOval(node.x - NODE_RADIUS, node.y - NODE_RADIUS, NODE_RADIUS * 2, NODE_RADIUS * 2);
 
                 final String name = safeShort(record.displayName(), 10);
                 final int textWidth = fm.stringWidth(name);
-                g2.setColor(Color.BLACK);
+                g2.setColor(palette.nodeText());
                 g2.drawString(name, node.x - textWidth / 2, node.y + fm.getAscent() / 2 - 2);
 
                 final String countLabel = localization.format(
                                 "node.mask.count", record.orderedMaskGuids().size())
                         + (record.inverted() ? localization.text("node.inverted") : "");
                 final int countWidth = fm.stringWidth(countLabel);
-                g2.setColor(new Color(80, 80, 80));
+                g2.setColor(palette.nodeCountText());
                 g2.drawString(countLabel, node.x - countWidth / 2, node.y + NODE_RADIUS + fm.getAscent() + 2);
             }
         } finally {
@@ -678,21 +744,22 @@ final class GraphPanel extends JComponent {
         }
     }
 
-    private static Color resolveFill(final boolean isMask, final boolean hasMask, final boolean inverted) {
+    private static Color resolveFill(
+            final boolean isMask, final boolean hasMask, final boolean inverted, final GraphPalette palette) {
         if (isMask && hasMask) {
-            return new Color(255, 230, 180);
+            return palette.bothFill();
         }
         if (isMask) {
-            return new Color(210, 240, 210);
+            return palette.pureMaskFill();
         }
         if (hasMask) {
-            // An inverted mask is cyan, light enough to stay distinct from a blue user.
-            return inverted ? new Color(170, 230, 235) : new Color(210, 225, 255);
+            // An inverted mask is cyan/teal, distinct from a blue user in both light and dark modes.
+            return inverted ? palette.invertedUserFill() : palette.userFill();
         }
-        return new Color(235, 235, 235);
+        return palette.unrelatedFill();
     }
 
-    private void drawLegend(final Graphics2D g2) {
+    private void drawLegend(final Graphics2D g2, final GraphPalette palette) {
         legendHitBounds.clear();
         final String[] labels = {
             localization.text("legend.user"),
@@ -702,11 +769,11 @@ final class GraphPanel extends JComponent {
             localization.text("legend.unrelated")
         };
         final Color[] fills = {
-            new Color(210, 225, 255),
-            new Color(170, 230, 235),
-            new Color(210, 240, 210),
-            new Color(255, 230, 180),
-            new Color(235, 235, 235)
+            palette.userFill(),
+            palette.invertedUserFill(),
+            palette.pureMaskFill(),
+            palette.bothFill(),
+            palette.unrelatedFill()
         };
         final Font previous = g2.getFont();
         g2.setFont(previous.deriveFont(Font.PLAIN, 11f));
@@ -718,12 +785,12 @@ final class GraphPanel extends JComponent {
             final int cx = x + radius;
             final int cy = y + radius;
             final boolean hidden = hiddenCategories.contains(legendCategory(i));
-            // A hidden class fades its swatch to light gray and strikes the text through.
-            g2.setColor(hidden ? new Color(200, 200, 200) : fills[i]);
+            // A hidden class fades its swatch to muted gray and strikes the text through.
+            g2.setColor(hidden ? palette.hiddenLegendSwatch() : fills[i]);
             g2.fillOval(cx - radius, cy - radius, radius * 2, radius * 2);
-            g2.setColor(new Color(60, 60, 60));
+            g2.setColor(palette.nodeOutline());
             g2.drawOval(cx - radius, cy - radius, radius * 2, radius * 2);
-            g2.setColor(Color.BLACK);
+            g2.setColor(palette.legendText());
             final int textX = cx + radius + 4;
             final int baseline = cy + fm.getAscent() / 2 - 2;
             g2.drawString(labels[i], textX, baseline);

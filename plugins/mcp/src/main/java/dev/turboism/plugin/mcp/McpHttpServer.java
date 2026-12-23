@@ -559,6 +559,8 @@ final class McpHttpServer implements AutoCloseable {
                 checked.cubism(), checked.selectionQuery(), execution, storedAuthoring::context);
         final McpBlendShapeDomain blendShapes =
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpParameterInterpolationDomain parameterInterpolation =
+                new McpParameterInterpolationDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
         final McpDeformPathDomain deformPaths =
                 new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
@@ -602,6 +604,7 @@ final class McpHttpServer implements AutoCloseable {
                         validation.tools(),
                         meshGeometry.tools(),
                         blendShapes.tools(),
+                        parameterInterpolation.tools(),
                         skinning.tools(),
                         deformPaths.tools(),
                         templates.tools(),
