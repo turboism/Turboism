@@ -8,6 +8,7 @@ import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsContributionSource;
+import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -45,6 +46,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.TableColumnModel;
 import javax.swing.table.TableRowSorter;
 
 /** Owns the plugins, plugin details, plugin market, and plugin settings windows. */
@@ -91,11 +93,15 @@ final class PluginManagementWindows {
     private static final String PLUGINS_DISABLE_KEY = "plugins.disable";
     private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
     private static final String PLUGINS_UNINSTALL_CONFIRM_KEY = "plugins.uninstall.confirm";
+    private static final String PLUGINS_SETTINGS_KEY = "plugins.settings";
     private static final String PLUGINS_DETAILS_KEY = "plugins.details";
     private static final String PLUGINS_DETAILS_LOADING_KEY = "plugins.details.loading";
     private static final String PLUGINS_DETAILS_LOAD_FAILED_KEY = "plugins.details.load-failed";
     private static final String PLUGINS_DETAILS_README_UNAVAILABLE_KEY = "plugins.details.readme-unavailable";
     private static final String PLUGINS_DETAILS_METADATA_KEY = "plugins.details.metadata";
+    private static final String PLUGINS_DETAILS_TECHNICAL_SECTION_KEY = "plugins.details.technical-section";
+    private static final String PLUGINS_DETAILS_EVENT_REQUIRED_KEY = "plugins.details.event-import.required";
+    private static final String PLUGINS_DETAILS_EVENT_OPTIONAL_KEY = "plugins.details.event-import.optional";
     private static final String PLUGINS_DETAILS_README_KEY = "plugins.details.readme";
     private static final String PLUGINS_DETAILS_OPEN_WEBSITE_KEY = "plugins.details.open-website";
     private static final String PLUGINS_DETAILS_OPEN_FAILED_KEY = "plugins.details.open-failed";
@@ -118,6 +124,7 @@ final class PluginManagementWindows {
     private final ShellWindowHost windowHost;
     private final PluginLocalization i18n;
     private final CorePluginManagement plugins;
+    private final SettingsContributionStore settingsStore;
     private final ShellWindowHost.DialogSlot pluginsSlot;
     private final ShellWindowHost.DialogSlot pluginDetailsSlot;
     private final PluginSettingsWindow pluginSettingsWindow;
@@ -137,6 +144,7 @@ final class PluginManagementWindows {
     private JButton enableButton;
     private JButton disableButton;
     private JButton uninstallButton;
+    private JButton settingsButton;
     private JButton detailsButton;
     private JButton refreshButton;
     private int busyOperationCount;
@@ -154,18 +162,27 @@ final class PluginManagementWindows {
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         Objects.requireNonNull(settingsContributions, "settingsContributions");
         Objects.requireNonNull(controlRenderer, "controlRenderer");
+        this.settingsStore = settingsContributions instanceof SettingsContributionStore store ? store : null;
         this.pluginsSlot = windowHost.dialogSlot();
         this.pluginDetailsSlot = windowHost.dialogSlot();
         this.pluginSettingsWindow = new PluginSettingsWindow(
                 i18n,
-                settingsContributions instanceof SettingsContributionStore store ? store : null,
+                settingsStore,
                 plugins,
                 controlRenderer,
-                pluginDetailsExecutor);
+                pluginDetailsExecutor,
+                this::showPlugins,
+                this::showPluginMarket);
         final PluginMarketService marketService =
                 plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null;
         this.pluginMarketWindow = marketService != null
-                ? new PluginMarketWindow(i18n, marketService, plugins, Locale.getDefault(Locale.Category.DISPLAY))
+                ? new PluginMarketWindow(
+                        i18n,
+                        marketService,
+                        plugins,
+                        Locale.getDefault(Locale.Category.DISPLAY),
+                        this::hasPluginSettings,
+                        this::showPluginSettingsModal)
                 : null;
         windowHost.onCloseSync(pluginDetailsExecutor::shutdownNow);
         windowHost.onCloseEdt(() -> {
@@ -198,6 +215,14 @@ final class PluginManagementWindows {
     /** Opens a modal single-plugin settings dialog parented to {@code owner}. */
     boolean showPluginSettingsModal(final java.awt.Window owner, final String pluginId) {
         return pluginSettingsWindow.showModalForPlugin(owner, pluginId);
+    }
+
+    /** Reports whether the specified plugin currently contributes any settings. */
+    boolean hasPluginSettings(final String pluginId) {
+        return settingsStore != null
+                && pluginId != null
+                && !pluginId.isBlank()
+                && !settingsStore.snapshotForPlugin(pluginId).isEmpty();
     }
 
     /** Reports whether the background plugin-details executor has been shut down. */
@@ -261,6 +286,8 @@ final class PluginManagementWindows {
         dialog.add(header, BorderLayout.NORTH);
         pluginTable = new JTable(pluginTableModel);
         pluginTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        pluginTable.getTableHeader().setReorderingAllowed(false);
+        configurePluginTableColumns(pluginTable);
         pluginSorter = new TableRowSorter<>(pluginTableModel);
         pluginTable.setRowSorter(pluginSorter);
         pluginTable.getSelectionModel().addListSelectionListener(ignored -> updateActionButtons());
@@ -306,28 +333,7 @@ final class PluginManagementWindows {
                 updateActionButtons();
                 return;
             }
-            pluginSorter.setRowFilter(new RowFilter<>() {
-                @Override
-                public boolean include(final Entry<? extends PluginTableModel, ? extends Integer> entry) {
-                    final CorePluginManagement.PluginInfo plugin = pluginTableModel.plugin(entry.getIdentifier());
-                    if (runtimeIdx == 1 && plugin.isPython()) {
-                        return false;
-                    }
-                    if (runtimeIdx == 2 && !plugin.isPython()) {
-                        return false;
-                    }
-                    if (value.isEmpty()) {
-                        return true;
-                    }
-                    for (int col = 0; col < entry.getValueCount(); col++) {
-                        final String cell = entry.getStringValue(col);
-                        if (cell != null && cell.toLowerCase(Locale.ROOT).contains(value)) {
-                            return true;
-                        }
-                    }
-                    return false;
-                }
-            });
+            pluginSorter.setRowFilter(createPluginRowFilter(value, runtimeIdx));
             updatePluginCount();
             updatePluginTableEmptyState();
             updateActionButtons();
@@ -373,6 +379,10 @@ final class PluginManagementWindows {
         final JButton uninstall = new JButton(text(PLUGINS_UNINSTALL_KEY));
         uninstallButton = uninstall;
         uninstall.addActionListener(ignored -> uninstallSelected());
+        final JButton settings = new JButton(text(PLUGINS_SETTINGS_KEY));
+        settingsButton = settings;
+        settings.setName(PLUGINS_SETTINGS_KEY);
+        settings.addActionListener(ignored -> openSelectedPluginSettings());
         final JButton details = new JButton(text(PLUGINS_DETAILS_KEY));
         detailsButton = details;
         details.addActionListener(ignored -> showSelectedPluginDetails());
@@ -394,6 +404,7 @@ final class PluginManagementWindows {
         selection.add(enable);
         selection.add(disable);
         selection.add(uninstall);
+        selection.add(settings);
         selection.add(details);
         selection.add(refresh);
         final JPanel actions = new JPanel(new BorderLayout(0, BUTTON_GAP));
@@ -424,7 +435,6 @@ final class PluginManagementWindows {
         final JPanel metadata = ShellWindowHost.createFormPanel();
         int row = 0;
         row = detail(metadata, row, "plugins.details.name", plugin.name());
-        row = detail(metadata, row, "plugins.details.id", plugin.id());
         row = detail(metadata, row, "plugins.details.version", plugin.version());
         row = detail(metadata, row, "plugins.details.description", plugin.description());
         row = detail(metadata, row, "plugins.details.state", localizeState(i18n, plugin.effectiveState()));
@@ -442,42 +452,51 @@ final class PluginManagementWindows {
                 row,
                 "plugins.details.hot-reload",
                 details.hotReload() ? text(MARKET_HOT_RELOAD_SUPPORTED_KEY) : text(MARKET_HOT_RELOAD_RESTART_KEY));
-        row = detail(metadata, row, "plugins.details.tags", valueOrNone(String.join(", ", plugin.tags())));
-        row = detail(metadata, row, "plugins.details.api", valueOrNone(details.turboismApi()));
         row = detail(metadata, row, "plugins.details.authors", valueOrNone(formatAuthors(details.authors())));
         row = detail(metadata, row, "plugins.details.license", valueOrNone(details.license()));
         row = detail(metadata, row, "plugins.details.website", details.website().orElse(text(COMMON_NONE_KEY)));
+        row = detail(metadata, row, "plugins.details.tags", valueOrNone(String.join(", ", plugin.tags())));
         row = detail(
                 metadata, row, "plugins.details.dependencies", valueOrNone(formatDependencies(details.dependencies())));
         row = detail(
                 metadata, row, "plugins.details.permissions", valueOrNone(formatPermissions(details.permissions())));
-        row = detail(
-                metadata, row, "plugins.details.capabilities", valueOrNone(String.join(", ", details.capabilities())));
-        row = detail(
-                metadata,
-                row,
+        row = detail(metadata, row, "plugins.details.locales", valueOrNone(String.join(", ", details.locales())));
+        row = detail(metadata, row, "plugins.details.ui", details.ui());
+
+        final JPanel technicalContent = ShellWindowHost.createFormPanel();
+        int techRow = 0;
+        techRow = detail(technicalContent, techRow, "plugins.details.id", plugin.id());
+        techRow = detail(technicalContent, techRow, "plugins.details.api", valueOrNone(details.turboismApi()));
+        techRow = detail(
+                technicalContent,
+                techRow,
+                "plugins.details.capabilities",
+                valueOrNone(String.join(", ", details.capabilities())));
+        techRow = detail(
+                technicalContent,
+                techRow,
                 "plugins.details.requires-cubism",
                 details.requiresCubism() ? text(COMMON_YES_KEY) : text(COMMON_NO_KEY));
         if (details.requiresCubism()) {
             final Optional<CorePluginManagement.CubismCompatibility> compatibility = details.cubismCompatibility();
-            row = detail(
-                    metadata,
-                    row,
+            techRow = detail(
+                    technicalContent,
+                    techRow,
                     "plugins.details.cubism-supported",
                     compatibility
                             .map(value -> formatVersions(value.supportedVersions()))
                             .orElse(text(PLUGINS_DETAILS_UNDECLARED_KEY)));
-            row = detail(
-                    metadata,
-                    row,
+            techRow = detail(
+                    technicalContent,
+                    techRow,
                     "plugins.details.cubism-full",
                     compatibility
                             .flatMap(CorePluginManagement.CubismCompatibility::fullFeatureVersions)
                             .map(this::formatVersions)
                             .orElse(text(PLUGINS_DETAILS_UNDECLARED_KEY)));
-            row = detail(
-                    metadata,
-                    row,
+            techRow = detail(
+                    technicalContent,
+                    techRow,
                     "plugins.details.cubism-partial",
                     compatibility
                             .flatMap(value -> value.fullFeatureVersions()
@@ -487,18 +506,33 @@ final class PluginManagementWindows {
                             .map(this::formatVersions)
                             .orElse(text(PLUGINS_DETAILS_UNDECLARED_KEY)));
         }
-        row = detail(metadata, row, "plugins.details.ui", details.ui());
-        row = detail(
-                metadata, row, "plugins.details.entrypoints", valueOrNone(String.join("\n", details.entrypoints())));
-        row = detail(metadata, row, "plugins.details.resources", valueOrNone(String.join("\n", details.resources())));
-        row = detail(metadata, row, "plugins.details.i18n-base", valueOrNone(details.i18nBaseName()));
-        row = detail(metadata, row, "plugins.details.locales", valueOrNone(String.join(", ", details.locales())));
-        row = detail(
-                metadata,
-                row,
+        techRow = detail(
+                technicalContent,
+                techRow,
+                "plugins.details.entrypoints",
+                valueOrNone(String.join("\n", details.entrypoints())));
+        techRow = detail(
+                technicalContent,
+                techRow,
+                "plugins.details.resources",
+                valueOrNone(String.join("\n", details.resources())));
+        techRow = detail(technicalContent, techRow, "plugins.details.i18n-base", valueOrNone(details.i18nBaseName()));
+        techRow = detail(
+                technicalContent,
+                techRow,
                 "plugins.details.event-exports",
                 valueOrNone(formatEventExports(details.eventExports())));
-        detail(metadata, row, "plugins.details.event-imports", valueOrNone(formatEventImports(details.eventImports())));
+        detail(
+                technicalContent,
+                techRow,
+                "plugins.details.event-imports",
+                valueOrNone(formatEventImports(i18n, details.eventImports())));
+
+        final JPanel technicalSection = CollapsibleSection.create(
+                text(PLUGINS_DETAILS_TECHNICAL_SECTION_KEY), technicalContent, false, i18n.locale());
+        technicalSection.setName(PLUGINS_DETAILS_TECHNICAL_SECTION_KEY);
+        ShellWindowHost.addFormSection(metadata, row, technicalSection);
+        ShellWindowHost.finishForm(metadata);
 
         final JEditorPane readme = new JEditorPane(
                 HTML_CONTENT_TYPE,
@@ -517,12 +551,17 @@ final class PluginManagementWindows {
         tabs.addTab(text(PLUGINS_DETAILS_METADATA_KEY), new JScrollPane(metadata));
         tabs.addTab(text(PLUGINS_DETAILS_README_KEY), new JScrollPane(readme));
 
+        final JButton settings = new JButton(text(PLUGINS_SETTINGS_KEY));
+        settings.setName(PLUGINS_SETTINGS_KEY);
+        settings.setEnabled(hasPluginSettings(plugin.id()));
+        settings.addActionListener(ignored -> showPluginSettingsModal(dialog, plugin.id()));
         final JButton website = new JButton(text(PLUGINS_DETAILS_OPEN_WEBSITE_KEY));
         website.setEnabled(details.website().isPresent());
         website.addActionListener(ignored -> details.website().ifPresent(this::openExternal));
         final JButton close = new JButton(text(COMMON_CLOSE_KEY));
         close.addActionListener(ignored -> dialog.setVisible(false));
         final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        buttons.add(settings);
         buttons.add(website);
         buttons.add(close);
 
@@ -648,12 +687,77 @@ final class PluginManagementWindows {
                 .collect(Collectors.joining("\n"));
     }
 
-    private static String formatEventImports(final List<CorePluginManagement.EventImport> imports) {
+    static String formatEventImports(
+            final PluginLocalization i18n, final List<CorePluginManagement.EventImport> imports) {
         return imports.stream()
                 .map(imported -> imported.providerId() + ":" + imported.eventId()
-                        + " " + imported.contractVersion() + " [" + imported.eventType() + "]"
-                        + (imported.required() ? " required" : " optional"))
+                        + " " + imported.contractVersion() + " [" + imported.eventType() + "] "
+                        + i18n.text(
+                                imported.required()
+                                        ? PLUGINS_DETAILS_EVENT_REQUIRED_KEY
+                                        : PLUGINS_DETAILS_EVENT_OPTIONAL_KEY))
                 .collect(Collectors.joining("\n"));
+    }
+
+    private void openSelectedPluginSettings() {
+        final CorePluginManagement.PluginInfo plugin = selectedPlugin();
+        if (plugin == null || windowHost.isClosed() || busyOperationCount > 0 || !hasPluginSettings(plugin.id())) {
+            return;
+        }
+        showPluginSettingsModal(pluginsSlot.current(), plugin.id());
+    }
+
+    private static void configurePluginTableColumns(final JTable table) {
+        final TableColumnModel columns = table.getColumnModel();
+        if (columns.getColumnCount() != PluginTableModel.COLUMN_COUNT) {
+            return;
+        }
+        setColumnWidth(columns, PluginTableModel.COLUMN_NAME, 220, 140);
+        setColumnWidth(columns, PluginTableModel.COLUMN_VERSION, 85, 65);
+        setColumnWidth(columns, PluginTableModel.COLUMN_STATUS, 200, 120);
+        setColumnWidth(columns, PluginTableModel.COLUMN_CATEGORY, 115, 85);
+        setColumnWidth(columns, PluginTableModel.COLUMN_RUNTIME, 80, 65);
+        setColumnWidth(columns, PluginTableModel.COLUMN_AUTHOR, 160, 100);
+    }
+
+    private static void setColumnWidth(
+            final TableColumnModel columns, final int index, final int preferred, final int min) {
+        columns.getColumn(index).setPreferredWidth(preferred);
+        columns.getColumn(index).setMinWidth(min);
+    }
+
+    static RowFilter<PluginTableModel, Integer> createPluginRowFilter(final String query, final int runtimeIdx) {
+        final String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        return new RowFilter<>() {
+            @Override
+            public boolean include(final Entry<? extends PluginTableModel, ? extends Integer> entry) {
+                final CorePluginManagement.PluginInfo plugin = entry.getModel().plugin(entry.getIdentifier());
+                if (runtimeIdx == 1 && plugin.isPython()) {
+                    return false;
+                }
+                if (runtimeIdx == 2 && !plugin.isPython()) {
+                    return false;
+                }
+                if (normalized.isEmpty()) {
+                    return true;
+                }
+                for (int col = 0; col < entry.getValueCount(); col++) {
+                    final String cell = entry.getStringValue(col);
+                    if (cell != null && cell.toLowerCase(Locale.ROOT).contains(normalized)) {
+                        return true;
+                    }
+                }
+                if (plugin.id() != null && plugin.id().toLowerCase(Locale.ROOT).contains(normalized)) {
+                    return true;
+                }
+                for (String tag : plugin.tags()) {
+                    if (tag != null && tag.toLowerCase(Locale.ROOT).contains(normalized)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
     }
 
     private void openExternal(final String value) {
@@ -797,6 +901,9 @@ final class PluginManagementWindows {
         if (checkUpdatesButton != null) checkUpdatesButton.setEnabled(!busy);
         if (installButton != null) installButton.setEnabled(!busy);
         if (refreshButton != null) refreshButton.setEnabled(!busy);
+        if (settingsButton != null) {
+            settingsButton.setEnabled(!busy && hasSelection && hasPluginSettings(selected.id()));
+        }
         if (detailsButton != null) detailsButton.setEnabled(!busy && hasSelection);
         if (enableButton != null) enableButton.setEnabled(!busy && mutablePlugin && !desiredEnabled);
         if (disableButton != null) disableButton.setEnabled(!busy && mutablePlugin && !desiredDisabled);
@@ -839,6 +946,7 @@ final class PluginManagementWindows {
                 final List<CorePluginManagement.PluginInfo> installed;
                 try {
                     installed = plugins.plugins();
+                    pluginSettingsWindow.cachePluginDisplayNames(installed);
                 } catch (RuntimeException failure) {
                     CoreDialogs.onEdt(() -> pluginRefreshFailed(request, failure));
                     return;
@@ -965,21 +1073,41 @@ final class PluginManagementWindows {
         return rawPending;
     }
 
+    static String formatStatus(final PluginLocalization i18n, final CorePluginManagement.PluginInfo plugin) {
+        final String effective = localizeState(i18n, plugin.effectiveState());
+        final List<String> extras = new ArrayList<>();
+        if (plugin.desiredState() != null
+                && !plugin.desiredState().isBlank()
+                && !plugin.desiredState().equals(plugin.effectiveState())) {
+            final String desired = localizeState(i18n, plugin.desiredState());
+            extras.add(
+                    i18n.contains("plugins.status.after-restart")
+                            ? i18n.format("plugins.status.after-restart", desired)
+                            : desired);
+        }
+        if (plugin.pendingOperation().isPresent()
+                && !plugin.pendingOperation().get().isBlank()) {
+            extras.add(localizePendingOperation(i18n, plugin.pendingOperation().get()));
+        }
+        if (extras.isEmpty()) {
+            return effective;
+        }
+        return effective + " · " + String.join(" · ", extras);
+    }
+
     private String text(final String key) {
         return i18n.text(key);
     }
 
     static final class PluginTableModel extends AbstractTableModel {
 
-        private static final int COLUMN_NAME = 0;
-        private static final int COLUMN_ID = 1;
-        private static final int COLUMN_RUNTIME = 2;
-        private static final int COLUMN_AUTHOR = 3;
-        private static final int COLUMN_VERSION = 4;
-        private static final int COLUMN_STATE = 5;
-        private static final int COLUMN_DESIRED = 6;
-        private static final int COLUMN_PENDING = 7;
-        private static final int COLUMN_CATEGORY = 8;
+        static final int COLUMN_NAME = 0;
+        static final int COLUMN_VERSION = 1;
+        static final int COLUMN_STATUS = 2;
+        static final int COLUMN_CATEGORY = 3;
+        static final int COLUMN_RUNTIME = 4;
+        static final int COLUMN_AUTHOR = 5;
+        static final int COLUMN_COUNT = 6;
 
         private final PluginLocalization i18n;
         private List<CorePluginManagement.PluginInfo> rows = List.of();
@@ -989,15 +1117,11 @@ final class PluginManagementWindows {
             this.i18n = i18n;
             columns = new String[] {
                 i18n.text("plugins.column.name"),
-                i18n.text("plugins.column.id"),
-                i18n.text("plugins.column.runtime"),
-                i18n.text("plugins.column.author"),
                 i18n.text("plugins.column.version"),
-                i18n.text("plugins.column.state"),
-                i18n.text("plugins.column.desired"),
-                i18n.text("plugins.column.pending"),
+                i18n.text("plugins.column.status"),
                 i18n.text("plugins.column.category"),
-                i18n.text("plugins.column.tags")
+                i18n.text("plugins.column.runtime"),
+                i18n.text("plugins.column.author")
             };
         }
 
@@ -1034,22 +1158,15 @@ final class PluginManagementWindows {
             final CorePluginManagement.PluginInfo plugin = rows.get(row);
             return switch (column) {
                 case COLUMN_NAME -> plugin.name() + (plugin.core() ? " (" + i18n.text("plugins.core") + ")" : "");
-                case COLUMN_ID -> plugin.id();
+                case COLUMN_VERSION -> plugin.version();
+                case COLUMN_STATUS -> formatStatus(i18n, plugin);
+                case COLUMN_CATEGORY -> i18n.text(PLUGINS_CATEGORY_PREFIX + plugin.category());
                 case COLUMN_RUNTIME ->
                     plugin.isPython() ? i18n.text("plugins.runtime.python") : i18n.text("plugins.runtime.java");
-                case COLUMN_AUTHOR ->
+                default ->
                     plugin.authors().stream()
                             .map(CorePluginManagement.Author::name)
                             .collect(Collectors.joining(", "));
-                case COLUMN_VERSION -> plugin.version();
-                case COLUMN_STATE -> localizeState(i18n, plugin.effectiveState());
-                case COLUMN_DESIRED -> localizeState(i18n, plugin.desiredState());
-                case COLUMN_PENDING ->
-                    plugin.pendingOperation()
-                            .map(pending -> localizePendingOperation(i18n, pending))
-                            .orElse("");
-                case COLUMN_CATEGORY -> i18n.text(PLUGINS_CATEGORY_PREFIX + plugin.category());
-                default -> String.join(", ", plugin.tags());
             };
         }
     }
