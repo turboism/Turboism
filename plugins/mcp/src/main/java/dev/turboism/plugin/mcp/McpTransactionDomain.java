@@ -144,13 +144,13 @@ final class McpTransactionDomain {
             final String tool = requiredString(step, "tool");
             final ToolDescriptor descriptor =
                     tools.descriptor(tool).orElseThrow(() -> rejectedRequest("mcp.transaction.tool_unknown"));
+            final Map<String, Object> childArguments =
+                    step.containsKey("arguments") ? stringKeyedMap(requiredMap(step.get("arguments"))) : Map.of();
             if (!descriptor.transactionEligible()
-                    || !descriptor.operationSupportTransactionEligible()
+                    || !descriptor.operationSupportTransactionEligible(childArguments)
                     || !ALLOWED_EFFECTS.contains(descriptor.effect())) {
                 throw rejectedRequest("mcp.transaction.tool_not_eligible");
             }
-            final Map<String, Object> childArguments =
-                    step.containsKey("arguments") ? stringKeyedMap(requiredMap(step.get("arguments"))) : Map.of();
             requireDepth(childArguments);
             validateReferences(childArguments, descriptor.inputSchema(), priorDescriptors, id);
             if (!containsReference(childArguments)
@@ -660,20 +660,38 @@ final class McpTransactionDomain {
             this(effect, transactionEligible, McpVersionSupport.unscoped(), inputSchema, outputSchema);
         }
 
-        boolean operationSupportTransactionEligible() {
+        boolean operationSupportTransactionEligible(final Map<String, Object> arguments) {
             if (!versionSupport.scoped() || versionSupport.operations().isEmpty()) {
                 return true;
             }
             boolean anyEligible = false;
+            boolean anyIneligible = false;
             for (McpVersionSupport.OperationSupport operation : versionSupport.operations()) {
                 if (operation.availability() == McpVersionSupport.Availability.AVAILABLE) {
-                    if (!operation.transactionEligible()) {
-                        return false;
+                    if (operation.transactionEligible()) {
+                        anyEligible = true;
+                    } else {
+                        anyIneligible = true;
                     }
-                    anyEligible = true;
                 }
             }
-            return anyEligible;
+            if (!anyEligible) {
+                return false;
+            }
+            if (!anyIneligible) {
+                return true;
+            }
+            final Object rawOperation = arguments.get("operation");
+            if (!(rawOperation instanceof String requestedOperation) || requestedOperation.isBlank()) {
+                return false;
+            }
+            for (McpVersionSupport.OperationSupport operation : versionSupport.operations()) {
+                if (operation.availability() == McpVersionSupport.Availability.AVAILABLE
+                        && requestedOperation.equals(operation.operation())) {
+                    return operation.transactionEligible();
+                }
+            }
+            return false;
         }
     }
 

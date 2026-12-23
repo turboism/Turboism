@@ -159,6 +159,47 @@ class EditorWarpMirrorAccessTest {
                 "The Warp parent-deformer context is cyclic.", failure.blocker().reason());
     }
 
+    @Test
+    void ambientEnvelopeJoinHonorsKillSwitchAndGroupUndoAuthorization() {
+        final var authorized = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,
+                java.util.Set.of(
+                        dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract
+                                .EDIT_BEGIN_CAPABILITY_ID),
+                List.of(dev.turboism.mapping.verification.StaticSelector.method(
+                        "cubism.editor-model.undo.group-undo",
+                        "java/lang/Object",
+                        "toString",
+                        "()Ljava/lang/String;",
+                        0)),
+                EditorWarpMirrorAccessTest.class.getClassLoader());
+        final var unauthorized = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,
+                java.util.Set.of("cubism.editor-model.read"),
+                List.of(dev.turboism.mapping.verification.StaticSelector.method(
+                        "cubism.editor-model.read.dummy", "java/lang/Object", "hashCode", "()I", 0)),
+                EditorWarpMirrorAccessTest.class.getClassLoader());
+
+        assertTrue(CoordinatorAuthoringWriter.isAmbientEnvelopeJoinEnabled(authorized));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                CoordinatorAuthoringWriter.isAmbientEnvelopeJoinEnabled(unauthorized));
+
+        final String previous = System.getProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY);
+        try {
+            System.setProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY, "false");
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    CoordinatorAuthoringWriter.isAmbientEnvelopeJoinEnabled(authorized));
+        } finally {
+            if (previous == null) {
+                System.clearProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY);
+            } else {
+                System.setProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY, previous);
+            }
+        }
+    }
+
     private static NativeObjectRef node(final String id, final String kind, final String targetDeformerId) {
         return new NativeObjectRef(id, new Object(), new Object(), kind, targetDeformerId, false);
     }
