@@ -200,6 +200,9 @@ public final class PhysicsEditorCoordinator
     /**
      * Attaches the registered contribution and generic table surface to a newly constructed host
      * Physics Settings panel.
+     *
+     * @param panel the native Physics Settings panel, never {@code null}
+     * @param profile the resolved host profile for the panel, never {@code null}
      */
     public void onPanelConstructed(final Object panel, final PhysicsEditorHostProfile profile) {
         Objects.requireNonNull(panel, "panel");
@@ -221,6 +224,8 @@ public final class PhysicsEditorCoordinator
      * Exposes a newly constructed simulator parameter panel to {@link HostPanelSurfaceService}
      * subscribers, falling back to the legacy overview when only a deprecated contribution is
      * registered.
+     *
+     * @param panel the native simulator parameter panel, never {@code null}
      */
     public void onParameterPanelConstructed(final Object panel) {
         Objects.requireNonNull(panel, "panel");

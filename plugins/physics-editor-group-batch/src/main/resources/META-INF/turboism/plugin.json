@@ -23,6 +23,7 @@
     "scope": "application",
     "reason": "Atomically enables or disables Physics Settings groups through the verified Editor transaction path."
   } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

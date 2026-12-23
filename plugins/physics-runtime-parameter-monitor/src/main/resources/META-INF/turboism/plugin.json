@@ -23,6 +23,7 @@
     "scope": "application",
     "reason": "Displays native Physics Simulator input and output parameter rows that write slider edits back to the host model."
   } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

@@ -123,12 +123,6 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.ui.table.SceneTableService} */
     SCENE_TABLE(dev.turboism.sdk.ui.table.SceneTableService.class),
 
-    /** {@link dev.turboism.sdk.ui.table.HostTableSurfaceService} */
-    HOST_TABLE_SURFACES(dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
-
-    /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
-    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
-
     /** {@link dev.turboism.sdk.ui.UiHostCapabilityService} */
     UI_HOST(dev.turboism.sdk.ui.UiHostCapabilityService.class),
 
@@ -186,7 +180,13 @@ public enum PluginService {
     PARTS_TREE_CUSTOM_OBJECTS(dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry.class),
 
     /** {@link dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService} */
-    OBJECT_MIRROR_RELATIONS(dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService.class);
+    OBJECT_MIRROR_RELATIONS(dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService.class),
+
+    /** {@link dev.turboism.sdk.ui.table.HostTableSurfaceService} */
+    HOST_TABLE_SURFACES(dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
+
+    /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
+    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class);
 
     private final Class<?> type;
 

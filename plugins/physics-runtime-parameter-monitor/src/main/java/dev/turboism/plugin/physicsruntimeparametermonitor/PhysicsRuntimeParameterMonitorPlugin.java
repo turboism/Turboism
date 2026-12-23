@@ -55,6 +55,7 @@ public final class PhysicsRuntimeParameterMonitorPlugin extends AbstractTurboism
     private CollapseStateStore collapseState;
     private boolean enabled;
 
+    /** Creates the plugin using standard user preferences for section collapse persistence. */
     public PhysicsRuntimeParameterMonitorPlugin() {
         this(null);
     }

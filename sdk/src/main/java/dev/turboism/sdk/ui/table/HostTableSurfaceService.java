@@ -17,21 +17,34 @@ public interface HostTableSurfaceService {
     /**
      * Subscribes to open and close lifecycle events for {@code tableId}. Already-open matching
      * tables are delivered immediately as {@link HostTableEvent.Kind#OPENED}.
+     *
+     * @param tableId the logical table identifier to observe
+     * @param listener callback invoked for table lifecycle transitions
+     * @return a registration handle that unsubscribes the listener when closed
      */
     Registration subscribeTables(String tableId, Consumer<HostTableEvent> listener);
 
-    /** Reports whether a live runtime surface backs this instance. */
+    /**
+     * Reports whether a live runtime surface backs this instance.
+     *
+     * @return {@code true} when backed by an active host service
+     */
     default boolean isAvailable() {
         return true;
     }
 
-    /** Returns the fail-closed sentinel when host table surfaces are unavailable. */
+    /**
+     * Returns the fail-closed sentinel when host table surfaces are unavailable.
+     *
+     * @return the unavailable sentinel service
+     */
     static HostTableSurfaceService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Sentinel returned by {@link #unavailable()}: subscriptions return no-op registrations. */
     enum Unavailable implements HostTableSurfaceService {
+        /** Singleton unavailable service instance. */
         INSTANCE;
 
         @Override

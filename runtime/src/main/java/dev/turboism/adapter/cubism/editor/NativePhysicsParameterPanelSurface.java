@@ -285,7 +285,11 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         return () -> stateListeners.remove(listener);
     }
 
-    /** Reports whether a plugin currently holds an attached slot on this surface. */
+    /**
+     * Reports whether a plugin currently holds an attached slot on this surface.
+     *
+     * @return {@code true} when a plugin attachment is currently mounted
+     */
     public boolean hasAttachedContent() {
         synchronized (slotLock) {
             return activeAttachment != null;

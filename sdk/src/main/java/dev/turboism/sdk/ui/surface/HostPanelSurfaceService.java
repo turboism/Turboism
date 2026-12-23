@@ -18,21 +18,34 @@ public interface HostPanelSurfaceService {
     /**
      * Subscribes to open and close lifecycle events for {@code surfaceId}. Already-open matching
      * surfaces are delivered immediately as {@link HostPanelSurfaceEvent.Kind#OPENED}.
+     *
+     * @param surfaceId the logical surface identifier to observe
+     * @param listener callback invoked for surface lifecycle transitions
+     * @return a registration handle that unsubscribes the listener when closed
      */
     Registration subscribeSurfaces(String surfaceId, Consumer<HostPanelSurfaceEvent> listener);
 
-    /** Reports whether a live runtime surface backs this instance. */
+    /**
+     * Reports whether a live runtime surface backs this instance.
+     *
+     * @return {@code true} when backed by an active host service
+     */
     default boolean isAvailable() {
         return true;
     }
 
-    /** Returns the fail-closed sentinel when host panel surfaces are unavailable. */
+    /**
+     * Returns the fail-closed sentinel when host panel surfaces are unavailable.
+     *
+     * @return the unavailable sentinel service
+     */
     static HostPanelSurfaceService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Sentinel returned by {@link #unavailable()}: subscriptions return no-op registrations. */
     enum Unavailable implements HostPanelSurfaceService {
+        /** Singleton unavailable service instance. */
         INSTANCE;
 
         @Override
