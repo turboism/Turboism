@@ -16,7 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -33,7 +36,7 @@ import java.util.Set;
 public final class PythonPluginManifestReader {
 
     public static final String MANIFEST_FILE = "plugin.json";
-    private static final int MAX_MANIFEST_BYTES = 64 * 1024;
+    public static final int MAX_MANIFEST_BYTES = 64 * 1024;
     private static final int MAX_PERMISSIONS = 64;
     private static final String CANONICAL_FORMAT = "turboism.plugin.meta";
     private static final String DEFAULT_TURBOISM_API = "[0.70.0,1.0.0)";
@@ -84,12 +87,7 @@ public final class PythonPluginManifestReader {
         final PythonConfig pythonConfig = parsePythonConfig(root, dir, node.get("python"));
 
         final ObjectNode normalized = normalize((ObjectNode) node);
-        final PluginDescriptor descriptor;
-        try {
-            descriptor = DESCRIPTOR_PARSER.parsePython(normalized, rawEntry, manifestPath.toString());
-        } catch (DescriptorParseException exception) {
-            throw new IllegalArgumentException(exception.code() + ": " + exception.getMessage(), exception);
-        }
+        final PluginDescriptor descriptor = parseDescriptor(normalized, rawEntry, manifestPath.toString());
         return new ParsedPythonPlugin(
                 descriptor,
                 new PythonPluginSpec(
@@ -98,6 +96,53 @@ public final class PythonPluginManifestReader {
                         entryTarget.symbol(),
                         pythonConfig.requiresPython(),
                         pythonConfig.vendorDir()));
+    }
+
+    /**
+     * Parses and validates {@code plugin.json} bytes against the in-memory entry layout of a
+     * Python plugin archive without extracting files to disk.
+     *
+     * @param manifestBytes raw UTF-8 JSON bytes of {@code plugin.json} (bounded by {@link #MAX_MANIFEST_BYTES})
+     * @param sourceDescription human-readable source identifier for parse diagnostics
+     * @param relativeFiles normalized forward-slash relative paths of regular files under the plugin root
+     * @param relativeDirectories normalized forward-slash relative paths of directories under the plugin root
+     * @return validated plugin descriptor
+     * @throws IOException when the manifest JSON cannot be decoded
+     */
+    public static PluginDescriptor validateInMemory(
+            final byte[] manifestBytes,
+            final String sourceDescription,
+            final Set<String> relativeFiles,
+            final Set<String> relativeDirectories)
+            throws IOException {
+        Objects.requireNonNull(manifestBytes, "manifestBytes");
+        Objects.requireNonNull(sourceDescription, "sourceDescription");
+        Objects.requireNonNull(relativeFiles, "relativeFiles");
+        Objects.requireNonNull(relativeDirectories, "relativeDirectories");
+        if (manifestBytes.length > MAX_MANIFEST_BYTES) {
+            throw new IllegalArgumentException("Python plugin.json exceeds " + MAX_MANIFEST_BYTES + " bytes");
+        }
+        final JsonNode node = MAPPER.readTree(manifestBytes);
+        if (node == null || !node.isObject()) {
+            throw new IllegalArgumentException("Python plugin.json must contain a single JSON object");
+        }
+
+        ScriptLanguage.fromId(requiredText(node, "language", 32));
+        final String rawEntry = requiredText(node, "entry", 512);
+        validateEntryInMemory(rawEntry, relativeFiles);
+        validatePythonConfigInMemory(node.get("python"), relativeFiles, relativeDirectories);
+
+        final ObjectNode normalized = normalize((ObjectNode) node);
+        return parseDescriptor(normalized, rawEntry, sourceDescription);
+    }
+
+    private static PluginDescriptor parseDescriptor(
+            final ObjectNode normalized, final String rawEntry, final String sourceDescription) {
+        try {
+            return DESCRIPTOR_PARSER.parsePython(normalized, rawEntry, sourceDescription);
+        } catch (DescriptorParseException exception) {
+            throw new IllegalArgumentException(exception.code() + ": " + exception.getMessage(), exception);
+        }
     }
 
     private static ObjectNode normalize(final ObjectNode source) {
@@ -274,8 +319,7 @@ public final class PythonPluginManifestReader {
         }
     }
 
-    private static EntryTarget parseEntry(final Path root, final Path pluginDir, final String rawEntry)
-            throws IOException {
+    private static RawEntry splitEntry(final String rawEntry) {
         final String filePart;
         final String symbolPart;
         final int colonIdx = rawEntry.indexOf(':');
@@ -289,15 +333,35 @@ public final class PythonPluginManifestReader {
             filePart = rawEntry;
             symbolPart = "";
         }
-        final Path relative = Path.of(filePart);
+        return new RawEntry(filePart, symbolPart);
+    }
+
+    private static EntryTarget parseEntry(final Path root, final Path pluginDir, final String rawEntry)
+            throws IOException {
+        final RawEntry split = splitEntry(rawEntry);
+        final Path relative = Path.of(split.filePart());
         if (relative.isAbsolute()) {
             throw new IllegalArgumentException("Python plugin entry must be relative: " + rawEntry);
         }
         final Path resolved = pluginDir.resolve(relative).normalize();
         if (!resolved.startsWith(pluginDir) || !pathHasNoLinks(root, resolved) || !isRegularFile(resolved)) {
-            throw new IllegalArgumentException("Python plugin entry file is missing or invalid: " + filePart);
+            throw new IllegalArgumentException("Python plugin entry file is missing or invalid: " + split.filePart());
         }
-        return new EntryTarget(resolved, symbolPart);
+        return new EntryTarget(resolved, split.symbolPart());
+    }
+
+    private static void validateEntryInMemory(final String rawEntry, final Set<String> relativeFiles) {
+        final RawEntry split = splitEntry(rawEntry);
+        final String normalizedRaw = split.filePart().replace('\\', '/');
+        if (normalizedRaw.startsWith("/")
+                || normalizedRaw.contains(":")
+                || Path.of(normalizedRaw).isAbsolute()) {
+            throw new IllegalArgumentException("Python plugin entry must be relative: " + rawEntry);
+        }
+        final String normalizedPath = normalizeRelativePath(normalizedRaw);
+        if (normalizedPath == null || normalizedPath.isEmpty() || !relativeFiles.contains(normalizedPath)) {
+            throw new IllegalArgumentException("Python plugin entry file is missing or invalid: " + split.filePart());
+        }
     }
 
     private static String requiredText(final JsonNode node, final String field, final int maxLen) {
@@ -325,19 +389,7 @@ public final class PythonPluginManifestReader {
                 throw new IllegalArgumentException("Unknown python manifest field: " + field);
             }
         });
-        final Optional<String> requiresPython;
-        final JsonNode reqNode = node.get("requiresPython");
-        if (reqNode == null || reqNode.isNull() || reqNode.isMissingNode()) {
-            requiresPython = Optional.empty();
-        } else if (!reqNode.isTextual()) {
-            throw new IllegalArgumentException("python.requiresPython must be a string");
-        } else {
-            final String text = reqNode.textValue().trim();
-            if (text.isEmpty() || text.length() > 128) {
-                throw new IllegalArgumentException("python.requiresPython must contain 1-128 characters");
-            }
-            requiresPython = Optional.of(text);
-        }
+        final Optional<String> requiresPython = parseRequiresPython(node);
 
         final Optional<Path> vendorDir;
         final JsonNode vendorNode = node.get("vendorDir");
@@ -360,6 +412,96 @@ public final class PythonPluginManifestReader {
             }
         }
         return new PythonConfig(requiresPython, vendorDir);
+    }
+
+    private static Optional<String> parseRequiresPython(final JsonNode node) {
+        final JsonNode reqNode = node.get("requiresPython");
+        if (reqNode == null || reqNode.isNull() || reqNode.isMissingNode()) {
+            return Optional.empty();
+        }
+        if (!reqNode.isTextual()) {
+            throw new IllegalArgumentException("python.requiresPython must be a string");
+        }
+        final String text = reqNode.textValue().trim();
+        if (text.isEmpty() || text.length() > 128) {
+            throw new IllegalArgumentException("python.requiresPython must contain 1-128 characters");
+        }
+        return Optional.of(text);
+    }
+
+    private static void validatePythonConfigInMemory(
+            final JsonNode node, final Set<String> relativeFiles, final Set<String> relativeDirectories) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return;
+        }
+        if (!node.isObject()) {
+            throw new IllegalArgumentException("python must be an object");
+        }
+        node.fieldNames().forEachRemaining(field -> {
+            if (!ALLOWED_PYTHON_FIELDS.contains(field)) {
+                throw new IllegalArgumentException("Unknown python manifest field: " + field);
+            }
+        });
+        parseRequiresPython(node);
+
+        final JsonNode vendorNode = node.get("vendorDir");
+        final boolean explicitVendor = vendorNode != null && !vendorNode.isNull() && !vendorNode.isMissingNode();
+        if (explicitVendor) {
+            if (!vendorNode.isTextual()) {
+                throw new IllegalArgumentException("python.vendorDir must be a string");
+            }
+            final String rawVendor = vendorNode.textValue().trim();
+            if (rawVendor.isEmpty() || rawVendor.length() > 512) {
+                throw new IllegalArgumentException("python.vendorDir must contain 1-512 characters");
+            }
+            validateVendorDirInMemory(rawVendor, relativeDirectories);
+        } else if (relativeDirectories.contains(DEFAULT_VENDOR_DIR)) {
+            validateVendorDirInMemory(DEFAULT_VENDOR_DIR, relativeDirectories);
+        } else if (relativeFiles.contains(DEFAULT_VENDOR_DIR)) {
+            throw new IllegalArgumentException(
+                    "python.vendorDir does not exist or is not a directory: " + DEFAULT_VENDOR_DIR);
+        }
+    }
+
+    private static void validateVendorDirInMemory(final String rawVendor, final Set<String> relativeDirectories) {
+        final String normalizedRaw = rawVendor.replace('\\', '/');
+        if (normalizedRaw.startsWith("/") || normalizedRaw.contains(":")) {
+            throw new IllegalArgumentException("python.vendorDir must be a relative path inside the plugin directory");
+        }
+        final Path relative = Path.of(normalizedRaw);
+        if (relative.isAbsolute()) {
+            throw new IllegalArgumentException("python.vendorDir must be a relative path inside the plugin directory");
+        }
+        for (Path segment : relative) {
+            if ("..".equals(segment.toString())) {
+                throw new IllegalArgumentException("python.vendorDir must not traverse parent directories");
+            }
+        }
+        final String normalized = normalizeRelativePath(normalizedRaw);
+        if (normalized == null || normalized.isEmpty()) {
+            throw new IllegalArgumentException("python.vendorDir must stay inside the plugin directory: " + rawVendor);
+        }
+        if (!relativeDirectories.contains(normalized)) {
+            throw new IllegalArgumentException("python.vendorDir does not exist or is not a directory: " + rawVendor);
+        }
+    }
+
+    private static String normalizeRelativePath(final String forwardSlashPath) {
+        final Deque<String> segments = new ArrayDeque<>();
+        for (String segment : forwardSlashPath.split("/")) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
+            }
+            if ("..".equals(segment)) {
+                if (segments.isEmpty()) {
+                    return null;
+                }
+                segments.removeLast();
+            } else {
+                segments.addLast(segment);
+            }
+        }
+        return String.join("/", segments);
     }
 
     private static Path validateVendorDir(final Path root, final Path pluginDir, final String rawVendor)
@@ -448,6 +590,8 @@ public final class PythonPluginManifestReader {
             return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         }
     }
+
+    private record RawEntry(String filePart, String symbolPart) {}
 
     private record EntryTarget(Path file, String symbol) {}
 
