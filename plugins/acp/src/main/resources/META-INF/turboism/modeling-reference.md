@@ -402,7 +402,7 @@ A reference snapshot does not track manual edits. MCP write protection ends when
 4. **Parameters, Parameter Groups & Label Colors**:
    - Inspect structure via `turboism.parameters.structure.read({})` or `turboism://active/model/parameters`.
    - Send `{"operations":[{"operation":"help"}]}` alone to inspect batch tools such as `turboism.model_objects.write`, `turboism.parameters.write`, and `turboism.parameter_bindings.write`.
-   - Use this template for `turboism.parameters.write` (passing `expectedState` from `turboism.model_objects.read` or `history.read`, and `turboism.parameters.update_definition` for standalone definition updates) to create a group and a parameter together.
+   - Use this template for `turboism.parameters.write` (passing `expectedState` from `turboism.model_objects.read` or `history.read`, and `turboism.parameters.update_definition` for typed definition updates; both are `transactionEligible: true`) to create a group and a parameter together.
 
      ```json
      {"expectedState":{"documentId":"...","modelId":"...","historyGeneration":1,"historyRevision":0},"operations":[

@@ -398,6 +398,84 @@ final class McpTransactionDomainTest {
         assertEquals(List.of(), array(result.get("steps")));
     }
 
+    @Test
+    void mixedEligibilityToolAllowsEligibleOperationAndRejectsStandaloneOperation() {
+        final FakeToolSource tools = new FakeToolSource();
+        final McpVersionSupport mixedSupport = McpVersionSupport.exact(
+                "cubism.editor-model.motion-sync.write",
+                List.of("5.3.05"),
+                List.of(
+                        McpVersionSupport.OperationSupport.available(
+                                "replace",
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                true,
+                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                List.of("5.3.05"),
+                                "Joins active authoring transaction."),
+                        McpVersionSupport.OperationSupport.available(
+                                "bake",
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                false,
+                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                List.of("5.3.05"),
+                                "Standalone only.")));
+        tools.register(
+                McpMotionSyncDomain.APPLY,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                mixedSupport,
+                Map.of(),
+                Map.of(),
+                arguments -> envelope(Map.of("ok", true, "operation", arguments.get("operation"))));
+        final RecordingAuthoringService transactions = new RecordingAuthoringService();
+        final McpTransactionDomain domain = new McpTransactionDomain(tools, transactions);
+
+        final Map<String, Object> allowed = output(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Replace MotionSync",
+                        "steps",
+                        List.of(Map.of(
+                                "id",
+                                "s1",
+                                "tool",
+                                McpMotionSyncDomain.APPLY,
+                                "arguments",
+                                Map.of("operation", "replace"))))));
+        assertEquals(Boolean.TRUE, allowed.get("ok"), allowed.toString());
+        assertEquals(1, transactions.invocations.get());
+        assertEquals(List.of(McpMotionSyncDomain.APPLY), tools.calls);
+
+        final Map<String, Object> rejectedBake = output(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Reject bake",
+                        "steps",
+                        List.of(Map.of(
+                                "id",
+                                "s1",
+                                "tool",
+                                McpMotionSyncDomain.APPLY,
+                                "arguments",
+                                Map.of("operation", "bake"))))));
+        assertEquals(Boolean.FALSE, rejectedBake.get("ok"), rejectedBake.toString());
+        assertEquals("mcp.transaction.tool_not_eligible", rejectedBake.get("diagnosticId"));
+        assertEquals(1, transactions.invocations.get());
+
+        final Map<String, Object> rejectedMissing = output(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Reject missing operation",
+                        "steps",
+                        List.of(Map.of("id", "s1", "tool", McpMotionSyncDomain.APPLY, "arguments", Map.of())))));
+        assertEquals(Boolean.FALSE, rejectedMissing.get("ok"), rejectedMissing.toString());
+        assertEquals("mcp.transaction.tool_not_eligible", rejectedMissing.get("diagnosticId"));
+        assertEquals(1, transactions.invocations.get());
+    }
+
     private static final class FakeToolSource implements McpTransactionDomain.ToolSource {
         private final Map<String, McpTransactionDomain.ToolDescriptor> descriptors = new LinkedHashMap<>();
         private final Map<String, java.util.function.Function<Map<String, Object>, Map<String, Object>>> handlers =
@@ -419,7 +497,21 @@ final class McpTransactionDomainTest {
                 final Map<String, Object> inputSchema,
                 final Map<String, Object> outputSchema,
                 final java.util.function.Function<Map<String, Object>, Map<String, Object>> handler) {
-            descriptors.put(name, new McpTransactionDomain.ToolDescriptor(effect, eligible, inputSchema, outputSchema));
+            register(name, effect, eligible, McpVersionSupport.unscoped(), inputSchema, outputSchema, handler);
+        }
+
+        private void register(
+                final String name,
+                final McpOperationEffect effect,
+                final boolean eligible,
+                final McpVersionSupport versionSupport,
+                final Map<String, Object> inputSchema,
+                final Map<String, Object> outputSchema,
+                final java.util.function.Function<Map<String, Object>, Map<String, Object>> handler) {
+            descriptors.put(
+                    name,
+                    new McpTransactionDomain.ToolDescriptor(
+                            effect, eligible, versionSupport, inputSchema, outputSchema));
             handlers.put(name, handler);
         }
 

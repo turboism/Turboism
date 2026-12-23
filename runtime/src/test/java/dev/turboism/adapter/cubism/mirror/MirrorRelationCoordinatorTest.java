@@ -123,6 +123,18 @@ final class MirrorRelationCoordinatorTest {
     }
 
     @Test
+    void bindsAndDisconnectsAuthoringWriter() {
+        final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+        assertEquals(null, coordinator.authoringWriter());
+        final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter writer = write -> {};
+        coordinator.bindAuthoringWriter(writer);
+        assertEquals(writer, coordinator.authoringWriter());
+        coordinator.disconnectAuthoringWriter();
+        assertEquals(null, coordinator.authoringWriter());
+        coordinator.close();
+    }
+
+    @Test
     void activateRelationEvictsDuplicateUnorderedEndpointPair() {
         final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
         final MirrorRelationListener listener = new MirrorRelationListener() {};

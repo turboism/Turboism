@@ -146,7 +146,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.model_objects.read` | Reads bounded active model objects and returns the CAS `state` (`documentId`, `modelId`, `historyGeneration`, `historyRevision`) for guarded writes. |
 | `turboism.model_objects.write` | Applies ordered create, rename, reparent, and delete operations with `expectedState` CAS validation (`transactionEligible: true`; `delete` requires `confirmDelete: true`). |
 | `turboism.parameters.write` | Applies typed parameter value, creation, group, native `labelColor`, and optional `labelTextColor` operations with `expectedState` CAS validation (`transactionEligible: true`). |
-| `turboism.parameters.update_definition` | Updates an existing parameter definition with `expectedState` CAS validation and standalone native Undo (`transactionEligible: false`). |
+| `turboism.parameters.update_definition` | Updates an existing parameter definition with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.parameters.structure.read` | Read bounded parameter folder mixed order, definitions and explicit Combined metadata. |
 | `turboism.parameters.structure.plan` | Preview sequential folder/parameter organization edits, created references and exact deletion effects. |
 | `turboism.parameters.structure.apply` | Conditionally apply a session plan inside one owned native authoring transaction. |
@@ -182,7 +182,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state and vertex weights. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation, including `set_vertex_bindings`. |
 | `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
-| `turboism.textures.write` | Applies one guarded texture-library operation with standalone native Undo. |
+| `turboism.textures.write` | Applies one guarded texture-library operation with native Undo (`transactionEligible: true`). |
 | `turboism.assets.binding.read` | Read an ArtMesh authored image/atlas input and bounded registered image candidates against an authoring snapshot. |
 | `turboism.assets.binding.bind` | Bind one discovered existing model image with full CAS, exact native readback and an owned SDK transaction. |
 | `turboism.assets.binding.result` | Read retained historical binding results without querying the host. |
@@ -335,7 +335,7 @@ The ambiguous parameter-binding operation `invert` is rejected before dispatch. 
 
 This is not single-parameter inversion and does not invert blend-shape bindings. The receipt includes the scope and affected parameter IDs; successful readback includes all affected normal bindings. A `parameterId` field is not accepted for this operation. Single-parameter inversion requires a separate verified provider contract.
 
-The typed `turboism.model_objects.write`, `turboism.parameters.write`, and `turboism.parameter_bindings.write` tools replace the removed legacy `.apply` endpoints; all three enforce `expectedState` CAS checks and are `transactionEligible: true`, so `turboism.transaction.execute` can group them into one authoring transaction. Parameter definition changes are isolated in `turboism.parameters.update_definition` (`transactionEligible: false`, standalone native Undo) because `AuthoringTransactionService` rejects definition mutations inside ambient edits. `turboism.capabilities.read` exposes each tool's exact effect, transaction eligibility, and coverage ledger entry.
+The typed `turboism.model_objects.write`, `turboism.parameters.write`, `turboism.parameters.update_definition`, and `turboism.parameter_bindings.write` tools replace the removed legacy `.apply` endpoints; all four enforce `expectedState` CAS checks and are `transactionEligible: true`, so `turboism.transaction.execute` can group them into one authoring transaction. `turboism.capabilities.read` exposes each tool's exact effect, transaction eligibility, and coverage ledger entry.
 
 ### Texture-library authoring
 
@@ -355,8 +355,7 @@ Confirmed write receipts remain non-retryable even if observational readback fai
 returns `OUTCOME_UNKNOWN`, not a false `NOT_APPLIED`. Host exception messages are not exposed.
 Native history must be available before a guarded write is admitted.
 
-These writes have individual native Undo but remain `transactionEligible: false`.
-`MCP_WRITE_STANDALONE_UNDO` in the coverage ledger distinguishes them from grouped transaction children.
+These writes support native Undo and are `transactionEligible: true` (`MCP_WRITE_UNDOABLE`), so they can join `turboism.transaction.execute` authoring transactions.
 Raw-image removal clears only the selected raw image and its input connections, retaining model
 images, ArtMeshes and atlases. Exact5.2 composes native Undo factories without opening a dialog.
 This is library CRUD, not arbitrary pixel upload, file import/export or MCP layout-plan application.

@@ -102,7 +102,7 @@ final class McpMotionSyncDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.motion-sync.write",
                                 versions,
@@ -110,10 +110,10 @@ final class McpMotionSyncDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_REPLACE,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Replaces active model MotionSync settings in a standalone native Undo envelope."),
+                                                "Replaces active model MotionSync settings and joins active authoring transactions."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_BAKE,
                                                 McpOperationEffect.UNDOABLE_WRITE,
