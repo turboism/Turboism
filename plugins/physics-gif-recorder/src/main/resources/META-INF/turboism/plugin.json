@@ -1,0 +1,52 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.physics-gif-recorder",
+  "name": "Physics GIF Recorder",
+  "version": "0.1.0",
+  "description": "Records the focused Physics Simulator preview surface and exports GIF or APNG animations with optional Gifsicle size optimization.",
+  "entrypoints": [ "dev.turboism.plugin.physicsgifrecorder.PhysicsGifRecorderPlugin" ],
+  "turboismApi": "[0.70.19,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ "icons/" ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register GIF recording, pause, stop, and discard actions with configurable shortcuts."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Checks the remembered GIF export directory and the exported file size."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Writes the recording, its temporary encoder output and the GIF the user exports."
+  }, {
+    "id": "turboism.ui.viewport.read",
+    "scope": "application",
+    "reason": "Reads the focused preview surface so the GIF recording strip can follow it and capture frames."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Runs the user-supplied Gifsicle executable to optimize an exported GIF to the requested size."
+  } ],
+  "capabilities": [ "cubism.preview.capture" ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "physics", "simulation", "recording" ],
+  "category": "modeling"
+}

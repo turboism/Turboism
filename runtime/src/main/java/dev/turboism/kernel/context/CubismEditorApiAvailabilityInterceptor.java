@@ -94,6 +94,10 @@ final class CubismEditorApiAvailabilityInterceptor {
         required.put(
                 dev.turboism.sdk.cubism.physics.PhysicsEditorService.class, Set.of("cubism.editor-model.physics.read"));
         required.put(
+                dev.turboism.sdk.ui.table.HostTableSurfaceService.class, Set.of("cubism.editor-model.physics.read"));
+        required.put(
+                dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class, Set.of("cubism.editor-model.physics.read"));
+        required.put(
                 dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.class, Set.of("cubism.clipmask.read"));
         required.put(dev.turboism.sdk.cubism.command.EditorCommandService.class, Set.of("cubism.editor-ui.top-menu"));
         required.put(
@@ -173,6 +177,8 @@ final class CubismEditorApiAvailabilityInterceptor {
                         dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class),
                 wrap(services.modelObjectService(), dev.turboism.sdk.cubism.model.ModelObjectService.class),
                 wrap(services.physicsEditorService(), dev.turboism.sdk.cubism.physics.PhysicsEditorService.class),
+                wrap(services.hostTableSurfaceService(), dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
+                wrap(services.hostPanelSurfaceService(), dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
                 wrap(
                         services.cubismClipMaskService(),
                         dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.class),

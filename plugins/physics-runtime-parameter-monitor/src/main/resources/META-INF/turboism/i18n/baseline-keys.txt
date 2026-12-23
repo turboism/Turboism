@@ -1,0 +1,10 @@
+monitor.group
+monitor.group-tooltip
+monitor.input-tooltip
+monitor.inputs
+monitor.none
+monitor.output-tooltip
+monitor.outputs
+monitor.unselected
+plugin.description
+plugin.name

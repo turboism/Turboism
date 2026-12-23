@@ -22103,7 +22103,7 @@
       "verifiedAt": null,
       "confidence": "high",
       "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/param/ACParameterControllableSource"
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource"
       },
       "intermediary": "",
       "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;)V"

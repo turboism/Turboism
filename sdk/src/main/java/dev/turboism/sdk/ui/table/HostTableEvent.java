@@ -1,0 +1,22 @@
+package dev.turboism.sdk.ui.table;
+
+import dev.turboism.sdk.CubismEditor;
+import java.util.Objects;
+
+/** Lifecycle event emitted when a supported native host table opens or closes. */
+@CubismEditor
+public record HostTableEvent(Kind kind, HostTableSurface surface) {
+
+    public HostTableEvent {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(surface, "surface");
+    }
+
+    /** Lifecycle transition of a native host table surface. */
+    public enum Kind {
+        /** The host constructed and attached the table. */
+        OPENED,
+        /** The host closed or detached the table. */
+        CLOSED
+    }
+}

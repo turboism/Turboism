@@ -123,6 +123,12 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.ui.table.SceneTableService} */
     SCENE_TABLE(dev.turboism.sdk.ui.table.SceneTableService.class),
 
+    /** {@link dev.turboism.sdk.ui.table.HostTableSurfaceService} */
+    HOST_TABLE_SURFACES(dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
+
+    /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
+    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
+
     /** {@link dev.turboism.sdk.ui.UiHostCapabilityService} */
     UI_HOST(dev.turboism.sdk.ui.UiHostCapabilityService.class),
 
