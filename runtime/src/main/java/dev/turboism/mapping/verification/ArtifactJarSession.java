@@ -1,6 +1,7 @@
 package dev.turboism.mapping.verification;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +14,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.JarFile;
 
 /**
@@ -21,7 +25,13 @@ import java.util.jar.JarFile;
  */
 public final class ArtifactJarSession implements AutoCloseable {
 
+    private static final int MIN_VERIFICATION_WORKERS = 2;
+    private static final int MAX_VERIFICATION_WORKERS = 4;
+    private static final int VERIFICATION_QUEUE_CAPACITY = 256;
+    private static final long LANE_SHUTDOWN_TIMEOUT_SECONDS = 30L;
+
     private static final ThreadLocal<Binding> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<SessionState> LANE_WORKER = new ThreadLocal<>();
 
     private final SessionState state;
     private final Binding previousBinding;
@@ -97,6 +107,31 @@ public final class ArtifactJarSession implements AutoCloseable {
         }
         final CachedArchive cached = active.state.acquire(artifact);
         return new JarHandle(cached.jar, false);
+    }
+
+    /**
+     * Returns the lazily created, bounded verification worker lane owned by the active session,
+     * or {@code null} when no session is active on the calling thread.
+     *
+     * <p>The lane is shut down automatically when the outermost {@link ArtifactJarSession} closes.
+     * Callers must never shut down the returned executor.</p>
+     *
+     * @return the shared session worker lane, or {@code null} outside a session
+     */
+    public static ExecutorService verificationLane() {
+        final Binding active = CURRENT.get();
+        return active == null ? null : active.state.verificationLane();
+    }
+
+    /**
+     * Reports whether the calling thread is already executing on a worker of the active session's
+     * verification lane, so nested verification steps run inline instead of deadlocking the pool.
+     *
+     * @return {@code true} when already running on the active session's verification lane
+     */
+    public static boolean isVerificationLaneWorker() {
+        final Binding active = CURRENT.get();
+        return active != null && LANE_WORKER.get() == active.state;
     }
 
     /**
@@ -225,6 +260,33 @@ public final class ArtifactJarSession implements AutoCloseable {
     private static final class SessionState {
         private final Map<Path, CachedArchive> archives = new ConcurrentHashMap<>();
         private final Object lifecycleLock = new Object();
+        private ExecutorService verificationLane;
+        private boolean closed;
+
+        private ExecutorService verificationLane() {
+            synchronized (lifecycleLock) {
+                if (closed) {
+                    throw new IllegalStateException("ArtifactJarSession is closed");
+                }
+                if (verificationLane == null) {
+                    final int workers = Math.max(
+                            MIN_VERIFICATION_WORKERS,
+                            Math.min(
+                                    MAX_VERIFICATION_WORKERS,
+                                    Runtime.getRuntime().availableProcessors()));
+                    final ThreadFactory base =
+                            RuntimeThreads.daemonThreads("turboism-verify", () -> LANE_WORKER.set(this));
+                    final ClassLoader contextLoader = RuntimeThreads.contextClassLoader(ArtifactJarSession.class);
+                    final ThreadFactory threadFactory = runnable -> {
+                        final Thread thread = base.newThread(runnable);
+                        thread.setContextClassLoader(contextLoader);
+                        return thread;
+                    };
+                    verificationLane = RuntimeThreads.fixedLane(workers, VERIFICATION_QUEUE_CAPACITY, threadFactory);
+                }
+                return verificationLane;
+            }
+        }
 
         private CachedArchive acquire(final Path artifact) throws IOException {
             final Path realPath = artifact.toRealPath();
@@ -250,6 +312,20 @@ public final class ArtifactJarSession implements AutoCloseable {
 
         private void closeAll() throws IOException {
             Throwable failure = null;
+            final ExecutorService laneToShutdown;
+            synchronized (lifecycleLock) {
+                closed = true;
+                laneToShutdown = verificationLane;
+                verificationLane = null;
+            }
+            if (laneToShutdown != null) {
+                try {
+                    shutdownLane(laneToShutdown);
+                } catch (RuntimeException | Error error) {
+                    // @containment-exempt: cached archives still close before rethrowing with fatal prioritized
+                    failure = FatalErrors.mergeForCleanup(failure, error);
+                }
+            }
             synchronized (lifecycleLock) {
                 for (final CachedArchive archive : archives.values()) {
                     try {
@@ -269,6 +345,18 @@ public final class ArtifactJarSession implements AutoCloseable {
                     throw err;
                 }
                 throw (RuntimeException) failure;
+            }
+        }
+
+        private static void shutdownLane(final ExecutorService lane) {
+            lane.shutdown();
+            try {
+                if (!lane.awaitTermination(LANE_SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    lane.shutdownNow();
+                }
+            } catch (InterruptedException interrupted) {
+                lane.shutdownNow();
+                Thread.currentThread().interrupt();
             }
         }
     }

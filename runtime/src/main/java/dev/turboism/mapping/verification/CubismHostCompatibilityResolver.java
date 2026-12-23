@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.compatibility.policy.ReviewedCubismReleases;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.selector.CubismSliceCatalog;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,6 +18,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 /**
@@ -46,6 +51,8 @@ public final class CubismHostCompatibilityResolver {
     private static final String CORE_SLICE = "core-model-read";
 
     private static final String RECORD_RESOURCE_PREFIX = "/META-INF/turboism/verification/";
+    private static final Function<String, byte[]> EMBEDDED_RECORD_SOURCE =
+            CubismHostCompatibilityResolver::embeddedRecord;
 
     private CubismHostCompatibilityResolver() {}
 
@@ -57,7 +64,7 @@ public final class CubismHostCompatibilityResolver {
      * @return the full admission resolution
      */
     public static CompatibilityResolution resolve(final Path editorJar, final Path coreJar) {
-        return resolve(editorJar, coreJar, CubismHostCompatibilityResolver::embeddedRecord);
+        return resolve(editorJar, coreJar, EMBEDDED_RECORD_SOURCE);
     }
 
     /**
@@ -73,7 +80,8 @@ public final class CubismHostCompatibilityResolver {
             final Path editorJar, final Path coreJar, final Function<String, byte[]> recordSource) {
         Objects.requireNonNull(editorJar, "editorJar");
         Objects.requireNonNull(recordSource, "recordSource");
-        try (StaticSelectorVerifier.AdmissionSession session = new StaticSelectorVerifier.AdmissionSession()) {
+        try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open();
+                StaticSelectorVerifier.AdmissionSession session = new StaticSelectorVerifier.AdmissionSession()) {
             final HostIdentityProbe probe = CubismEditorReleaseDetector.probe(editorJar);
             if (!probe.declared()) {
                 return CompatibilityResolution.rejected(probe);
@@ -209,30 +217,36 @@ public final class CubismHostCompatibilityResolver {
             final Path editorJar,
             final Path coreJar,
             final StaticSelectorVerifier.AdmissionSession session,
-            final Function<String, byte[]> recordSource) {
+            final Function<String, byte[]> recordSource)
+            throws IOException {
+        if (Files.isRegularFile(editorJar)) {
+            // Pin the editor artifact's initial digest before concurrent probes run so mid-admission
+            // mutation checks compare against the pre-probe snapshot rather than a mutated file.
+            session.getOrCreate(editorJar);
+        }
+        final List<String> catalogSlices = CubismSliceCatalog.slices();
+        final StaticVerificationRecordLoader loader = new StaticVerificationRecordLoader();
+        final ExecutorService lane =
+                ArtifactJarSession.isVerificationLaneWorker() ? null : ArtifactJarSession.verificationLane();
+        final SliceProbe[] probedByIndex = new SliceProbe[catalogSlices.size()];
+        if (lane != null && catalogSlices.size() > 1) {
+            probeSlicesConcurrently(
+                    catalogSlices, identity, editorJar, coreJar, loader, session, recordSource, lane, probedByIndex);
+        } else {
+            for (int index = 0; index < catalogSlices.size(); index++) {
+                probedByIndex[index] = probeCatalogSlice(
+                        catalogSlices.get(index), identity, editorJar, coreJar, loader, session, recordSource);
+            }
+        }
         final Map<String, CompatibilityResolution.SliceResolution> slices = new LinkedHashMap<>();
         final Map<String, List<CandidateOutcome>> passedOutcomes = new LinkedHashMap<>();
-        final StaticVerificationRecordLoader loader = new StaticVerificationRecordLoader();
-        for (final String sliceId : CubismSliceCatalog.slices()) {
-            final Path effective = CORE_SLICE.equals(sliceId) ? coreJar : editorJar;
-            if (effective == null || !Files.isRegularFile(effective)) {
-                slices.put(
-                        sliceId,
-                        new CompatibilityResolution.SliceResolution(
-                                sliceId,
-                                CompatibilityResolution.SliceStatus.NO_CANDIDATE,
-                                Optional.empty(),
-                                List.of(),
-                                CORE_SLICE.equals(sliceId)
-                                        ? "core artifact absent beside the editor jar"
-                                        : "host artifact absent"));
-                continue;
-            }
-            final List<CubismSliceCatalog.Candidate> ordered = orderedCandidates(sliceId, identity);
-            final SliceProbe probed =
-                    probeSlice(sliceId, identity, effective, ordered, loader, session::verifyStructure, recordSource);
+        for (int index = 0; index < catalogSlices.size(); index++) {
+            final String sliceId = catalogSlices.get(index);
+            final SliceProbe probed = probedByIndex[index];
             slices.put(sliceId, probed.resolution());
-            passedOutcomes.put(sliceId, probed.passed());
+            if (!probed.passed().isEmpty()) {
+                passedOutcomes.put(sliceId, probed.passed());
+            }
         }
         enforceGroupConsistency(slices, passedOutcomes, identity);
         final boolean runtimeAdmitted = baseSlicesAdmitted(slices);
@@ -244,6 +258,97 @@ public final class CubismHostCompatibilityResolver {
                 runtimeAdmitted
                         ? "compatibility admission for declared host " + identity.label()
                         : "base runtime capability did not resolve for declared host " + identity.label());
+    }
+
+    private static void probeSlicesConcurrently(
+            final List<String> catalogSlices,
+            final CubismHostIdentity identity,
+            final Path editorJar,
+            final Path coreJar,
+            final StaticVerificationRecordLoader loader,
+            final StaticSelectorVerifier.AdmissionSession session,
+            final Function<String, byte[]> recordSource,
+            final ExecutorService lane,
+            final SliceProbe[] probedByIndex) {
+        final Function<String, byte[]> safeRecordSource;
+        if (recordSource == EMBEDDED_RECORD_SOURCE) {
+            safeRecordSource = recordSource;
+        } else {
+            final Object recordSourceLock = new Object();
+            safeRecordSource = name -> {
+                synchronized (recordSourceLock) {
+                    return recordSource.apply(name);
+                }
+            };
+        }
+        final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
+        final CountDownLatch remaining = new CountDownLatch(catalogSlices.size());
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+        for (int i = 0; i < catalogSlices.size(); i++) {
+            final int index = i;
+            final String sliceId = catalogSlices.get(index);
+            try {
+                lane.execute(() -> {
+                    try (ArtifactJarSession ignored = ArtifactJarSession.join(parentScope)) {
+                        probedByIndex[index] = probeCatalogSlice(
+                                sliceId, identity, editorJar, coreJar, loader, session, safeRecordSource);
+                    } catch (Throwable problem) {
+                        // @containment-exempt: calling thread rethrows after all slice probes complete with fatal
+                        // prioritized
+                        failure.accumulateAndGet(problem, FatalErrors::mergeForCleanup);
+                    } finally {
+                        remaining.countDown();
+                    }
+                });
+            } catch (RejectedExecutionException saturated) {
+                try {
+                    probedByIndex[index] =
+                            probeCatalogSlice(sliceId, identity, editorJar, coreJar, loader, session, safeRecordSource);
+                } catch (Throwable problem) {
+                    // @containment-exempt: calling thread rethrows after all slice probes complete with fatal
+                    // prioritized
+                    failure.accumulateAndGet(problem, FatalErrors::mergeForCleanup);
+                } finally {
+                    remaining.countDown();
+                }
+            }
+        }
+        try {
+            remaining.await();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            failure.accumulateAndGet(interrupted, FatalErrors::mergeForCleanup);
+        }
+        final Throwable problem = failure.get();
+        if (problem != null) {
+            FatalErrors.rethrowIfFatal(problem);
+            throw FatalErrors.propagate(problem);
+        }
+    }
+
+    private static SliceProbe probeCatalogSlice(
+            final String sliceId,
+            final CubismHostIdentity identity,
+            final Path editorJar,
+            final Path coreJar,
+            final StaticVerificationRecordLoader loader,
+            final StaticSelectorVerifier.AdmissionSession session,
+            final Function<String, byte[]> recordSource) {
+        final Path effective = CORE_SLICE.equals(sliceId) ? coreJar : editorJar;
+        if (effective == null || !Files.isRegularFile(effective)) {
+            return new SliceProbe(
+                    new CompatibilityResolution.SliceResolution(
+                            sliceId,
+                            CompatibilityResolution.SliceStatus.NO_CANDIDATE,
+                            Optional.empty(),
+                            List.of(),
+                            CORE_SLICE.equals(sliceId)
+                                    ? "core artifact absent beside the editor jar"
+                                    : "host artifact absent"),
+                    List.of());
+        }
+        final List<CubismSliceCatalog.Candidate> ordered = orderedCandidates(sliceId, identity);
+        return probeSlice(sliceId, identity, effective, ordered, loader, session::verifyStructure, recordSource);
     }
 
     private static boolean baseSlicesAdmitted(final Map<String, CompatibilityResolution.SliceResolution> slices) {

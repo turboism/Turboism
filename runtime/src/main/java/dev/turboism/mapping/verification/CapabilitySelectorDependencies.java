@@ -8,7 +8,9 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSel
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
@@ -53,6 +55,8 @@ import dev.turboism.mapping.verification.selector.EditorParameterBindingBatchWri
 import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterCombinedWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterGroupsReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
@@ -71,6 +75,8 @@ import dev.turboism.mapping.verification.selector.EditorPsdSnapshotSelectorContr
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRenderPixelsSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorRotate3DReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorRotate3DWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSourceTriangulationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
@@ -149,6 +155,26 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
                 EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorRotate3DReadSelectorContract.CAPABILITY_ID,
+                EditorRotate3DReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
+                EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
@@ -342,6 +368,22 @@ final class CapabilitySelectorDependencies {
                 EditorGlueWeightsSelectorContract.CAPABILITY_ID,
                 EditorGlueWeightsSelectorContract.REQUIRED_ALIASES);
         add(result, EditorArtPathSelectorContract.CAPABILITY_ID, EditorArtPathSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+                EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
+                EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES);
         add(
                 result,
                 EditorHistoryMoveSelectorContract.CAPABILITY_ID,

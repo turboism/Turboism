@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""CLI for automated Java and Python SDK API backward-compatibility verification.
+
+Subcommands:
+  dump-python  Extract the canonical public Python SDK API surface JSON from a generated
+               ``turboism/`` package directory.
+  check        Verify that the current public Java and Python SDK surfaces remain backward
+               compatible with the latest published release tag, an optional git base ref
+               (e.g. PR base SHA via ``--base-ref`` or ``TURBOISM_SDK_API_BASE_REF``), and
+               committed API snapshots.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+SCRIPTS_ROOT = SCRIPT_DIR.parent
+REPO_ROOT = SCRIPTS_ROOT.parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+if str(SCRIPTS_ROOT) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_ROOT))
+
+from sdk_api_compat_java import (
+    CompatibilityViolation,
+    check_java_compatibility,
+    format_violations,
+    parse_java_surface,
+)
+from sdk_api_compat_python import (
+    check_python_compatibility,
+    extract_python_module_from_source,
+    extract_python_package_surface,
+    serialize_python_surface,
+)
+from sdk_api_since import release_tags
+
+
+JAVA_SURFACE_REL = "sdk/api-contracts/current.txt"
+PYTHON_SURFACE_REL = "sdk/api-contracts/python-current.json"
+PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
+BASE_REF_ENV = "TURBOISM_SDK_API_BASE_REF"
+
+
+def _git_show(repo_root: Path, ref: str, rel_path: str) -> str | None:
+    result = subprocess.run(
+        ["git", "show", f"{ref}:{rel_path}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def _latest_release_tag(repo_root: Path) -> str | None:
+    result = subprocess.run(
+        ["git", "tag", "-l", "v*"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    selected = release_tags(result.stdout.split())
+    if not selected:
+        return None
+    return selected[-1][1]
+
+
+def _resolve_java_baselines(
+    repo_root: Path,
+    java_snapshot: Path | None,
+    base_ref: str | None,
+    use_git: bool,
+) -> list[tuple[str, str]]:
+    baselines: list[tuple[str, str]] = []
+    seen_texts: set[str] = set()
+
+    def _add(label: str, text: str | None) -> None:
+        if text and text not in seen_texts:
+            seen_texts.add(text)
+            baselines.append((label, text))
+
+    if use_git:
+        tag = _latest_release_tag(repo_root)
+        if tag:
+            _add(f"release tag {tag} ({JAVA_SURFACE_REL})", _git_show(repo_root, tag, JAVA_SURFACE_REL))
+        if base_ref:
+            _add(f"base ref {base_ref} ({JAVA_SURFACE_REL})", _git_show(repo_root, base_ref, JAVA_SURFACE_REL))
+
+    if java_snapshot is not None and java_snapshot.is_file():
+        _add(f"snapshot {java_snapshot.name}", java_snapshot.read_text(encoding="utf-8"))
+
+    return baselines
+
+
+def _resolve_python_baselines(
+    repo_root: Path,
+    python_snapshot: Path | None,
+    base_ref: str | None,
+    use_git: bool,
+) -> list[tuple[str, dict[str, Any]]]:
+    baselines: list[tuple[str, dict[str, Any]]] = []
+    seen_payloads: set[str] = set()
+
+    def _add_surface(label: str, surface: dict[str, Any] | None) -> None:
+        if surface is None:
+            return
+        canonical = serialize_python_surface(surface)
+        if canonical not in seen_payloads:
+            seen_payloads.add(canonical)
+            baselines.append((label, surface))
+
+    def _add_json(label: str, raw: str | None) -> None:
+        if not raw:
+            return
+        _add_surface(label, json.loads(raw))
+
+    def _add_runtime_py(label: str, raw: str | None) -> None:
+        if not raw:
+            return
+        _add_surface(label, extract_python_module_from_source("turboism._runtime", raw))
+
+    if use_git:
+        tag = _latest_release_tag(repo_root)
+        if tag:
+            tag_py_json = _git_show(repo_root, tag, PYTHON_SURFACE_REL)
+            if tag_py_json:
+                _add_json(f"release tag {tag} ({PYTHON_SURFACE_REL})", tag_py_json)
+            else:
+                _add_runtime_py(
+                    f"release tag {tag} ({PYTHON_RUNTIME_REL})",
+                    _git_show(repo_root, tag, PYTHON_RUNTIME_REL),
+                )
+        if base_ref:
+            base_py_json = _git_show(repo_root, base_ref, PYTHON_SURFACE_REL)
+            if base_py_json:
+                _add_json(f"base ref {base_ref} ({PYTHON_SURFACE_REL})", base_py_json)
+            else:
+                _add_runtime_py(
+                    f"base ref {base_ref} ({PYTHON_RUNTIME_REL})",
+                    _git_show(repo_root, base_ref, PYTHON_RUNTIME_REL),
+                )
+
+    if python_snapshot is not None and python_snapshot.is_file():
+        _add_json(f"snapshot {python_snapshot.name}", python_snapshot.read_text(encoding="utf-8"))
+
+    return baselines
+
+
+def cmd_dump_python(args: argparse.Namespace) -> int:
+    surface = extract_python_package_surface(args.python_sdk_dir)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(serialize_python_surface(surface), encoding="utf-8")
+    mod_count = len(surface["modules"])
+    cls_count = sum(len(m["classes"]) for m in surface["modules"].values())
+    print(f"Wrote Python SDK API surface to {args.output}: {mod_count} modules, {cls_count} classes.")
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    repo_root = args.repo_root.resolve()
+    base_ref = (args.base_ref or os.environ.get(BASE_REF_ENV, "")).strip() or None
+    use_git = not args.no_git
+
+    all_failures: list[tuple[str, list[CompatibilityViolation]]] = []
+    checked_baselines: list[str] = []
+
+    if args.java_current is not None:
+        current_java = parse_java_surface(args.java_current.read_text(encoding="utf-8"))
+        java_baselines = _resolve_java_baselines(repo_root, args.java_snapshot, base_ref, use_git)
+        if not java_baselines:
+            print(
+                "SDK API compatibility check failed: no Java SDK API baseline could be resolved.",
+                file=sys.stderr,
+            )
+            return 1
+        for label, raw_text in java_baselines:
+            checked_baselines.append(f"java:{label}")
+            baseline_java = parse_java_surface(raw_text)
+            violations = check_java_compatibility(baseline_java, current_java)
+            if violations:
+                all_failures.append((f"Java SDK vs {label}", violations))
+
+    if args.python_sdk_dir is not None:
+        current_python = extract_python_package_surface(args.python_sdk_dir)
+        python_baselines = _resolve_python_baselines(repo_root, args.python_snapshot, base_ref, use_git)
+        if not python_baselines:
+            print(
+                "SDK API compatibility check failed: no Python SDK API baseline could be resolved.",
+                file=sys.stderr,
+            )
+            return 1
+        for label, baseline_python in python_baselines:
+            checked_baselines.append(f"python:{label}")
+            violations = check_python_compatibility(baseline_python, current_python)
+            if violations:
+                all_failures.append((f"Python SDK vs {label}", violations))
+
+    if not checked_baselines:
+        print("SDK API compatibility check failed: neither --java-current nor --python-sdk-dir was supplied.", file=sys.stderr)
+        return 1
+
+    if all_failures:
+        total = sum(len(v) for _lbl, v in all_failures)
+        print(f"SDK API compatibility check FAILED with {total} breaking change(s):", file=sys.stderr)
+        for label, violations in all_failures:
+            print(f"\n=== {label} ({len(violations)} breaking change(s)) ===", file=sys.stderr)
+            print(format_violations(violations), file=sys.stderr)
+        print(
+            "\nTo preserve backward compatibility for third-party plugins:\n"
+            "  - Keep removed/renamed Java APIs as @Deprecated delegating shims/overloads.\n"
+            "  - Add 'default' implementations for new methods on existing non-sealed Java interfaces.\n"
+            "  - Keep removed/renamed Python exports/callables as deprecated wrappers (warnings.warn(..., DeprecationWarning))\n"
+            "    and give any newly added Python parameters default values.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(
+        f"SDK API compatibility check passed ({len(checked_baselines)} baseline(s) verified: "
+        + ", ".join(checked_baselines)
+        + ")."
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    dump_py = sub.add_parser("dump-python", help="Dump canonical Python SDK API surface JSON.")
+    dump_py.add_argument("--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory")
+    dump_py.add_argument("--output", required=True, type=Path, help="Output JSON path")
+
+    check = sub.add_parser("check", help="Verify Java and Python SDK backward compatibility.")
+    check.add_argument("--java-current", type=Path, help="Current Java canonical dump (build/reports/sdk-api/current.txt)")
+    check.add_argument("--java-snapshot", type=Path, help="Committed Java snapshot (sdk/api-contracts/current.txt)")
+    check.add_argument("--python-sdk-dir", type=Path, help="Generated turboism/ Python SDK package directory")
+    check.add_argument("--python-snapshot", type=Path, help="Committed Python snapshot (sdk/api-contracts/python-current.json)")
+    check.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Git repository root")
+    check.add_argument("--base-ref", default="", help="Optional git base ref (e.g. PR base SHA)")
+    check.add_argument("--no-git", action="store_true", help="Disable git tag/ref baseline lookup (for isolated tests)")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "dump-python":
+        return cmd_dump_python(args)
+    if args.command == "check":
+        return cmd_check(args)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

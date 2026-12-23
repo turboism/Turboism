@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(130, toolDefinitions.size());
+            assertEquals(136, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(130, toolDefinitions.size());
+            assertEquals(136, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -546,14 +546,12 @@ final class McpHttpServerIntegrationTest {
             for (String name : List.of(
                     McpProductionDomainCatalog.WRITE,
                     McpParameterDomain.PARAMETERS_WRITE,
+                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                     McpParameterDomain.BINDINGS_WRITE,
                     McpDrawableDomain.WRITE)) {
                 assertEquals(Boolean.TRUE, registrations.get(name).get("transactionEligible"), name);
             }
-            for (String name : List.of(
-                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-                    McpPsdRoundTripDomain.REPLACE,
-                    McpDrawableDomain.SELECT)) {
+            for (String name : List.of(McpPsdRoundTripDomain.REPLACE, McpDrawableDomain.SELECT)) {
                 assertEquals(Boolean.FALSE, registrations.get(name).get("transactionEligible"), name);
                 final Map<String, Object> envelope = result(toolCall(
                         server.endpoint(),

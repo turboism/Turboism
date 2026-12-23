@@ -96,6 +96,96 @@ class ArtifactJarSessionTest {
         assertThrows(IllegalStateException.class, () -> parentJar.getJarEntry("entry.txt"));
     }
 
+    @Test
+    void verificationLaneIsSharedAcrossNestedSessionsAndShutDownOnOutermostClose() throws Exception {
+        final java.util.concurrent.ExecutorService lane;
+        try (ArtifactJarSession outer = ArtifactJarSession.open()) {
+            lane = ArtifactJarSession.verificationLane();
+            assertTrue(lane != null, "active session must provide a verification lane");
+            try (ArtifactJarSession inner = ArtifactJarSession.open()) {
+                assertSame(lane, ArtifactJarSession.verificationLane(), "nested session must reuse the same lane");
+            }
+            assertTrue(!lane.isShutdown(), "inner close must not shut down the shared lane");
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final java.util.concurrent.Future<Boolean> workerCheck = lane.submit(() -> {
+                try (ArtifactJarSession ignored = ArtifactJarSession.join(scope)) {
+                    final Thread current = Thread.currentThread();
+                    return current.isDaemon()
+                            && current.getName().startsWith("turboism-verify-")
+                            && ArtifactJarSession.isVerificationLaneWorker();
+                }
+            });
+            assertTrue(workerCheck.get(5, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        assertTrue(lane.isShutdown(), "outermost session close must shut down the shared verification lane");
+    }
+
+    @Test
+    void hostClassSourceAttestorReusesSharedLaneAndAvoidsDeadlockWhenInvokedFromLaneWorker() throws Exception {
+        final int ownerCount = 10;
+        final Path jar = tempDir.resolve("multi-owner-attest.jar");
+        final java.util.List<StaticSelector> selectors = new java.util.ArrayList<>(ownerCount);
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (int i = 0; i < ownerCount; i++) {
+                final String internalName = "synthetic/attest/Owner" + i;
+                final org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+                writer.visit(
+                        org.objectweb.asm.Opcodes.V17,
+                        org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                        internalName,
+                        null,
+                        "java/lang/Object",
+                        null);
+                writer.visitEnd();
+                output.putNextEntry(new JarEntry(internalName + ".class"));
+                output.write(writer.toByteArray());
+                output.closeEntry();
+                selectors.add(StaticSelector.classSelector("owner." + i, internalName));
+            }
+        }
+        final HostClassSourceAttestor attestor = new HostClassSourceAttestor();
+        try (java.net.URLClassLoader loader1 = new java.net.URLClassLoader(
+                        new java.net.URL[] {jar.toUri().toURL()}, null);
+                java.net.URLClassLoader loader2 = new java.net.URLClassLoader(
+                        new java.net.URL[] {jar.toUri().toURL()}, null);
+                ArtifactJarSession session = ArtifactJarSession.open()) {
+            // 1. Calling thread with active session must reuse the shared lane (no turboism-attest pool).
+            attestor.attest(jar, loader1, selectors);
+            for (int i = 0; i < ownerCount; i++) {
+                assertTrue(ArtifactJarSession.isOwnerAttested(jar, loader1, "synthetic/attest/Owner" + i));
+            }
+            for (final Thread thread : Thread.getAllStackTraces().keySet()) {
+                assertTrue(
+                        !thread.getName().startsWith("turboism-attest"),
+                        "unexpected per-slice attestation thread created: " + thread.getName());
+            }
+
+            // 2. Nested attestation from EVERY lane worker concurrently must run inline and never deadlock.
+            final java.util.concurrent.ExecutorService lane = ArtifactJarSession.verificationLane();
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final int concurrentWorkers = 4;
+            final java.util.concurrent.CountDownLatch allInside =
+                    new java.util.concurrent.CountDownLatch(concurrentWorkers);
+            final java.util.List<java.util.concurrent.Future<Void>> futures = new java.util.ArrayList<>();
+            for (int w = 0; w < concurrentWorkers; w++) {
+                futures.add(lane.submit(() -> {
+                    try (ArtifactJarSession ignored = ArtifactJarSession.join(scope)) {
+                        assertTrue(ArtifactJarSession.isVerificationLaneWorker());
+                        allInside.countDown();
+                        attestor.attest(jar, loader2, selectors);
+                        return null;
+                    }
+                }));
+            }
+            for (final java.util.concurrent.Future<Void> future : futures) {
+                future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            for (int i = 0; i < ownerCount; i++) {
+                assertTrue(ArtifactJarSession.isOwnerAttested(jar, loader2, "synthetic/attest/Owner" + i));
+            }
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

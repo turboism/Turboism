@@ -458,6 +458,15 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      */
     private synchronized void beginUpdate(final Object args) {
         try {
+            final Thread current = Thread.currentThread();
+            if (activeDepth > 0 && observedThread != null && current != observedThread) {
+                completedUpdate = null;
+                pendingUpdate = null;
+                epochFull = true;
+                epochUnsafe = true;
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+                return;
+            }
             activeDepth++;
             if (activeDepth > 1) {
                 completedUpdate = null;
@@ -472,11 +481,6 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             UpdateBaseline previous = completedUpdate;
             completedUpdate = null;
             pendingUpdate = null;
-            setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
-            if (!(args instanceof Object[] pair) || pair.length < 2 || pair[0] == null) return;
-            final Object model = pair[0], ctx = pair[1];
-
-            final Thread current = Thread.currentThread();
             boolean threadSwitched = false;
             if (observedThread == null) {
                 observedThread = current;
@@ -484,6 +488,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 observedThread = current;
                 threadSwitched = true;
             }
+            if (threadSwitched) {
+                invalidateEpochState();
+                previous = null;
+            }
+            setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+            if (!(args instanceof Object[] pair) || pair.length < 2 || pair[0] == null) return;
+            final Object model = pair[0], ctx = pair[1];
 
             final Object previousModel = lastModel.get();
             final Object previousViewContext = lastViewContext.get();
@@ -491,8 +502,10 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             final boolean modelChanged = model != previousModel;
 
             if (threadSwitched || modelChanged || viewContextChanged) {
-                invalidateEpochState();
-                previous = null;
+                if (!threadSwitched) {
+                    invalidateEpochState();
+                    previous = null;
+                }
                 lastModel = new WeakReference<>(model);
                 lastViewContext = new WeakReference<>(ctx);
             }
@@ -744,26 +757,31 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             if (activeDepth > 0) {
                 activeDepth--;
             }
+            if (!(args instanceof Object[] pair) || pair.length < 2) {
+                completedUpdate = null;
+                pendingUpdate = null;
+                currentAnimatedObjects.clear();
+                epochFull = true;
+                epochUnsafe = true;
+                previousDigest = null;
+                previousInputs = null;
+                currentInputs = null;
+                previousNarrowed = false;
+                return;
+            }
             if (activeDepth > 0) {
                 pendingUpdate = null;
                 return;
             }
             final UpdateBaseline completed = pendingUpdate;
             pendingUpdate = null;
-            if (completed != null
-                    && args instanceof Object[] pair
-                    && pair.length >= 2
-                    && pair[0] == completed.model()
-                    && pair[1] == completed.context()) {
+            if (completed != null && pair[0] == completed.model() && pair[1] == completed.context()) {
                 completedUpdate = completed;
                 previousAnimatedObjects.clear();
                 previousAnimatedObjects.addAll(currentAnimatedObjects);
             }
             currentAnimatedObjects.clear();
-            if (!Boolean.getBoolean(PROBE_PROPERTY)
-                    || !(args instanceof Object[] pair)
-                    || pair.length < 1
-                    || pair[0] == null) return;
+            if (!Boolean.getBoolean(PROBE_PROPERTY) || pair[0] == null) return;
             final Object model = pair[0];
             final byte[] digest;
             try {

@@ -882,25 +882,26 @@ class UniformLocationHookBridgeTest {
             long scope = bridge.begin(new Frame(gl));
             assertTrue(scope != 0L);
             assertEquals(0, bridge.deferQuery(gl, "draw-1", true));
-            Object[] pair = activeSlot.get();
-            assertNotNull(pair);
-            assertEquals(2, pair.length);
-            assertSame(Thread.currentThread(), pair[0]);
-            assertSame(gl, pair[1]);
+            Object[] state = activeSlot.get();
+            assertNotNull(state);
+            assertEquals(3, state.length);
+            assertSame(Thread.currentThread(), state[0]);
+            assertSame(gl, state[1]);
+            assertEquals(Boolean.TRUE, state[2]);
 
-            // Alternate GL on the owning thread falls back without disturbing the active pair.
+            // Alternate GL on the owning thread falls back without disturbing the active state.
             assertEquals(
                     UniformLocationHookBridge.DEFERRED_FALLBACK,
                     bridge.deferQuery(alternateGl, "alt", true),
                     "alternate GL must fall back to real glGetError");
-            assertSame(pair, activeSlot.get());
+            assertSame(state, activeSlot.get());
 
             // Nested begin() on the owning thread returns 0L and preserves active frame state.
             assertEquals(0L, bridge.begin(new Frame(gl)));
-            assertSame(pair, activeSlot.get(), "nested begin() must preserve deferredActive");
+            assertSame(state, activeSlot.get(), "nested begin() must preserve deferredActive");
             assertEquals(0, bridge.deferQuery(gl, "draw-2", true), "active frame must remain valid after nested begin");
-            Object[] pairAfterDraw2 = activeSlot.get();
-            assertNotNull(pairAfterDraw2);
+            Object[] stateAfterDraw2 = activeSlot.get();
+            assertNotNull(stateAfterDraw2);
 
             // Concurrent begin() on another thread returns 0L and preserves active frame state.
             var concurrentToken = new java.util.concurrent.atomic.AtomicLong(-1L);
@@ -908,7 +909,7 @@ class UniformLocationHookBridgeTest {
             other.start();
             other.join(5_000L);
             assertEquals(0L, concurrentToken.get(), "concurrent begin() must return 0L");
-            assertSame(pairAfterDraw2, activeSlot.get(), "concurrent begin() must preserve deferredActive");
+            assertSame(stateAfterDraw2, activeSlot.get(), "concurrent begin() must preserve deferredActive");
             assertEquals(
                     0, bridge.deferQuery(gl, "draw-3", true), "active frame must remain valid after concurrent begin");
 
@@ -934,6 +935,75 @@ class UniformLocationHookBridgeTest {
             Object armed = bridge.consumeReport();
             assertNotNull(armed, "owning thread's armed report must remain intact after another thread's begin()");
             assertNull(bridge.consumeReport(), "consumeReport() must clear the calling thread's report once read");
+        }
+    }
+
+    @Test
+    void deferredNonThrowingThenThrowingCheckpointPromotesThrowStateAndContext() throws Throwable {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Logger.a.messages.clear();
+        Context context = new Context();
+        GL gl = new GL(context);
+        current = context;
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            var activeSlot = (java.util.concurrent.atomic.AtomicReference<Object[]>)
+                    System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+            long scope = bridge.begin(new Frame(gl));
+            assertEquals(0, bridge.deferQuery(gl, "texture-upload", false));
+            Object[] beforePromotion = activeSlot.get();
+            assertNotNull(beforePromotion);
+            assertEquals(3, beforePromotion.length);
+            assertSame(Thread.currentThread(), beforePromotion[0]);
+            assertSame(gl, beforePromotion[1]);
+            assertNull(beforePromotion[2], "non-throwing first checkpoint must leave throwArmed null");
+
+            assertEquals(0, bridge.deferQuery(gl, "shader-draw", true));
+            Object[] afterPromotion = activeSlot.get();
+            assertNotNull(afterPromotion);
+            assertEquals(3, afterPromotion.length);
+            assertEquals(Boolean.TRUE, afterPromotion[2], "throwing checkpoint must promote throwArmed to TRUE");
+
+            gl.error = 1282;
+            bridge.end(scope);
+            assertEquals(1, Logger.a.messages.size());
+            assertTrue(Logger.a.messages.get(0).contains("shader-draw: glError GL_INVALID_OPERATION"));
+            Throwable armed = (Throwable) bridge.consumeReport();
+            assertInstanceOf(GLException.class, armed);
+            assertTrue(armed.getMessage().contains("shader-draw: glError GL_INVALID_OPERATION"));
+            assertEquals(1L, bridge.statistics().get("deferredThrows"));
+        }
+    }
+
+    @Test
+    void deferredThrowingThenNonThrowingCheckpointDoesNotDowngradeThrowState() throws Throwable {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Logger.a.messages.clear();
+        Context context = new Context();
+        GL gl = new GL(context);
+        current = context;
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            var activeSlot = (java.util.concurrent.atomic.AtomicReference<Object[]>)
+                    System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+            long scope = bridge.begin(new Frame(gl));
+            assertEquals(0, bridge.deferQuery(gl, "shader-draw", true));
+            assertEquals(Boolean.TRUE, activeSlot.get()[2]);
+
+            assertEquals(0, bridge.deferQuery(gl, "texture-upload", false));
+            assertEquals(
+                    Boolean.TRUE, activeSlot.get()[2], "subsequent non-throwing checkpoint must not clear throwArmed");
+
+            gl.error = 1280;
+            bridge.end(scope);
+            assertEquals(1, Logger.a.messages.size());
+            assertTrue(Logger.a.messages.get(0).contains("shader-draw: glError GL_INVALID_ENUM"));
+            Throwable armed = (Throwable) bridge.consumeReport();
+            assertInstanceOf(GLException.class, armed);
+            assertTrue(armed.getMessage().contains("shader-draw: glError GL_INVALID_ENUM"));
+            assertEquals(1L, bridge.statistics().get("deferredThrows"));
         }
     }
 }
