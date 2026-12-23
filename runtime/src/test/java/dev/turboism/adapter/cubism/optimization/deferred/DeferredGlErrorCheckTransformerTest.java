@@ -513,13 +513,21 @@ class DeferredGlErrorCheckTransformerTest {
         }
 
         int runError() throws Exception {
-            return runError(gl);
+            return runError(gl, "draw", true);
+        }
+
+        int runError(final boolean throwing) throws Exception {
+            return runError(gl, "draw", throwing);
         }
 
         int runError(final Object targetGl) throws Exception {
+            return runError(targetGl, "draw", true);
+        }
+
+        int runError(final Object targetGl, final String context, final boolean throwing) throws Exception {
             return (int) errorType
                     .getMethod("a", gl.getClass().getInterfaces()[0], String.class, boolean.class)
-                    .invoke(errorInstance, targetGl, "draw", true);
+                    .invoke(errorInstance, targetGl, context, throwing);
         }
 
         Object newAlternateGl(final java.util.concurrent.atomic.AtomicInteger alternateQueries) {
@@ -572,18 +580,32 @@ class DeferredGlErrorCheckTransformerTest {
                                 .bindTo(queries));
         try {
             final Fixture fastHost = new Fixture();
-            active.set(new Object[] {Thread.currentThread(), fastHost.gl});
+            active.set(new Object[] {Thread.currentThread(), fastHost.gl, Boolean.TRUE});
             assertEquals(0, fastHost.runError());
-            assertEquals(0, fastHost.errorQueries, "matching {thread, gl} must bypass native glGetError");
-            assertEquals(0, queries.get(), "matching {thread, gl} must bypass DEFER_QUERY_PROPERTY MethodHandle");
+            assertEquals(0, fastHost.runError(false));
+            assertEquals(0, fastHost.errorQueries, "matching {thread, gl, TRUE} must bypass native glGetError");
+            assertEquals(0, queries.get(), "matching {thread, gl, TRUE} must bypass DEFER_QUERY_PROPERTY MethodHandle");
+
+            // When throwing is not yet armed (arr[2] == null), throwing=false stays on the fast path
+            // while throwing=true must bypass the fast path to notify DEFER_QUERY_PROPERTY.
+            active.set(new Object[] {Thread.currentThread(), fastHost.gl, null});
+            assertEquals(0, fastHost.runError(false));
+            assertEquals(0, fastHost.errorQueries, "throwing=false with null arr[2] must bypass native glGetError");
+            assertEquals(0, queries.get(), "throwing=false with null arr[2] must bypass DEFER_QUERY_PROPERTY");
+            assertEquals(1282, fastHost.runError(true));
+            assertEquals(1, queries.get(), "throwing=true with null arr[2] must fall through to DEFER_QUERY_PROPERTY");
+            assertEquals(1, fastHost.errorQueries, "fallback sentinel must run real glGetError");
+
+            // Restore armed state for alternate GL and concurrent thread checks.
+            active.set(new Object[] {Thread.currentThread(), fastHost.gl, Boolean.TRUE});
 
             // Alternate GL instance on the owning thread must fall back to real glGetError.
             final var altQueries = new java.util.concurrent.atomic.AtomicInteger();
             final Object altGl = fastHost.newAlternateGl(altQueries);
             assertEquals(1281, fastHost.runError(altGl));
-            assertEquals(1, queries.get(), "alternate GL on owning thread must fall back through DEFER_QUERY_PROPERTY");
+            assertEquals(2, queries.get(), "alternate GL on owning thread must fall back through DEFER_QUERY_PROPERTY");
             assertEquals(1, altQueries.get(), "alternate GL must run its own real glGetError");
-            assertEquals(0, fastHost.errorQueries, "owning GL must not be queried for alternate GL");
+            assertEquals(1, fastHost.errorQueries, "owning GL must not be queried for alternate GL");
 
             // Concurrent thread calling shader/A.a with the owning GL must fall back to real glGetError.
             final var otherResult = new java.util.concurrent.atomic.AtomicInteger();
@@ -599,29 +621,34 @@ class DeferredGlErrorCheckTransformerTest {
             otherThread.join(5_000L);
             assertNull(otherFailure.get(), "concurrent thread invocation must not throw");
             assertEquals(1282, otherResult.get(), "concurrent thread must run real glGetError");
-            assertEquals(2, queries.get(), "concurrent thread must fall back through DEFER_QUERY_PROPERTY");
-            assertEquals(1, fastHost.errorQueries, "concurrent thread must invoke native glGetError");
+            assertEquals(3, queries.get(), "concurrent thread must fall back through DEFER_QUERY_PROPERTY");
+            assertEquals(2, fastHost.errorQueries, "concurrent thread must invoke native glGetError");
 
-            // Non-array, short array, and null values inside AtomicReference must fail closed.
+            // Non-array, short arrays (1- and 2-element), and null values inside AtomicReference must fail closed.
             active.set("not-an-array");
-            assertEquals(1282, fastHost.runError());
-            assertEquals(3, queries.get());
-            assertEquals(2, fastHost.errorQueries);
-
-            active.set(new Object[] {Thread.currentThread()});
             assertEquals(1282, fastHost.runError());
             assertEquals(4, queries.get());
             assertEquals(3, fastHost.errorQueries);
 
+            active.set(new Object[] {Thread.currentThread()});
+            assertEquals(1282, fastHost.runError());
+            assertEquals(5, queries.get());
+            assertEquals(4, fastHost.errorQueries);
+
+            active.set(new Object[] {Thread.currentThread(), fastHost.gl});
+            assertEquals(1282, fastHost.runError());
+            assertEquals(6, queries.get(), "2-element array must fail closed to slow path");
+            assertEquals(5, fastHost.errorQueries);
+
             active.set(null);
             assertEquals(1282, fastHost.runError());
-            assertEquals(5, queries.get(), "cleared AtomicReference must fall back through DEFER_QUERY_PROPERTY");
-            assertEquals(4, fastHost.errorQueries, "fallback sentinel must run real glGetError");
+            assertEquals(7, queries.get(), "cleared AtomicReference must fall back through DEFER_QUERY_PROPERTY");
+            assertEquals(6, fastHost.errorQueries, "fallback sentinel must run real glGetError");
 
             System.getProperties().put(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY, "wrong-type");
             final Fixture mistypedHost = new Fixture();
             assertEquals(1282, mistypedHost.runError());
-            assertEquals(6, queries.get(), "mistyped active slot must fail closed to slow path");
+            assertEquals(8, queries.get(), "mistyped active slot must fail closed to slow path");
             assertEquals(1, mistypedHost.errorQueries);
         } finally {
             System.getProperties().remove(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
@@ -699,15 +726,16 @@ class DeferredGlErrorCheckTransformerTest {
                 final long scope = bridge.begin(gl);
                 assertTrue(scope != 0L);
                 assertEquals(0, bridge.deferQuery(gl, "draw-1", true));
-                final Object[] pair = activeSlot.get();
-                assertNotNull(pair);
-                assertEquals(2, pair.length);
-                assertSame(Thread.currentThread(), pair[0]);
-                assertSame(gl, pair[1]);
+                final Object[] state = activeSlot.get();
+                assertNotNull(state);
+                assertEquals(3, state.length);
+                assertSame(Thread.currentThread(), state[0]);
+                assertSame(gl, state[1]);
+                assertEquals(Boolean.TRUE, state[2]);
 
                 // Nested begin() on the same thread must return 0L without clearing deferredActive.
                 assertEquals(0L, bridge.begin(gl));
-                assertSame(pair, activeSlot.get(), "nested begin() must preserve active fast-path pair");
+                assertSame(state, activeSlot.get(), "nested begin() must preserve active fast-path state");
 
                 // Concurrent begin() on another thread must return 0L without clearing deferredActive.
                 final var concurrentScope = new java.util.concurrent.atomic.AtomicLong(-1L);
@@ -715,7 +743,7 @@ class DeferredGlErrorCheckTransformerTest {
                 other.start();
                 other.join(5_000L);
                 assertEquals(0L, concurrentScope.get(), "concurrent begin() must return 0L");
-                assertSame(pair, activeSlot.get(), "concurrent begin() must preserve active fast-path pair");
+                assertSame(state, activeSlot.get(), "concurrent begin() must preserve active fast-path state");
 
                 // End frame with error -> arms report on owning thread.
                 nextError.set(1282);
@@ -739,6 +767,120 @@ class DeferredGlErrorCheckTransformerTest {
                 assertNotNull(ownReport, "owning thread's armed report must survive another thread's begin()");
                 assertTrue(ownReport instanceof RuntimeException);
                 assertNull(bridge.consumeReport(), "consumeReport() must clear only the calling thread's report");
+            }
+        } finally {
+            if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+            else System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, priorEnabled);
+        }
+    }
+
+    @Test
+    void standaloneMixedCheckpointsPromoteThrowStateAndUseFastPath() throws Exception {
+        final String priorEnabled = System.getProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+        System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "true");
+        try {
+            final Fixture host = new Fixture();
+            final Object ctx = new Object();
+            final var nextError = new java.util.concurrent.atomic.AtomicInteger(1282);
+            final var logged = new java.util.ArrayList<Object>();
+            final var frameAccessors =
+                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, host.gl), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, ctx), 0, Object.class),
+                            MethodHandles.constant(Object.class, ctx),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
+            final var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+                    MethodHandles.dropArguments(
+                            MethodHandles.lookup()
+                                    .findVirtual(
+                                            java.util.concurrent.atomic.AtomicInteger.class,
+                                            "get",
+                                            MethodType.methodType(int.class))
+                                    .bindTo(nextError),
+                            0,
+                            Object.class),
+                    new Object(),
+                    MethodHandles.dropArguments(
+                                    MethodHandles.dropArguments(
+                                            MethodHandles.insertArguments(
+                                                    MethodHandles.lookup()
+                                                            .findVirtual(
+                                                                    java.util.List.class,
+                                                                    "add",
+                                                                    MethodType.methodType(boolean.class, Object.class)),
+                                                    0,
+                                                    logged),
+                                            0,
+                                            Object.class),
+                                    2,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)
+                            .asType(MethodType.methodType(
+                                    void.class,
+                                    Object.class,
+                                    Object.class,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)),
+                    MethodHandles.lookup()
+                            .findConstructor(RuntimeException.class, MethodType.methodType(void.class, String.class))
+                            .asType(MethodType.methodType(Throwable.class, String.class)));
+
+            try (var bridge = new DeferredGlErrorCheckBridge(frameAccessors, deferredAccessors, null)) {
+                bridge.install();
+                @SuppressWarnings("unchecked")
+                final var activeSlot = (java.util.concurrent.atomic.AtomicReference<Object[]>)
+                        System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+
+                // Frame 1: false -> false (fast path) -> true (promotes) -> true (fast path).
+                long scope = bridge.begin(host.gl);
+                assertEquals(0, host.runError(host.gl, "non-throw-1", false));
+                assertEquals(1L, bridge.statistics().get("deferredChecks"));
+                assertNull(activeSlot.get()[2]);
+
+                assertEquals(0, host.runError(host.gl, "non-throw-2", false));
+                assertEquals(1L, bridge.statistics().get("deferredChecks"), "second non-throwing call hits fast path");
+
+                assertEquals(0, host.runError(host.gl, "throw-1", true));
+                assertEquals(2L, bridge.statistics().get("deferredChecks"), "first throwing call bypasses fast path");
+                assertEquals(Boolean.TRUE, activeSlot.get()[2]);
+
+                assertEquals(0, host.runError(host.gl, "throw-2", true));
+                assertEquals(2L, bridge.statistics().get("deferredChecks"), "subsequent throwing call hits fast path");
+
+                bridge.end(scope);
+                final Object promotedReport = bridge.consumeReport();
+                assertNotNull(promotedReport, "promoted throwing checkpoint must arm report on frame-end error");
+                assertTrue(
+                        ((Throwable) promotedReport).getMessage().contains("throw-1: glError GL_INVALID_OPERATION"),
+                        "report context must come from the promoting throwing checkpoint");
+
+                // Frame 2: true -> false (never downgrades throw state or replaces context).
+                scope = bridge.begin(host.gl);
+                assertEquals(0, host.runError(host.gl, "throw-first", true));
+                assertEquals(3L, bridge.statistics().get("deferredChecks"));
+                assertEquals(Boolean.TRUE, activeSlot.get()[2]);
+
+                assertEquals(0, host.runError(host.gl, "non-throw-after", false));
+                assertEquals(
+                        3L, bridge.statistics().get("deferredChecks"), "non-throwing call after throw hits fast path");
+                // Also verify direct bridge call cannot downgrade throw state.
+                assertEquals(0, bridge.deferQuery(host.gl, "direct-non-throw", false));
+                assertEquals(Boolean.TRUE, activeSlot.get()[2]);
+
+                bridge.end(scope);
+                final Object preservedReport = bridge.consumeReport();
+                assertNotNull(preservedReport, "throwing state must never downgrade to non-throwing");
+                assertTrue(
+                        ((Throwable) preservedReport)
+                                .getMessage()
+                                .contains("throw-first: glError GL_INVALID_OPERATION"),
+                        "original throwing checkpoint context must be preserved");
+                assertEquals(0, host.errorQueries, "inline glGetError must never run during deferred frames");
             }
         } finally {
             if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
