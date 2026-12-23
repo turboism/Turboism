@@ -224,7 +224,16 @@ public final class AtlasTileBboxDelegate {
                         g15.drawImage(maskSrc, x, y, null);
                     }
                 });
-                g16.drawImage(s7, x, y, null);
+                try {
+                    g16.drawImage(s7, x, y, null);
+                } catch (Throwable drawFailure) {
+                    maskTask.quietlyJoin();
+                    final Throwable maskFailure = maskTask.getException();
+                    if (maskFailure != null && maskFailure != drawFailure) {
+                        drawFailure.addSuppressed(maskFailure);
+                    }
+                    throw drawFailure;
+                }
                 maskTask.join();
             } else {
                 g16.drawImage(s7, x, y, null);
