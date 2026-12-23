@@ -183,4 +183,70 @@ final class AnimationBakingBridgeTest {
         });
         assertEquals(2, trackScans.get());
     }
+
+    @Test
+    void disabledSessionTokenDoesNotAlterDepthCountersOrActiveState() {
+        AnimationBakingBridge.setEnabled(false);
+
+        final AnimationBakingBridge.SessionToken disabled =
+                AnimationBakingBridge.enterBakeSession("disabled", AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("sessionsExited"));
+
+        AnimationBakingBridge.exitBakeSession(disabled);
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("sessionsExited"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+    }
+
+    @Test
+    void disabledSessionTokenNestedInsideActiveSessionLeavesActiveDepthAndCachesIntact() {
+        final List<Object> flushed = new ArrayList<>();
+        AnimationBakingBridge.setPostBakeFlushHandler(flushed::add);
+        final Object component = new Object();
+        final Object scope = new Object();
+        final Object trackObj = new Object();
+        final AtomicInteger scans = new AtomicInteger(0);
+
+        final AnimationBakingBridge.SessionToken active =
+                AnimationBakingBridge.enterBakeSession("active", AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            assertEquals(1, AnimationBakingBridge.activeSessionDepth());
+            assertTrue(AnimationBakingBridge.shouldSuppressRepaint(component));
+            assertSame(trackObj, AnimationBakingBridge.resolveParameterTrack(scope, "ParamA", () -> {
+                scans.incrementAndGet();
+                return trackObj;
+            }));
+
+            // Disable while an active session is open, enter and exit a disabled session token.
+            AnimationBakingBridge.setEnabled(false);
+            final AnimationBakingBridge.SessionToken disabled = AnimationBakingBridge.enterBakeSession(
+                    "disabled-inner", AnimationBakingBridge.BakeKind.MOTION_SYNC);
+            AnimationBakingBridge.exitBakeSession(disabled);
+
+            // Active session depth, exit counter, suppressed components, and lookup cache must be untouched.
+            assertEquals(1, AnimationBakingBridge.activeSessionDepth());
+            assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+            assertEquals(0L, AnimationBakingBridge.snapshot().get("sessionsExited"));
+            assertTrue(flushed.isEmpty(), "Disabled token exit must not flush active session components");
+
+            // Re-enable and verify active lookup cache was not cleared by the disabled token exit.
+            AnimationBakingBridge.setEnabled(true);
+            assertSame(trackObj, AnimationBakingBridge.resolveParameterTrack(scope, "ParamA", () -> {
+                scans.incrementAndGet();
+                return trackObj;
+            }));
+            assertEquals(1, scans.get(), "Disabled token exit must not clear active lookup cache");
+        } finally {
+            AnimationBakingBridge.exitBakeSession(active);
+        }
+
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsExited"));
+        assertEquals(1, flushed.size());
+    }
 }

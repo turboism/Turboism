@@ -1,12 +1,11 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/appCtrlImpl/a", "com/live2d/cubism/doc/animation/CSceneInstance", "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance", "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance", "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF", "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor", "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c" ],
+  "default": [ "com/live2d/cubism/appCtrlImpl/a", "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance", "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor", "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c" ],
   "values": {
     "default": {
       "bakePhysicsMethod": "h",
       "bakeMotionSyncMethod": "g",
-      "sceneBakeMethod": "updateSceneForBake",
       "viewportDisplayMethod": "display",
       "appCtrlCommandsOwner": "com/live2d/cubism/appCtrlImpl/a",
       "viewportDisplayOwner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c"
