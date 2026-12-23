@@ -136,4 +136,191 @@ public interface AnimationScene {
         throw new UnsupportedOperationException(
                 "Animation scene renaming is unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Sets the scene's start frame in one host undo step.
+     *
+     * @param startFrame first timeline frame of the scene
+     * @throws UnsupportedOperationException when scene timing writes lack exact verified host evidence
+     */
+    default void setStartFrame(final int startFrame) {
+        throw new UnsupportedOperationException(
+                "Animation scene timing writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the scene's duration in frames in one host undo step.
+     *
+     * @param durationFrames positive scene length in frames
+     * @throws IllegalArgumentException when {@code durationFrames} is not positive
+     * @throws UnsupportedOperationException when scene timing writes lack exact verified host evidence
+     */
+    default void setDurationFrames(final int durationFrames) {
+        if (durationFrames <= 0) {
+            throw new IllegalArgumentException("durationFrames must be > 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene timing writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the scene's frames-per-second rate in one host undo step.
+     *
+     * @param framesPerSecond finite positive timeline frame rate
+     * @throws IllegalArgumentException when {@code framesPerSecond} is not finite and positive
+     * @throws UnsupportedOperationException when scene timing writes lack exact verified host evidence
+     */
+    default void setFramesPerSecond(final double framesPerSecond) {
+        if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
+            throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene timing writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the scene's output canvas width in pixels in one host undo step.
+     *
+     * @param width positive canvas width in pixels
+     * @throws IllegalArgumentException when {@code width} is not positive
+     * @throws UnsupportedOperationException when scene canvas writes lack exact verified host evidence
+     */
+    default void setWidth(final int width) {
+        if (width <= 0) {
+            throw new IllegalArgumentException("width must be > 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene canvas writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the scene's output canvas height in pixels in one host undo step.
+     *
+     * @param height positive canvas height in pixels
+     * @throws IllegalArgumentException when {@code height} is not positive
+     * @throws UnsupportedOperationException when scene canvas writes lack exact verified host evidence
+     */
+    default void setHeight(final int height) {
+        if (height <= 0) {
+            throw new IllegalArgumentException("height must be > 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene canvas writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether the scene loops during playback in one host undo step.
+     *
+     * @param loopMotion {@code true} to enable looping playback
+     * @throws UnsupportedOperationException when scene looping writes lack exact verified host evidence
+     */
+    default void setLoopMotion(final boolean loopMotion) {
+        throw new UnsupportedOperationException(
+                "Animation scene looping writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the scene's work-area frame range in one host undo step.
+     *
+     * @param startFrame inclusive work-area start frame
+     * @param endFrame inclusive work-area end frame ({@code >= startFrame})
+     * @throws IllegalArgumentException when {@code startFrame > endFrame}
+     * @throws UnsupportedOperationException when scene work-area writes lack exact verified host evidence
+     */
+    default void setWorkspaceRange(final int startFrame, final int endFrame) {
+        if (startFrame > endFrame) {
+            throw new IllegalArgumentException("startFrame must be <= endFrame");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene work-area writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets or clears (when {@code null} or blank) the scene's user tag in one host undo step.
+     *
+     * @param tag tag string, or {@code null}/blank to clear
+     * @throws UnsupportedOperationException when scene tag writes lack exact verified host evidence
+     */
+    default void setTag(final String tag) {
+        throw new UnsupportedOperationException(
+                "Animation scene tag writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets or replaces the marker label at {@code frame} in one host undo step.
+     *
+     * @param frame frame index for the marker
+     * @param label non-blank marker label
+     * @throws IllegalArgumentException when {@code label} is null or blank
+     * @throws UnsupportedOperationException when scene marker writes lack exact verified host evidence
+     */
+    default void setMarker(final int frame, final String label) {
+        if (label == null || label.isBlank()) {
+            throw new IllegalArgumentException("marker label must be non-blank");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene marker writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Removes the marker at {@code frame}, if present, in one host undo step.
+     *
+     * @param frame frame index of the marker to remove
+     * @throws UnsupportedOperationException when scene marker writes lack exact verified host evidence
+     */
+    default void removeMarker(final int frame) {
+        throw new UnsupportedOperationException(
+                "Animation scene marker writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Adds a new root-level group track named {@code name} in one host undo step and returns its projection.
+     *
+     * @param name non-blank group track name
+     * @return the newly created group track projection
+     * @throws IllegalArgumentException when {@code name} is null or blank
+     * @throws UnsupportedOperationException when scene track management lacks exact verified host evidence
+     */
+    default AnimationTrack addGroupTrack(final String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("track name must be non-blank");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene track management is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Removes the track identified by {@code trackGuid} from this scene in one host undo step.
+     *
+     * @param trackGuid non-blank guid of the track to remove
+     * @throws IllegalArgumentException when {@code trackGuid} is null or blank
+     * @throws UnsupportedOperationException when scene track management lacks exact verified host evidence
+     */
+    default void removeTrack(final String trackGuid) {
+        if (trackGuid == null || trackGuid.isBlank()) {
+            throw new IllegalArgumentException("trackGuid must be non-blank");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene track management is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Reorders the root-level track identified by {@code trackGuid} to {@code targetIndex} in one
+     * host undo step.
+     *
+     * @param trackGuid non-blank guid of the track to move
+     * @param targetIndex zero-based destination index in root track order
+     * @throws IllegalArgumentException when {@code trackGuid} is null/blank or {@code targetIndex} is negative
+     * @throws UnsupportedOperationException when scene track management lacks exact verified host evidence
+     */
+    default void reorderTrack(final String trackGuid, final int targetIndex) {
+        if (trackGuid == null || trackGuid.isBlank()) {
+            throw new IllegalArgumentException("trackGuid must be non-blank");
+        }
+        if (targetIndex < 0) {
+            throw new IllegalArgumentException("targetIndex must be >= 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene track management is unavailable without exact verified host evidence.");
+    }
 }

@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -105,5 +106,71 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public Optional<String> linkedSceneGuid() {
         facade.requireModelRead("model.animationTrack.linkedSceneGuid");
         return delegate.linkedSceneGuid();
+    }
+
+    @Override
+    public Map<Integer, String> userDataEvents() {
+        facade.requireModelRead("model.animationTrack.userDataEvents");
+        return delegate.userDataEvents();
+    }
+
+    @Override
+    public void setName(final String name) {
+        facade.requireModelWrite("model.animationTrack.setName");
+        delegate.setName(name);
+    }
+
+    @Override
+    public void setStartFrame(final int startFrame) {
+        facade.requireModelWrite("model.animationTrack.setStartFrame");
+        delegate.setStartFrame(startFrame);
+    }
+
+    @Override
+    public void setDurationFrames(final int durationFrames) {
+        facade.requireModelWrite("model.animationTrack.setDurationFrames");
+        delegate.setDurationFrames(durationFrames);
+    }
+
+    @Override
+    public void setVisible(final boolean visible) {
+        facade.requireModelWrite("model.animationTrack.setVisible");
+        delegate.setVisible(visible);
+    }
+
+    @Override
+    public void setEditable(final boolean editable) {
+        facade.requireModelWrite("model.animationTrack.setEditable");
+        delegate.setEditable(editable);
+    }
+
+    @Override
+    public void setMuted(final boolean muted) {
+        facade.requireModelWrite("model.animationTrack.setMuted");
+        delegate.setMuted(muted);
+    }
+
+    @Override
+    public void setRepeat(final boolean repeat) {
+        facade.requireModelWrite("model.animationTrack.setRepeat");
+        delegate.setRepeat(repeat);
+    }
+
+    @Override
+    public AnimationTrack addChildGroup(final String name) {
+        facade.requireModelWrite("model.animationTrack.addChildGroup");
+        return new PermissionCheckedAnimationTrack(facade, delegate.addChildGroup(name));
+    }
+
+    @Override
+    public void moveChild(final String childTrackGuid, final int targetIndex) {
+        facade.requireModelWrite("model.animationTrack.moveChild");
+        delegate.moveChild(childTrackGuid, targetIndex);
+    }
+
+    @Override
+    public void removeChild(final String childTrackGuid) {
+        facade.requireModelWrite("model.animationTrack.removeChild");
+        delegate.removeChild(childTrackGuid);
     }
 }

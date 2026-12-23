@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -10,6 +11,7 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,6 +41,7 @@ final class EditorAnimationTimelineAccess {
 
     private static final int MAX_TRACK_DEPTH = 64;
     private static final String PARAMETER_ATTRIBUTE_PREFIX = "live2dParam_";
+    private static final String PART_OPACITY_ATTRIBUTE_PREFIX = "live2DPartsOpacity_";
 
     private final VerifiedMemberResolver resolver;
     private final EditorTimelineAccessCore core;
@@ -71,10 +74,215 @@ final class EditorAnimationTimelineAccess {
     }
 
     // ------------------------------------------------------------------
+    // document-level scene lifecycle mutations
+    // ------------------------------------------------------------------
+
+    AnimationScene createScene(final Object fileContent, final Object animation, final String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("scene name must be non-blank");
+        }
+        return EditorHostThread.dispatch("Cubism animation scene creation", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object hostSceneDoc = core.anySceneDocument(fileContent);
+            final Object newScene = core.resolver.construct("cubism.editor-model.scene-source.create", animation, name);
+            core.writeWithLambdaUndo(
+                    hostSceneDoc,
+                    fileContent,
+                    "Turboism: Create Animation Scene",
+                    () -> {
+                        final Object createdDoc = core.sceneDocument(fileContent, newScene);
+                        core.resolver.invoke(
+                                "cubism.editor-model.animation-file-content.delete-scene", fileContent, createdDoc);
+                    },
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.animation-file-content.add-scene",
+                            fileContent,
+                            newScene,
+                            Boolean.FALSE),
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.animation-file-content.add-scene",
+                            fileContent,
+                            newScene,
+                            Boolean.FALSE));
+            return scene(newScene, fileContent);
+        });
+    }
+
+    AnimationScene duplicateScene(
+            final Object fileContent, final Object animation, final String sceneGuid, final String newName) {
+        if (sceneGuid == null || sceneGuid.isBlank()) {
+            throw new IllegalArgumentException("sceneGuid must be non-blank");
+        }
+        if (newName == null || newName.isBlank()) {
+            throw new IllegalArgumentException("newName must be non-blank");
+        }
+        return EditorHostThread.dispatch("Cubism animation scene duplication", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object sourceScene = findSceneByGuid(animation, sceneGuid);
+            final Object hostSceneDoc = core.sceneDocument(fileContent, sourceScene);
+            final Object copy = core.resolver.invoke(
+                    "cubism.editor-model.scene-source.deep-copy", sourceScene, new Object[] {null});
+            final Object freshGuid = core.resolver.construct("cubism.editor-model.scene-guid.create");
+            core.resolver.invoke("cubism.editor-model.scene-source.set-guid", copy, freshGuid);
+            core.resolver.invoke("cubism.editor-model.scene-source.set-scene-name", copy, newName);
+            core.writeWithLambdaUndo(
+                    hostSceneDoc,
+                    fileContent,
+                    "Turboism: Duplicate Animation Scene",
+                    () -> {
+                        final Object createdDoc = core.sceneDocument(fileContent, copy);
+                        core.resolver.invoke(
+                                "cubism.editor-model.animation-file-content.delete-scene", fileContent, createdDoc);
+                    },
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE),
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE));
+            return scene(copy, fileContent);
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    void reorderScene(final Object fileContent, final Object animation, final String sceneGuid, final int targetIndex) {
+        if (sceneGuid == null || sceneGuid.isBlank()) {
+            throw new IllegalArgumentException("sceneGuid must be non-blank");
+        }
+        if (targetIndex < 0) {
+            throw new IllegalArgumentException("targetIndex must be >= 0");
+        }
+        EditorHostThread.dispatch("Cubism animation scene reorder", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object sourceScene = findSceneByGuid(animation, sceneGuid);
+            final Object sceneDoc = core.sceneDocument(fileContent, sourceScene);
+            final List<Object> rawScenes = rawMutableList(
+                    core.resolver.invoke("cubism.editor-model.animation.raw-scenes", animation),
+                    "Editor animation raw scenes");
+            final List<Object> sceneDocs = rawMutableList(
+                    core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                    "Editor animation scene documents");
+            final int oldIndex = rawScenes.indexOf(sourceScene);
+            if (oldIndex < 0) {
+                throw new IllegalArgumentException("Animation scene not found: " + sceneGuid);
+            }
+            if (targetIndex >= rawScenes.size()) {
+                throw new IllegalArgumentException("targetIndex out of bounds: " + targetIndex);
+            }
+            if (oldIndex == targetIndex) {
+                return null;
+            }
+            final List<Object> beforeScenes = new ArrayList<>(rawScenes);
+            final List<Object> beforeDocs = new ArrayList<>(sceneDocs);
+            final List<Object> afterScenes = new ArrayList<>(rawScenes);
+            afterScenes.remove(oldIndex);
+            afterScenes.add(targetIndex, sourceScene);
+            final List<Object> afterDocs = new ArrayList<>(sceneDocs);
+            final int oldDocIndex = afterDocs.indexOf(sceneDoc);
+            if (oldDocIndex >= 0 && targetIndex < afterDocs.size()) {
+                afterDocs.remove(oldDocIndex);
+                afterDocs.add(targetIndex, sceneDoc);
+            }
+            core.writeWithLambdaUndo(
+                    sceneDoc,
+                    animation,
+                    "Turboism: Reorder Animation Scene",
+                    () -> {
+                        rawScenes.clear();
+                        rawScenes.addAll(beforeScenes);
+                        sceneDocs.clear();
+                        sceneDocs.addAll(beforeDocs);
+                    },
+                    () -> {
+                        rawScenes.clear();
+                        rawScenes.addAll(afterScenes);
+                        sceneDocs.clear();
+                        sceneDocs.addAll(afterDocs);
+                    },
+                    () -> {
+                        rawScenes.clear();
+                        rawScenes.addAll(afterScenes);
+                        sceneDocs.clear();
+                        sceneDocs.addAll(afterDocs);
+                    });
+            return null;
+        });
+    }
+
+    void deleteScene(final Object fileContent, final Object animation, final String sceneGuid) {
+        if (sceneGuid == null || sceneGuid.isBlank()) {
+            throw new IllegalArgumentException("sceneGuid must be non-blank");
+        }
+        EditorHostThread.dispatch("Cubism animation scene deletion", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object sourceScene = findSceneByGuid(animation, sceneGuid);
+            final Object sceneDoc = core.sceneDocument(fileContent, sourceScene);
+            final List<?> currentScenes = core.list(
+                    core.resolver.invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes");
+            if (currentScenes.size() <= 1) {
+                throw new IllegalStateException("Cannot delete the last remaining animation scene.");
+            }
+            final Object hostEditDoc = pickSurvivingSceneDocument(fileContent, sceneDoc);
+            core.writeWithLambdaUndo(
+                    hostEditDoc,
+                    fileContent,
+                    "Turboism: Delete Animation Scene",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.animation-file-content.add-scene",
+                            fileContent,
+                            sourceScene,
+                            Boolean.FALSE),
+                    () -> {
+                        final Object docToRemove = core.sceneDocument(fileContent, sourceScene);
+                        core.resolver.invoke(
+                                "cubism.editor-model.animation-file-content.delete-scene", fileContent, docToRemove);
+                    },
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.animation-file-content.delete-scene", fileContent, sceneDoc));
+            return null;
+        });
+    }
+
+    private Object findSceneByGuid(final Object animation, final String sceneGuid) {
+        for (Object candidate : core.list(
+                core.resolver.invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes")) {
+            final String candidateGuid = core.guidValue(
+                    core.resolver.invoke("cubism.editor-model.scene-source.guid", candidate),
+                    "Editor animation scene guid");
+            if (sceneGuid.equals(candidateGuid)) {
+                return candidate;
+            }
+        }
+        throw new IllegalArgumentException("Animation scene not found: " + sceneGuid);
+    }
+
+    private Object pickSurvivingSceneDocument(final Object fileContent, final Object deletedSceneDoc) {
+        for (Object candidate : core.list(
+                core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                "Editor animation scene documents")) {
+            if (candidate != deletedSceneDoc
+                    && core.resolver.isInstance("cubism.editor-model.scene-document.class", candidate)) {
+                return candidate;
+            }
+        }
+        return deletedSceneDoc;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object> rawMutableList(final Object raw, final String label) {
+        if (!(raw instanceof List<?> list)) {
+            throw core.unavailable(label + " is unavailable.");
+        }
+        return (List<Object>) list;
+    }
+
+    // ------------------------------------------------------------------
     // scene projection
     // ------------------------------------------------------------------
 
-    private AnimationScene scene(final Object sceneSource, final Object fileContent) {
+    AnimationScene scene(final Object sceneSource, final Object fileContent) {
         core.requireInstance(
                 "cubism.editor-model.scene-source.class", sceneSource, "Editor animation scene is invalid.");
         final String name = core.text(
@@ -121,6 +329,7 @@ final class EditorAnimationTimelineAccess {
         final List<AnimationTrack> tracks = tracks(rootTrack, sceneSource, fileContent);
         return new EditorTimelineProjections.ProjectedScene(
                 core,
+                this,
                 sceneSource,
                 fileContent,
                 name,
@@ -171,7 +380,7 @@ final class EditorAnimationTimelineAccess {
         return List.copyOf(tracks);
     }
 
-    private AnimationTrack track(
+    AnimationTrack track(
             final Object trackSource, final Object sceneSource, final Object fileContent, final int depth) {
         if (depth > MAX_TRACK_DEPTH) {
             throw core.unavailable("Editor animation track tree exceeds the supported depth.");
@@ -205,6 +414,8 @@ final class EditorAnimationTimelineAccess {
         final List<Integer> keyframeFrames = core.intArray(
                 core.resolver.invoke("cubism.editor-model.track-source.key-frames", trackSource),
                 "Editor animation track keyframes");
+        final Map<Integer, String> userDataEvents =
+                markers(core.resolver.invoke("cubism.editor-model.track-source.user-data", trackSource));
         final AnimationTrackKind kind = trackKind(trackSource);
         final List<AnimationTrack> children;
         if (kind == AnimationTrackKind.GROUP) {
@@ -233,6 +444,7 @@ final class EditorAnimationTimelineAccess {
                 "Editor animation linked scene guid");
         return new EditorTimelineProjections.ProjectedTrack(
                 core,
+                this,
                 trackSource,
                 sceneSource,
                 fileContent,
@@ -249,7 +461,8 @@ final class EditorAnimationTimelineAccess {
                 children,
                 attributes,
                 linkedModelGuid,
-                linkedSceneGuid);
+                linkedSceneGuid,
+                userDataEvents);
     }
 
     private AnimationTrackKind trackKind(final Object trackSource) {
@@ -319,6 +532,8 @@ final class EditorAnimationTimelineAccess {
             core.requireInstance("cubism.editor-model.effect.class", effect, "Editor animation effect is invalid.");
             final boolean parameterEffect =
                     core.resolver.isInstance("cubism.editor-model.effect-parameter.class", effect);
+            final boolean partOpacityEffect =
+                    core.resolver.isInstance("cubism.editor-model.effect-parts-visible.class", effect);
             final String effectId = core.text(
                     core.resolver.invoke(
                             "cubism.editor-model.id.value",
@@ -327,7 +542,14 @@ final class EditorAnimationTimelineAccess {
             for (Object attribute : core.objectArray(
                     core.resolver.invoke("cubism.editor-model.effect.attrs", effect),
                     "Editor animation effect attributes")) {
-                attributes.add(attribute(attribute, effectId, parameterEffect, trackSource, sceneSource, fileContent));
+                attributes.add(attribute(
+                        attribute,
+                        effectId,
+                        parameterEffect,
+                        partOpacityEffect,
+                        trackSource,
+                        sceneSource,
+                        fileContent));
             }
         }
         return List.copyOf(attributes);
@@ -337,6 +559,7 @@ final class EditorAnimationTimelineAccess {
             final Object attribute,
             final String effectId,
             final boolean parameterEffect,
+            final boolean partOpacityEffect,
             final Object trackSource,
             final Object sceneSource,
             final Object fileContent) {
@@ -361,6 +584,11 @@ final class EditorAnimationTimelineAccess {
                         && id.length() > PARAMETER_ATTRIBUTE_PREFIX.length()
                 ? Optional.of(new ParameterId(id.substring(PARAMETER_ATTRIBUTE_PREFIX.length())))
                 : Optional.empty();
+        final Optional<PartId> partId = partOpacityEffect
+                        && id.startsWith(PART_OPACITY_ATTRIBUTE_PREFIX)
+                        && id.length() > PART_OPACITY_ATTRIBUTE_PREFIX.length()
+                ? Optional.of(new PartId(id.substring(PART_OPACITY_ATTRIBUTE_PREFIX.length())))
+                : Optional.empty();
         final List<AnimationKeyframe> projected = List.copyOf(keyframes(attribute, kind));
         return new EditorTimelineProjections.ProjectedAttribute(
                 core,
@@ -373,6 +601,7 @@ final class EditorAnimationTimelineAccess {
                 guid,
                 effectId,
                 parameterId,
+                partId,
                 kind,
                 active,
                 editable,
