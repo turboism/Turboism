@@ -36,7 +36,10 @@ class SdkApiSurfaceTest {
     private static final Set<String> SWING_WINDOW_API_TYPES = Set.of(
             "dev.turboism.sdk.ui.window.TurboismWindowFactory",
             "dev.turboism.sdk.ui.window.TurboismCardPageView",
-            "dev.turboism.sdk.ui.window.TurboismCardWindow");
+            "dev.turboism.sdk.ui.window.TurboismCardWindow",
+            "dev.turboism.sdk.ui.window.TurboismThemeTokens",
+            "dev.turboism.sdk.ui.window.TurboismThemeTokens$BannerColors",
+            "dev.turboism.sdk.ui.window.TurboismThemeTokens$HighlightColors");
     private static final String PROGRESS_DIALOG = "dev.turboism.sdk.ui.window.TurboismProgressDialog";
     private static final Map<String, List<Type>> PROGRESS_DIALOG_PARAMETERS = Map.of(
             "show", List.of(java.awt.Window.class),
