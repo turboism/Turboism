@@ -3,15 +3,20 @@ package dev.turboism.adapter.cubism.optimization.scenehandler;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.tools.ToolProvider;
@@ -272,6 +277,176 @@ final class SceneHandlerCacheBridgeTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void closedSceneGraphIsGarbageCollectedWithoutInvalidation() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+
+                final WeakReference<?>[] refs = cacheAndReleaseSceneGraph(f, getFn, putFn, bridge);
+                final WeakReference<?> rootRef = refs[0];
+                final WeakReference<?> handlerRef = refs[1];
+
+                assertTrue(
+                        awaitGc(() -> rootRef.get() == null
+                                && handlerRef.get() == null
+                                && bridge.snapshot().get("size") == 0L),
+                        "Closed scene graph with strong handler->entity->parent back-references should be collected");
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(0L, stats.get("size"));
+                assertEquals(0L, stats.get("invalidations"));
+                assertEquals(1L, stats.get("hits"));
+                assertEquals(0L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void invalidateLiveCacheClearsStaleEntriesImmediately() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+                final Consumer<Object> invalidateFn =
+                        (Consumer<Object>) System.getProperties().get(SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+
+                final Object childA = f.newEntity(true, null);
+                final Object sceneA = f.newEntity(false, childA);
+                final Object childB = f.newEntity(true, null);
+                final Object sceneB = f.newEntity(false, childB);
+                final Object handlerA = f.firstMouseHandler(childA);
+                final Object handlerB = f.firstMouseHandler(childB);
+
+                putFn.apply(sceneA, List.of(handlerA));
+                putFn.apply(sceneB, List.of(handlerB));
+                assertEquals(2L, bridge.snapshot().get("size"));
+
+                invalidateFn.accept(handlerA);
+
+                final Map<String, Long> statsAfterInvalidate = bridge.snapshot();
+                assertEquals(0L, statsAfterInvalidate.get("size"));
+                assertEquals(1L, statsAfterInvalidate.get("invalidations"));
+                assertNull(getFn.apply(sceneA));
+                assertNull(getFn.apply(sceneB));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void clearedHandlerReferenceTriggersCleanCacheMissAndEvictsEntry() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+
+                final Object sceneRoot = f.newEntity(false, null);
+                final WeakReference<Object> detachedHandlerRef = cacheDetachedHandler(f, putFn, sceneRoot);
+                assertEquals(1L, bridge.snapshot().get("size"));
+
+                assertTrue(
+                        awaitGc(() -> detachedHandlerRef.get() == null),
+                        "Detached mouse handler should be collected while scene root remains reachable");
+
+                assertNull(getFn.apply(sceneRoot));
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(0L, stats.get("size"));
+                assertEquals(1L, stats.get("misses"));
+                assertEquals(0L, stats.get("hits"));
+                assertEquals(0L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void handlesEmptyListsImmutabilityAndNullElements() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+
+                final Object emptyScene = f.newEntity(false, null);
+                putFn.apply(emptyScene, List.of());
+                final List<Object> emptyHit = (List<Object>) getFn.apply(emptyScene);
+                assertEquals(List.of(), emptyHit);
+                assertThrows(UnsupportedOperationException.class, () -> emptyHit.add("x"));
+
+                final Object child = f.newEntity(true, null);
+                final Object liveScene = f.newEntity(false, child);
+                final Object handler = f.firstMouseHandler(child);
+                putFn.apply(liveScene, List.of(handler));
+                final List<Object> liveHit = (List<Object>) getFn.apply(liveScene);
+                assertEquals(List.of(handler), liveHit);
+                assertThrows(UnsupportedOperationException.class, () -> liveHit.add("x"));
+
+                final Object nullScene = f.newEntity(false, null);
+                final List<Object> listWithNull = Arrays.asList(handler, null);
+                assertSame(listWithNull, putFn.apply(nullScene, listWithNull));
+                assertNull(getFn.apply(nullScene));
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(2L, stats.get("hits"));
+                assertEquals(1L, stats.get("misses"));
+                assertEquals(1L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    private static WeakReference<?>[] cacheAndReleaseSceneGraph(
+            final HostFixture f,
+            final Function<Object, Object> getFn,
+            final BiFunction<Object, Object, Object> putFn,
+            final SceneHandlerCacheBridge bridge)
+            throws Exception {
+        final Object child = f.newEntity(true, null);
+        final Object sceneRoot = f.newEntity(false, child);
+        final Object handler = f.firstMouseHandler(child);
+        assertSame(child, f.ownerEntity(handler));
+        assertSame(sceneRoot, f.parentEntity(child));
+
+        putFn.apply(sceneRoot, List.of(handler));
+        assertEquals(List.of(handler), getFn.apply(sceneRoot));
+        assertEquals(1L, bridge.snapshot().get("size"));
+        return new WeakReference<?>[] {new WeakReference<>(sceneRoot), new WeakReference<>(handler)};
+    }
+
+    private static WeakReference<Object> cacheDetachedHandler(
+            final HostFixture f, final BiFunction<Object, Object, Object> putFn, final Object sceneRoot)
+            throws Exception {
+        final Object detachedHandler = f.newMouseHandler();
+        putFn.apply(sceneRoot, List.of(detachedHandler));
+        return new WeakReference<>(detachedHandler);
+    }
+
+    private static boolean awaitGc(final BooleanSupplier condition) throws InterruptedException {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            System.gc();
+            Thread.sleep(20L);
+        }
+        return condition.getAsBoolean();
+    }
+
     private static void restore(final String key, final Object previous) {
         if (previous == null) {
             System.getProperties().remove(key);
@@ -295,7 +470,12 @@ final class SceneHandlerCacheBridgeTest {
                 """
                 package com.live2d.cubism.view.context.guiEntity;
                 import com.live2d.graphics3d.component.IGComponent;
-                public final class GMouseHandlerComponent implements IGComponent {}
+                import com.live2d.graphics3d.entity.GEntity;
+                public final class GMouseHandlerComponent implements IGComponent {
+                    private GEntity entity;
+                    public GEntity getEntity() { return entity; }
+                    public void setEntity(final GEntity entity) { this.entity = entity; }
+                }
                 """,
                 "Components.java",
                 """
@@ -324,7 +504,10 @@ final class SceneHandlerCacheBridgeTest {
                 public class GEntity {
                     public final Components components = new Components();
                     public final Entities children = new Entities();
+                    private GEntity parentEntity;
                     public int componentReads;
+                    public GEntity getParentEntity() { return parentEntity; }
+                    public void setParentEntity(final GEntity parentEntity) { this.parentEntity = parentEntity; }
                     public Components getComponents() {
                         componentReads++;
                         return components;
@@ -366,14 +549,31 @@ final class SceneHandlerCacheBridgeTest {
         Object newEntity(final boolean withMouseHandler, final Object child) throws Exception {
             final Object entity = entityType.getConstructor().newInstance();
             if (withMouseHandler) {
-                final Object components = entityType.getMethod("getComponents").invoke(entity);
-                ((List<Object>) components.getClass().getMethod("a").invoke(components)).add(newMouseHandler());
+                final Object handler = newMouseHandler();
+                handlerType.getMethod("setEntity", entityType).invoke(handler, entity);
+                final Object components = entityType.getField("components").get(entity);
+                ((List<Object>) components.getClass().getMethod("a").invoke(components)).add(handler);
             }
             if (child != null) {
+                entityType.getMethod("setParentEntity", entityType).invoke(child, entity);
                 final Object children = entityType.getMethod("getChildren").invoke(entity);
                 ((List<Object>) children.getClass().getMethod("getList").invoke(children)).add(child);
             }
             return entity;
+        }
+
+        @SuppressWarnings("unchecked")
+        Object firstMouseHandler(final Object entity) throws Exception {
+            final Object components = entityType.getField("components").get(entity);
+            return ((List<Object>) components.getClass().getMethod("a").invoke(components)).get(0);
+        }
+
+        Object ownerEntity(final Object handler) throws Exception {
+            return handlerType.getMethod("getEntity").invoke(handler);
+        }
+
+        Object parentEntity(final Object entity) throws Exception {
+            return entityType.getMethod("getParentEntity").invoke(entity);
         }
 
         @SuppressWarnings("unchecked")
