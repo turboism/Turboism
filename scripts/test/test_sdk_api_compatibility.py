@@ -543,6 +543,70 @@ class Point:
             self.assertIn("turboism.Alpha.ping", err2.getvalue())
             self.assertIn("DeprecationWarning", err2.getvalue())
 
+    def test_generic_subtyping_for_generator_returns_and_callbacks(self) -> None:
+        base_future = """from __future__ import annotations
+from collections.abc import Callable, Iterator
+from typing import Any
+
+class SdkFuture:
+    def add_done_callback(self, fn: Callable[[SdkFuture], Any]) -> None:
+        pass
+
+    def __await__(self) -> Iterator[Any]:
+        return iter(())
+"""
+        generic_future = """from __future__ import annotations
+from collections.abc import Callable, Generator
+from typing import Any, Generic, TypeVar
+
+_T = TypeVar("_T")
+
+class SdkFuture(Generic[_T]):
+    def add_done_callback(self, fn: Callable[[SdkFuture[_T]], Any]) -> None:
+        pass
+
+    def __await__(self) -> Generator[Any, None, _T]:
+        yield None
+        raise StopIteration
+"""
+        incompatible_future = """from __future__ import annotations
+from collections.abc import Callable, Generator
+from typing import Any, Generic, TypeVar
+
+_T = TypeVar("_T")
+
+class SdkFuture(Generic[_T]):
+    def add_done_callback(self, fn: Callable[[SdkFuture[int]], Any]) -> None:
+        pass
+
+    def __await__(self) -> Generator[str, None, None]:
+        yield ""
+"""
+        base_surface = extract_python_module_from_source("turboism._runtime", base_future)
+        generic_surface = extract_python_module_from_source("turboism._runtime", generic_future)
+        self.assertEqual(check_python_compatibility(base_surface, generic_surface), [])
+
+        typed_base = extract_python_module_from_source(
+            "turboism._runtime",
+            """from __future__ import annotations
+from collections.abc import Callable, Iterator
+from typing import Any, Generic, TypeVar
+
+_T = TypeVar("_T")
+
+class SdkFuture(Generic[_T]):
+    def add_done_callback(self, fn: Callable[[SdkFuture[_T]], Any]) -> None:
+        pass
+
+    def __await__(self) -> Iterator[int]:
+        return iter(())
+""",
+        )
+        bad_surface = extract_python_module_from_source("turboism._runtime", incompatible_future)
+        violations = check_python_compatibility(typed_base, bad_surface)
+        self.assertEqual(len(violations), 2)
+        self.assertTrue(all(v.code == "PY_METHOD_SIGNATURE_CHANGED" for v in violations))
+
     def test_committed_python_snapshot_has_valid_schema(self) -> None:
         snapshot_path = ROOT / "sdk" / "api-contracts" / "python-current.json"
         if snapshot_path.is_file():

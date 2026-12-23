@@ -377,26 +377,128 @@ def _split_top_level(text: str, sep: str) -> list[str]:
     return parts
 
 
+_TOP_TYPES: frozenset[str] = frozenset({"Any", "object"})
+_STRIPPED_QUALIFIERS: tuple[str, ...] = ("typing.", "collections.abc.")
+_FIRST_ARG_COVARIANT_SUPERTYPES: dict[str, frozenset[str]] = {
+    "Generator": frozenset({"Iterator", "Iterable"}),
+    "Iterator": frozenset({"Iterable"}),
+    "Sequence": frozenset({"Collection", "Iterable"}),
+    "Collection": frozenset({"Iterable"}),
+    "list": frozenset({"Sequence", "Collection", "Iterable"}),
+    "List": frozenset({"Sequence", "Collection", "Iterable"}),
+    "frozenset": frozenset({"AbstractSet", "Collection", "Iterable"}),
+    "set": frozenset({"AbstractSet", "Collection", "Iterable"}),
+}
+_COVARIANT_SAME_BASE: frozenset[str] = frozenset(
+    {"Iterator", "Iterable", "Sequence", "Collection", "AbstractSet", "frozenset", "Mapping", "Generator"}
+)
+
+
+def _normalize_base_name(name: str) -> str:
+    cleaned = name.strip()
+    for prefix in _STRIPPED_QUALIFIERS:
+        if cleaned.startswith(prefix):
+            return cleaned[len(prefix):]
+    return cleaned
+
+
+def _parse_generic(annotation: str) -> tuple[str, list[str]] | None:
+    """Split a top-level ``Base[arg1, arg2]`` annotation into base name and argument strings."""
+    cleaned = annotation.strip()
+    open_idx = cleaned.find("[")
+    if open_idx <= 0 or not cleaned.endswith("]"):
+        return None
+    depth = 0
+    for idx in range(open_idx, len(cleaned)):
+        ch = cleaned[idx]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0 and idx != len(cleaned) - 1:
+                return None
+    if depth != 0:
+        return None
+    base = _normalize_base_name(cleaned[:open_idx])
+    inner = cleaned[open_idx + 1:-1].strip()
+    args = [part.strip() for part in _split_top_level(inner, ",")] if inner else []
+    return base, args
+
+
+def _parse_callable_params(param_spec: str) -> list[str] | None:
+    cleaned = param_spec.strip()
+    if not (cleaned.startswith("[") and cleaned.endswith("]")):
+        return None
+    inner = cleaned[1:-1].strip()
+    if not inner:
+        return []
+    return [part.strip() for part in _split_top_level(inner, ",")]
+
+
+def _is_subtype(sub: str, sup: str) -> bool:
+    """Return True when a value of type ``sub`` satisfies an expectation of type ``sup``."""
+    sub_clean = sub.strip()
+    sup_clean = sup.strip()
+    if sub_clean == sup_clean:
+        return True
+    if sup_clean in _TOP_TYPES:
+        return True
+
+    sub_union = _split_union_types(sub_clean)
+    if len(sub_union) > 1:
+        return all(_is_subtype(member, sup_clean) for member in sub_union)
+
+    sup_union = _split_union_types(sup_clean)
+    if len(sup_union) > 1:
+        return any(_is_subtype(sub_clean, member) for member in sup_union)
+
+    sub_parsed = _parse_generic(sub_clean)
+    sup_parsed = _parse_generic(sup_clean)
+
+    # An unparameterized generic class (e.g. SdkFuture) represents Class[Any, ...] per PEP 484.
+    if sub_parsed is not None and sup_parsed is None:
+        return sub_parsed[0] == _normalize_base_name(sup_clean)
+
+    if sub_parsed is None or sup_parsed is None:
+        return _normalize_base_name(sub_clean) == _normalize_base_name(sup_clean)
+
+    sub_base, sub_args = sub_parsed
+    sup_base, sup_args = sup_parsed
+
+    if sub_base == "Callable" and sup_base == "Callable" and len(sub_args) == 2 and len(sup_args) == 2:
+        if not _is_subtype(sub_args[1], sup_args[1]):
+            return False
+        if sup_args[0] == "...":
+            return True
+        sub_params = _parse_callable_params(sub_args[0])
+        sup_params = _parse_callable_params(sup_args[0])
+        if sub_params is None or sup_params is None or len(sub_params) != len(sup_params):
+            return False
+        return all(_is_subtype(tp, sp) for sp, tp in zip(sub_params, sup_params))
+
+    if sup_base in _FIRST_ARG_COVARIANT_SUPERTYPES.get(sub_base, frozenset()):
+        if sub_args and len(sup_args) == 1:
+            return _is_subtype(sub_args[0], sup_args[0])
+        return False
+
+    if sub_base == sup_base and sub_base in _COVARIANT_SAME_BASE and len(sub_args) == len(sup_args):
+        return all(_is_subtype(sa, ta) for sa, ta in zip(sub_args, sup_args))
+
+    return False
+
+
 def _param_type_compatible(old_ann: str | None, new_ann: str | None) -> bool:
     """Contravariant parameter type check: accepting a wider type (or Any) is compatible."""
     if old_ann is None or new_ann is None or old_ann == new_ann:
         return True
-    if new_ann.strip() in ("Any", "object"):
-        return True
-    old_members = _split_union_types(old_ann)
-    new_members = _split_union_types(new_ann)
-    return old_members.issubset(new_members)
+    return _is_subtype(old_ann, new_ann)
 
 
 def _return_type_compatible(old_ann: str | None, new_ann: str | None) -> bool:
-    """Covariant return type check: returning the same type or narrowing from Any is compatible."""
+    """Covariant return type check: returning a subtype or narrowing from Any is compatible."""
     if old_ann is None or new_ann is None or old_ann == new_ann:
         return True
-    if old_ann.strip() == "Any":
-        return True
-    old_members = _split_union_types(old_ann)
-    new_members = _split_union_types(new_ann)
-    return new_members.issubset(old_members)
+    return _is_subtype(new_ann, old_ann)
 
 
 def _signature_incompatible_reason(old_sig: dict[str, Any], new_sig: dict[str, Any]) -> str | None:
