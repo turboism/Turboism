@@ -134,6 +134,7 @@ final class HostConnectionBinding {
                                 dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
                                 subject,
                                 presentation);
+                coordinators.physicsEditorCoordinator().notifyPhysicsStateChanged();
             });
             dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
