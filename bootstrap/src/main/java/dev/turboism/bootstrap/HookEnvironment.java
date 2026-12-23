@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
+import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.CompatibilityResolution;
@@ -39,6 +40,7 @@ final class HookEnvironment {
     private final OptimizationPlan plan;
     private final LoadedClassSnapshot loadedClasses;
     private final LoadedBytesCache captureCache;
+    private final PerformanceProbeStartupTimeline startupTimeline;
 
     private HookEnvironment(final Builder builder) {
         this.instrumentation = builder.instrumentation;
@@ -58,6 +60,7 @@ final class HookEnvironment {
         this.loadedClasses =
                 builder.loadedClasses != null ? builder.loadedClasses : new LoadedClassSnapshot(this.instrumentation);
         this.captureCache = builder.captureCache != null ? builder.captureCache : new LoadedBytesCache();
+        this.startupTimeline = builder.startupTimeline;
     }
 
     HookEnvironment forHook(final String hookId) {
@@ -78,6 +81,7 @@ final class HookEnvironment {
                 .plan(plan)
                 .loadedClasses(loadedClasses)
                 .captureCache(captureCache)
+                .startupTimeline(startupTimeline)
                 .build();
     }
 
@@ -461,6 +465,13 @@ final class HookEnvironment {
     }
 
     /**
+     * @return the startup timeline recorder when the performance probe is enabled, empty otherwise
+     */
+    Optional<PerformanceProbeStartupTimeline> startupTimeline() {
+        return Optional.ofNullable(startupTimeline);
+    }
+
+    /**
      * Locates the host artifact on the process classpath for premain-phase hooks.
      *
      * @return the host JAR when it can be resolved without loading host classes
@@ -491,6 +502,7 @@ final class HookEnvironment {
         private OptimizationPlan plan;
         private LoadedClassSnapshot loadedClasses;
         private LoadedBytesCache captureCache;
+        private PerformanceProbeStartupTimeline startupTimeline;
 
         Builder plan(final OptimizationPlan value) {
             this.plan = value;
@@ -569,6 +581,11 @@ final class HookEnvironment {
 
         Builder captureCache(final LoadedBytesCache value) {
             this.captureCache = value;
+            return this;
+        }
+
+        Builder startupTimeline(final PerformanceProbeStartupTimeline value) {
+            this.startupTimeline = value;
             return this;
         }
 

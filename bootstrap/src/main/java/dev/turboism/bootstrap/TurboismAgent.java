@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
+import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.bootstrap.KernelRuntimeLauncher.ResolvedHost;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
@@ -275,12 +276,16 @@ public final class TurboismAgent {
         final VerifiedMeshMirrorHookInstaller meshMirrorHook = MeshMirrorHookContributor.CURRENT.get();
         final VerifiedWarpAltMirrorHookInstaller warpAltMirrorHook = WarpAltMirrorHookContributor.CURRENT.get();
         boolean published = false;
+        final PerformanceProbeStartupTimeline startupTimeline =
+                options.performanceProbeInstall() ? new PerformanceProbeStartupTimeline(timelineStartNanos) : null;
         final StartupLoadingWindow loading = StartupLoadingWindow.open();
         try {
             // Everything before this line installs the premain hooks, so the runtime's own phase
             // timer cannot see it; the window lifetime starts here.
-            runtimeInfo("Turboism startup timeline: preRuntimeMs="
-                    + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos));
+            final long preRuntimeMs = startupTimeline != null
+                    ? startupTimeline.recordPreRuntime()
+                    : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
+            runtimeInfo("Turboism startup timeline: preRuntimeMs=" + preRuntimeMs);
             RuntimeDiagnostics.debug("bootstrap", "Agent active; waiting for the Cubism host");
             final ResolvedHost resolved;
             final KernelRuntime runtime;
@@ -295,12 +300,21 @@ public final class TurboismAgent {
                 }
                 loading.phase(StartupLoadingWindow.Phase.INITIALIZING);
                 resolved = located.orElseThrow();
-                runtimeInfo("Turboism startup timeline: hostObservedMs="
-                        + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos));
+                final long hostObservedMs = startupTimeline != null
+                        ? startupTimeline.recordHostObserved()
+                        : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
+                runtimeInfo("Turboism startup timeline: hostObservedMs=" + hostObservedMs);
                 bound.addAll(pipeline.installPhase(
                         contributors,
                         HookContributor.Phase.HOST_RESOLVED,
-                        environment(instrumentation, attachmentMode, options, resolved, null, launchPlan)));
+                        environment(
+                                instrumentation,
+                                attachmentMode,
+                                options,
+                                resolved,
+                                null,
+                                launchPlan,
+                                startupTimeline)));
                 runtime = KernelRuntimeLauncher.startKernelRuntime(
                         meshMirrorHook,
                         warpAltMirrorHook,
@@ -309,7 +323,13 @@ public final class TurboismAgent {
                                 resolved,
                                 prepared -> {
                                     final HookEnvironment runtimeEnvironment = environment(
-                                            instrumentation, attachmentMode, options, resolved, prepared, launchPlan);
+                                            instrumentation,
+                                            attachmentMode,
+                                            options,
+                                            resolved,
+                                            prepared,
+                                            launchPlan,
+                                            startupTimeline);
                                     pipeline.beforePlugins(contributors, bound, runtimeEnvironment);
                                     loading.phase(StartupLoadingWindow.Phase.PLUGINS);
                                 },
@@ -323,7 +343,8 @@ public final class TurboismAgent {
                                                     options,
                                                     resolved,
                                                     prepared,
-                                                    launchPlan));
+                                                    launchPlan,
+                                                    startupTimeline));
                                 }));
             }
             if (!RUNTIME.compareAndSet(null, runtime)) {
@@ -355,8 +376,10 @@ public final class TurboismAgent {
             }
         } finally {
             if (published) {
-                runtimeInfo("Turboism startup timeline: loadingWindowClosedMs="
-                        + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos));
+                final long loadingWindowClosedMs = startupTimeline != null
+                        ? startupTimeline.recordLoadingWindowClosed()
+                        : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
+                runtimeInfo("Turboism startup timeline: loadingWindowClosedMs=" + loadingWindowClosedMs);
                 loading.close();
             }
             if (!published) {
@@ -389,7 +412,8 @@ public final class TurboismAgent {
             final AgentOptions options,
             final ResolvedHost resolved,
             final KernelRuntime runtime,
-            final OptimizationPlan launchPlan) {
+            final OptimizationPlan launchPlan,
+            final PerformanceProbeStartupTimeline startupTimeline) {
         return HookEnvironment.builder()
                 .instrumentation(instrumentation)
                 .attachmentMode(attachmentMode)
@@ -403,6 +427,7 @@ public final class TurboismAgent {
                 .startupPolicy(JvmShims.startupPolicy())
                 .verificationDirectory(options.home().resolve("state").resolve("verification"))
                 .plan(launchPlan)
+                .startupTimeline(startupTimeline)
                 .build();
     }
 

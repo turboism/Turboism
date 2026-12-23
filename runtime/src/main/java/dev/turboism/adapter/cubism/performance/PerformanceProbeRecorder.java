@@ -265,9 +265,24 @@ public final class PerformanceProbeRecorder {
      * @return immutable {@link Snapshot}
      */
     public Snapshot snapshot(final PerformanceProbeMemoryTracker.RuntimeMemorySnapshot runtimeMemory) {
+        return snapshot(runtimeMemory, null);
+    }
+
+    /**
+     * Captures an immutable snapshot of all metric counters, core workflow latency telemetry, an
+     * optional {@code runtime-peak-memory} session snapshot, and an optional
+     * {@code host-startup-time} timeline snapshot.
+     *
+     * @param runtimeMemory   optional runtime memory session telemetry, or {@code null}
+     * @param startupTimeline optional host startup timeline snapshot, or {@code null}
+     * @return immutable {@link Snapshot}
+     */
+    public Snapshot snapshot(
+            final PerformanceProbeMemoryTracker.RuntimeMemorySnapshot runtimeMemory,
+            final PerformanceProbeStartupTimeline.Snapshot startupTimeline) {
         final EnumMap<PerformanceProbeMetric, MetricSnapshot> copy = new EnumMap<>(PerformanceProbeMetric.class);
         metrics.forEach((metric, value) -> copy.put(metric, value.snapshot()));
-        return new Snapshot(Map.copyOf(copy), failures.sum(), workflowSnapshot(), runtimeMemory);
+        return new Snapshot(Map.copyOf(copy), failures.sum(), workflowSnapshot(), runtimeMemory, startupTimeline);
     }
 
     private CoreWorkflowTelemetrySnapshot workflowSnapshot() {
@@ -291,29 +306,50 @@ public final class PerformanceProbeRecorder {
     /**
      * One immutable reading of the whole recorder.
      *
-     * @param metrics       per-metric counters, one entry for every
-     *                      {@link PerformanceProbeMetric}
-     * @param failures      how many probe failures occurred during the capture; any non-zero
-     *                      value means the capture was cut short
-     * @param coreWorkflows aggregated {@code core-workflow-latency} telemetry across the four
-     *                      core Cubism Editor workflows, or {@code null} for legacy snapshots
-     * @param runtimeMemory aggregated {@code runtime-peak-memory} telemetry for the session,
-     *                      or {@code null} when memory session monitoring was not active
+     * @param metrics         per-metric counters, one entry for every
+     *                        {@link PerformanceProbeMetric}
+     * @param failures        how many probe failures occurred during the capture; any non-zero
+     *                        value means the capture was cut short
+     * @param coreWorkflows   aggregated {@code core-workflow-latency} telemetry across the four
+     *                        core Cubism Editor workflows, or {@code null} for legacy snapshots
+     * @param runtimeMemory   aggregated {@code runtime-peak-memory} telemetry for the session,
+     *                        or {@code null} when memory session monitoring was not active
+     * @param startupTimeline structured {@code host-startup-time} milestones measured from
+     *                        {@code timelineStartNanos}, or {@code null} when absent
      */
     public record Snapshot(
             Map<PerformanceProbeMetric, MetricSnapshot> metrics,
             long failures,
             CoreWorkflowTelemetrySnapshot coreWorkflows,
-            PerformanceProbeMemoryTracker.RuntimeMemorySnapshot runtimeMemory) {
+            PerformanceProbeMemoryTracker.RuntimeMemorySnapshot runtimeMemory,
+            PerformanceProbeStartupTimeline.Snapshot startupTimeline) {
 
         /**
-         * Creates a legacy counter-only reading with no workflow or runtime memory telemetry.
+         * Creates a legacy counter-only reading with no workflow, memory, or startup timeline
+         * telemetry.
          *
          * @param metrics  per-metric counters, one entry for every {@link PerformanceProbeMetric}
          * @param failures how many probe failures occurred during the capture
          */
         public Snapshot(final Map<PerformanceProbeMetric, MetricSnapshot> metrics, final long failures) {
-            this(metrics, failures, null, null);
+            this(metrics, failures, null, null, null);
+        }
+
+        /**
+         * Creates a reading with optional workflow and memory telemetry and no startup timeline.
+         *
+         * @param metrics       per-metric counters, one entry for every
+         *                      {@link PerformanceProbeMetric}
+         * @param failures      how many probe failures occurred during the capture
+         * @param coreWorkflows aggregated core workflow telemetry, or {@code null}
+         * @param runtimeMemory aggregated runtime memory telemetry, or {@code null}
+         */
+        public Snapshot(
+                final Map<PerformanceProbeMetric, MetricSnapshot> metrics,
+                final long failures,
+                final CoreWorkflowTelemetrySnapshot coreWorkflows,
+                final PerformanceProbeMemoryTracker.RuntimeMemorySnapshot runtimeMemory) {
+            this(metrics, failures, coreWorkflows, runtimeMemory, null);
         }
     }
 

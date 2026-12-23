@@ -9,15 +9,23 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.Glues;
+import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations;
@@ -25,6 +33,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingOperations;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterDefinitions;
@@ -512,7 +521,8 @@ final class McpParameterDomainTest {
                         target,
                         "points",
                         List.of(Map.of("id", "point-1", "value", 2))));
-        model.values.get("ParamA").bindingReadFailure = new IllegalStateException("readback failed");
+        final ParameterBindingTarget artMesh1 = ParameterBindingTarget.artMesh(new ArtMeshId("ArtMesh1"));
+        model.targetBindingReadFailures.put(artMesh1, new IllegalStateException("readback failed"));
 
         final Map<String, Object> output = domain.call(
                 McpParameterDomain.BINDINGS_WRITE,
@@ -531,7 +541,7 @@ final class McpParameterDomainTest {
         assertEquals(Boolean.FALSE, output.get("retryable"));
         assertEquals(null, output.get("canonicalPointIds"));
         assertEquals("readback failed", object(output.get("readbackWarning")).get("message"));
-        model.values.get("ParamA").bindingReadFailure = null;
+        model.targetBindingReadFailures.remove(artMesh1);
         assertEquals(List.of(), model.values.get("ParamA").getParameterBindings());
     }
 
@@ -614,8 +624,9 @@ final class McpParameterDomainTest {
                             target,
                             "points",
                             List.of(Map.of("id", "client-point", "value", 2))));
-            model.values.get("Source").bindingReadFailure =
-                    new IllegalStateException(operationName + " readback failed");
+            final ParameterBindingTarget artMesh1 = ParameterBindingTarget.artMesh(new ArtMeshId("ArtMesh1"));
+            model.targetBindingReadFailures.put(
+                    artMesh1, new IllegalStateException(operationName + " readback failed"));
 
             final Map<String, Object> output = domain.call(
                     McpParameterDomain.BINDINGS_WRITE,
@@ -638,7 +649,7 @@ final class McpParameterDomainTest {
             assertEquals(
                     operationName + " readback failed",
                     object(output.get("readbackWarning")).get("message"));
-            model.values.get("Source").bindingReadFailure = null;
+            model.targetBindingReadFailures.remove(artMesh1);
             assertEquals(List.of(), model.values.get("Source").getParameterBindings());
             assertEquals(
                     "canonical-" + operationName,
@@ -1045,6 +1056,249 @@ final class McpParameterDomainTest {
                         .toList());
     }
 
+    @Test
+    void bindingWriteReadbacksUseTargetScopedReadsWithoutParameterWideScans() {
+        final FakeModel model = new FakeModel();
+        final int parameterCount = 20;
+        for (int i = 0; i < parameterCount; i++) {
+            model.add("Param" + i, "Param " + i, 0, -10, 10, ParameterType.NORMAL);
+        }
+        model.add("MorphSource", "Morph Source", 0, 0, 1, ParameterType.BLEND_SHAPE);
+        model.add("MorphTarget", "Morph Target", 0, 0, 1, ParameterType.BLEND_SHAPE);
+
+        final McpParameterDomain domain = domain(model);
+        final List<Map<String, Object>> targets = List.of(
+                Map.of("type", "art_mesh", "id", "ArtMesh1"),
+                Map.of("type", "art_mesh", "id", "ArtMesh2"),
+                Map.of("type", "art_mesh", "id", "ArtMesh3"),
+                Map.of("type", "warp_deformer", "id", "Warp1"),
+                Map.of("type", "rotation_deformer", "id", "Rot1"));
+        final int uniqueTargetCount = targets.size();
+
+        // 1. bind: 0 parameter-wide scans, 1 target-scoped read
+        model.resetBindingReadCounters();
+        final Map<String, Object> bindOut = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "Param0",
+                        "target",
+                        targets.get(0),
+                        "points",
+                        List.of(Map.of("value", 2))));
+        assertEquals(Boolean.TRUE, bindOut.get("ok"));
+        assertEquals(0, model.parameterBindingReadCalls, "bind should not call Parameter.getParameterBindings()");
+        assertEquals(1, model.totalTargetBindingReadCalls(), "bind should read the target once");
+
+        // Bind remaining targets to Param0 and Param1 for transfer & invert_all_bindings
+        for (int i = 1; i < uniqueTargetCount; i++) {
+            domain.call(
+                    McpParameterDomain.BINDINGS_WRITE,
+                    Map.of(
+                            "operation",
+                            "bind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "Param0",
+                            "target",
+                            targets.get(i),
+                            "points",
+                            List.of(Map.of("value", 2))));
+        }
+        for (Map<String, Object> target : targets) {
+            domain.call(
+                    McpParameterDomain.BINDINGS_WRITE,
+                    Map.of(
+                            "operation",
+                            "bind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "Param1",
+                            "target",
+                            target,
+                            "points",
+                            List.of(Map.of("value", 3))));
+        }
+
+        // 2. transfer: 0 parameter-wide scans, T unique target reads
+        model.resetBindingReadCounters();
+        final Map<String, Object> transferOut = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "transfer",
+                        "expectedState",
+                        expectedState(),
+                        "sourceParameterId",
+                        "Param0",
+                        "targetParameterId",
+                        "Param2",
+                        "targets",
+                        targets,
+                        "invertAfterTransfer",
+                        false));
+        assertEquals(Boolean.TRUE, transferOut.get("ok"), transferOut.toString());
+        assertEquals(0, model.parameterBindingReadCalls, "transfer should not call Parameter.getParameterBindings()");
+        assertEquals(
+                uniqueTargetCount, model.totalTargetBindingReadCalls(), "transfer should read each unique target once");
+        assertEquals(
+                uniqueTargetCount,
+                list(object(transferOut.get("source")).get("bindings")).size(),
+                "transfer source readback should preserve request-order target count");
+        assertEquals(
+                uniqueTargetCount,
+                list(object(transferOut.get("target")).get("bindings")).size(),
+                "transfer target readback should preserve request-order target count");
+
+        // 3. transfer_clamped: 0 parameter-wide scans, T unique target reads
+        model.resetBindingReadCounters();
+        final Map<String, Object> transferClampedOut = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "transfer_clamped",
+                        "expectedState",
+                        expectedState(),
+                        "sourceParameterId",
+                        "Param2",
+                        "targetParameterId",
+                        "Param3",
+                        "targets",
+                        targets,
+                        "invertAfterTransfer",
+                        false));
+        assertEquals(Boolean.TRUE, transferClampedOut.get("ok"));
+        assertEquals(
+                0,
+                model.parameterBindingReadCalls,
+                "transfer_clamped should not call Parameter.getParameterBindings()");
+        assertEquals(
+                uniqueTargetCount,
+                model.totalTargetBindingReadCalls(),
+                "transfer_clamped should read each unique target once");
+
+        // 4. transfer_morph_clamped: 0 parameter-wide scans, T unique target reads, preserves BLEND_SHAPE family
+        for (int i = 0; i < uniqueTargetCount; i++) {
+            final ParameterBindingTarget bt =
+                    switch (i) {
+                        case 0 -> ParameterBindingTarget.artMesh(new ArtMeshId("ArtMesh1"));
+                        case 1 -> ParameterBindingTarget.artMesh(new ArtMeshId("ArtMesh2"));
+                        case 2 -> ParameterBindingTarget.artMesh(new ArtMeshId("ArtMesh3"));
+                        case 3 -> ParameterBindingTarget.warpDeformer(new DeformerId("Warp1"));
+                        default -> ParameterBindingTarget.rotationDeformer(new DeformerId("Rot1"));
+                    };
+            model.values
+                    .get("MorphSource")
+                    .bindings
+                    .put(
+                            bt,
+                            new ParameterBinding(
+                                    bt,
+                                    new ParameterId("MorphSource"),
+                                    ParameterBindingFamily.BLEND_SHAPE,
+                                    List.of(new ParameterBindingPoint(new ParameterBindingPointId("morph-pt"), 1f))));
+        }
+        model.resetBindingReadCounters();
+        final Map<String, Object> transferMorphOut = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "transfer_morph_clamped",
+                        "expectedState",
+                        expectedState(),
+                        "sourceParameterId",
+                        "MorphSource",
+                        "targetParameterId",
+                        "MorphTarget",
+                        "targets",
+                        targets,
+                        "invertAfterTransfer",
+                        false));
+        assertEquals(Boolean.TRUE, transferMorphOut.get("ok"));
+        assertEquals(
+                0,
+                model.parameterBindingReadCalls,
+                "transfer_morph_clamped should not call Parameter.getParameterBindings()");
+        assertEquals(
+                uniqueTargetCount,
+                model.totalTargetBindingReadCalls(),
+                "transfer_morph_clamped should read each unique target once");
+        final Map<String, Object> firstMorphTarget = object(
+                list(object(transferMorphOut.get("target")).get("bindings")).get(0));
+        assertEquals(Boolean.TRUE, firstMorphTarget.get("bound"));
+        assertEquals("blend_shape", object(firstMorphTarget.get("binding")).get("family"));
+
+        // 5. invert_all_bindings (with duplicate target & reversed target binding order):
+        //    0 parameter-wide scans, 2 * T unique target reads, preserves parameter order and excludes blend shapes
+        final List<Map<String, Object>> targetsWithDuplicate = new ArrayList<>(targets);
+        targetsWithDuplicate.add(targets.get(0));
+        model.reverseTargetBindingOrder = true;
+        model.resetBindingReadCounters();
+        final Map<String, Object> invertOut = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "invert_all_bindings",
+                        "expectedState",
+                        expectedState(),
+                        "scope",
+                        "all_target_bindings",
+                        "targets",
+                        targetsWithDuplicate));
+        assertEquals(Boolean.TRUE, invertOut.get("ok"));
+        assertEquals(
+                0,
+                model.parameterBindingReadCalls,
+                "invert_all_bindings should not call Parameter.getParameterBindings()");
+        assertEquals(
+                2 * uniqueTargetCount,
+                model.totalTargetBindingReadCalls(),
+                "invert_all_bindings should read each unique target once before and once after inversion");
+        assertEquals(List.of("Param1", "Param3"), invertOut.get("affectedParameterIds"));
+        final List<Object> affectedBindings = list(invertOut.get("affectedBindings"));
+        assertEquals(2 * uniqueTargetCount, affectedBindings.size());
+        assertEquals(
+                List.of("Param1", "Param3"),
+                affectedBindings.stream()
+                        .map(McpParameterDomainTest::object)
+                        .map(binding -> binding.get("parameterId"))
+                        .distinct()
+                        .toList());
+    }
+
+    @Test
+    void targetScopedReadbackEnforcesDeformerKindParity() {
+        final FakeModel model = new FakeModel();
+        model.add("ParamA", "A", 0, -10, 10, ParameterType.NORMAL);
+        final ParameterBindingTarget warpTarget = ParameterBindingTarget.warpDeformer(new DeformerId("Deformer1"));
+        model.parameterBindings(new ParameterId("ParamA"))
+                .bind(warpTarget, List.of(new ParameterBindingPoint(new ParameterBindingPointId("p1"), 1f)));
+
+        final McpParameterDomain domain = domain(model);
+        final Map<String, Object> output = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        Map.of("type", "rotation_deformer", "id", "Deformer1")));
+
+        assertEquals(Boolean.TRUE, output.get("ok"));
+        assertEquals(Boolean.FALSE, output.get("bound"));
+        assertEquals(null, output.get("binding"));
+        assertEquals(0, model.parameterBindingReadCalls);
+    }
+
     private static void assertOutcomeUnknown(final Map<String, Object> output, final String message) {
         assertEquals(Boolean.FALSE, output.get("ok"));
         assertEquals("OUTCOME_UNKNOWN", output.get("outcome"));
@@ -1212,10 +1466,28 @@ final class McpParameterDomainTest {
         private int bindCalls;
         private int unbindCalls;
         private int invertCalls;
+        private int parameterBindingReadCalls;
+        private final Map<String, Integer> drawableBindingReadCalls = new LinkedHashMap<>();
+        private final Map<String, Integer> deformerBindingReadCalls = new LinkedHashMap<>();
+        private final Map<ParameterBindingTarget, RuntimeException> targetBindingReadFailures = new LinkedHashMap<>();
+        private boolean reverseTargetBindingOrder;
         private RuntimeException parameterListReadFailure;
         private RuntimeException definitionFindFailure;
         private RuntimeException unbindFailureAfterWrite;
         private RuntimeException batchFailureAfterWrite;
+
+        void resetBindingReadCounters() {
+            parameterBindingReadCalls = 0;
+            drawableBindingReadCalls.clear();
+            deformerBindingReadCalls.clear();
+        }
+
+        int totalTargetBindingReadCalls() {
+            int total = 0;
+            for (int count : drawableBindingReadCalls.values()) total += count;
+            for (int count : deformerBindingReadCalls.values()) total += count;
+            return total;
+        }
 
         void add(
                 final String id,
@@ -1396,6 +1668,12 @@ final class McpParameterDomainTest {
                     transferBindings(plan, "canonical-transfer_clamped");
                     if (batchFailureAfterWrite != null) throw batchFailureAfterWrite;
                 }
+
+                @Override
+                public void transferMorphClamped(final ParameterBindingTransferPlan plan) {
+                    transferBindings(plan, "canonical-transfer_morph_clamped");
+                    if (batchFailureAfterWrite != null) throw batchFailureAfterWrite;
+                }
             };
         }
 
@@ -1456,12 +1734,73 @@ final class McpParameterDomainTest {
 
         @Override
         public Drawables drawables() {
-            return null;
+            return new Drawables() {
+                @Override
+                public List<Drawable> all() {
+                    return List.of();
+                }
+
+                @Override
+                public Drawable find(final ArtMeshId id) {
+                    return new FakeDrawable(FakeModel.this, id);
+                }
+            };
         }
 
         @Override
         public Deformers deformers() {
-            return null;
+            return new Deformers() {
+                @Override
+                public List<Deformer> all() {
+                    return List.of();
+                }
+
+                @Override
+                public Deformer find(final DeformerId id) {
+                    return new FakeDeformer(FakeModel.this, id);
+                }
+            };
+        }
+
+        private List<ParameterBinding> bindingsForDrawable(final ArtMeshId id) {
+            drawableBindingReadCalls.merge(id.value(), 1, Integer::sum);
+            final RuntimeException failure = targetBindingReadFailures.get(ParameterBindingTarget.artMesh(id));
+            if (failure != null) throw failure;
+            final List<ParameterBinding> result = new ArrayList<>();
+            for (String paramId : order) {
+                for (ParameterBinding binding : values.get(paramId).bindings.values()) {
+                    if (binding.target().type() == ParameterBindingTargetType.ART_MESH
+                            && binding.target().id().equals(id.value())) {
+                        result.add(binding);
+                    }
+                }
+            }
+            if (reverseTargetBindingOrder) {
+                java.util.Collections.reverse(result);
+            }
+            return List.copyOf(result);
+        }
+
+        private List<ParameterBinding> bindingsForDeformer(final DeformerId id) {
+            deformerBindingReadCalls.merge(id.value(), 1, Integer::sum);
+            RuntimeException failure = targetBindingReadFailures.get(ParameterBindingTarget.warpDeformer(id));
+            if (failure == null) {
+                failure = targetBindingReadFailures.get(ParameterBindingTarget.rotationDeformer(id));
+            }
+            if (failure != null) throw failure;
+            final List<ParameterBinding> result = new ArrayList<>();
+            for (String paramId : order) {
+                for (ParameterBinding binding : values.get(paramId).bindings.values()) {
+                    if (binding.target().type() != ParameterBindingTargetType.ART_MESH
+                            && binding.target().id().equals(id.value())) {
+                        result.add(binding);
+                    }
+                }
+            }
+            if (reverseTargetBindingOrder) {
+                java.util.Collections.reverse(result);
+            }
+            return List.copyOf(result);
         }
 
         @Override
@@ -1527,6 +1866,7 @@ final class McpParameterDomainTest {
 
         @Override
         public List<ParameterBinding> getParameterBindings() {
+            owner.parameterBindingReadCalls++;
             if (bindingReadFailure != null) throw bindingReadFailure;
             return List.copyOf(bindings.values());
         }
@@ -1675,6 +2015,160 @@ final class McpParameterDomainTest {
         @Override
         public Optional<PaletteEntryState> actual() {
             return Optional.of(resolved());
+        }
+    }
+
+    private static final IntSequence EMPTY_INTS = new IntSequence() {
+        @Override
+        public int size() {
+            return 0;
+        }
+
+        @Override
+        public int get(final int index) {
+            throw new IndexOutOfBoundsException(index);
+        }
+    };
+
+    private static final FloatSequence EMPTY_FLOATS = new FloatSequence() {
+        @Override
+        public int size() {
+            return 0;
+        }
+
+        @Override
+        public float get(final int index) {
+            throw new IndexOutOfBoundsException(index);
+        }
+    };
+
+    private static final class FakeDrawable implements Drawable {
+        private final FakeModel owner;
+        private final ArtMeshId id;
+
+        private FakeDrawable(final FakeModel owner, final ArtMeshId id) {
+            this.owner = owner;
+            this.id = id;
+        }
+
+        @Override
+        public ArtMeshId id() {
+            return id;
+        }
+
+        @Override
+        public byte constantFlag() {
+            return 0;
+        }
+
+        @Override
+        public byte dynamicFlag() {
+            return 0;
+        }
+
+        @Override
+        public BlendMode blendMode() {
+            return BlendMode.NORMAL;
+        }
+
+        @Override
+        public int textureIndex() {
+            return 0;
+        }
+
+        @Override
+        public int drawOrder() {
+            return 0;
+        }
+
+        @Override
+        public int renderOrder() {
+            return 0;
+        }
+
+        @Override
+        public float getOpacity() {
+            return 1f;
+        }
+
+        @Override
+        public IntSequence masks() {
+            return EMPTY_INTS;
+        }
+
+        @Override
+        public FloatSequence vertexPositions() {
+            return EMPTY_FLOATS;
+        }
+
+        @Override
+        public FloatSequence vertexUvs() {
+            return EMPTY_FLOATS;
+        }
+
+        @Override
+        public IntSequence indices() {
+            return EMPTY_INTS;
+        }
+
+        @Override
+        public Color multiplyColor() {
+            return new Color(1f, 1f, 1f, 1f);
+        }
+
+        @Override
+        public Color screenColor() {
+            return new Color(0f, 0f, 0f, 1f);
+        }
+
+        @Override
+        public int parentPartIndex() {
+            return -1;
+        }
+
+        @Override
+        public int parentDeformerIndex() {
+            return -1;
+        }
+
+        @Override
+        public IntSequence parameters() {
+            return EMPTY_INTS;
+        }
+
+        @Override
+        public List<ParameterBinding> getParameterBindings() {
+            return owner.bindingsForDrawable(id);
+        }
+    }
+
+    private static final class FakeDeformer implements Deformer {
+        private final FakeModel owner;
+        private final DeformerId id;
+
+        private FakeDeformer(final FakeModel owner, final DeformerId id) {
+            this.owner = owner;
+            this.id = id;
+        }
+
+        @Override
+        public DeformerId id() {
+            return id;
+        }
+
+        @Override
+        public int parentDeformerIndex() {
+            return -1;
+        }
+
+        @Override
+        public IntSequence parameters() {
+            return EMPTY_INTS;
+        }
+
+        @Override
+        public List<ParameterBinding> getParameterBindings() {
+            return owner.bindingsForDeformer(id);
         }
     }
 }
