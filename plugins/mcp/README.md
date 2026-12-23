@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.28
+version: 0.68.29
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.28` |
+| Version | `0.68.29` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -516,6 +516,12 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.29
+
+- Add Cubism 5.3 Part property read/write parity (`alphaComposition`, `multiplyColor`, `screenColor`, `maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`) and `Drawable#setAlphaComposition` support to `turboism.authoring.properties.read`/`.write`.
+- Extend `turboism.authoring.masks.read`/`.write` with an optional `kind` selector (`art_mesh` default, plus `part`) for Part clipping mask and `invertClippingMask` batch updates with preflight drawable validation and fail-closed rollback on pre-5.3 hosts.
+- Add the stateless `turboism.authoring.mirror.*` domain (`warp`, `inspect`, `apply`, `art_mesh.read`, `art_mesh.control`) and upgrade `McpSdkCoverageGuardTest` to scan the full public `dev.turboism.sdk.cubism` interface surface automatically.
 
 ### 0.68.28
 
