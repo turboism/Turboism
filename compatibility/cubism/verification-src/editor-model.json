@@ -56641,15 +56641,15 @@
       "mappingId": [
         {
           "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.class.rotate-3d-method_class"
+          "id": "cubism.mapping.v5_3_03.editor_model.class.rotate-3d-method-class"
         },
         {
           "versions": "5.2.03",
-          "id": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-method_class"
+          "id": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-method-class"
         },
         {
           "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.class.rotate-3d-method_class"
+          "id": "cubism.mapping.v5_3_02.editor_model.class.rotate-3d-method-class"
         }
       ]
     },
@@ -56679,15 +56679,15 @@
       "mappingId": [
         {
           "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.field.rotate-3d-method_xy-order"
+          "id": "cubism.mapping.v5_3_03.editor_model.field.rotate-3d-method-xy-order"
         },
         {
           "versions": "5.2.03",
-          "id": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method_xy-order"
+          "id": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-xy-order"
         },
         {
           "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method_xy-order"
+          "id": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method-xy-order"
         }
       ]
     },
@@ -56717,15 +56717,15 @@
       "mappingId": [
         {
           "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.field.rotate-3d-method_yx-order"
+          "id": "cubism.mapping.v5_3_03.editor_model.field.rotate-3d-method-yx-order"
         },
         {
           "versions": "5.2.03",
-          "id": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method_yx-order"
+          "id": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-yx-order"
         },
         {
           "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method_yx-order"
+          "id": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method-yx-order"
         }
       ]
     },
@@ -56755,15 +56755,15 @@
       "mappingId": [
         {
           "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.field.rotate-3d-method_arbitrary-axis"
+          "id": "cubism.mapping.v5_3_03.editor_model.field.rotate-3d-method-arbitrary-axis"
         },
         {
           "versions": "5.2.03",
-          "id": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method_arbitrary-axis"
+          "id": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-arbitrary-axis"
         },
         {
           "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method_arbitrary-axis"
+          "id": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method-arbitrary-axis"
         }
       ]
     },

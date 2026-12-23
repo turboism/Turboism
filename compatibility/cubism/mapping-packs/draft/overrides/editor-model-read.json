@@ -23971,7 +23971,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.rotate-3d-extension.class",
-            "runtime": "com.live2d.cubism.doc.model.extension.rotate3d.CRotate3DExtension",
+            "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -23980,7 +23980,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
             },
             "intermediary": ""
           },
@@ -24612,11 +24612,11 @@
             "descriptor": "()V"
           },
           {
-            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.rotate-3d-method_class",
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.rotate-3d-method-class",
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.rotate-3d-method.class",
-            "runtime": "com.live2d.cubism.doc.model.extension.rotate3d.RotationMethod",
+            "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -24625,12 +24625,12 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
             },
             "intermediary": ""
           },
           {
-            "semanticName": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method_xy-order",
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method-xy-order",
             "kind": "field",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.rotate-3d-method.xy-order",
@@ -24649,7 +24649,7 @@
             "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
           },
           {
-            "semanticName": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method_yx-order",
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method-yx-order",
             "kind": "field",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.rotate-3d-method.yx-order",
@@ -24668,7 +24668,7 @@
             "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
           },
           {
-            "semanticName": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method_arbitrary-axis",
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.field.rotate-3d-method-arbitrary-axis",
             "kind": "field",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.rotate-3d-method.arbitrary-axis",
@@ -24691,7 +24691,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.rotate-3d-keyform-filter.class",
-            "runtime": "com.live2d.cubism.doc.model.extension.rotate3d.KeyformFilterKind",
+            "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -24700,7 +24700,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
             },
             "intermediary": ""
           },
@@ -24785,7 +24785,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.param-ctrl-track-source.class",
-            "runtime": "com.live2d.cubism.doc.animation.paramCtrl.track.IParamCtrlSupportedTrackSource",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -24794,7 +24794,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
             },
             "intermediary": ""
           },
@@ -24860,7 +24860,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.param-ctrl-group-set.class",
-            "runtime": "com.live2d.cubism.doc.animation.paramCtrl.paramCtrlGroup.ParamCtrlGroupSet",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -24869,7 +24869,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
             },
             "intermediary": ""
           },
@@ -24935,7 +24935,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.param-ctrl-marker.class",
-            "runtime": "com.live2d.cubism.doc.animation.paramCtrl.paramCtrlMarker.AParamCtrlMarkerSource",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -24944,7 +24944,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
             },
             "intermediary": ""
           },
@@ -25143,7 +25143,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.param-ctrl-single-marker.class",
-            "runtime": "com.live2d.cubism.doc.animation.paramCtrl.paramCtrlMarker.SinglePointParamCtrlMarkerSource",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -25152,7 +25152,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
             },
             "intermediary": ""
           },
@@ -25180,7 +25180,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.param-ctrl-line-marker.class",
-            "runtime": "com.live2d.cubism.doc.animation.paramCtrl.paramCtrlMarker.LineParamCtrlMarkerSource",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -25189,7 +25189,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
             },
             "intermediary": ""
           },
@@ -25350,7 +25350,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.auto-face-deformer-slot.class",
-            "runtime": "com.live2d.cubism.doc.model.deformer.autoface.U",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoface/U",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -25359,7 +25359,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/model/deformer/autoface/U"
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/U"
             },
             "intermediary": ""
           },
@@ -25425,7 +25425,7 @@
             "kind": "class",
             "owner": "editor-model-read",
             "name": "cubism.editor-model.auto-face-motion-slot.class",
-            "runtime": "com.live2d.cubism.doc.model.deformer.autoface.V",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoface/V",
             "profile": "cubism-5.3.02",
             "status": "DRAFT",
             "stability": "experimental",
@@ -25434,7 +25434,7 @@
             "verifiedAt": null,
             "confidence": "high",
             "x.verification": {
-              "internalName": "com/live2d/cubism/doc/model/deformer/autoface/V"
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/V"
             },
             "intermediary": ""
           },
