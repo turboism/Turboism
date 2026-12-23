@@ -65,6 +65,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -1227,7 +1228,9 @@ public final class EditorBackedCubismModelAccess
         @Override
         public void update() {
             current();
+            HostReadEpoch.noteHostWrite();
             resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+            HostReadEpoch.noteHostWrite();
             current();
         }
     }
