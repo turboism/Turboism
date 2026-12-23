@@ -799,10 +799,15 @@ final class BackupPluginTest {
             }
             return null;
         };
+        final java.util.concurrent.CountDownLatch initialOutcomes = new java.util.concurrent.CountDownLatch(4);
+        final var outcomeRegistration = plugin.syncHistory().addListener(initialOutcomes::countDown);
         try {
             applyConfig(context, plugin, autoConfig());
             assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
             plugin.scanOnce();
+            assertTrue(
+                    initialOutcomes.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "all 4 artifacts must record an outcome");
 
             final var snapshot = plugin.syncHistory().snapshot();
             assertEquals(4, snapshot.size(), "all 4 artifacts must record an outcome");
@@ -820,9 +825,18 @@ final class BackupPluginTest {
                             .count());
 
             // Recover server and re-scan: only the failed artifact should be retried.
-            failSecond.set(false);
-            mockRequests.clear();
-            plugin.scanOnce();
+            final java.util.concurrent.CountDownLatch retryOutcome = new java.util.concurrent.CountDownLatch(1);
+            final var retryRegistration = plugin.syncHistory().addListener(retryOutcome::countDown);
+            try {
+                failSecond.set(false);
+                mockRequests.clear();
+                plugin.scanOnce();
+                assertTrue(
+                        retryOutcome.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                        "rolled-back artifact must record a retry outcome");
+            } finally {
+                retryRegistration.close();
+            }
 
             final List<String> retryPuts =
                     mockRequests.stream().filter(r -> r.startsWith("PUT ")).toList();
@@ -835,6 +849,7 @@ final class BackupPluginTest {
                     mockRequests.stream().filter(r -> r.startsWith("MKCOL ")).count(),
                     "rescan must reuse cached collection");
         } finally {
+            outcomeRegistration.close();
             mockRequestHandler = null;
         }
     }
