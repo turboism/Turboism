@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.config.PluginConfigStore;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
@@ -19,21 +20,32 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import dev.turboism.sdk.mcp.McpHttpConnection;
+import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
+import dev.turboism.sdk.plugin.CancellationToken;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.task.PluginTaskScheduler;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.ui.HostViewPanel;
+import dev.turboism.sdk.ui.HostViewPanelHandle;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.appearance.model.DeformerAppearance;
+import dev.turboism.sdk.ui.appearance.model.ParameterAppearance;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -854,6 +866,452 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
     }
 
+    @Test
+    void propagatedCapabilityScopesAllowReturnedChildHandlesForPanelsUserFilesAndTasks() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final HostViewPanel hostViewPanel = stubService(HostViewPanel.class);
+            final HostViewPanelHandle panelHandleObj = stubService(HostViewPanelHandle.class);
+            final UserFileAccessService userFiles = stubService(UserFileAccessService.class);
+            final UserFileHandle userFileHandleObj = stubService(UserFileHandle.class);
+            final PluginTaskScheduler taskScheduler = stubService(PluginTaskScheduler.class);
+            final TaskHandle taskHandleObj = stubService(TaskHandle.class);
+
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            dispatcher.setReturnValue("attach", panelHandleObj);
+            dispatcher.setReturnValue("request", userFileHandleObj);
+            dispatcher.setReturnValue("submit", taskHandleObj);
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .userFiles(userFiles)
+                    .service(HostViewPanel.class, hostViewPanel)
+                    .service(UserFileAccessService.class, userFiles)
+                    .service(PluginTaskScheduler.class, taskScheduler)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(
+                            PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE,
+                            PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                            PermissionIds.TURBOISM_FILE_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long panelServiceHandle = handles.register(OWNER_ID, hostViewPanel, HostViewPanel.class.getName());
+            final long userFilesHandle = handles.register(OWNER_ID, userFiles, UserFileAccessService.class.getName());
+            final long tasksHandle = handles.register(OWNER_ID, taskScheduler, PluginTaskScheduler.class.getName());
+
+            // HostViewPanel.attach -> HostViewPanelHandle.setContent & isVisible
+            final Map<?, ?> panelWire = (Map<?, ?>)
+                    session.handleOverload(HostViewPanel.class.getName(), "attach", panelServiceHandle, List.of());
+            final long panelHandleId = ((Number) panelWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:setContent",
+                    session.handleOverload(
+                            HostViewPanelHandle.class.getName(), "setContent", panelHandleId, List.of()));
+            assertEquals(
+                    "ok:isVisible",
+                    session.handleOverload(HostViewPanelHandle.class.getName(), "isVisible", panelHandleId, List.of()));
+
+            // UserFileAccessService.request -> UserFileHandle.displayName & revoke
+            final Map<?, ?> fileWire = (Map<?, ?>) session.handleOverload(
+                    UserFileAccessService.class.getName(), "request", userFilesHandle, List.of());
+            final long fileHandleId = ((Number) fileWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:displayName",
+                    session.handleOverload(UserFileHandle.class.getName(), "displayName", fileHandleId, List.of()));
+            assertEquals(
+                    "ok:revoke",
+                    session.handleOverload(UserFileHandle.class.getName(), "revoke", fileHandleId, List.of()));
+
+            // PluginTaskScheduler.submit -> TaskHandle.progress & completion
+            final Map<?, ?> taskWire = (Map<?, ?>)
+                    session.handleOverload(PluginTaskScheduler.class.getName(), "submit", tasksHandle, List.of());
+            final long taskHandleId = ((Number) taskWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:progress",
+                    session.handleOverload(TaskHandle.class.getName(), "progress", taskHandleId, List.of()));
+            assertEquals(
+                    "ok:completion",
+                    session.handleOverload(TaskHandle.class.getName(), "completion", taskHandleId, List.of()));
+
+            // Unscoped (forged / directly registered) HostViewPanelHandle without propagated scope must fail closed
+            final long unscopedPanelHandleId =
+                    handles.register(OWNER_ID, panelHandleObj, HostViewPanelHandle.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            HostViewPanelHandle.class.getName(), "setContent", unscopedPanelHandleId, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void directlyConstructedPluginConfigStoreAndValueObjectsEnforceExplicitPolicies() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PluginConfigStore<SampleConfigKey> configStore = new PluginConfigStore<>(
+                    SampleConfigKey.class,
+                    PluginConfigRegistry.unavailable(),
+                    scope,
+                    "sample.properties",
+                    PluginConfigStore.WritePolicy.DEFERRED,
+                    ignored -> {});
+            final McpHttpConnection mcpConn = new McpHttpConnection(URI.create("http://127.0.0.1:8080/mcp"), "2025-03");
+            final McpStdioLaunch mcpLaunch = new McpStdioLaunch(
+                    java.nio.file.Path.of("env").toAbsolutePath().toString(), List.of("python3"));
+            final CancellationToken cancelToken = new CancellationToken() {
+                @Override
+                public boolean isCancellationRequested() {
+                    return false;
+                }
+
+                @Override
+                public void checkCanceled() {}
+            };
+            final ParameterAppearance paramAppearance = ParameterAppearance.unavailable();
+            final DeformerAppearance deformerAppearance = DeformerAppearance.unavailable();
+
+            final long storeHandle = handles.register(OWNER_ID, configStore, PluginConfigStore.class.getName());
+            final long mcpConnHandle = handles.register(OWNER_ID, mcpConn, McpHttpConnection.class.getName());
+            final long mcpLaunchHandle = handles.register(OWNER_ID, mcpLaunch, McpStdioLaunch.class.getName());
+            final long cancelHandle = handles.register(OWNER_ID, cancelToken, CancellationToken.class.getName());
+            final long paramAppHandle =
+                    handles.register(OWNER_ID, paramAppearance, ParameterAppearance.class.getName());
+            final long defAppHandle =
+                    handles.register(OWNER_ID, deformerAppearance, DeformerAppearance.class.getName());
+
+            // Read-only config session: get allowed, put and flush denied; value objects and read appearance allowed
+            final PythonSdkGatewaySession readOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CONFIG_PLUGIN_READ, PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            assertEquals(
+                    "ok:get",
+                    readOnlySession.handleOverload(PluginConfigStore.class.getName(), "get", storeHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            PluginConfigStore.class.getName(), "put", storeHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            PluginConfigStore.class.getName(), "flush", storeHandle, List.of()));
+            assertEquals(
+                    "ok:endpoint",
+                    readOnlySession.handleOverload(
+                            McpHttpConnection.class.getName(), "endpoint", mcpConnHandle, List.of()));
+            assertEquals(
+                    "ok:command",
+                    readOnlySession.handleOverload(
+                            McpStdioLaunch.class.getName(), "command", mcpLaunchHandle, List.of()));
+            assertEquals(
+                    "ok:isCancellationRequested",
+                    readOnlySession.handleOverload(
+                            CancellationToken.class.getName(), "isCancellationRequested", cancelHandle, List.of()));
+            assertEquals(
+                    "ok:visible",
+                    readOnlySession.handleOverload(
+                            ParameterAppearance.class.getName(), "visible", paramAppHandle, List.of()));
+            assertEquals(
+                    "ok:nativeLabelColor",
+                    readOnlySession.handleOverload(
+                            DeformerAppearance.class.getName(), "nativeLabelColor", defAppHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            DeformerAppearance.class.getName(), "setNativeLabelColor", defAppHandle, List.of("red")));
+
+            // Full config + model write session: PluginConfigStore.put and flush succeed
+            final PythonSdkGatewaySession readWriteSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(
+                            PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
+                            PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            assertEquals(
+                    "ok:get",
+                    readWriteSession.handleOverload(PluginConfigStore.class.getName(), "get", storeHandle, List.of()));
+            assertEquals(
+                    "ok:put",
+                    readWriteSession.handleOverload(PluginConfigStore.class.getName(), "put", storeHandle, List.of()));
+            assertEquals(
+                    "ok:flush",
+                    readWriteSession.handleOverload(
+                            PluginConfigStore.class.getName(), "flush", storeHandle, List.of()));
+            assertEquals(
+                    "ok:setNativeLabelColor",
+                    readWriteSession.handleOverload(
+                            DeformerAppearance.class.getName(), "setNativeLabelColor", defAppHandle, List.of("red")));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void readOnlyPropagationBlocksWritesAndTopLevelServicesNeverInheritPermissiveScope() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final MeshEditService meshEdit = stubService(MeshEditService.class);
+            final HostViewPanelHandle childHandleObj = stubService(HostViewPanelHandle.class);
+            final ViewContextMenuRegistry vcmService = stubService(ViewContextMenuRegistry.class);
+            final PluginTaskScheduler taskScheduler = stubService(PluginTaskScheduler.class);
+
+            // Simulate a read-only parent call returning a non-record SDK child handle
+            dispatcher.setReturnValue("snapshot", childHandleObj);
+            // Simulate an unprivileged service returning a top-level service
+            dispatcher.setReturnValue("submit", vcmService);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(MeshEditService.class, meshEdit)
+                    .service(ViewContextMenuRegistry.class, vcmService)
+                    .service(PluginTaskScheduler.class, taskScheduler)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession readOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long meshHandle = handles.register(OWNER_ID, meshEdit, MeshEditService.class.getName());
+            final Map<?, ?> childWire = (Map<?, ?>)
+                    readOnlySession.handleOverload(MeshEditService.class.getName(), "snapshot", meshHandle, List.of());
+            final long childHandleId = ((Number) childWire.get("$h")).longValue();
+
+            // Read method allowed under read-only propagated scope, write method denied
+            assertEquals(
+                    "ok:isVisible",
+                    readOnlySession.handleOverload(
+                            HostViewPanelHandle.class.getName(), "isVisible", childHandleId, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            HostViewPanelHandle.class.getName(), "setContent", childHandleId, List.of()));
+
+            // Top-level service returned from an unprivileged call must NOT inherit permissive scope
+            final long tasksHandle = handles.register(OWNER_ID, taskScheduler, PluginTaskScheduler.class.getName());
+            final Map<?, ?> returnedTopLevelWire = (Map<?, ?>) readOnlySession.handleOverload(
+                    PluginTaskScheduler.class.getName(), "submit", tasksHandle, List.of());
+            final long returnedTopLevelId = ((Number) returnedTopLevelWire.get("$h")).longValue();
+            assertEquals(null, handles.capabilityScopeOf(OWNER_ID, returnedTopLevelId));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            ViewContextMenuRegistry.class.getName(),
+                            "contributeStateButtons",
+                            returnedTopLevelId,
+                            List.of()));
+
+            // Non-SDK arbitrary Object must still fail closed even if registered with a scope
+            final long nonSdkHandle = handles.register(
+                    OWNER_ID, new Object(), Object.class.getName(), HandleCapabilityScope.unprivileged());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            Object.class.getName(), "doAnything", nonSdkHandle, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void asyncCompletionStageAndCallbacksPropagateParentCapabilityScope() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final HostViewPanel hostViewPanel = stubService(HostViewPanel.class);
+            final HostViewPanelHandle asyncPanelHandle = stubService(HostViewPanelHandle.class);
+            final java.util.concurrent.CompletableFuture<HostViewPanelHandle> pending =
+                    new java.util.concurrent.CompletableFuture<>();
+            dispatcher.setReturnValue("attach", pending);
+
+            final java.util.concurrent.atomic.AtomicReference<Object> completedWireValue =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<List<Object>> callbackWireArgs =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(HostViewPanel.class, hostViewPanel)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                    callbackWireArgs.set(wireArgs);
+                }
+
+                @Override
+                public void sendFutureCompleted(
+                        final long futureHandleId,
+                        final boolean ok,
+                        final Object wireValue,
+                        final Map<String, Object> wireError) {
+                    if (ok) {
+                        completedWireValue.set(wireValue);
+                    }
+                }
+            };
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                    handles,
+                    dispatcher,
+                    null,
+                    sender,
+                    Duration.ofSeconds(3));
+
+            // 1. Async CompletionStage completing on a separate thread propagates parent scope
+            final long panelServiceHandle = handles.register(OWNER_ID, hostViewPanel, HostViewPanel.class.getName());
+            session.handleOverload(HostViewPanel.class.getName(), "attach", panelServiceHandle, List.of());
+            final Thread completer = new Thread(() -> pending.complete(asyncPanelHandle));
+            completer.start();
+            completer.join(3000L);
+
+            final Map<?, ?> asyncWire = (Map<?, ?>) completedWireValue.get();
+            final long asyncHandleId = ((Number) asyncWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:setContent",
+                    session.handleOverload(
+                            HostViewPanelHandle.class.getName(), "setContent", asyncHandleId, List.of()));
+
+            // 2. Callback registered during an authorized parent call propagates scope to callback arguments
+            final java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<HostViewPanelHandle>>
+                    capturedCallback = new java.util.concurrent.atomic.AtomicReference<>();
+            final SdkDispatchTable callbackDispatch = new SdkDispatchTable() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public Object invoke(
+                        final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge)
+                        throws Exception {
+                    if (methodId == 1) {
+                        capturedCallback.set(bridge.fromWire(args[0], java.util.function.Consumer.class));
+                        return null;
+                    }
+                    return "ok:setContent";
+                }
+
+                @Override
+                public boolean requiresUiThread(final int methodId) {
+                    return false;
+                }
+
+                @Override
+                public String memberName(final int methodId) {
+                    return methodId == 1 ? "attach" : "setContent";
+                }
+
+                @Override
+                public int resolveMethodId(
+                        final String ownerBinaryName,
+                        final String memberName,
+                        final Object[] args,
+                        final SdkValueBridge bridge) {
+                    return "attach".equals(memberName) ? 1 : 2;
+                }
+
+                @Override
+                public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) {
+                    return null;
+                }
+
+                @Override
+                public Object decodeValueType(
+                        final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge) {
+                    return wirePayload;
+                }
+
+                @Override
+                public Class<?> resolveSdkClass(final String binaryName) {
+                    return Object.class;
+                }
+            };
+
+            final PythonSdkGatewaySession cbSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+                    handles,
+                    callbackDispatch,
+                    null,
+                    sender,
+                    Duration.ofSeconds(3));
+            cbSession.handleOverload(
+                    HostViewPanel.class.getName(), "attach", panelServiceHandle, List.of(Map.of("$cb", 42)));
+            capturedCallback.get().accept(asyncPanelHandle);
+            final Map<?, ?> cbArgWire = (Map<?, ?>) callbackWireArgs.get().get(0);
+            final long cbHandleId = ((Number) cbArgWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:setContent",
+                    cbSession.handleOverload(HostViewPanelHandle.class.getName(), "setContent", cbHandleId, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    private enum SampleConfigKey {
+        ALPHA
+    }
+
     private static PluginContext highPrivilegeContext(
             final DisposableScope scope,
             final MeshEditService meshEdit,
@@ -918,7 +1376,12 @@ final class PythonSdkGatewaySessionPermissionTest {
         private final Map<String, Integer> idsByKey = new LinkedHashMap<>();
         private final Map<Integer, String> memberById = new LinkedHashMap<>();
         private final Map<Integer, Boolean> readOnlyById = new LinkedHashMap<>();
+        private final Map<String, Object> returnValuesByMember = new LinkedHashMap<>();
         private int nextId = 1;
+
+        void setReturnValue(final String member, final Object value) {
+            returnValuesByMember.put(member, value);
+        }
 
         int registerMethod(final String owner, final String member) {
             return registerMethod(owner, member, false);
@@ -940,6 +1403,9 @@ final class PythonSdkGatewaySessionPermissionTest {
                 final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
             final String member = memberById.getOrDefault(methodId, "");
             invocations.add(member);
+            if (returnValuesByMember.containsKey(member)) {
+                return returnValuesByMember.get(member);
+            }
             return "ok:" + member;
         }
 
