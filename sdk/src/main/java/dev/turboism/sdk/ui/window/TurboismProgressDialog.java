@@ -52,10 +52,21 @@ public final class TurboismProgressDialog implements AutoCloseable {
 
     /**
      * Opens the modeless window with a cancellation button, or brings an existing window to the front.
-     * @param cancel cancellation button that also controls the window close action
+     * @param cancelLabel localized cancellation button label
+     * @param onCancel callback invoked on the event thread when cancellation is requested
      */
-    public void show(final JButton cancel) {
-        open(null, Objects.requireNonNull(cancel, "cancel"), false);
+    public void show(final String cancelLabel, final Runnable onCancel) {
+        Objects.requireNonNull(cancelLabel, "cancelLabel");
+        Objects.requireNonNull(onCancel, "onCancel");
+        onEdt(() -> {
+            if (closed.get()) return;
+            final JButton cancelButton = new JButton(cancelLabel);
+            cancelButton.addActionListener(event -> {
+                cancelButton.setEnabled(false);
+                onCancel.run();
+            });
+            open(null, cancelButton, false);
+        });
     }
 
     /**

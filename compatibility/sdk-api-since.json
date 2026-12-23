@@ -665,7 +665,7 @@
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#flush:()V": "0.70.0",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#setIndeterminate:()V": "0.70.19",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#show:(Ljava/awt/Window;)V": "0.70.13",
-    "dev.turboism.sdk.ui.window.TurboismProgressDialog#show:(Ljavax/swing/JButton;)V": "0.70.19",
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog#show:(Ljava/lang/String;Ljava/lang/Runnable;)V": "0.70.19",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#showModal:(Ljava/awt/Window;Ljavax/swing/JButton;)V": "0.70.13"
   }
 }

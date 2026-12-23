@@ -6,7 +6,6 @@ import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import java.awt.GraphicsEnvironment;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.JButton;
 import javax.swing.SwingUtilities;
 
 /**
@@ -32,17 +31,14 @@ final class RuntimeProgressDialog implements ProgressDialogHandle {
                 return;
             }
             if (request.cancellable()) {
-                final JButton cancelButton = new JButton(request.cancelLabel());
-                cancelButton.addActionListener(event -> {
+                dialog.show(request.cancelLabel(), () -> {
                     if (!cancelled.compareAndSet(false, true)) {
                         return;
                     }
-                    cancelButton.setEnabled(false);
                     if (request.onCancel() != null) {
                         request.onCancel().run();
                     }
                 });
-                dialog.show(cancelButton);
             } else {
                 dialog.show();
             }
