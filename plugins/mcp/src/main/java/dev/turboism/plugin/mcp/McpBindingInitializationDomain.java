@@ -83,7 +83,7 @@ final class McpBindingInitializationDomain {
             var expected = snapshots.get(McpDomainSupport.text(args.get("authoringSnapshotId"), 128), session);
             if (!expected.kind().equals(McpDomainSupport.text(args.get("kind"), 64))
                     || !expected.objectId().equals(McpDomainSupport.text(args.get("objectId"), 4096))
-                    || !expected.binding().equals(current.binding())) throw new Stale();
+                    || !expected.binding().equals(current.binding())) throw new McpDomainSupport.Stale();
             var original = expected.nativeSnapshot();
             McpBindingGridSnapshot.initial(original);
             var metadata = metadata(current.model(), expected);
@@ -180,9 +180,9 @@ final class McpBindingInitializationDomain {
                 prepared = plans.get(McpDomainSupport.text(args.get("planId"), 128));
                 if (prepared == null || !prepared.session.equals(key.session)) throw new NoSuchElementException();
             }
-            if (!prepared.expected.binding().equals(current.binding())) throw new Stale();
+            if (!prepared.expected.binding().equals(current.binding())) throw new McpDomainSupport.Stale();
             if (!digest(canonicalTargetNumbers(approvalTarget(prepared)))
-                    .equals(digest(canonicalTargetNumbers(args.get("target"))))) throw new Stale();
+                    .equals(digest(canonicalTargetNumbers(args.get("target"))))) throw new McpDomainSupport.Stale();
             snapshots.get(prepared.expected.snapshotId(), key.session);
             verify(prepared, prepared.expected.nativeSnapshot(), true);
             beforeHash = hash(prepared, prepared.expected.nativeSnapshot());
@@ -234,7 +234,7 @@ final class McpBindingInitializationDomain {
             List<Map<String, Object>> cells = List.of();
             if (tx.successful()) {
                 try {
-                    Object after = tx.value().orElseThrow(Stale::new);
+                    Object after = tx.value().orElseThrow(McpDomainSupport.Stale::new);
                     cells = McpBindingGridSnapshot.verify(prepared.expected.nativeSnapshot(), after, prepared.axes);
                     verify(prepared, after, false);
                     afterHash = hash(prepared, after);
@@ -284,12 +284,13 @@ final class McpBindingInitializationDomain {
         var now = context.get();
         if (exactHistory
                 ? !plan.expected.binding().equals(now.binding())
-                : !McpDomainSupport.sameScope(plan.expected.binding(), now.binding())) throw new Stale();
+                : !McpDomainSupport.sameScope(plan.expected.binding(), now.binding()))
+            throw new McpDomainSupport.Stale();
         if (!expectedNative.equals(nativeSnapshot(now.model(), plan.expected))
                 || !plan.metadata.equals(metadata(now.model(), plan.expected))
                 || !plan.parameters.equals(parameters(now.model()))
                 || !expectedNative.equals(nativeSnapshot(now.model(), plan.expected))
-                || !now.binding().equals(context.get().binding())) throw new Stale();
+                || !now.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }
 
     private static Object nativeSnapshot(CubismModel model, McpAuthoringSnapshotStore.Entry expected) {
@@ -315,7 +316,7 @@ final class McpBindingInitializationDomain {
                         && snapshot.sourceGuid().equals(expected.sourceGuid());
             } else throw new UnsupportedOperationException();
         }
-        if (!identity) throw new Stale();
+        if (!identity) throw new McpDomainSupport.Stale();
         return value;
     }
 
@@ -340,12 +341,7 @@ final class McpBindingInitializationDomain {
         m.put("locked", locked);
         m.put("defaultKeyformLocked", model.defaultKeyformLocked());
         m.put("editLevel", model.editLevel().name());
-        var issuedParent = expected.rows().stream()
-                .filter(r -> "parent_space".equals(r.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
-        if (!Objects.equals(issuedParent.get("parentPartId"), m.get("parentPartId"))
-                || !Objects.equals(issuedParent.get("parentDeformerId"), m.get("parentDeformerId"))) throw new Stale();
+        McpStoredSnapshotVerification.verifyParentSpace(expected, m.get("parentPartId"), m.get("parentDeformerId"));
         return Collections.unmodifiableMap(m);
     }
 
@@ -396,7 +392,7 @@ final class McpBindingInitializationDomain {
             var p = parameters.stream()
                     .filter(r -> id.equals(r.get("id")) && guid.equals(r.get("guid")))
                     .findFirst()
-                    .orElseThrow(Stale::new);
+                    .orElseThrow(McpDomainSupport.Stale::new);
             if (!seen.add(guid)) throw new IllegalArgumentException();
             if (!"NORMAL".equals(p.get("type"))
                     || !Boolean.FALSE.equals(p.get("combined"))
@@ -436,7 +432,7 @@ final class McpBindingInitializationDomain {
     private static Object canonicalTargetNumbers(Object value) {
         if (value instanceof Number n) {
             double raw = n.doubleValue();
-            if (!Double.isFinite(raw)) throw new Stale();
+            if (!Double.isFinite(raw)) throw new McpDomainSupport.Stale();
             return finite(n.floatValue());
         }
         if (value instanceof Map<?, ?> map) {
@@ -498,7 +494,7 @@ final class McpBindingInitializationDomain {
         if (!McpDomainSupport.text(args.get("documentId"), 4096)
                         .equals(current.binding().get("documentId"))
                 || !McpDomainSupport.text(args.get("modelId"), 4096)
-                        .equals(current.binding().get("modelId"))) throw new Stale();
+                        .equals(current.binding().get("modelId"))) throw new McpDomainSupport.Stale();
     }
 
     private static String hash(Plan plan, Object nativeState) {
@@ -541,17 +537,10 @@ final class McpBindingInitializationDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
         if (e instanceof McpBindingGridSnapshot.Budget || e instanceof McpAuthoringProjection.BudgetExceeded)
             return "BUDGET_EXCEEDED";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException
-                || e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_FAILED";
+        if (e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
+        return McpDomainSupport.errorCode(e, "READ_FAILED");
     }
 
     private static float number(Object value) {
@@ -580,6 +569,4 @@ final class McpBindingInitializationDomain {
     private record Key(String session, String id) {}
 
     private record Operation(String fingerprint, Map<String, Object> output) {}
-
-    private static final class Stale extends RuntimeException {}
 }

@@ -267,7 +267,9 @@ final class SubtreeParallelExecutor implements AutoCloseable {
                             runDagAndMeshFrame(workerIndex, -1, slot);
                         }
                     } finally {
-                        slot.activeVisitors.decrementAndGet();
+                        if (slot.activeVisitors.decrementAndGet() == 0L && slot.firstFailure.get() != null) {
+                            LockSupport.unpark(slot.edtThread);
+                        }
                     }
                 }
                 continue;
@@ -289,7 +291,7 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         if (slot.deformerTask != null) {
             runDagPhase(workerIndex, initialDef, slot);
         }
-        if (slot.meshCount > 0 && slot.meshTask != null) {
+        if (slot.firstFailure.get() == null && slot.meshCount > 0 && slot.meshTask != null) {
             runMeshPhase(slot);
         }
     }
@@ -299,7 +301,7 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         final boolean[] dirtyFlags = slot.dirtyDefFlags;
         final int[][] children = slot.deformerChildren;
         final IntRingQueue queue = slot.queue;
-        while (slot.remainingDeformers.get() > 0L) {
+        while (slot.remainingDeformers.get() > 0L && slot.firstFailure.get() == null) {
             if (currentDef < 0) {
                 currentDef = queue.poll();
             }
@@ -314,24 +316,27 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             int nextLocal = -1;
             try {
                 task.accept(currentDef);
-                final int[] kids = children[currentDef];
-                int pushed = 0;
-                for (final int childIdx : kids) {
-                    if (dirtyFlags[childIdx]) {
-                        if (nextLocal < 0) {
-                            nextLocal = childIdx;
-                        } else {
-                            queue.offer(childIdx);
-                            pushed++;
+                if (slot.firstFailure.get() == null) {
+                    final int[] kids = children[currentDef];
+                    int pushed = 0;
+                    for (final int childIdx : kids) {
+                        if (dirtyFlags[childIdx]) {
+                            if (nextLocal < 0) {
+                                nextLocal = childIdx;
+                            } else {
+                                queue.offer(childIdx);
+                                pushed++;
+                            }
                         }
                     }
-                }
-                if (pushed > 0) {
-                    wakeDagOrIdleWorkers(pushed);
+                    if (pushed > 0) {
+                        wakeDagOrIdleWorkers(pushed);
+                    }
                 }
             } catch (Throwable failure) {
+                // @containment-exempt: abortSlot must unblock waiting EDT and workers before rethrowing fatal errors
+                abortSlot(slot, failure);
                 FatalErrors.rethrowIfFatal(failure);
-                slot.firstFailure.compareAndSet(null, failure);
             } finally {
                 final long remaining = slot.remainingDeformers.decrementAndGet();
                 if (remaining == 0L) {
@@ -344,13 +349,19 @@ final class SubtreeParallelExecutor implements AutoCloseable {
 
     private void parkInDagUntilReady(final int workerIndex, final DispatchSlot slot) {
         for (int spin = 0; spin < SPIN_ITERS; spin++) {
-            if (!slot.queue.isEmpty() || slot.remainingDeformers.get() <= 0L || shutdown) {
+            if (!slot.queue.isEmpty()
+                    || slot.remainingDeformers.get() <= 0L
+                    || slot.firstFailure.get() != null
+                    || shutdown) {
                 return;
             }
             Thread.onSpinWait();
         }
         workerDagParked[workerIndex].set(true);
-        if (!slot.queue.isEmpty() || slot.remainingDeformers.get() <= 0L || shutdown) {
+        if (!slot.queue.isEmpty()
+                || slot.remainingDeformers.get() <= 0L
+                || slot.firstFailure.get() != null
+                || shutdown) {
             workerDagParked[workerIndex].set(false);
             return;
         }
@@ -408,7 +419,7 @@ final class SubtreeParallelExecutor implements AutoCloseable {
 
     private void awaitCompletion(final DispatchSlot slot) {
         int spin = 0;
-        while (!slot.isFinished()) {
+        while (!slot.isFinished() || (slot.firstFailure.get() != null && slot.activeVisitors.get() > 0L)) {
             if (spin < SPIN_ITERS) {
                 Thread.onSpinWait();
                 spin++;
@@ -467,6 +478,21 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         if (slot.meshCount <= 0) {
             LockSupport.unpark(slot.edtThread);
         }
+    }
+
+    private void abortSlot(final DispatchSlot slot, final Throwable failure) {
+        slot.firstFailure.compareAndSet(null, failure);
+        slot.remainingDeformers.set(0L);
+        slot.remainingMeshes.set(0L);
+        slot.meshCursor.set(slot.meshCount);
+        if (workers != null) {
+            for (int i = 0; i < workerCount; i++) {
+                if (workerDagParked[i].get()) {
+                    LockSupport.unpark(workers[i]);
+                }
+            }
+        }
+        LockSupport.unpark(slot.edtThread);
     }
 
     private static final class DispatchSlot {

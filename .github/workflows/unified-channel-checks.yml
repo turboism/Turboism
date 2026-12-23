@@ -125,7 +125,7 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Restore Gradle build and SDK reference caches
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/build-cache-1
@@ -176,7 +176,7 @@ jobs:
           git archive HEAD | gzip > artifacts/source.tar.gz
           git bundle create artifacts/history.bundle HEAD --tags
           git rev-parse HEAD > artifacts/commit.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && github.event_name != 'pull_request'
         with:
           name: unified-channel-source
@@ -205,7 +205,7 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Restore Gradle build and SDK reference caches
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/build-cache-1
@@ -248,7 +248,7 @@ jobs:
           cp build/qa-manifest.json build/qa-identity.json artifacts/ 2>/dev/null || true
           find build -path '*/test-results/*' -name '*.xml' -print0 | tar --null -T - -czf artifacts/junit-results.tar.gz
           git rev-parse HEAD > artifacts/commit.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: channel-package-${{ matrix.channel }}

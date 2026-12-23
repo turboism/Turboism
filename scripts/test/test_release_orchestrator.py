@@ -382,6 +382,70 @@ class CandidateBuilderTest(unittest.TestCase):
             )
         framework.assert_called_once_with(repo.resolve(), dist.resolve(), "0.42.0")
 
+    def _init_repo_without_changelog_entry(self, directory: Path, version: str = "0.70.18") -> Path:
+        repo = directory / "repo"
+        (repo / "gradle").mkdir(parents=True)
+        (repo / "docs" / "en").mkdir(parents=True)
+        (repo / "packaging").mkdir(parents=True)
+        (repo / "gradle" / "common-java.gradle.kts").write_text(
+            f'rootProject.extra["turboismFrameworkVersion"] = "{version}"\n',
+            encoding="utf-8",
+        )
+        (repo / "docs" / "en" / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## [0.70.17] - 2026-09-01\n\n### Added\n- Earlier release\n",
+            encoding="utf-8",
+        )
+        (repo / "packaging" / "market-plugins.json").write_text('{"plugins": []}\n', encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(
+            [
+                "git", "-C", str(repo),
+                "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "-qm", "fixture",
+            ],
+            check=True,
+        )
+        return repo
+
+    @mock.patch("turboism_release.candidate.plugin_candidates")
+    def test_plugin_only_candidate_succeeds_without_framework_changelog_entry(self, plugins):
+        plugins.return_value = {"policySha256": HASH_B, "candidates": []}
+        with tempfile.TemporaryDirectory() as directory:
+            repo = self._init_repo_without_changelog_entry(Path(directory))
+            doc = candidate_builder.build_candidate(
+                repo, dist=None, market_dir=None, require_tag=False
+            )
+            validated = contracts.validate_document(doc, "candidate")
+            self.assertFalse(validated["framework"]["eligible"])
+            self.assertEqual(validated["framework"]["version"], "0.70.18")
+            self.assertIsNone(validated["framework"]["changelog"])
+
+    @mock.patch("turboism_release.candidate.plugin_candidates")
+    def test_framework_candidate_still_fails_when_changelog_section_is_missing(self, plugins):
+        plugins.return_value = {"policySha256": HASH_B, "candidates": []}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo = self._init_repo_without_changelog_entry(root)
+            dist = root / "dist"
+            dist.mkdir()
+            with self.assertRaisesRegex(contracts.ReleaseError, "CHANGELOG.md must contain exactly one"):
+                candidate_builder.build_candidate(
+                    repo, dist=dist, market_dir=None, require_tag=False
+                )
+            subprocess.run(
+                [
+                    "git", "-C", str(repo),
+                    "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "tag", "-a", "v0.70.18", "-m", "v0.70.18",
+                ],
+                check=True,
+            )
+            with self.assertRaisesRegex(contracts.ReleaseError, "CHANGELOG.md must contain exactly one"):
+                candidate_builder.build_candidate(
+                    repo, dist=None, market_dir=None, require_tag=True
+                )
+
 
 class ManifestScriptTest(unittest.TestCase):
     @classmethod

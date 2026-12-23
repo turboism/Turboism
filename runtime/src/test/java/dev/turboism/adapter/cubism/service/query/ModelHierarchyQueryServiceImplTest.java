@@ -142,6 +142,154 @@ class ModelHierarchyQueryServiceImplTest {
         assertTrue(service.childrenOf(new ModelObjectId("deformer-root")).isEmpty());
     }
 
+    @Test
+    void parentedAndUnparentedArtMeshesResolveExpectedParentsAndRootChildren() throws CubismServiceException {
+        final HostSnapshotSource.HostArtMesh parentedMesh =
+                new HostSnapshotSource.HostArtMesh("mesh-parented", "Parented Mesh", Optional.empty(), true, true);
+        final HostSnapshotSource.HostArtMesh unparentedMesh =
+                new HostSnapshotSource.HostArtMesh("mesh-orphan", "Orphan Mesh", Optional.empty(), true, true);
+        final RecordingHostSnapshotSource source = RecordingHostSnapshotSource.builder()
+                .model(new HostSnapshotSource.HostModel(
+                        "model-1",
+                        "Model",
+                        List.of(PARAMETER),
+                        List.of(parentedMesh, unparentedMesh),
+                        List.of(new HostSnapshotSource.HostDeformer(
+                                "deformer-root",
+                                "Root",
+                                DeformerType.ROOT,
+                                Optional.empty(),
+                                List.of("mesh-parented")))))
+                .hostPresent(true)
+                .build();
+        final ModelHierarchyQueryServiceImpl service = serviceWith(
+                source,
+                new ArrayList<>(),
+                List.of(
+                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        permission(CubismFacadeImpl.MESH_READ_PERMISSION)));
+
+        final ModelHierarchy hierarchy = service.currentHierarchy().orElseThrow();
+
+        assertEquals(
+                List.of(
+                        new ModelObjectId("param-angle-x"),
+                        new ModelObjectId("deformer-root"),
+                        new ModelObjectId("mesh-orphan")),
+                hierarchy.rootNode().childIds());
+        assertEquals(
+                Optional.of(new ModelObjectId("deformer-root")),
+                service.findNode(new ModelObjectId("mesh-parented"))
+                        .orElseThrow()
+                        .parentId());
+        assertEquals(
+                Optional.of(new ModelObjectId("model-1")),
+                service.findNode(new ModelObjectId("mesh-orphan")).orElseThrow().parentId());
+        assertEquals(
+                List.of(new ModelObjectId("mesh-parented")),
+                service.childrenOf(new ModelObjectId("deformer-root")).stream()
+                        .map(HierarchyNode::id)
+                        .toList());
+    }
+
+    @Test
+    void duplicateArtMeshChildReferencesAcrossDeformersKeepFirstParentByDeformerOrder() throws CubismServiceException {
+        final HostSnapshotSource.HostArtMesh sharedMesh =
+                new HostSnapshotSource.HostArtMesh("mesh-shared", "Shared Mesh", Optional.empty(), true, true);
+        final RecordingHostSnapshotSource source = RecordingHostSnapshotSource.builder()
+                .model(new HostSnapshotSource.HostModel(
+                        "model-1",
+                        "Model",
+                        List.of(PARAMETER),
+                        List.of(sharedMesh),
+                        List.of(
+                                new HostSnapshotSource.HostDeformer(
+                                        "deformer-first",
+                                        "First",
+                                        DeformerType.WARP,
+                                        Optional.empty(),
+                                        List.of("mesh-shared")),
+                                new HostSnapshotSource.HostDeformer(
+                                        "deformer-second",
+                                        "Second",
+                                        DeformerType.WARP,
+                                        Optional.empty(),
+                                        List.of("mesh-shared")))))
+                .hostPresent(true)
+                .build();
+        final ModelHierarchyQueryServiceImpl service = serviceWith(
+                source,
+                new ArrayList<>(),
+                List.of(
+                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        permission(CubismFacadeImpl.MESH_READ_PERMISSION)));
+
+        final ModelHierarchy hierarchy = service.currentHierarchy().orElseThrow();
+
+        assertEquals(
+                List.of(
+                        new ModelObjectId("param-angle-x"),
+                        new ModelObjectId("deformer-first"),
+                        new ModelObjectId("deformer-second")),
+                hierarchy.rootNode().childIds());
+        assertEquals(
+                Optional.of(new ModelObjectId("deformer-first")),
+                service.findNode(new ModelObjectId("mesh-shared")).orElseThrow().parentId());
+    }
+
+    @Test
+    void deniedMeshReadFiltersBothParentedAndUnparentedArtMeshes() throws CubismServiceException {
+        final HostSnapshotSource.HostArtMesh parentedMesh =
+                new HostSnapshotSource.HostArtMesh("mesh-parented", "Parented Mesh", Optional.empty(), true, true);
+        final HostSnapshotSource.HostArtMesh unparentedMesh =
+                new HostSnapshotSource.HostArtMesh("mesh-orphan", "Orphan Mesh", Optional.empty(), true, true);
+        final RecordingHostSnapshotSource source = RecordingHostSnapshotSource.builder()
+                .model(new HostSnapshotSource.HostModel(
+                        "model-1",
+                        "Model",
+                        List.of(PARAMETER),
+                        List.of(parentedMesh, unparentedMesh),
+                        List.of(new HostSnapshotSource.HostDeformer(
+                                "deformer-root",
+                                "Root",
+                                DeformerType.ROOT,
+                                Optional.empty(),
+                                List.of("mesh-parented")))))
+                .hostPresent(true)
+                .build();
+        final ModelHierarchyQueryServiceImpl service =
+                serviceWith(source, new ArrayList<>(), List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)));
+
+        final ModelHierarchy hierarchy = service.currentHierarchy().orElseThrow();
+
+        assertEquals(
+                List.of(new ModelObjectId("param-angle-x"), new ModelObjectId("deformer-root")),
+                hierarchy.rootNode().childIds());
+        assertTrue(service.findNode(new ModelObjectId("mesh-parented")).isEmpty());
+        assertTrue(service.findNode(new ModelObjectId("mesh-orphan")).isEmpty());
+        assertTrue(service.childrenOf(new ModelObjectId("deformer-root")).isEmpty());
+    }
+
+    @Test
+    void duplicateUnparentedArtMeshThrowsInvalidSnapshot() {
+        final HostSnapshotSource.HostArtMesh duplicateMesh =
+                new HostSnapshotSource.HostArtMesh("mesh-dup", "Dup Mesh", Optional.empty(), true, true);
+        final RecordingHostSnapshotSource source = RecordingHostSnapshotSource.builder()
+                .model(new HostSnapshotSource.HostModel(
+                        "model-1", "Model", List.of(PARAMETER), List.of(duplicateMesh, duplicateMesh), List.of()))
+                .hostPresent(true)
+                .build();
+        final ModelHierarchyQueryServiceImpl service = serviceWith(
+                source,
+                new ArrayList<>(),
+                List.of(
+                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        permission(CubismFacadeImpl.MESH_READ_PERMISSION)));
+
+        final CubismServiceException error = assertThrows(CubismServiceException.class, service::currentHierarchy);
+        assertEquals(ServiceError.INVALID_SNAPSHOT, error.code());
+    }
+
     private static ModelHierarchyQueryServiceImpl serviceWith(
             final HostSnapshotSource source,
             final List<CubismFacadeAuditEvent> auditEvents,
