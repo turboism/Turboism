@@ -28,6 +28,7 @@ import javax.swing.SwingUtilities;
 final class AcpTitleBar extends JPanel {
     private static final int EDGE = 5;
     private static final int CORNER = 12;
+    private static final int RESIZE_GRIP = 12;
     static final int HEIGHT = 46;
     static final int CONTROL = 34;
     private static final int GAP = 8;
@@ -91,7 +92,8 @@ final class AcpTitleBar extends JPanel {
         projectLabel.setForeground(hasActiveProject ? AcpChatTheme.ink() : AcpChatTheme.secondaryInk());
     }
 
-    void install(final JFrame frame, final JPanel content, final Component... extraDragTargets) {
+    void install(final JFrame frame, final JPanel content, final Component outer, final Component... extraDragTargets) {
+        frame.setMaximizedBounds(AcpWindowBounds.workArea(frame.getGraphicsConfiguration()));
         minimize.addActionListener(event -> frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED));
         maximize.addActionListener(event -> toggle(frame));
         close.addActionListener(event -> frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING)));
@@ -108,14 +110,24 @@ final class AcpTitleBar extends JPanel {
         }
         final MouseAdapter resize = new Resize(frame);
         content.setBorder(BorderFactory.createEmptyBorder(EDGE, EDGE, EDGE, EDGE));
-        content.addMouseListener(resize);
-        content.addMouseMotionListener(resize);
+        installResize(content, resize);
+        if (outer != null) {
+            installResize(outer, resize);
+        }
         frame.addWindowStateListener(event -> {
             final boolean full = maximized(frame);
             maximize.setIcon(full ? Glyph.RESTORE : Glyph.MAXIMIZE);
             label(maximize, localization.text(full ? RESTORE : Glyph.MAXIMIZE.key));
             content.setCursor(Cursor.getDefaultCursor());
+            if (outer != null) {
+                outer.setCursor(Cursor.getDefaultCursor());
+            }
         });
+    }
+
+    private static void installResize(final Component target, final MouseAdapter resize) {
+        target.addMouseListener(resize);
+        target.addMouseMotionListener(resize);
     }
 
     static JPanel dialogHeader(final JDialog dialog, final PluginLocalization language) {
@@ -157,8 +169,14 @@ final class AcpTitleBar extends JPanel {
         return (frame.getExtendedState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
     }
 
-    private static void toggle(final JFrame frame) {
-        frame.setExtendedState(maximized(frame) ? Frame.NORMAL : Frame.MAXIMIZED_BOTH);
+    /** Keeps native maximize and restore behavior while confining the frame to the work area. */
+    static void toggle(final JFrame frame) {
+        if (maximized(frame)) {
+            frame.setExtendedState(Frame.NORMAL);
+            return;
+        }
+        frame.setMaximizedBounds(AcpWindowBounds.workArea(frame.getGraphicsConfiguration()));
+        frame.setExtendedState(Frame.MAXIMIZED_BOTH);
     }
 
     private enum Glyph implements Icon {
@@ -243,7 +261,11 @@ final class AcpTitleBar extends JPanel {
 
         @Override
         public void mouseReleased(final MouseEvent event) {
+            final boolean dragged = offset != null;
             offset = null;
+            if (dragged && frame instanceof JFrame owner && !maximized(owner)) {
+                owner.setMaximizedBounds(AcpWindowBounds.workArea(owner.getGraphicsConfiguration()));
+            }
         }
     }
 
@@ -263,7 +285,8 @@ final class AcpTitleBar extends JPanel {
             final int y = event.getY();
             final int right = event.getComponent().getWidth() - x;
             final int bottom = event.getComponent().getHeight() - y;
-            if (x >= EDGE && right > EDGE && y >= EDGE && bottom > EDGE) return Cursor.DEFAULT_CURSOR;
+            if (x >= RESIZE_GRIP && right > RESIZE_GRIP && y >= RESIZE_GRIP && bottom > RESIZE_GRIP)
+                return Cursor.DEFAULT_CURSOR;
             if (y < CORNER)
                 return x < CORNER
                         ? Cursor.NW_RESIZE_CURSOR
@@ -272,7 +295,7 @@ final class AcpTitleBar extends JPanel {
                 return x < CORNER
                         ? Cursor.SW_RESIZE_CURSOR
                         : right <= CORNER ? Cursor.SE_RESIZE_CURSOR : Cursor.S_RESIZE_CURSOR;
-            return x < EDGE ? Cursor.W_RESIZE_CURSOR : Cursor.E_RESIZE_CURSOR;
+            return x < RESIZE_GRIP ? Cursor.W_RESIZE_CURSOR : Cursor.E_RESIZE_CURSOR;
         }
 
         @Override

@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
 
 /** Run with xvfb-run when no desktop display is available. */
 final class AcpChatWindowRenderingTest {
+    private static final int DRAG_SCREEN_OFFSET = 1000;
+
     @Test
     void resizingFromTopLeftKeepsOppositeCornerAtMinimumSize() {
         final var bounds = new java.awt.Rectangle(-1200, 60, 1040, 720);
@@ -36,6 +38,69 @@ final class AcpChatWindowRenderingTest {
         assertEquals(
                 new java.awt.Rectangle(-1060, 140, 900, 640),
                 AcpTitleBar.resized(bounds, minimum, java.awt.Cursor.NW_RESIZE_CURSOR, 320, 150));
+    }
+
+    @Test
+    void workAreaExcludesWindowsTaskbarInsets() {
+        final var screen = new java.awt.Rectangle(0, 0, 2560, 1440);
+        assertEquals(
+                new java.awt.Rectangle(0, 0, 2560, 1392),
+                AcpWindowBounds.workArea(screen, new java.awt.Insets(0, 0, 48, 0)));
+        assertEquals(
+                new java.awt.Rectangle(60, 24, 1860, 1016),
+                AcpWindowBounds.workArea(new java.awt.Rectangle(0, 0, 1920, 1080), new java.awt.Insets(24, 60, 40, 0)));
+    }
+
+    @Test
+    void maximizeConfinesFrameToScreenWorkArea() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "");
+            try {
+                final var frame = window.agentFrameForTest();
+                final java.awt.Rectangle workArea = AcpWindowBounds.workArea(frame.getGraphicsConfiguration());
+                AcpTitleBar.toggle(frame);
+                assertEquals(workArea, frame.getMaximizedBounds());
+                if (java.awt.Toolkit.getDefaultToolkit().isFrameStateSupported(java.awt.Frame.MAXIMIZED_BOTH)) {
+                    assertTrue((frame.getExtendedState() & java.awt.Frame.MAXIMIZED_BOTH)
+                            == java.awt.Frame.MAXIMIZED_BOTH);
+                    AcpTitleBar.toggle(frame);
+                    assertEquals(java.awt.Frame.NORMAL, frame.getExtendedState());
+                }
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void draggingOuterShadowAndContentBordersResizesWindow() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "");
+            try {
+                final javax.swing.JFrame frame = window.agentFrameForTest();
+                final java.awt.Component shell = frame.getContentPane();
+                final java.awt.Component content = ((java.awt.Container) shell).getComponent(0);
+                final java.awt.Rectangle start = frame.getBounds();
+
+                moveMouse(shell, shell.getWidth() - 2, shell.getHeight() / 2);
+                assertEquals(java.awt.Cursor.E_RESIZE_CURSOR, shell.getCursor().getType());
+                dragMouse(shell, shell.getWidth() - 2, shell.getHeight() / 2, 40, 0);
+                assertEquals(start.width + 40, frame.getWidth());
+
+                final java.awt.Rectangle widened = frame.getBounds();
+                moveMouse(content, 1, 1);
+                assertEquals(
+                        java.awt.Cursor.NW_RESIZE_CURSOR, content.getCursor().getType());
+                dragMouse(content, 1, 1, -30, -20);
+                assertEquals(
+                        new java.awt.Rectangle(widened.x - 30, widened.y - 20, widened.width + 30, widened.height + 20),
+                        frame.getBounds());
+            } finally {
+                window.dispose();
+            }
+        });
     }
 
     @Test
@@ -2069,6 +2134,55 @@ final class AcpChatWindowRenderingTest {
                 window.dispose();
             }
         });
+    }
+
+    private static void moveMouse(final java.awt.Component target, final int x, final int y) {
+        target.dispatchEvent(mouseEvent(target, java.awt.event.MouseEvent.MOUSE_MOVED, x, y, x, y));
+    }
+
+    private static void dragMouse(
+            final java.awt.Component target, final int x, final int y, final int dx, final int dy) {
+        final int screenX = x + DRAG_SCREEN_OFFSET;
+        final int screenY = y + DRAG_SCREEN_OFFSET;
+        target.dispatchEvent(mouseEvent(target, java.awt.event.MouseEvent.MOUSE_PRESSED, x, y, screenX, screenY));
+        target.dispatchEvent(mouseEvent(
+                target, java.awt.event.MouseEvent.MOUSE_DRAGGED, x + dx, y + dy, screenX + dx, screenY + dy));
+        target.dispatchEvent(mouseEvent(
+                target, java.awt.event.MouseEvent.MOUSE_RELEASED, x + dx, y + dy, screenX + dx, screenY + dy));
+    }
+
+    private static java.awt.event.MouseEvent mouseEvent(
+            final java.awt.Component source,
+            final int id,
+            final int x,
+            final int y,
+            final int screenX,
+            final int screenY) {
+        return new java.awt.event.MouseEvent(
+                source,
+                id,
+                System.currentTimeMillis(),
+                id == java.awt.event.MouseEvent.MOUSE_RELEASED ? 0 : java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                x,
+                y,
+                1,
+                false,
+                java.awt.event.MouseEvent.BUTTON1) {
+            @Override
+            public int getXOnScreen() {
+                return screenX;
+            }
+
+            @Override
+            public int getYOnScreen() {
+                return screenY;
+            }
+
+            @Override
+            public java.awt.Point getLocationOnScreen() {
+                return new java.awt.Point(screenX, screenY);
+            }
+        };
     }
 
     private static <T> T component(final AcpChatWindow window, final String name, final Class<T> type) {
