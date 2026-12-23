@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -122,8 +121,8 @@ final class AnimationBakingCompositionTest {
             assertEquals(1, anim.matchesFor(GRAPH_OWNER));
             assertEquals(1, anim.matchesFor(GROUP_OWNER));
 
-            // 3. Downstream: AnimationBakingTransformer weaves all 7 owners — receiving upstream composed
-            // bytes for the 4 shared classes and official bytes for the 3 baking-only classes.
+            // 3. Downstream: AnimationBakingTransformer weaves all 5 verified owners — receiving upstream composed
+            // bytes for the 4 shared classes and official bytes for the baking-only command dispatcher.
             final Map<String, byte[]> bakingInput = new LinkedHashMap<>();
             for (final String owner : bakingTarget.rewrittenOwners()) {
                 bakingInput.put(owner, official.get(owner));
@@ -145,7 +144,8 @@ final class AnimationBakingCompositionTest {
 
             assertNull(baking.failure(), "baking transformer must record no failure for " + version);
             assertEquals(AnimationBakingTransformer.Outcome.PATCHED, baking.outcome());
-            assertEquals(7, baking.transformedClasses());
+            assertEquals(5, baking.transformedClasses());
+            assertEquals(6, baking.expectedTotalSites());
             assertEquals(baking.expectedTotalSites(), baking.transformedSites());
         }
 
@@ -177,7 +177,8 @@ final class AnimationBakingCompositionTest {
             assertEquals(1, bakingOnly.matchesFor(owner));
         }
         assertNull(bakingOnly.failure());
-        assertEquals(7, bakingOnly.transformedClasses());
+        assertEquals(5, bakingOnly.transformedClasses());
+        assertEquals(6, bakingOnly.expectedTotalSites());
         assertEquals(bakingOnly.expectedTotalSites(), bakingOnly.transformedSites());
 
         // Case B: Upstream transformers alone against unmodified official bytes.
@@ -194,7 +195,7 @@ final class AnimationBakingCompositionTest {
     }
 
     @Test
-    void expectsRewriteSkipsOptionalOwnersWithoutEligibleMethods() throws Exception {
+    void allFiveVerifiedOwnersExpectRewritesWithSixTotalSites() throws Exception {
         final String version = "5.3.04";
         final AnimationAccelerationTarget animTarget =
                 AnimationAccelerationTarget.forReviewedVersion(version).orElseThrow();
@@ -205,38 +206,20 @@ final class AnimationBakingCompositionTest {
         final ProtectionDomain domain = domainFor(fakeArtifact);
         final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {};
         final Map<String, byte[]> official = buildSyntheticOfficialClasses(animTarget, bakingTarget);
-        official.put(
-                AnimationBakingTarget.SCENE_INSTANCE_OWNER,
-                emptyClassBytes(AnimationBakingTarget.SCENE_INSTANCE_OWNER));
-        official.put(
-                AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER,
-                emptyClassBytes(AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER));
 
         final AnimationBakingTransformer baking = new AnimationBakingTransformer(
                 loader, fakeArtifact, subset(official, bakingTarget.rewrittenOwners()), bakingTarget);
-        assertFalse(baking.expectsRewriteFor(AnimationBakingTarget.SCENE_INSTANCE_OWNER));
-        assertFalse(baking.expectsRewriteFor(AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER));
+        assertEquals(5, bakingTarget.rewrittenOwners().size());
         assertEquals(6, baking.expectedTotalSites());
 
-        int wovenOwners = 0;
         for (final String owner : bakingTarget.rewrittenOwners()) {
-            if (!baking.expectsRewriteFor(owner)) {
-                continue;
-            }
+            assertTrue(baking.expectsRewriteFor(owner), "expected rewrite for verified owner " + owner);
             assertNotNull(baking.transform(null, loader, owner, null, domain, official.get(owner)), owner);
             assertEquals(1, baking.matchesFor(owner), owner);
-            wovenOwners++;
         }
-        assertEquals(5, wovenOwners);
         assertNull(baking.failure());
+        assertEquals(5, baking.transformedClasses());
         assertEquals(baking.expectedTotalSites(), baking.transformedSites());
-    }
-
-    private static byte[] emptyClassBytes(final String owner) {
-        final ClassWriter writer = new ClassWriter(0);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
-        writer.visitEnd();
-        return writer.toByteArray();
     }
 
     @Test
@@ -495,12 +478,10 @@ final class AnimationBakingCompositionTest {
         // Shared 4: CMvTrack_Group_Instance (AnimationAcceleration + AnimationBaking)
         classes.put(GROUP_OWNER, buildTrackGroupInstance(animTarget));
 
-        // Baking-only owners (3)
+        // Baking-only owner (1)
         classes.put(
                 AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER,
                 buildAppCtrlCommands(bakingTarget.bakePhysicsMethod(), bakingTarget.bakeMotionSyncMethod()));
-        classes.put(AnimationBakingTarget.SCENE_INSTANCE_OWNER, buildSceneInstance(bakingTarget.sceneBakeMethod()));
-        classes.put(AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER, buildTrackModelInstance());
 
         // EditDragResponsiveness non-shared owners (6)
         classes.put(EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER, buildMouseListener());
@@ -810,40 +791,6 @@ final class AnimationBakingCompositionTest {
         return cw.toByteArray();
     }
 
-    private static byte[] buildSceneInstance(final String sceneBakeMethod) {
-        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        cw.visit(
-                Opcodes.V17,
-                Opcodes.ACC_PUBLIC,
-                AnimationBakingTarget.SCENE_INSTANCE_OWNER,
-                null,
-                "java/lang/Object",
-                null);
-        emitDefaultCtor(cw);
-        emitEmptyVoidMethod(cw, sceneBakeMethod, "()V");
-        cw.visitEnd();
-        return cw.toByteArray();
-    }
-
-    private static byte[] buildTrackModelInstance() {
-        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        cw.visit(
-                Opcodes.V17,
-                Opcodes.ACC_PUBLIC,
-                AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER,
-                null,
-                "java/lang/Object",
-                null);
-        emitDefaultCtor(cw);
-        emitObjectReturningMethod(
-                cw, AnimationBakingTarget.FIND_PARAMETER_TRACK_METHOD, "(Ljava/lang/Object;)Ljava/lang/Object;");
-        emitObjectReturningMethod(
-                cw, AnimationBakingTarget.FIND_CURVE_BUILDER_METHOD, "(Ljava/lang/Object;)Ljava/lang/Object;");
-        emitEmptyVoidMethod(cw, AnimationBakingTarget.APPLY_PARAMETER_VALUES_METHOD, "([F)V");
-        cw.visitEnd();
-        return cw.toByteArray();
-    }
-
     private static byte[] buildMouseListener() {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(
@@ -1012,15 +959,6 @@ final class AnimationBakingCompositionTest {
         final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
         mv.visitCode();
         mv.visitInsn(Opcodes.RETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    private static void emitObjectReturningMethod(final ClassWriter cw, final String name, final String descriptor) {
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
-        mv.visitCode();
-        mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitInsn(Opcodes.ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
     }
