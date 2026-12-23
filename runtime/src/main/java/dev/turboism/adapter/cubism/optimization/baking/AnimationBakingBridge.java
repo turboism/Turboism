@@ -15,7 +15,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -59,21 +58,6 @@ public final class AnimationBakingBridge {
     /** Slot key for UI repaint suppression: {@code Predicate<Object>}. */
     public static final String SLOT_SUPPRESS_REPAINT = "turboism.animationBaking.slot.suppressRepaint";
 
-    /** Slot key for dirty-parameter check: {@code Function<Object, Object>} returning {@code int[]} or {@code null}. */
-    public static final String SLOT_DIRTY_PARAMS = "turboism.animationBaking.slot.dirtyParams";
-
-    /** Slot key for cached parameter-to-track lookup: {@code BiFunction<Object, Object, Object>}. */
-    public static final String SLOT_LOOKUP_TRACK = "turboism.animationBaking.slot.lookupTrack";
-
-    /** Slot key for cached curve-builder lookup: {@code BiFunction<Object, Object, Object>}. */
-    public static final String SLOT_LOOKUP_CURVE = "turboism.animationBaking.slot.lookupCurve";
-
-    /** Slot key for storing a parameter-to-track cache entry: {@code Consumer<Object>} with {@code Object[]{scope, key, value}}. */
-    public static final String SLOT_STORE_TRACK = "turboism.animationBaking.slot.storeTrack";
-
-    /** Slot key for storing a curve-builder cache entry: {@code Consumer<Object>} with {@code Object[]{scope, key, value}}. */
-    public static final String SLOT_STORE_CURVE = "turboism.animationBaking.slot.storeCurve";
-
     /** Slot key for recording form-animation or structural invalidation: {@code Consumer<Object>}. */
     public static final String SLOT_INVALIDATE_STRUCTURE = "turboism.animationBaking.slot.invalidateStructure";
 
@@ -89,12 +73,14 @@ public final class AnimationBakingBridge {
         private final long id;
         private final BakeKind kind;
         private final Object context;
+        private final boolean active;
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
-        private SessionToken(final long id, final BakeKind kind, final Object context) {
+        private SessionToken(final long id, final BakeKind kind, final Object context, final boolean active) {
             this.id = id;
             this.kind = kind;
             this.context = context;
+            this.active = active;
         }
 
         /** Unique monotonic identifier of this session entry. */
@@ -160,11 +146,6 @@ public final class AnimationBakingBridge {
         properties.put(SLOT_ENTER_SESSION, (Function<Object, Object>) AnimationBakingBridge::enterFromSlot);
         properties.put(SLOT_EXIT_SESSION, (Consumer<Object>) AnimationBakingBridge::exitBakeSession);
         properties.put(SLOT_SUPPRESS_REPAINT, (Predicate<Object>) AnimationBakingBridge::shouldSuppressRepaint);
-        properties.put(SLOT_DIRTY_PARAMS, (Function<Object, Object>) AnimationBakingBridge::computeDirtyFromSlot);
-        properties.put(SLOT_LOOKUP_TRACK, (BiFunction<Object, Object, Object>) AnimationBakingBridge::lookupTrack);
-        properties.put(SLOT_LOOKUP_CURVE, (BiFunction<Object, Object, Object>) AnimationBakingBridge::lookupCurve);
-        properties.put(SLOT_STORE_TRACK, (Consumer<Object>) AnimationBakingBridge::storeTrackFromSlot);
-        properties.put(SLOT_STORE_CURVE, (Consumer<Object>) AnimationBakingBridge::storeCurveFromSlot);
         properties.put(SLOT_INVALIDATE_STRUCTURE, (Consumer<Object>) AnimationBakingBridge::invalidateStructuralState);
         properties.put(ACTIVE_PROPERTY, Boolean.TRUE.toString());
         PUBLISHED.set(true);
@@ -177,11 +158,6 @@ public final class AnimationBakingBridge {
         properties.remove(SLOT_ENTER_SESSION);
         properties.remove(SLOT_EXIT_SESSION);
         properties.remove(SLOT_SUPPRESS_REPAINT);
-        properties.remove(SLOT_DIRTY_PARAMS);
-        properties.remove(SLOT_LOOKUP_TRACK);
-        properties.remove(SLOT_LOOKUP_CURVE);
-        properties.remove(SLOT_STORE_TRACK);
-        properties.remove(SLOT_STORE_CURVE);
         properties.remove(SLOT_INVALIDATE_STRUCTURE);
         properties.remove(ACTIVE_PROPERTY);
         resetSessionState(false);
@@ -239,10 +215,10 @@ public final class AnimationBakingBridge {
      */
     public static SessionToken enterBakeSession(final Object context, final BakeKind kind) {
         Objects.requireNonNull(kind, "kind");
-        final SessionToken token = new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context);
         if (!isEnabled()) {
-            return token;
+            return new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context, false);
         }
+        final SessionToken token = new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context, true);
         ACTIVE_DEPTH.incrementAndGet();
         SESSIONS_ENTERED.incrementAndGet();
         return token;
@@ -258,7 +234,7 @@ public final class AnimationBakingBridge {
         if (!(tokenObject instanceof SessionToken token)) {
             return;
         }
-        if (!token.markClosed()) {
+        if (!token.active || !token.markClosed()) {
             return;
         }
         SESSIONS_EXITED.incrementAndGet();
@@ -588,86 +564,6 @@ public final class AnimationBakingBridge {
             FatalErrors.rethrowIfFatal(failure);
             BRIDGE_FAILURES.incrementAndGet();
             return null;
-        }
-    }
-
-    private static Object computeDirtyFromSlot(final Object payload) {
-        if (!(payload instanceof Object[] args) || args.length < 4) {
-            return null;
-        }
-        final Object modelKey = args[0];
-        final long structuralVersion = args[2] instanceof Number n ? n.longValue() : 0L;
-        final boolean formAnimationActive = args[3] instanceof Boolean b && b;
-        if (args[1] instanceof double[] doubles) {
-            return computeDirtyParameters(modelKey, doubles, structuralVersion, formAnimationActive);
-        }
-        if (args[1] instanceof float[] floats) {
-            return computeDirtyFloatParameters(modelKey, floats, structuralVersion, formAnimationActive);
-        }
-        return null;
-    }
-
-    private static Object lookupTrack(final Object scopeKey, final Object parameterKey) {
-        try {
-            if (!isBakingActive() || scopeKey == null || parameterKey == null) {
-                return null;
-            }
-            synchronized (LOCK) {
-                final Map<Object, Object> scopeCache = TRACK_LOOKUP_CACHE.get(scopeKey);
-                if (scopeCache != null && scopeCache.containsKey(parameterKey)) {
-                    TRACK_CACHE_HITS.incrementAndGet();
-                    return scopeCache.get(parameterKey);
-                }
-            }
-            TRACK_CACHE_MISSES.incrementAndGet();
-            return null;
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
-            return null;
-        }
-    }
-
-    private static Object lookupCurve(final Object scopeKey, final Object trackKey) {
-        try {
-            if (!isBakingActive() || scopeKey == null || trackKey == null) {
-                return null;
-            }
-            synchronized (LOCK) {
-                final Map<Object, Object> scopeCache = CURVE_LOOKUP_CACHE.get(scopeKey);
-                if (scopeCache != null && scopeCache.containsKey(trackKey)) {
-                    CURVE_CACHE_HITS.incrementAndGet();
-                    return scopeCache.get(trackKey);
-                }
-            }
-            CURVE_CACHE_MISSES.incrementAndGet();
-            return null;
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
-            return null;
-        }
-    }
-
-    private static void storeTrackFromSlot(final Object payload) {
-        try {
-            if (payload instanceof Object[] args && args.length >= 3) {
-                cacheParameterTrack(args[0], args[1], args[2]);
-            }
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
-        }
-    }
-
-    private static void storeCurveFromSlot(final Object payload) {
-        try {
-            if (payload instanceof Object[] args && args.length >= 3) {
-                cacheCurveBuilder(args[0], args[1], args[2]);
-            }
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
         }
     }
 

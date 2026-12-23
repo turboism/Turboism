@@ -75,7 +75,8 @@ final class McpAssetSourceDomain {
             String session = McpRequestRegistry.currentSessionId();
             var current = context.get();
             if (!text(args.get("documentId"), 4096).equals(current.binding().get("documentId"))
-                    || !text(args.get("modelId"), 4096).equals(current.binding().get("modelId"))) throw new Stale();
+                    || !text(args.get("modelId"), 4096).equals(current.binding().get("modelId")))
+                throw new McpDomainSupport.Stale();
             if (McpAssetSourceProjection.bytes(current.binding()) > 32 * 1024)
                 throw new McpAssetSourceProjection.Budget();
             Entry entry;
@@ -83,11 +84,11 @@ final class McpAssetSourceDomain {
             if (issued) {
                 if (offset != 0) throw new IllegalArgumentException();
                 var first = observe(name, current.model(), query);
-                if (!current.binding().equals(context.get().binding())) throw new Stale();
+                if (!current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
                 var second = observe(name, current.model(), query);
                 if (!first.sameData(second)
                         || second.revision() < first.revision()
-                        || !current.binding().equals(context.get().binding())) throw new Stale();
+                        || !current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
                 String id = UUID.randomUUID().toString();
                 long created = clock.getAsLong();
                 int encoded = McpAssetSourceProjection.bytes(Map.of(
@@ -126,7 +127,7 @@ final class McpAssetSourceDomain {
                 }
                 if (!entry.name.equals(name)
                         || !entry.queryHash.equals(queryHash)
-                        || !entry.state.equals(current.binding())) throw new Stale();
+                        || !entry.state.equals(current.binding())) throw new McpDomainSupport.Stale();
             }
             var output = page(entry, offset, limit);
             if (issued)
@@ -254,17 +255,10 @@ final class McpAssetSourceDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
         if (e instanceof McpAssetSourceProjection.Budget) return "BUDGET_EXCEEDED";
         if (e instanceof McpAssetSourceProjection.Invalid) return "INVALID_SOURCE_DATA";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException
-                || e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_FAILED";
+        if (e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
+        return McpDomainSupport.errorCode(e, "READ_FAILED");
     }
 
     private record Entry(
@@ -276,6 +270,4 @@ final class McpAssetSourceDomain {
             McpAssetSourceProjection.Observation observation,
             long created,
             int encodedBytes) {}
-
-    private static final class Stale extends RuntimeException {}
 }

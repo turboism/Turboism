@@ -2,8 +2,6 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.hook.ParameterHooks;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -28,11 +26,18 @@ public final class ParameterHookRegistry {
             java.util.Set.of(ParameterHooks.class, TurboismPlugin.class);
 
     private final ParameterLifecycleCoordinator coordinator;
-    private final Object lifecycleLock = new Object();
-    private final java.util.Map<PluginEventOwnerKey, AdapterRegistration> registrations = new java.util.HashMap<>();
+    private final HookRegistrySupport<ParameterLifecycleCoordinator.PluginHooks> support;
 
     public ParameterHookRegistry(final ParameterLifecycleCoordinator coordinator) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+        this.support = new HookRegistrySupport<>(
+                "Parameter hook adapters already registered for ",
+                "parameter",
+                ParameterHookRegistry::overrides,
+                this.coordinator::register,
+                this.coordinator::register,
+                this.coordinator::unregister,
+                this.coordinator::unregister);
     }
 
     /** Returns the shared coordinator that owns parameter lifecycle delivery. */
@@ -46,48 +51,15 @@ public final class ParameterHookRegistry {
             final List<? extends TurboismPlugin> entrypoints,
             final PluginLogger logger,
             final DisposableScope scope) {
-        registerCompatibility(descriptor, entrypoints, logger, scope);
-    }
-
-    private void registerCompatibility(
-            final PluginDescriptor descriptor,
-            final List<? extends TurboismPlugin> entrypoints,
-            final PluginLogger logger,
-            final DisposableScope scope) {
-        final List<ParameterHooks> hooks = Objects.requireNonNull(entrypoints, "entrypoints").stream()
-                .filter(ParameterHooks.class::isInstance)
-                .map(ParameterHooks.class::cast)
-                .toList();
-        if (scope == null && hooks.isEmpty()) {
-            return;
-        }
-        final PluginDescriptor plugin = Objects.requireNonNull(descriptor, "descriptor");
-        synchronized (lifecycleLock) {
-            if (scope != null) {
-                coordinator.unregister(plugin.id());
-            }
-            if (hooks.isEmpty()) {
-                return;
-            }
-            final ParameterLifecycleCoordinator.PluginHooks value = new ParameterLifecycleCoordinator.PluginHooks(
-                    plugin,
-                    hooks,
-                    Objects.requireNonNull(logger, "logger"),
-                    hasPermission(plugin, INTERCEPT_PERMISSION),
-                    hasPermission(plugin, OBSERVE_PERMISSION));
-            if (scope == null) {
-                coordinator.register(value);
-                return;
-            }
-            final Object token = new Object();
-            try {
-                coordinator.register(token, value);
-                scope.register(() -> coordinator.unregister(plugin.id(), token));
-            } catch (RuntimeException | Error failure) {
-                coordinator.unregister(plugin.id(), token);
-                throw failure;
-            }
-        }
+        support.registerCompatibility(
+                descriptor,
+                entrypoints,
+                logger,
+                scope,
+                ParameterHooks.class,
+                INTERCEPT_PERMISSION,
+                OBSERVE_PERMISSION,
+                ParameterLifecycleCoordinator.PluginHooks::new);
     }
 
     /**
@@ -114,99 +86,56 @@ public final class ParameterHookRegistry {
                 entrypointOrdinal++;
                 continue;
             }
-            if (hasPermission(plugin, INTERCEPT_PERMISSION)
-                    && overrides(entrypoint, "beforeSetParameterValue")
-                    && !subscribes(entrypoint, ParameterValueEvent.Before.class)) {
-                installed.add(runtimeBroker.subscribeAdapter(
-                        eventOwner, ParameterValueEvent.Before.class, entrypointOrdinal, 0, event -> {
-                            try {
-                                event.setValue(hooks.beforeSetParameterValue(event.parameter(), event.value()));
-                            } catch (Throwable failure) {
-                                FatalErrors.rethrowIfFatal(failure);
-                                throw hookFailure(sink, "beforeSetParameterValue", failure);
-                            }
-                        }));
+            if (HookEntrypointSupport.hasPermission(plugin, INTERCEPT_PERMISSION)) {
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        0,
+                        entrypoint,
+                        "beforeSetParameterValue",
+                        ParameterValueEvent.Before.class,
+                        event -> event.setValue(hooks.beforeSetParameterValue(event.parameter(), event.value())),
+                        sink,
+                        installed);
             }
-            if (hasPermission(plugin, OBSERVE_PERMISSION)
-                    && overrides(entrypoint, "onParameterValueChanged")
-                    && !subscribes(entrypoint, ParameterValueEvent.On.class)) {
-                installed.add(runtimeBroker.subscribeAdapter(
-                        eventOwner, ParameterValueEvent.On.class, entrypointOrdinal, 1, event -> {
-                            try {
-                                hooks.onParameterValueChanged(event.parameter(), event.oldValue(), event.newValue());
-                            } catch (Throwable failure) {
-                                FatalErrors.rethrowIfFatal(failure);
-                                throw hookFailure(sink, "onParameterValueChanged", failure);
-                            }
-                        }));
-            }
-            if (hasPermission(plugin, OBSERVE_PERMISSION)
-                    && overrides(entrypoint, "afterSetParameterValue")
-                    && !subscribes(entrypoint, ParameterValueEvent.After.class)) {
-                installed.add(runtimeBroker.subscribeAdapter(
-                        eventOwner, ParameterValueEvent.After.class, entrypointOrdinal, 2, event -> {
-                            try {
-                                hooks.afterSetParameterValue(event.parameter(), event.finalValue());
-                            } catch (Throwable failure) {
-                                FatalErrors.rethrowIfFatal(failure);
-                                throw hookFailure(sink, "afterSetParameterValue", failure);
-                            }
-                        }));
+            if (HookEntrypointSupport.hasPermission(plugin, OBSERVE_PERMISSION)) {
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        1,
+                        entrypoint,
+                        "onParameterValueChanged",
+                        ParameterValueEvent.On.class,
+                        event -> hooks.onParameterValueChanged(event.parameter(), event.oldValue(), event.newValue()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        2,
+                        entrypoint,
+                        "afterSetParameterValue",
+                        ParameterValueEvent.After.class,
+                        event -> hooks.afterSetParameterValue(event.parameter(), event.finalValue()),
+                        sink,
+                        installed);
             }
             entrypointOrdinal++;
         }
-        if (installed.isEmpty()) {
-            return;
-        }
-        final AdapterRegistration registration = new AdapterRegistration(List.copyOf(installed));
-        synchronized (lifecycleLock) {
-            if (registrations.putIfAbsent(eventOwner, registration) != null) {
-                registration.close();
-                throw new IllegalStateException("Parameter hook adapters already registered for " + eventOwner);
-            }
-            if (scope != null) {
-                try {
-                    scope.register(() -> unregisterGeneration(eventOwner, registration));
-                } catch (RuntimeException | Error failure) {
-                    unregisterGeneration(eventOwner, registration);
-                    throw failure;
-                }
-            }
-        }
+        support.registerAdapters(eventOwner, installed, scope);
     }
 
     /** Removes legacy parameter hooks registered for the plugin identifier. */
     public void unregister(final String pluginId) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        synchronized (lifecycleLock) {
-            coordinator.unregister(id);
-            registrations.entrySet().removeIf(entry -> {
-                if (!entry.getKey().pluginId().equals(id)) {
-                    return false;
-                }
-                entry.getValue().close();
-                return true;
-            });
-        }
+        support.unregister(pluginId);
     }
 
     /** Removes parameter event adapters owned by the exact plugin generation. */
     public void unregister(final PluginEventOwnerKey owner) {
-        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
-        synchronized (lifecycleLock) {
-            final AdapterRegistration registration = registrations.remove(key);
-            if (registration != null) {
-                registration.close();
-            }
-        }
-    }
-
-    private void unregisterGeneration(final PluginEventOwnerKey owner, final AdapterRegistration generation) {
-        synchronized (lifecycleLock) {
-            if (registrations.remove(owner, generation)) {
-                generation.close();
-            }
-        }
+        support.unregister(owner);
     }
 
     private static boolean overrides(final Object entrypoint, final String methodName) {
@@ -222,40 +151,6 @@ public final class ParameterHookRegistry {
             return HookEntrypointSupport.overrides(entrypoint, methodName, parameterTypes, PARAMETER_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Parameter hook contract is unavailable: " + methodName, failure);
-        }
-    }
-
-    private static boolean subscribes(
-            final Object entrypoint, final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> eventType) {
-        return HookEntrypointSupport.subscribes(entrypoint, eventType);
-    }
-
-    private static RuntimeException hookFailure(
-            final PluginLogger logger, final String phase, final Throwable failure) {
-        try {
-            logger.error("Cubism parameter lifecycle hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            // Diagnostic failure must not replace the hook failure.
-        }
-        return failure instanceof RuntimeException runtimeFailure
-                ? runtimeFailure
-                : new IllegalStateException("Legacy parameter hook failed: " + phase, failure);
-    }
-
-    private static boolean hasPermission(final PluginDescriptor descriptor, final String permissionId) {
-        return HookEntrypointSupport.hasPermission(descriptor, permissionId);
-    }
-
-    private record AdapterRegistration(List<Registration> registrations) {
-        private AdapterRegistration {
-            registrations = List.copyOf(registrations);
-        }
-
-        private void close() {
-            for (int index = registrations.size() - 1; index >= 0; index--) {
-                registrations.get(index).close();
-            }
         }
     }
 }

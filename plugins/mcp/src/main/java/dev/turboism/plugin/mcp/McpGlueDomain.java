@@ -86,7 +86,8 @@ final class McpGlueDomain {
 
     private static McpVersionSupport writeVersionSupport() {
         final ArrayList<McpVersionSupport.OperationSupport> operations = new ArrayList<>();
-        for (String operation : List.of("set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b")) {
+        for (String operation : List.of(
+                "set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b", "create", "delete")) {
             operations.add(McpVersionSupport.OperationSupport.available(
                     operation,
                     McpOperationEffect.UNDOABLE_WRITE,
@@ -95,12 +96,6 @@ final class McpGlueDomain {
                     SUPPORTED_VERSIONS,
                     "Verified selector contracts plus Runtime native Undo and transaction tests; "
                             + "exact-host readiness is tracked separately."));
-        }
-        for (String operation : List.of("create", "delete")) {
-            operations.add(McpVersionSupport.OperationSupport.unavailable(
-                    operation,
-                    McpOperationEffect.UNDOABLE_WRITE,
-                    "No verified Editor provider exists for Glue " + operation + "."));
         }
         return McpVersionSupport.exact(GLUE_CAPABILITY_ID, SUPPORTED_VERSIONS, List.copyOf(operations));
     }
@@ -194,15 +189,6 @@ final class McpGlueDomain {
         final Map<String, Object> checked = copyObject(arguments, "arguments");
         final String operation = requiredString(checked, "operation");
         try {
-            if ("create".equals(operation) || "delete".equals(operation)) {
-                return envelope(writeFailure(
-                        operation,
-                        "UNAVAILABLE",
-                        "NO_VERIFIED_PROVIDER",
-                        "Glue create/delete has no verified Editor provider",
-                        null,
-                        null));
-            }
             return envelope(
                     switch (operation) {
                         case "set_name" -> setName(checked);
@@ -210,6 +196,8 @@ final class McpGlueDomain {
                         case "set_intensity" -> setIntensity(checked);
                         case "set_drawable_a" -> setDrawable(checked, true);
                         case "set_drawable_b" -> setDrawable(checked, false);
+                        case "create" -> create(checked);
+                        case "delete" -> delete(checked);
                         default ->
                             writeFailure(
                                     operation,
@@ -220,15 +208,17 @@ final class McpGlueDomain {
                                     null,
                                     null);
                     });
-        } catch (StaleState failure) {
+        } catch (McpDomainSupport.Stale failure) {
             return envelope(writeFailure(
                     operation, "REJECTED_STALE", "STALE_STATE", failure.getMessage(), null, safeStateToken()));
         } catch (java.util.NoSuchElementException failure) {
             return envelope(writeFailure(
                     operation,
                     "NOT_APPLIED",
-                    "GLUE_NOT_FOUND",
-                    "The requested Glue is absent from the active model",
+                    "create".equals(operation) ? "ART_MESH_NOT_FOUND" : "GLUE_NOT_FOUND",
+                    "create".equals(operation)
+                            ? safeMessage(failure)
+                            : "The requested Glue is absent from the active model",
                     target(arguments.get("id")),
                     safeStateToken()));
         } catch (dev.turboism.sdk.permission.CubismPermissionException | SecurityException failure) {
@@ -308,6 +298,43 @@ final class McpGlueDomain {
         final float intensity = requiredFloat(arguments, "intensity", 0.0F, 1.0F);
         return mutate(
                 arguments, "set_intensity", requiredString(arguments, "id"), value -> value.setIntensity(intensity));
+    }
+
+    private Map<String, Object> create(final Map<String, Object> arguments) {
+        only(arguments, "operation", "name", "drawableAId", "drawableBId", "expectedState");
+        final String name = requiredBoundedString(arguments, "name", 1, 1024);
+        final String drawableAId = requiredBoundedString(arguments, "drawableAId", 1, 256);
+        final String drawableBId = requiredBoundedString(arguments, "drawableBId", 1, 256);
+        final Context beforeContext = context();
+        requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final Glue created = beforeContext.glues().create(name, new ArtMeshId(drawableAId), new ArtMeshId(drawableBId));
+        final String createdId = created.id().value();
+        final Context afterContext = context();
+        final Map<String, Object> after = glue(afterContext.glues().find(new GlueId(createdId)));
+        return writeSuccess("create", "APPLIED", target(createdId), null, after, beforeContext, afterContext);
+    }
+
+    private Map<String, Object> delete(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "expectedState");
+        final String id = requiredBoundedString(arguments, "id", 1, 256);
+        final Context beforeContext = context();
+        requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final Glue existing = beforeContext.glues().find(new GlueId(id));
+        final Map<String, Object> before = glue(existing);
+        beforeContext.glues().remove(new GlueId(id));
+        final Context afterContext = context();
+        final boolean stillPresent = afterContext.glues().all().stream()
+                .anyMatch(value -> value.id().value().equals(id));
+        if (stillPresent) {
+            return writeFailure(
+                    "delete",
+                    "OUTCOME_UNKNOWN",
+                    "WRITE_FAILED",
+                    "The Glue remained present after delete",
+                    target(id),
+                    stateToken(afterContext));
+        }
+        return writeSuccess("delete", "APPLIED", target(id), before, null, beforeContext, afterContext);
     }
 
     private Map<String, Object> mutate(
@@ -401,7 +428,7 @@ final class McpGlueDomain {
                 "historyRevision",
                 "providerVersion")) {
             if (!Objects.equals(expected.get(field), current.get(field))) {
-                throw new StaleState("expectedState does not match current " + field);
+                throw new McpDomainSupport.Stale("expectedState does not match current " + field);
             }
         }
     }
@@ -651,9 +678,9 @@ final class McpGlueDomain {
                 entry("title", "Write Cubism Glue"),
                 entry(
                         "description",
-                        "Applies one Undo-aware Glue authoring mutation to the active model. The exact provider is"
-                                + " admitted independently for reviewed Cubism Editor 5.0.00 through 5.3.04. Glue creation"
-                                + " and deletion remain explicit unavailable operations."),
+                        "Applies one Undo-aware Glue authoring mutation (including create and delete) to the active"
+                                + " model. The exact provider is admitted independently for reviewed Cubism Editor"
+                                + " 5.0.00 through 5.3.05."),
                 entry(
                         "inputSchema",
                         oneOf(
@@ -697,11 +724,19 @@ final class McpGlueDomain {
                                                 entry("drawableId", boundedStringSchema(1, 256)),
                                                 entry("expectedState", stateTokenSchema())),
                                         List.of("operation", "id", "drawableId")),
-                                object(linked(entry("operation", constant("create"))), List.of("operation")),
+                                object(
+                                        linked(
+                                                entry("operation", constant("create")),
+                                                entry("name", boundedStringSchema(1, 1024)),
+                                                entry("drawableAId", boundedStringSchema(1, 256)),
+                                                entry("drawableBId", boundedStringSchema(1, 256)),
+                                                entry("expectedState", stateTokenSchema())),
+                                        List.of("operation", "name", "drawableAId", "drawableBId")),
                                 object(
                                         linked(
                                                 entry("operation", constant("delete")),
-                                                entry("id", boundedStringSchema(1, 256))),
+                                                entry("id", boundedStringSchema(1, 256)),
+                                                entry("expectedState", stateTokenSchema())),
                                         List.of("operation", "id")))),
                 entry("outputSchema", writeOutputSchema()),
                 entry(
@@ -728,7 +763,9 @@ final class McpGlueDomain {
                                                                 "set_id",
                                                                 "set_intensity",
                                                                 "set_drawable_a",
-                                                                "set_drawable_b"))),
+                                                                "set_drawable_b",
+                                                                "create",
+                                                                "delete"))),
                                                 entry("outcome", enumSchema(List.of("APPLIED", "NO_CHANGE"))),
                                                 entry("target", targetSchema()),
                                                 entry("provider", providerSchema()),
@@ -779,7 +816,10 @@ final class McpGlueDomain {
 
     private static Map<String, Object> writeResultSchema() {
         return object(
-                linked(entry("before", glueSchema()), entry("after", glueSchema()), entry("readback", glueSchema())),
+                linked(
+                        entry("before", nullableObjectSchema(glueSchema())),
+                        entry("after", nullableObjectSchema(glueSchema())),
+                        entry("readback", nullableObjectSchema(glueSchema()))),
                 List.of("before", "after", "readback"));
     }
 
@@ -1077,12 +1117,6 @@ final class McpGlueDomain {
             Glues glues,
             String providerVersion,
             HistorySnapshot history) {}
-
-    private static final class StaleState extends IllegalArgumentException {
-        private StaleState(final String message) {
-            super(message);
-        }
-    }
 
     private static final class NoActiveModel extends IllegalStateException {
         private NoActiveModel(final String message) {

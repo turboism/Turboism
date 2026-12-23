@@ -21881,6 +21881,63 @@
       "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterGroupId;)V"
     },
     {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.glue_source_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.glue_form_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-form.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueForm"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/affecter/glue/CGlueSource;Lcom/live2d/cubism/doc/model/affecter/glue/CGlue;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_keyforms",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.keyforms",
+      "runtime": "getKeyforms",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
       "semanticName": "cubism.mapping.official_export.exported_model_di",
       "kind": "field",
       "owner": "editor-model-read",
@@ -21945,10 +22002,10 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1149
+      "entryUnionCount": 1186
     },
-    "selectorCount": "${selectorCount}",
-    "capabilityCount": "${capabilityCount}",
+    "selectorCount": 1186,
+    "capabilityCount": 121,
     "capabilityIds": [
       "cubism.editor-history.move",
       "cubism.editor-history.read",

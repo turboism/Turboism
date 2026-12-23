@@ -433,6 +433,24 @@ class CoreWindowsTest {
     }
 
     @Test
+    void aboutHtmlUsesDistinctThemeTokensInLightAndDarkModes() {
+        final String lightHtml = InfoWindows.aboutHtml(I18N, "0.70.19", dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        final String darkHtml = InfoWindows.aboutHtml(I18N, "0.70.19", dev.turboism.sdk.ui.UiHostColorMode.DARK);
+
+        assertTrue(lightHtml.contains("background:#ffffff;color:#1f2937;"));
+        assertTrue(lightHtml.contains(".links a{color:#155dfc;}"));
+
+        assertTrue(darkHtml.contains("background:#202020;color:#e5e2e1;"));
+        assertTrue(darkHtml.contains(".links a{color:#8ab4f8;}"));
+        assertFalse(darkHtml.contains("background:#ffffff;"));
+
+        assertEquals(
+                dev.turboism.sdk.ui.window.TurboismThemeTokens.warningForeground(true),
+                ShellThemeTokens.warningForeground(true));
+        assertEquals(dev.turboism.sdk.ui.window.TurboismThemeTokens.linkHex(false), ShellThemeTokens.linkHex(false));
+    }
+
+    @Test
     void aboutLinksOnlyAdmitHttpAndHttpsUris() {
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_HOMEPAGE));
         assertTrue(ShellWindowHost.httpLinkAllowed(UpdateWindows.UPDATE_DOWNLOAD_PAGE));
