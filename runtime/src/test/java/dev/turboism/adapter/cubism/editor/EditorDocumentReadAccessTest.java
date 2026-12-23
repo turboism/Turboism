@@ -1073,6 +1073,114 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void createsAllNonGroupTracksMutatesUserDataAndAttributeFlagsInSingleUndoSteps() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).editMode;
+
+        final List<AnimationTrackKind> nonGroupKinds = List.of(
+                AnimationTrackKind.LIVE2D_MODEL,
+                AnimationTrackKind.SOUND,
+                AnimationTrackKind.SCENE,
+                AnimationTrackKind.IMAGE,
+                AnimationTrackKind.GUIDE_IMAGE,
+                AnimationTrackKind.TEXT,
+                AnimationTrackKind.MOC3);
+        int expectedTracks = scene.tracks().size();
+        for (AnimationTrackKind kind : nonGroupKinds) {
+            final var created = scene.addTrack(kind, "Root-" + kind.name());
+            expectedTracks++;
+            assertEquals(kind, created.kind());
+            assertEquals("Root-" + kind.name(), created.name());
+            assertEquals(
+                    expectedTracks,
+                    model.animationDocuments().get(0).scenes().get(0).tracks().size());
+        }
+        assertEquals(nonGroupKinds.size(), editMode.began);
+        assertEquals(nonGroupKinds.size(), editMode.ended);
+
+        // Child track creation inside an existing group track
+        final var subGroup = scene.tracks().get(1);
+        final var childSound = subGroup.addChildTrack(AnimationTrackKind.SOUND, "ChildAudio");
+        assertEquals(AnimationTrackKind.SOUND, childSound.kind());
+        assertEquals("ChildAudio", childSound.name());
+        assertEquals(
+                2,
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(1)
+                        .children()
+                        .size());
+
+        // Track user-data event set/remove with undo rollback
+        final var modelTrack = scene.tracks().get(0);
+        final int undoBeforeUserData = editMode.began;
+        modelTrack.setUserDataEvent(15, "Footstep");
+        assertEquals(
+                "Footstep",
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(0)
+                        .userDataEvents()
+                        .get(15));
+        assertEquals(undoBeforeUserData + 1, editMode.began);
+        assertEquals(undoBeforeUserData + 1, editMode.ended);
+
+        modelTrack.removeUserDataEvent(15);
+        assertFalse(model.animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .userDataEvents()
+                .containsKey(15));
+        assertEquals(undoBeforeUserData + 2, editMode.began);
+        assertEquals(undoBeforeUserData + 2, editMode.ended);
+
+        // Attribute active & editable toggles (including unlocking a locked attribute)
+        final AnimationAttribute attr = scene1Parameter(model);
+        assertTrue(attr.active());
+        assertTrue(attr.editable());
+        attr.setActive(false);
+        assertFalse(scene1Parameter(model).active());
+        attr.setEditable(false);
+        assertFalse(scene1Parameter(model).editable());
+        // Unlocking must succeed even while attribute is non-editable
+        scene1Parameter(model).setEditable(true);
+        assertTrue(scene1Parameter(model).editable());
+        attr.setActive(true);
+        assertTrue(scene1Parameter(model).active());
+
+        // Fail closed when WRITE_CAPABILITY_ID is absent
+        final var readOnlyModel = new EditorBackedCubismModelAccess(
+                        writeResolverWithout("5.2.00", EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID),
+                        "session-a")
+                .active();
+        final AnimationScene readOnlyScene =
+                readOnlyModel.animationDocuments().get(0).scenes().get(0);
+        assertThrows(
+                UnsupportedOperationException.class, () -> readOnlyScene.addTrack(AnimationTrackKind.SOUND, "Blocked"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> readOnlyScene.tracks().get(0).setUserDataEvent(10, "Blocked"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> readOnlyScene.tracks().get(0).attributes().get(0).setActive(false));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> readOnlyScene.tracks().get(0).attributes().get(0).setEditable(false));
+    }
+
+    @Test
     void newSceneAndTrackMutationsRejectAmbientAuthoringTransactions() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -1775,6 +1883,53 @@ class EditorDocumentReadAccessTest {
                 internal(GroupTrack.class),
                 "(L" + internal(SceneSource.class) + ";Ljava/lang/String;L" + internal(Id.class) + ";)V",
                 StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-model.create",
+                internal(ModelTrack.class),
+                "(L" + internal(SceneSource.class) + ";Ljava/lang/String;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-moc3.create",
+                internal(Moc3Track.class),
+                "(L" + internal(SceneSource.class) + ";Ljava/lang/String;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-scene.create",
+                internal(SceneTrack.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-image.create",
+                internal(ImageTrack.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-guide-image.create",
+                internal(GuideImageTrack.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-text.create",
+                internal(TextTrack.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-sound.create",
+                internal(SoundTrack.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-source.set-guid",
+                TrackSource.class,
+                "setGuid",
+                "(L" + internal(Id.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-source.set-user-data",
+                TrackSource.class,
+                "setUserData",
+                "(Ljava/util/HashMap;)V"));
+        values.add(method("cubism.editor-model.attr.set-active", Attr.class, "setActive", "(Z)V"));
+        values.add(method("cubism.editor-model.attr.set-freeze-mode", Attr.class, "setFreezeMode", "(Z)V"));
         values.add(method(
                 "cubism.editor-model.track-group.add-child",
                 GroupTrack.class,

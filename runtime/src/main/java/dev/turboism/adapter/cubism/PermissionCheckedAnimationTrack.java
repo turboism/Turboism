@@ -115,6 +115,18 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     }
 
     @Override
+    public void setUserDataEvent(final int frame, final String value) {
+        facade.requireModelWrite("model.animationTrack.setUserDataEvent");
+        delegate.setUserDataEvent(frame, value);
+    }
+
+    @Override
+    public void removeUserDataEvent(final int frame) {
+        facade.requireModelWrite("model.animationTrack.removeUserDataEvent");
+        delegate.removeUserDataEvent(frame);
+    }
+
+    @Override
     public void setName(final String name) {
         facade.requireModelWrite("model.animationTrack.setName");
         delegate.setName(name);
@@ -160,6 +172,12 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public AnimationTrack addChildGroup(final String name) {
         facade.requireModelWrite("model.animationTrack.addChildGroup");
         return new PermissionCheckedAnimationTrack(facade, delegate.addChildGroup(name));
+    }
+
+    @Override
+    public AnimationTrack addChildTrack(final AnimationTrackKind kind, final String name) {
+        facade.requireModelWrite("model.animationTrack.addChildTrack");
+        return new PermissionCheckedAnimationTrack(facade, delegate.addChildTrack(kind, name));
     }
 
     @Override
