@@ -104,7 +104,7 @@ final class McpMocExportSchemas {
                                 ? "Export authorized MOC package"
                                 : cancel ? "Request MOC export cancellation" : "Read MOC export result",
                 "description",
-                "Official MOC5.3 plus PNG atlas, model3.json, optional physics3.json (includePhysics) and cdi3.json (settings.includeArtMeshDisplayInfo), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC V5_3 CONSISTENT before encoding; unknown/inconsistent/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json and model.physics3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+                "Official MOC3 plus PNG atlas, normalized native model3.json, optional physics3.json (includePhysics) and cdi3.json (settings.includeArtMeshDisplayInfo), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json and model.physics3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
                 "inputSchema",
                 object(input, requiredInput),
                 "outputSchema",
@@ -140,6 +140,9 @@ final class McpMocExportSchemas {
             required.add(key);
         }
         fields.put("includeArtMeshDisplayInfo", Map.of("type", "boolean"));
+        fields.put(
+                "targetFormat",
+                enumSchema(List.of("V3_00_00", "V3_03_00", "V4_00_00", "V4_02_00", "V5_00_00", "V5_03_00")));
         return object(fields, required);
     }
 
@@ -166,7 +169,7 @@ final class McpMocExportSchemas {
                         32)));
     }
 
-    private static Map<String, Object> manifest() {
+    static Map<String, Object> manifest() {
         var artifact = object(Map.of(
                 "path",
                 text(64),
@@ -186,7 +189,7 @@ final class McpMocExportSchemas {
                 "schemaVersion",
                 Map.of("const", 1),
                 "format",
-                Map.of("const", "MOC_5_3_STATIC_PACKAGE"),
+                Map.of("const", "MOC_STATIC_PACKAGE"),
                 "sourceState",
                 McpDocumentFileSchemas.state(),
                 "sourceHash",
@@ -196,7 +199,11 @@ final class McpMocExportSchemas {
                 "artifacts",
                 array(artifact, 3, 36),
                 "mocValidation",
-                object(Map.of("version", Map.of("const", "V5_3"), "consistency", Map.of("const", "CONSISTENT"))),
+                object(Map.of(
+                        "version",
+                        enumSchema(List.of("V3_0", "V3_3", "V4_0", "V4_2", "V5_0", "V5_3")),
+                        "consistency",
+                        Map.of("const", "CONSISTENT"))),
                 "fullCharacterDelivery",
                 Map.of("const", false),
                 "omittedAssets",

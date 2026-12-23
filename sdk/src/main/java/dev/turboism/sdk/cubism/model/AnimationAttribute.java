@@ -52,6 +52,26 @@ public interface AnimationAttribute {
     /** Whether the host allows editing this attribute's keys. */
     boolean editable();
 
+    /**
+     * Sets whether this attribute is enabled on the timeline in one host undo step.
+     *
+     * @param active {@code true} to enable the attribute
+     * @throws UnsupportedOperationException when attribute flag writes lack exact verified host evidence
+     */
+    default void setActive(final boolean active) {
+        throw unavailable("Animation attribute flag editing");
+    }
+
+    /**
+     * Sets whether this attribute is unlocked for editing on the timeline in one host undo step.
+     *
+     * @param editable {@code true} to allow editing; {@code false} to freeze/lock the attribute
+     * @throws UnsupportedOperationException when attribute flag writes lack exact verified host evidence
+     */
+    default void setEditable(final boolean editable) {
+        throw unavailable("Animation attribute flag editing");
+    }
+
     /** Keyframes in frame order; empty when the attribute carries no keys. */
     List<AnimationKeyframe> keyframes();
 

@@ -1,16 +1,45 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
+import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Runtime-only resolved file command; paths never cross the SDK boundary. */
 public record ResolvedEditorFileCommand(
-        EditorFileCommand command, Path file, EditorOverwritePolicy overwritePolicy, boolean bundleScoped) {
+        EditorFileCommand command,
+        Path file,
+        EditorOverwritePolicy overwritePolicy,
+        boolean bundleScoped,
+        Optional<EditorFileCommandOptions> options) {
+    /**
+     * Creates a single-file resolved command with default command options.
+     *
+     * @param command the SDK file command to execute
+     * @param file the resolved filesystem target path
+     * @param overwritePolicy the overwrite policy applied to the target path
+     */
     public ResolvedEditorFileCommand(
             final EditorFileCommand command, final Path file, final EditorOverwritePolicy overwritePolicy) {
-        this(command, file, overwritePolicy, false);
+        this(command, file, overwritePolicy, false, Optional.empty());
+    }
+
+    /**
+     * Creates a resolved command with explicit bundle scope and default command options.
+     *
+     * @param command the SDK file command to execute
+     * @param file the resolved filesystem target path
+     * @param overwritePolicy the overwrite policy applied to the target path
+     * @param bundleScoped whether the grant authorizes multi-file bundle output inside the target directory
+     */
+    public ResolvedEditorFileCommand(
+            final EditorFileCommand command,
+            final Path file,
+            final EditorOverwritePolicy overwritePolicy,
+            final boolean bundleScoped) {
+        this(command, file, overwritePolicy, bundleScoped, Optional.empty());
     }
 
     /**
@@ -20,11 +49,17 @@ public record ResolvedEditorFileCommand(
      * @param file the resolved filesystem target path
      * @param overwritePolicy the overwrite policy applied to the target path
      * @param bundleScoped whether the grant authorizes multi-file bundle output inside the target directory
+     * @param options optional command-specific typed options; must match {@code command} when present
      */
     public ResolvedEditorFileCommand {
         command = Objects.requireNonNull(command, "command");
         file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
         overwritePolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        options = Objects.requireNonNull(options, "options");
+        if (options.isPresent() && !options.get().supports(command)) {
+            throw new IllegalArgumentException(
+                    "options " + options.get().getClass().getSimpleName() + " are not valid for command " + command);
+        }
     }
 
     /**

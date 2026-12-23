@@ -82,7 +82,7 @@ final class McpEvaluatedWarpDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "evaluated_canvas_read",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Read-only evaluated Warp canvas and local control points with canvas metrics."))),

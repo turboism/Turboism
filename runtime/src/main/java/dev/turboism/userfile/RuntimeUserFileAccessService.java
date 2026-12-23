@@ -308,7 +308,8 @@ public final class RuntimeUserFileAccessService
                 validated.command(),
                 authorization.target,
                 validated.overwritePolicy(),
-                validated.file().isBundleGrant());
+                validated.file().isBundleGrant(),
+                validated.options());
     }
 
     /**

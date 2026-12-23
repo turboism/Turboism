@@ -49,9 +49,11 @@ class McpAnimationExportDomainTest {
                 RuntimeAnimationAssetKind.USERDATA3,
                 new String(zip.get("Idle.userdata3.json"), StandardCharsets.UTF_8));
 
-        // Verify 5.2.00+ version admission on animation export plan/execute tools
+        // Verify 5.0.00+ version admission on animation export plan/execute tools
         for (String toolName : List.of(McpAnimationExportDomain.PLAN, McpAnimationExportDomain.EXECUTE)) {
             final var support = f.catalog.registration(toolName).versionSupport();
+            assertTrue(support.supportedVersions().contains("5.0.00"), toolName + " must admit 5.0.00");
+            assertTrue(support.supportedVersions().contains("5.1.03"), toolName + " must admit 5.1.03");
             assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
             assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
         }

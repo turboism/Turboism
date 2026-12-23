@@ -51,7 +51,54 @@ public final class AsyncReadbackBridge {
     private static final int GL_PIXEL_PACK_BUFFER = 0x88EB;
     private static final int GL_READ_ONLY = 0x88B8;
     private static final int GL_STREAM_READ = 0x88E1;
-    private static final int BYTES_PER_PIXEL = 4;
+    private static final int GL_PACK_ROW_LENGTH = 0x0D02;
+    private static final int GL_PACK_ALIGNMENT = 0x0D05;
+    private static final int DEFAULT_PACK_ALIGNMENT = 4;
+
+    private static final int GL_STENCIL_INDEX = 0x1901;
+    private static final int GL_DEPTH_COMPONENT = 0x1902;
+    private static final int GL_RED = 0x1903;
+    private static final int GL_GREEN = 0x1904;
+    private static final int GL_BLUE = 0x1905;
+    private static final int GL_ALPHA = 0x1906;
+    private static final int GL_RGB = 0x1907;
+    private static final int GL_RGBA = 0x1908;
+    private static final int GL_LUMINANCE = 0x1909;
+    private static final int GL_LUMINANCE_ALPHA = 0x190A;
+    private static final int GL_BGR = 0x80E0;
+    private static final int GL_BGRA = 0x80E1;
+    private static final int GL_RG = 0x8227;
+    private static final int GL_DEPTH_STENCIL = 0x84F9;
+    private static final int GL_RED_INTEGER = 0x8D94;
+    private static final int GL_RG_INTEGER = 0x8228;
+    private static final int GL_RGB_INTEGER = 0x8D98;
+    private static final int GL_RGBA_INTEGER = 0x8D99;
+    private static final int GL_BGR_INTEGER = 0x8D9A;
+    private static final int GL_BGRA_INTEGER = 0x8D9B;
+
+    private static final int GL_BYTE = 0x1400;
+    private static final int GL_UNSIGNED_BYTE = 0x1401;
+    private static final int GL_SHORT = 0x1402;
+    private static final int GL_UNSIGNED_SHORT = 0x1403;
+    private static final int GL_INT = 0x1404;
+    private static final int GL_UNSIGNED_INT = 0x1405;
+    private static final int GL_FLOAT = 0x1406;
+    private static final int GL_HALF_FLOAT = 0x140B;
+    private static final int GL_UNSIGNED_BYTE_3_3_2 = 0x8032;
+    private static final int GL_UNSIGNED_SHORT_4_4_4_4 = 0x8033;
+    private static final int GL_UNSIGNED_SHORT_5_5_5_1 = 0x8034;
+    private static final int GL_UNSIGNED_INT_8_8_8_8 = 0x8035;
+    private static final int GL_UNSIGNED_INT_10_10_10_2 = 0x8036;
+    private static final int GL_UNSIGNED_BYTE_2_3_3_REV = 0x8362;
+    private static final int GL_UNSIGNED_SHORT_5_6_5 = 0x8363;
+    private static final int GL_UNSIGNED_SHORT_5_6_5_REV = 0x8364;
+    private static final int GL_UNSIGNED_SHORT_4_4_4_4_REV = 0x8365;
+    private static final int GL_UNSIGNED_SHORT_1_5_5_5_REV = 0x8366;
+    private static final int GL_UNSIGNED_INT_8_8_8_8_REV = 0x8367;
+    private static final int GL_UNSIGNED_INT_2_10_10_10_REV = 0x8368;
+    private static final int GL_UNSIGNED_INT_24_8 = 0x84FA;
+    private static final int GL_UNSIGNED_INT_10F_11F_11F_REV = 0x8C3B;
+    private static final int GL_UNSIGNED_INT_5_9_9_9_REV = 0x8C3E;
     private static final int[] CONTINUATION_EVENT_IDS = {
         PaintEvent.PAINT, PaintEvent.UPDATE, MouseEvent.MOUSE_WHEEL, MouseEvent.MOUSE_DRAGGED
     };
@@ -191,7 +238,10 @@ public final class AsyncReadbackBridge {
     }
 
     private static void invalidatePipelinedState(final Object gl) {
-        final State current = states.get(gl);
+        invalidatePipelinedState(states.get(gl));
+    }
+
+    private static void invalidatePipelinedState(final State current) {
         if (current == null) {
             return;
         }
@@ -215,16 +265,36 @@ public final class AsyncReadbackBridge {
             nativeRead(gl, x, y, width, height, format, type, destination);
             return;
         }
-        final int expected = width * height * BYTES_PER_PIXEL;
+        final int packRowLength = GlCalls.getInteger(gl, GL_PACK_ROW_LENGTH, 0);
+        final int packAlignment = GlCalls.getInteger(gl, GL_PACK_ALIGNMENT, DEFAULT_PACK_ALIGNMENT);
+        final int expected = packRowLength == 0 ? expectedBytes(width, height, format, type, packAlignment) : -1;
+        if (expected <= 0 || !destinationCanHold(destination, expected)) {
+            invalidatePipelinedState(current);
+            fallbacks.increment();
+            nativeRead(gl, x, y, width, height, format, type, destination);
+            return;
+        }
         if (current.names[0] == 0
                 || current.bytes != expected
                 || current.width != width
+                || current.height != height
                 || current.format != format
                 || current.type != type) {
             allocate(gl, current, expected);
+            current.x = x;
+            current.y = y;
             current.width = width;
+            current.height = height;
             current.format = format;
             current.type = type;
+        } else if (current.x != x || current.y != y) {
+            current.x = x;
+            current.y = y;
+            current.primed = false;
+            current.savedPrime = false;
+            current.verifyPending = false;
+            current.verified = false;
+            current.verify = null;
         }
 
         if (!current.primed
@@ -301,20 +371,28 @@ public final class AsyncReadbackBridge {
      * reads see the same FBO, so a mismatch means the pipeline itself is wrong.
      */
     private static void captureVerificationFrame(final State current, final Buffer destination) {
-        if (!(destination instanceof IntBuffer ints)) {
+        if (!(destination instanceof IntBuffer ints) || current.bytes % Integer.BYTES != 0) {
             return;
         }
         final int pixels = current.bytes / Integer.BYTES;
-        if (current.verify == null) current.verify = new int[pixels];
+        if (ints.limit() < pixels) {
+            return;
+        }
+        if (current.verify == null || current.verify.length != pixels) {
+            current.verify = new int[pixels];
+        }
         ints.get(0, current.verify);
         current.verifyPending = true;
     }
 
     private static void verifyPipelinedFrame(final Object gl, final State current, final Buffer destination) {
-        if (!current.verifyPending || !(destination instanceof IntBuffer ints)) {
+        if (!current.verifyPending || current.verify == null || !(destination instanceof IntBuffer ints)) {
             return;
         }
         current.verifyPending = false;
+        if (ints.limit() < current.verify.length) {
+            return;
+        }
         int differences = 0;
         for (int i = 0; i < current.verify.length; i++) {
             if (ints.get(i) != current.verify[i]) {
@@ -387,32 +465,131 @@ public final class AsyncReadbackBridge {
         target.savedPrime = false;
     }
 
+    private static int expectedBytes(
+            final int width, final int height, final int format, final int type, final int packAlignment) {
+        if (width <= 0 || height <= 0) {
+            return -1;
+        }
+        if (packAlignment != 1 && packAlignment != 2 && packAlignment != 4 && packAlignment != 8) {
+            return -1;
+        }
+        final int pixelBytes = bytesPerPixel(format, type);
+        if (pixelBytes <= 0) {
+            return -1;
+        }
+        final long rowBytes = (long) width * pixelBytes;
+        final long alignedStride = ((rowBytes + packAlignment - 1L) / packAlignment) * packAlignment;
+        if (alignedStride <= 0L || alignedStride > Integer.MAX_VALUE / height) {
+            return -1;
+        }
+        return (int) (alignedStride * height);
+    }
+
+    private static int bytesPerPixel(final int format, final int type) {
+        if (format == GL_DEPTH_STENCIL) {
+            return type == GL_UNSIGNED_INT_24_8 ? 4 : -1;
+        }
+        final int components = formatComponentCount(format);
+        if (components <= 0) {
+            return -1;
+        }
+        return switch (type) {
+            case GL_BYTE, GL_UNSIGNED_BYTE -> components;
+            case GL_SHORT, GL_UNSIGNED_SHORT, GL_HALF_FLOAT -> components * 2;
+            case GL_INT, GL_UNSIGNED_INT, GL_FLOAT -> components * 4;
+            case GL_UNSIGNED_BYTE_3_3_2, GL_UNSIGNED_BYTE_2_3_3_REV -> components == 3 ? 1 : -1;
+            case GL_UNSIGNED_SHORT_5_6_5, GL_UNSIGNED_SHORT_5_6_5_REV -> components == 3 ? 2 : -1;
+            case GL_UNSIGNED_SHORT_4_4_4_4,
+                    GL_UNSIGNED_SHORT_4_4_4_4_REV,
+                    GL_UNSIGNED_SHORT_5_5_5_1,
+                    GL_UNSIGNED_SHORT_1_5_5_5_REV -> components == 4 ? 2 : -1;
+            case GL_UNSIGNED_INT_8_8_8_8,
+                    GL_UNSIGNED_INT_8_8_8_8_REV,
+                    GL_UNSIGNED_INT_10_10_10_2,
+                    GL_UNSIGNED_INT_2_10_10_10_REV -> components == 4 ? 4 : -1;
+            case GL_UNSIGNED_INT_10F_11F_11F_REV, GL_UNSIGNED_INT_5_9_9_9_REV -> components == 3 ? 4 : -1;
+            default -> -1;
+        };
+    }
+
+    private static int formatComponentCount(final int format) {
+        return switch (format) {
+            case GL_STENCIL_INDEX,
+                    GL_DEPTH_COMPONENT,
+                    GL_RED,
+                    GL_GREEN,
+                    GL_BLUE,
+                    GL_ALPHA,
+                    GL_LUMINANCE,
+                    GL_RED_INTEGER -> 1;
+            case GL_LUMINANCE_ALPHA, GL_RG, GL_RG_INTEGER -> 2;
+            case GL_RGB, GL_BGR, GL_RGB_INTEGER, GL_BGR_INTEGER -> 3;
+            case GL_RGBA, GL_BGRA, GL_RGBA_INTEGER, GL_BGRA_INTEGER -> 4;
+            default -> -1;
+        };
+    }
+
+    private static boolean destinationCanHold(final Buffer destination, final int expected) {
+        if (destination == null || expected <= 0) {
+            return false;
+        }
+        if (destination instanceof ByteBuffer) {
+            return destination.capacity() >= expected;
+        }
+        if (destination instanceof ShortBuffer) {
+            return expected % Short.BYTES == 0 && (long) destination.capacity() * Short.BYTES >= expected;
+        }
+        if (destination instanceof IntBuffer) {
+            return expected % Integer.BYTES == 0 && (long) destination.capacity() * Integer.BYTES >= expected;
+        }
+        if (destination instanceof FloatBuffer) {
+            return expected % Float.BYTES == 0 && (long) destination.capacity() * Float.BYTES >= expected;
+        }
+        return false;
+    }
+
     private static void copy(final ByteBuffer source, final Buffer destination, final int expected) {
+        if (source.capacity() < expected) {
+            throw new IllegalStateException(
+                    "mapped pixel-pack buffer too small: " + source.capacity() + " < " + expected);
+        }
         final ByteBuffer pixels = source.duplicate();
         pixels.clear();
         pixels.limit(expected);
         pixels.order(ByteOrder.nativeOrder());
         if (destination instanceof ByteBuffer target) {
+            if (target.capacity() < expected) {
+                throw new IllegalStateException(
+                        "destination ByteBuffer too small: " + target.capacity() + " < " + expected);
+            }
             target.clear();
-            target.limit(Math.min(target.capacity(), expected));
             target.put(pixels);
             target.position(0);
         } else if (destination instanceof IntBuffer target) {
+            if (expected % Integer.BYTES != 0 || (long) target.capacity() * Integer.BYTES < expected) {
+                throw new IllegalStateException("destination IntBuffer cannot hold " + expected + " bytes (capacity="
+                        + target.capacity() + ")");
+            }
             target.clear();
             final IntBuffer ints = pixels.asIntBuffer();
-            ints.limit(Math.min(ints.capacity(), target.remaining()));
             target.put(ints);
             target.position(0);
         } else if (destination instanceof ShortBuffer target) {
+            if (expected % Short.BYTES != 0 || (long) target.capacity() * Short.BYTES < expected) {
+                throw new IllegalStateException("destination ShortBuffer cannot hold " + expected + " bytes (capacity="
+                        + target.capacity() + ")");
+            }
             target.clear();
             final ShortBuffer shorts = pixels.asShortBuffer();
-            shorts.limit(Math.min(shorts.capacity(), target.remaining()));
             target.put(shorts);
             target.position(0);
         } else if (destination instanceof FloatBuffer target) {
+            if (expected % Float.BYTES != 0 || (long) target.capacity() * Float.BYTES < expected) {
+                throw new IllegalStateException("destination FloatBuffer cannot hold " + expected + " bytes (capacity="
+                        + target.capacity() + ")");
+            }
             target.clear();
             final FloatBuffer floats = pixels.asFloatBuffer();
-            floats.limit(Math.min(floats.capacity(), target.remaining()));
             target.put(floats);
             target.position(0);
         } else {
@@ -470,7 +647,10 @@ public final class AsyncReadbackBridge {
         final int[] names = new int[2];
         int cur;
         int bytes;
+        int x;
+        int y;
         int width;
+        int height;
         int format;
         int type;
         boolean primed;
@@ -482,58 +662,63 @@ public final class AsyncReadbackBridge {
         boolean savedPrime;
     }
 
-    /** Reflective GL entry points, resolved once per GL class and cached by class identity. */
+    /** Reflective GL entry points, resolved once per GL class and cached weakly via {@link ClassValue}. */
     private static final class GlCalls {
-        private static volatile Class<?> cachedClass;
-        private static volatile Method m_bindBuffer;
-        private static volatile Method m_readPixelsIntoClient;
-        private static volatile Method m_readPixelsIntoBuffer;
-        private static volatile Method m_mapBuffer;
-        private static volatile Method m_unmapBuffer;
-        private static volatile Method m_genBuffers;
-        private static volatile Method m_bufferData;
-        private static volatile Method m_deleteBuffers;
+        private static final ClassValue<Methods> CACHE = new ClassValue<>() {
+            @Override
+            protected Methods computeValue(final Class<?> type) {
+                return resolveMethods(type);
+            }
+        };
+
+        private record Methods(
+                Method bindBuffer,
+                Method readPixelsIntoClient,
+                Method readPixelsIntoBuffer,
+                Method mapBuffer,
+                Method unmapBuffer,
+                Method genBuffers,
+                Method bufferData,
+                Method deleteBuffers,
+                Method getIntegerv) {}
 
         private GlCalls() {}
 
-        private static void resolve(final Object gl) {
-            final Class<?> type = gl.getClass();
-            if (type == cachedClass) {
-                return;
-            }
-            synchronized (GlCalls.class) {
-                if (type == cachedClass) {
-                    return;
-                }
+        private static Methods methods(final Object gl) {
+            return CACHE.get(gl.getClass());
+        }
+
+        private static Methods resolveMethods(final Class<?> type) {
+            try {
+                final Method bindBuffer = type.getMethod("glBindBuffer", int.class, int.class);
+                final Method readPixelsIntoClient = type.getMethod(
+                        "glReadPixels", int.class, int.class, int.class, int.class, int.class, int.class, Buffer.class);
+                final Method readPixelsIntoBuffer = type.getMethod(
+                        "glReadPixels", int.class, int.class, int.class, int.class, int.class, int.class, long.class);
+                final Method mapBuffer = type.getMethod("glMapBuffer", int.class, int.class);
+                final Method unmapBuffer = type.getMethod("glUnmapBuffer", int.class);
+                final Method genBuffers = type.getMethod("glGenBuffers", int.class, int[].class, int.class);
+                final Method bufferData =
+                        type.getMethod("glBufferData", int.class, long.class, Buffer.class, int.class);
+                final Method deleteBuffers = type.getMethod("glDeleteBuffers", int.class, int[].class, int.class);
+                Method getIntegerv;
                 try {
-                    m_bindBuffer = type.getMethod("glBindBuffer", int.class, int.class);
-                    m_readPixelsIntoClient = type.getMethod(
-                            "glReadPixels",
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            Buffer.class);
-                    m_readPixelsIntoBuffer = type.getMethod(
-                            "glReadPixels",
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            long.class);
-                    m_mapBuffer = type.getMethod("glMapBuffer", int.class, int.class);
-                    m_unmapBuffer = type.getMethod("glUnmapBuffer", int.class);
-                    m_genBuffers = type.getMethod("glGenBuffers", int.class, int[].class, int.class);
-                    m_bufferData = type.getMethod("glBufferData", int.class, long.class, Buffer.class, int.class);
-                    m_deleteBuffers = type.getMethod("glDeleteBuffers", int.class, int[].class, int.class);
-                    cachedClass = type;
-                } catch (final ReflectiveOperationException unavailable) {
-                    throw new IllegalStateException("readback GL entry points unavailable", unavailable);
+                    getIntegerv = type.getMethod("glGetIntegerv", int.class, int[].class, int.class);
+                } catch (final NoSuchMethodException absent) {
+                    getIntegerv = null;
                 }
+                return new Methods(
+                        bindBuffer,
+                        readPixelsIntoClient,
+                        readPixelsIntoBuffer,
+                        mapBuffer,
+                        unmapBuffer,
+                        genBuffers,
+                        bufferData,
+                        deleteBuffers,
+                        getIntegerv);
+            } catch (final ReflectiveOperationException unavailable) {
+                throw new IllegalStateException("readback GL entry points unavailable", unavailable);
             }
         }
 
@@ -545,9 +730,18 @@ public final class AsyncReadbackBridge {
             }
         }
 
+        static int getInteger(final Object gl, final int pname, final int defaultValue) {
+            final Method method = methods(gl).getIntegerv();
+            if (method == null) {
+                return defaultValue;
+            }
+            final int[] out = {defaultValue};
+            call(method, gl, pname, out, 0);
+            return out[0];
+        }
+
         static void bindBuffer(final Object gl, final int target, final int name) {
-            resolve(gl);
-            call(m_bindBuffer, gl, target, name);
+            call(methods(gl).bindBuffer(), gl, target, name);
         }
 
         static void readPixelsIntoClient(
@@ -559,8 +753,7 @@ public final class AsyncReadbackBridge {
                 final int format,
                 final int type,
                 final Buffer destination) {
-            resolve(gl);
-            call(m_readPixelsIntoClient, gl, x, y, width, height, format, type, destination);
+            call(methods(gl).readPixelsIntoClient(), gl, x, y, width, height, format, type, destination);
         }
 
         static void readPixelsIntoBuffer(
@@ -571,37 +764,31 @@ public final class AsyncReadbackBridge {
                 final int height,
                 final int format,
                 final int type) {
-            resolve(gl);
-            call(m_readPixelsIntoBuffer, gl, x, y, width, height, format, type, 0L);
+            call(methods(gl).readPixelsIntoBuffer(), gl, x, y, width, height, format, type, 0L);
         }
 
         static ByteBuffer mapBuffer(final Object gl, final int target) {
-            resolve(gl);
             try {
-                return (ByteBuffer) m_mapBuffer.invoke(gl, target, GL_READ_ONLY);
+                return (ByteBuffer) methods(gl).mapBuffer().invoke(gl, target, GL_READ_ONLY);
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("readback map failed", failure);
             }
         }
 
         static void unmapBuffer(final Object gl, final int target) {
-            resolve(gl);
-            call(m_unmapBuffer, gl, target);
+            call(methods(gl).unmapBuffer(), gl, target);
         }
 
         static void genBuffers(final Object gl, final int[] names) {
-            resolve(gl);
-            call(m_genBuffers, gl, 2, names, 0);
+            call(methods(gl).genBuffers(), gl, 2, names, 0);
         }
 
         static void bufferData(final Object gl, final int target, final long size, final int usage) {
-            resolve(gl);
-            call(m_bufferData, gl, target, size, null, usage);
+            call(methods(gl).bufferData(), gl, target, size, null, usage);
         }
 
         static void deleteBuffers(final Object gl, final int[] names) {
-            resolve(gl);
-            call(m_deleteBuffers, gl, 2, names, 0);
+            call(methods(gl).deleteBuffers(), gl, 2, names, 0);
         }
     }
 }

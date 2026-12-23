@@ -10,6 +10,8 @@ import java.util.Map;
 final class McpAnimationSchemas {
 
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
+    private static final List<String> TRACK_KINDS =
+            List.of("GROUP", "LIVE2D_MODEL", "SOUND", "SCENE", "IMAGE", "GUIDE_IMAGE", "TEXT", "MOC3");
 
     private McpAnimationSchemas() {}
 
@@ -62,16 +64,22 @@ final class McpAnimationSchemas {
                                 "setMarker",
                                 "removeMarker",
                                 "addGroupTrack",
+                                "addTrack",
                                 "removeTrack",
                                 "reorderTrack",
                                 "setTrackProperties",
                                 "addChildGroup",
+                                "addChildTrack",
+                                "setTrackUserDataEvent",
+                                "removeTrackUserDataEvent",
                                 "moveChildTrack",
                                 "removeChildTrack")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("childTrackGuid", text(256));
+        input.put("trackKind", Map.of("enum", TRACK_KINDS));
         input.put("name", text(256));
+        input.put("value", text(4096));
         input.put("curveType", Map.of("enum", CURVE_TYPES));
         input.put("targetIndex", integer(0, Integer.MAX_VALUE));
         input.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
@@ -122,7 +130,8 @@ final class McpAnimationSchemas {
                                 "setBezierHandles",
                                 "setInHandle",
                                 "setOutHandle",
-                                "record")));
+                                "record",
+                                "setAttributeProperties")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("attributeGuid", text(256));
@@ -141,6 +150,8 @@ final class McpAnimationSchemas {
         input.put("curveType", Map.of("enum", CURVE_TYPES));
         input.put("inHandle", handleSchema());
         input.put("outHandle", handleSchema());
+        input.put("active", Map.of("type", "boolean"));
+        input.put("editable", Map.of("type", "boolean"));
         return Map.of(
                 "name",
                 McpAnimationDomain.KEYFRAME_WRITE,
