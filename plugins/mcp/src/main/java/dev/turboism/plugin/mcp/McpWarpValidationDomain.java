@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
-import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
@@ -66,7 +65,7 @@ final class McpWarpValidationDomain {
             if (!McpDomainSupport.text(args.get("documentId"), 4096)
                             .equals(initial.binding().get("documentId"))
                     || !McpDomainSupport.text(args.get("modelId"), 4096)
-                            .equals(initial.binding().get("modelId"))) throw new Stale();
+                            .equals(initial.binding().get("modelId"))) throw new McpDomainSupport.Stale();
             String id = McpDomainSupport.text(args.get("objectId"), 4096),
                     sid = McpDomainSupport.text(args.get("snapshotId"), 4096);
             var entry = snapshots.get(sid, McpRequestRegistry.currentSessionId());
@@ -76,14 +75,14 @@ final class McpWarpValidationDomain {
             if (!entry.objectId().equals(id)
                     || !entry.binding().equals(initial.binding())
                     || !warp.deformerId().value().equals(id)
-                    || !warp.sourceGuid().equals(entry.sourceGuid())) throw new Stale();
+                    || !warp.sourceGuid().equals(entry.sourceGuid())) throw new McpDomainSupport.Stale();
             String reference = McpDomainSupport.text(args.get("referenceFormGuid"), 4096);
             if (!(args.get("formGuids") instanceof List<?> raw) || raw.isEmpty() || raw.size() > 32)
                 throw new IllegalArgumentException();
             var selected = raw.stream().map(McpWarpValidationDomain::text).toList();
             double threshold = McpDomainSupport.number(args.get("minimumAbsJacobianRatio"));
             int max = McpDomainSupport.integer(args.get("maxFindings"));
-            verify(entry, initial);
+            McpStoredSnapshotVerification.verify(entry, initial, context);
             WarpAuthoringSnapshot analyzed = warp;
             List<?> proposed = List.of();
             if (args.containsKey("proposedEdits")) {
@@ -100,7 +99,7 @@ final class McpWarpValidationDomain {
                 analyzed = plan.after();
             }
             var report = McpWarpQuality.analyze(analyzed, reference, selected, threshold, max);
-            verify(entry, initial);
+            McpStoredSnapshotVerification.verify(entry, initial, context);
             var output = new LinkedHashMap<String, Object>();
             output.put("ok", true);
             output.put("objectId", id);
@@ -144,25 +143,9 @@ final class McpWarpValidationDomain {
                 throw new McpWarpQuality.BudgetExceeded();
             return envelope(output);
         } catch (RuntimeException failure) {
-            String code = failure instanceof Stale || failure instanceof McpStoredAuthoringDomain.Stale
-                    ? "STALE_STATE"
-                    : failure instanceof McpStoredAuthoringDomain.NoModel
-                            ? "NO_ACTIVE_MODEL"
-                            : failure instanceof NoSuchElementException
-                                    ? "NOT_FOUND"
-                                    : failure instanceof McpWarpQuality.BudgetExceeded
-                                            ? "BUDGET_EXCEEDED"
-                                            : failure instanceof SecurityException
-                                                            || failure
-                                                                    instanceof
-                                                                    dev.turboism.sdk.permission
-                                                                            .CubismPermissionException
-                                                    ? "PERMISSION_DENIED"
-                                                    : failure instanceof UnsupportedOperationException
-                                                            ? "UNAVAILABLE"
-                                                            : failure instanceof IllegalArgumentException
-                                                                    ? "INVALID_ARGUMENT"
-                                                                    : "READ_FAILED";
+            String code = failure instanceof McpWarpQuality.BudgetExceeded
+                    ? "BUDGET_EXCEEDED"
+                    : McpDomainSupport.errorCode(failure, "READ_FAILED");
             return envelope(
                     Map.of(
                             "ok",
@@ -176,30 +159,9 @@ final class McpWarpValidationDomain {
         }
     }
 
-    private void verify(McpAuthoringSnapshotStore.Entry snapshot, McpStoredAuthoringDomain.Context initial) {
-        var now = context.get();
-        if (!initial.binding().equals(now.binding()) || !snapshot.binding().equals(now.binding())) throw new Stale();
-        var object = now.model().deformers().find(new DeformerId(snapshot.objectId()));
-        if (!(object instanceof WarpDeformer mesh)) throw new Stale();
-        if (!snapshot.nativeSnapshot().equals(mesh.authoringSnapshot())) throw new Stale();
-        var parent = snapshot.rows().stream()
-                .filter(row -> "parent_space".equals(row.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
-        if (!Objects.equals(
-                        parent.get("parentPartId"),
-                        mesh.parentPartId().map(v -> v.value()).orElse(null))
-                || !Objects.equals(
-                        parent.get("parentDeformerId"),
-                        mesh.parentDeformerId().map(v -> v.value()).orElse(null))) throw new Stale();
-        if (!initial.binding().equals(context.get().binding())) throw new Stale();
-    }
-
     private static String text(Object raw) {
         if (!(raw instanceof String value) || value.isBlank() || value.length() > 4096)
             throw new IllegalArgumentException();
         return value;
     }
-
-    private static final class Stale extends IllegalStateException {}
 }

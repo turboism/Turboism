@@ -153,7 +153,8 @@ final class McpRenderDomain {
                 throw new IllegalStateException("Native renderer returned incorrect dimensions");
             var after = context();
             if (!before.state().equals(after.state()))
-                throw new StaleState("Document, history or parameter pose changed during capture; image discarded");
+                throw new McpDomainSupport.Stale(
+                        "Document, history or parameter pose changed during capture; image discarded");
             return new CaptureSnapshot(request, pixels, after.state(), after.parameters(), null);
         } catch (RuntimeException failure) {
             return new CaptureSnapshot(request, null, null, null, failure(failure));
@@ -178,7 +179,7 @@ final class McpRenderDomain {
             }
             byte[] png = encoded.toByteArray();
             if (png.length > MAX_PNG_BYTES)
-                throw new BudgetExceeded("PNG byte budget exceeded; request smaller dimensions");
+                throw new McpDomainSupport.Budget("PNG byte budget exceeded; request smaller dimensions");
             var output = new LinkedHashMap<String, Object>();
             output.put("ok", true);
             output.put("captureId", UUID.randomUUID().toString());
@@ -215,13 +216,13 @@ final class McpRenderDomain {
         if (model.id().value().isBlank()
                 || document.model().isEmpty()
                 || !document.model().get().modelId().equals(snapshot.modelId()))
-            throw new StaleState("Active document/model identities disagree");
+            throw new McpDomainSupport.Stale("Active document/model identities disagree");
         var history = cubism.history().snapshot();
         if (history.availability() != HistorySnapshot.Availability.AVAILABLE)
             throw new UnsupportedOperationException("History identity is unavailable; capture cannot be state-bound");
         var parameters = new ArrayList<Map<String, Object>>();
         var all = model.parameters().all();
-        if (all.size() > MAX_PARAMETERS) throw new BudgetExceeded("Parameter metadata budget exceeded");
+        if (all.size() > MAX_PARAMETERS) throw new McpDomainSupport.Budget("Parameter metadata budget exceeded");
         var ids = new java.util.HashSet<String>();
         for (int index = 0; index < all.size(); index++) {
             var parameter = all.get(index);
@@ -234,7 +235,7 @@ final class McpRenderDomain {
         // One encoding serves both the byte budget and the pose hash.
         var parameterBytes = Json.stringify(parameters).getBytes(StandardCharsets.UTF_8);
         if (parameterBytes.length > MAX_PARAMETER_BYTES)
-            throw new BudgetExceeded("Parameter metadata byte budget exceeded");
+            throw new McpDomainSupport.Budget("Parameter metadata byte budget exceeded");
         var binding = Map.<String, Object>of(
                 "documentId",
                 document.documentId(),
@@ -258,7 +259,8 @@ final class McpRenderDomain {
                     ? new java.math.BigDecimal(number.toString()).compareTo(new java.math.BigDecimal(prior.toString()))
                             == 0
                     : Objects.equals(current, previous);
-            if (!same) throw new StaleState("Render state changed; read turboism.render.state before retrying");
+            if (!same)
+                throw new McpDomainSupport.Stale("Render state changed; read turboism.render.state before retrying");
         }
     }
 
@@ -320,20 +322,7 @@ final class McpRenderDomain {
                 ? "NO_ACTIVE_MODEL"
                 : failure instanceof AmbiguousParameters
                         ? "AMBIGUOUS_PARAMETER_IDS"
-                        : failure instanceof StaleState
-                                ? "STALE_STATE"
-                                : failure instanceof BudgetExceeded
-                                        ? "BUDGET_EXCEEDED"
-                                        : failure instanceof SecurityException
-                                                        || failure
-                                                                instanceof
-                                                                dev.turboism.sdk.permission.CubismPermissionException
-                                                ? "PERMISSION_DENIED"
-                                                : failure instanceof UnsupportedOperationException
-                                                        ? "UNAVAILABLE"
-                                                        : failure instanceof IllegalArgumentException
-                                                                ? "INVALID_ARGUMENT"
-                                                                : "RENDER_FAILED";
+                        : McpDomainSupport.errorCode(failure, "RENDER_FAILED");
         // Host exceptions may contain local paths or credentials; do not copy arbitrary exception messages.
         return error(
                 code,
@@ -474,18 +463,6 @@ final class McpRenderDomain {
 
     private static final class NoModel extends IllegalStateException {
         NoModel(String message) {
-            super(message);
-        }
-    }
-
-    private static final class StaleState extends IllegalStateException {
-        StaleState(String message) {
-            super(message);
-        }
-    }
-
-    private static final class BudgetExceeded extends IllegalStateException {
-        BudgetExceeded(String message) {
             super(message);
         }
     }

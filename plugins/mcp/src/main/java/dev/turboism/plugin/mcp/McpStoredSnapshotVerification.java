@@ -11,8 +11,17 @@ final class McpStoredSnapshotVerification {
             McpAuthoringSnapshotStore.Entry entry,
             McpStoredAuthoringDomain.Context initial,
             Supplier<McpStoredAuthoringDomain.Context> context) {
+        verify(entry, initial, context, false);
+    }
+
+    static void verify(
+            McpAuthoringSnapshotStore.Entry entry,
+            McpStoredAuthoringDomain.Context initial,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            boolean allowHistoryAdvance) {
         var now = context.get();
-        if (!initial.binding().equals(now.binding())) throw new Stale();
+        if (!matchesBinding(initial.binding(), now.binding(), allowHistoryAdvance)
+                || (!allowHistoryAdvance && !entry.binding().equals(now.binding()))) throw new McpDomainSupport.Stale();
         Object actual;
         String source;
         String id;
@@ -38,24 +47,36 @@ final class McpStoredSnapshotVerification {
                 actual = s;
                 source = s.sourceGuid();
                 id = s.deformerId().value();
-            } else throw new Stale();
+            } else throw new McpDomainSupport.Stale();
             part = deformer.parentPartId();
             parent = deformer.parentDeformerId();
         }
-        var row = entry.rows().stream()
-                .filter(r -> "parent_space".equals(r.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
+        verifyParentSpace(
+                entry,
+                part.map(PartId::value).orElse(null),
+                parent.map(DeformerId::value).orElse(null));
         if (!entry.nativeSnapshot().equals(actual)
                 || !entry.sourceGuid().equals(source)
                 || !entry.objectId().equals(id)
-                || !Objects.equals(
-                        row.get("parentPartId"), part.map(PartId::value).orElse(null))
-                || !Objects.equals(
-                        row.get("parentDeformerId"),
-                        parent.map(DeformerId::value).orElse(null))
-                || !initial.binding().equals(context.get().binding())) throw new Stale();
+                || !matchesBinding(initial.binding(), context.get().binding(), allowHistoryAdvance))
+            throw new McpDomainSupport.Stale();
     }
 
-    static final class Stale extends IllegalStateException {}
+    static Map<String, Object> parentSpace(McpAuthoringSnapshotStore.Entry entry) {
+        return entry.rows().stream()
+                .filter(r -> "parent_space".equals(r.get("kind")))
+                .findFirst()
+                .orElseThrow(McpDomainSupport.Stale::new);
+    }
+
+    static void verifyParentSpace(McpAuthoringSnapshotStore.Entry entry, Object parentPartId, Object parentDeformerId) {
+        var row = parentSpace(entry);
+        if (!Objects.equals(row.get("parentPartId"), parentPartId)
+                || !Objects.equals(row.get("parentDeformerId"), parentDeformerId)) throw new McpDomainSupport.Stale();
+    }
+
+    private static boolean matchesBinding(
+            Map<String, Object> expected, Map<String, Object> actual, boolean allowHistoryAdvance) {
+        return allowHistoryAdvance ? McpDomainSupport.sameScope(expected, actual) : expected.equals(actual);
+    }
 }

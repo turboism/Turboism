@@ -51,7 +51,7 @@ final class McpRigTransferDomain {
             var initial = context.get();
             if (!Objects.equals(args.get("documentId"), initial.binding().get("documentId"))
                     || !Objects.equals(args.get("modelId"), initial.binding().get("modelId")))
-                throw new McpStoredSnapshotVerification.Stale();
+                throw new McpDomainSupport.Stale();
             var source = entry(args.get("source"), args.get("kind"), initial);
             var target = entry(args.get("target"), args.get("kind"), initial);
             if (source.objectId().equals(target.objectId())
@@ -136,28 +136,12 @@ final class McpRigTransferDomain {
             verify(source, target, initial);
             return envelope(output);
         } catch (RuntimeException failure) {
-            String code = failure instanceof McpStoredSnapshotVerification.Stale
-                            || failure instanceof McpStoredAuthoringDomain.Stale
-                    ? "STALE_STATE"
-                    : failure instanceof McpStoredAuthoringDomain.NoModel
-                            ? "NO_ACTIVE_MODEL"
-                            : failure instanceof NoSuchElementException
-                                    ? "NOT_FOUND"
-                                    : failure instanceof McpRigTransferPlan.Budget
-                                                    || failure instanceof McpBindingGridSnapshot.Budget
-                                            ? "BUDGET_EXCEEDED"
-                                            : failure instanceof SecurityException
-                                                            || failure
-                                                                    instanceof
-                                                                    dev.turboism.sdk.permission
-                                                                            .CubismPermissionException
-                                                    ? "PERMISSION_DENIED"
-                                                    : failure instanceof UnsupportedOperationException
-                                                            ? "UNAVAILABLE"
-                                                            : failure instanceof IllegalArgumentException
-                                                                            || failure instanceof ArithmeticException
-                                                                    ? "INVALID_ARGUMENT"
-                                                                    : "READ_FAILED";
+            String code =
+                    failure instanceof McpRigTransferPlan.Budget || failure instanceof McpBindingGridSnapshot.Budget
+                            ? "BUDGET_EXCEEDED"
+                            : failure instanceof ArithmeticException
+                                    ? "INVALID_ARGUMENT"
+                                    : McpDomainSupport.errorCode(failure, "READ_FAILED");
             return envelope(
                     Map.of(
                             "ok",
@@ -176,7 +160,7 @@ final class McpRigTransferDomain {
         var entry = snapshots.get((String) fields.get("snapshotId"), McpRequestRegistry.currentSessionId());
         if (!Objects.equals(entry.kind(), kind)
                 || !Objects.equals(entry.objectId(), fields.get("objectId"))
-                || !entry.binding().equals(initial.binding())) throw new McpStoredSnapshotVerification.Stale();
+                || !entry.binding().equals(initial.binding())) throw new McpDomainSupport.Stale();
         McpKeyformContinuity.identity(entry.objectId());
         McpKeyformContinuity.identity(entry.sourceGuid());
         return entry;
