@@ -323,3 +323,12 @@ Example: a 4-second loop at 30 FPS uses 120 frames.
 - Confirm that physics settles and that one-shot actions start without leftover tail sway.
 - Save the model, reload material in the Animation workspace, and verify the scene.
 - Test the exported motion or video in the target runtime. Record any pending checks.
+
+## 9. Turboism MCP Animation and Export Tools
+
+Use these typed MCP tools across Cubism Editor `5.0.00–5.3.05` when automating `.can3` animation workflows:
+
+- **Open and import scenes**: Request a one-use READ grant via `turboism.files.request_grant`, then open `.can3` projects with `turboism.documents.open` or import scenes with `turboism.documents.import_scene_from_animation`. Replace referenced models via `turboism.documents.replace_model` or `replace_model_resource`.
+- **Inspect and edit timelines**: Call `turboism.animation.read` to inspect scenes, tracks, attributes, keyframes, markers, and user data events. Call `turboism.animation.scene.write` to create or organize tracks (`addTrack`, `addChildTrack`) and edit track user data events (`setTrackUserDataEvent`, `removeTrackUserDataEvent`).
+- **Keyframes, attributes, and playback**: Call `turboism.animation.keyframe.write` to write keyframes, curve types, Bezier handles, and attribute flags (`setAttributeProperties` for `active` and `editable`). Use `turboism.animation.playback` for playhead and range control, and `turboism.animation.bake` for native bake workflows.
+- **Export motions**: Plan and write `.motion3.json` and `.userdata3.json` packages via `turboism.export.animation.plan` -> `execute` -> `result` (with `RuntimeAnimationExporter` parity for `PartOpacity`, `ModelOpacity`, `EyeBlink`, `LipSync`, and user data events), or invoke the native motion exporter via `turboism.documents.export_motion`.

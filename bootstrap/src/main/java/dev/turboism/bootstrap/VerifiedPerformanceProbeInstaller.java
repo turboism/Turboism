@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeRecorder;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeReportWriter;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeRollbackWriter;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeSessionMonitor;
+import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
@@ -60,6 +61,9 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     /** Scenario name admitting core workflow latency and runtime peak memory telemetry. */
     private static final String WORKFLOWS_SCENARIO = "workflows";
 
+    /** Scenario name admitting structured host startup timeline telemetry. */
+    private static final String STARTUP_SCENARIO = "startup";
+
     /** Reviewed generations as the table declares them, oldest first. */
     private static final Set<String> PROBE_GENERATIONS =
             TargetClassTable.load(PROBE_TABLE).keySet();
@@ -86,6 +90,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     private final AtomicBoolean admitted = new AtomicBoolean();
     private final List<Class<?>> transformed = new ArrayList<>();
     private final LoadedClassIndex loadedClasses;
+    private final PerformanceProbeStartupTimeline startupTimeline;
     private final ScheduledExecutorService reporter = Executors.newSingleThreadScheduledExecutor(runnable -> {
         final Thread thread = new Thread(runnable, "turboism-performance-probe");
         thread.setDaemon(true);
@@ -138,9 +143,36 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
             final java.util.Optional<String> admittedGeneration,
             final LoadedClassIndex loadedClasses)
             throws Exception {
+        this(
+                instrumentation,
+                hostArtifact,
+                hostClassLoader,
+                carrierJar,
+                scenario,
+                admittedGeneration,
+                loadedClasses,
+                null);
+    }
+
+    /**
+     * @param loadedClasses   the loaded-class snapshot of this install phase, or {@code null} to
+     *     enumerate the loaded classes on install
+     * @param startupTimeline optional host startup timeline recorder for schema v3 reports
+     */
+    VerifiedPerformanceProbeInstaller(
+            final Instrumentation instrumentation,
+            final Path hostArtifact,
+            final ClassLoader hostClassLoader,
+            final Path carrierJar,
+            final String scenario,
+            final java.util.Optional<String> admittedGeneration,
+            final LoadedClassIndex loadedClasses,
+            final PerformanceProbeStartupTimeline startupTimeline)
+            throws Exception {
         this.instrumentation = Objects.requireNonNull(instrumentation, "instrumentation");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         this.loadedClasses = loadedClasses;
+        this.startupTimeline = startupTimeline;
         final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
         final ProbeProfile profile = profileForArtifact(digest, scenario, admittedGeneration);
         this.cubismVersion = profile.cubismVersion();
@@ -203,7 +235,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
             }
             return new ProbeProfile(cubismVersion, PerformanceProbeTargets.targetsFor(cubismVersion, true));
         }
-        if (MEMORY_SCENARIO.equals(scenario)) {
+        if (MEMORY_SCENARIO.equals(scenario) || STARTUP_SCENARIO.equals(scenario)) {
             if (!PROBE_GENERATIONS.contains(cubismVersion)) {
                 throw new IllegalArgumentException(
                         "unsupported declared Cubism version for performance probe: " + cubismVersion);
@@ -330,7 +362,9 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * immediate check did.
      */
     private void awaitAdmission() throws InterruptedException {
-        final boolean allowLazyWorkflows = WORKFLOWS_SCENARIO.equals(scenario) || MEMORY_SCENARIO.equals(scenario);
+        final boolean allowLazyWorkflows = WORKFLOWS_SCENARIO.equals(scenario)
+                || MEMORY_SCENARIO.equals(scenario)
+                || STARTUP_SCENARIO.equals(scenario);
         final List<PerformanceProbeMethodTransformer.Target> requiredTargets = allowLazyWorkflows
                 ? targets.stream().filter(t -> !t.metric().isCoreWorkflow()).toList()
                 : targets;
@@ -419,6 +453,8 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                                     }
                                 }
                                 try {
+                                    final PerformanceProbeStartupTimeline.Snapshot startupSnapshot =
+                                            startupTimeline == null ? null : startupTimeline.snapshot();
                                     new PerformanceProbeReportWriter()
                                             .write(
                                                     output,
@@ -427,7 +463,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                                                     scenario,
                                                     started,
                                                     System.currentTimeMillis(),
-                                                    recorder.snapshot(memorySnapshot));
+                                                    recorder.snapshot(memorySnapshot, startupSnapshot));
                                 } catch (Throwable failure) {
                                     FatalErrors.rethrowIfFatal(failure);
                                     dev.turboism.runtime.log.RuntimeDiagnostics.error(

@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -8,6 +11,7 @@ import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -40,7 +44,10 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     private final EditSubtreeBridge subtreeBridge;
     private final EditOverlayBridge overlayBridge;
     private final BezierGridBridge bezierGridBridge;
+    private final Consumer<ProjectFileOperationResult> projectFileCloseListener = this::onProjectFileCompleted;
 
+    private ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private boolean closeListenerRegistered;
     private volatile boolean preferenceEnabled;
     private volatile long lastObservedPrefEpoch = -1L;
     private final AtomicBoolean active = new AtomicBoolean();
@@ -74,6 +81,19 @@ public final class WarpDeformEditBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any required host class, field, or method is missing
      */
     public WarpDeformEditBridge(final ClassLoader loader) throws ReflectiveOperationException {
+        this(loader, null);
+    }
+
+    /**
+     * Resolves all reviewed host members on {@code loader}, composes the three concern bridges, and
+     * optionally binds document-close cache eviction to {@code projectFileLifecycle}.
+     *
+     * @param loader admitted Cubism host class loader
+     * @param projectFileLifecycle optional project-file lifecycle coordinator for document-close eviction
+     * @throws ReflectiveOperationException when any required host class, field, or method is missing
+     */
+    public WarpDeformEditBridge(final ClassLoader loader, final ProjectFileLifecycleCoordinator projectFileLifecycle)
+            throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         final EditSubtreeHandles sharedHandles = EditSubtreeHandles.resolve(loader);
         final EditSubtreeBridge subtree = new EditSubtreeBridge(loader, sharedHandles);
@@ -90,8 +110,42 @@ public final class WarpDeformEditBridge implements AutoCloseable {
             }
             throw new ReflectiveOperationException("Failed composing warp deform edit bridges", failure);
         }
+        this.projectFileLifecycle = projectFileLifecycle;
         refreshPreferenceEnabled();
         this.publishedSlots = buildComposedSlotMap();
+    }
+
+    WarpDeformEditBridge(
+            final EditSubtreeBridge subtreeBridge,
+            final EditOverlayBridge overlayBridge,
+            final BezierGridBridge bezierGridBridge,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle) {
+        this.subtreeBridge = Objects.requireNonNull(subtreeBridge, "subtreeBridge");
+        this.overlayBridge = Objects.requireNonNull(overlayBridge, "overlayBridge");
+        this.bezierGridBridge = bezierGridBridge;
+        this.projectFileLifecycle = projectFileLifecycle;
+        refreshPreferenceEnabled();
+        this.publishedSlots = buildComposedSlotMap();
+    }
+
+    /**
+     * Attaches a project-file lifecycle coordinator for document-close cache eviction.
+     *
+     * <p>Safe to call before or after {@link #install()}. Passing {@code null} is a no-op so
+     * headless or unit-test launches without a lifecycle coordinator continue to rely on weak
+     * references and {@link #close()}.</p>
+     *
+     * @param lifecycle project-file lifecycle coordinator, or {@code null} when unavailable
+     */
+    public synchronized void attachProjectFileLifecycle(final ProjectFileLifecycleCoordinator lifecycle) {
+        if (lifecycle == null || lifecycle == this.projectFileLifecycle) {
+            return;
+        }
+        unregisterCloseListenerLocked();
+        this.projectFileLifecycle = lifecycle;
+        if (active.get()) {
+            registerCloseListenerLocked();
+        }
     }
 
     /** Atomically publishes shared and per-concern callback slots into {@link System#getProperties()}. */
@@ -106,15 +160,21 @@ public final class WarpDeformEditBridge implements AutoCloseable {
             activeSlot.set(preferenceEnabled);
             subtreeBridge.activate();
             overlayBridge.activate();
-            bezierGridBridge.activate();
+            if (bezierGridBridge != null) {
+                bezierGridBridge.activate();
+            }
+            registerCloseListenerLocked();
             active.set(true);
             LIVE_BRIDGES.add(this);
             activated = true;
         } finally {
             if (!activated) {
+                unregisterCloseListenerLocked();
                 subtreeBridge.deactivate();
                 overlayBridge.deactivate();
-                bezierGridBridge.deactivate();
+                if (bezierGridBridge != null) {
+                    bezierGridBridge.deactivate();
+                }
                 activeSlot.set(false);
                 WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
                 installedProperties = null;
@@ -126,9 +186,12 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     public synchronized void close() {
         LIVE_BRIDGES.remove(this);
         activeSlot.set(false);
+        unregisterCloseListenerLocked();
         subtreeBridge.deactivate();
         overlayBridge.deactivate();
-        bezierGridBridge.deactivate();
+        if (bezierGridBridge != null) {
+            bezierGridBridge.deactivate();
+        }
         if (!active.compareAndSet(true, false)) {
             closeChildren();
             return;
@@ -142,14 +205,19 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     public Map<String, Long> snapshot() {
         final Map<String, Long> counters = new LinkedHashMap<>();
         counters.put(STAT_ACTIVE, isOperational() ? 1L : 0L);
-        bezierGridBridge.appendCoreSnapshot(counters);
+        if (bezierGridBridge != null) {
+            bezierGridBridge.appendCoreSnapshot(counters);
+        }
         overlayBridge.appendDrawSnapshot(counters);
         subtreeBridge.appendSnapshot(counters);
         overlayBridge.appendOverlayElisionSnapshot(counters);
         overlayBridge.appendSelectionElisionSnapshot(counters);
-        bezierGridBridge.appendExtensionSnapshot(counters);
-        final long totalFailures =
-                subtreeBridge.failureCount() + overlayBridge.failureCount() + bezierGridBridge.failureCount();
+        if (bezierGridBridge != null) {
+            bezierGridBridge.appendExtensionSnapshot(counters);
+        }
+        final long totalFailures = subtreeBridge.failureCount()
+                + overlayBridge.failureCount()
+                + (bezierGridBridge == null ? 0L : bezierGridBridge.failureCount());
         counters.put(STAT_FAILURES, totalFailures);
         return Map.copyOf(counters);
     }
@@ -170,10 +238,37 @@ public final class WarpDeformEditBridge implements AutoCloseable {
         return bezierGridBridge;
     }
 
+    void clearCaches() {
+        subtreeBridge.clearCaches();
+        overlayBridge.clearCaches();
+    }
+
+    private void onProjectFileCompleted(final ProjectFileOperationResult result) {
+        if (result != null && result.succeeded() && result.request().operation() == ProjectFileOperationType.CLOSE) {
+            clearCaches();
+        }
+    }
+
+    private void registerCloseListenerLocked() {
+        if (projectFileLifecycle != null && !closeListenerRegistered) {
+            projectFileLifecycle.registerCompletionListener(projectFileCloseListener);
+            closeListenerRegistered = true;
+        }
+    }
+
+    private void unregisterCloseListenerLocked() {
+        if (closeListenerRegistered && projectFileLifecycle != null) {
+            projectFileLifecycle.unregisterCompletionListener(projectFileCloseListener);
+            closeListenerRegistered = false;
+        }
+    }
+
     private void closeChildren() {
         subtreeBridge.close();
         overlayBridge.close();
-        bezierGridBridge.close();
+        if (bezierGridBridge != null) {
+            bezierGridBridge.close();
+        }
     }
 
     private void refreshPreferenceEnabled() {
@@ -195,7 +290,9 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     private Map<String, Object> buildComposedSlotMap() {
         final Map<String, Object> slots = new LinkedHashMap<>();
         slots.put(ACTIVE_PROPERTY, activeSlot);
-        slots.putAll(bezierGridBridge.slots());
+        if (bezierGridBridge != null) {
+            slots.putAll(bezierGridBridge.slots());
+        }
         slots.putAll(overlayBridge.slots());
         slots.putAll(subtreeBridge.slots());
         slots.put(STATS_PROPERTY, statistics);

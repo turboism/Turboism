@@ -17,7 +17,8 @@ current development line and ship them in the next tagged release.
 
 ## Integrity and trust anchors
 
-Release `.sha256` sidecars and `templates/python-plugin-template/scripts/setup.sh`
+Release `.sha256` sidecars and the standalone template setup scripts
+(`turboism-plugin-template`, `turboism-python-plugin-template`)
 ship beside the files they check. They detect transfer corruption, not tampering.
 
 Independent trust anchors include:
