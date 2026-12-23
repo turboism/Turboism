@@ -22569,6 +22569,63 @@
             },
             "intermediary": "",
             "descriptor": "()Lcom/live2d/type/CArrayList;"
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.exported_model_dD",
+            "kind": "field",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.official-export.exported-model",
+            "runtime": "e",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/dD"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.display_info_create",
+            "kind": "constructor",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.official-export.display-info-create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CDisplayInfoJsonParser"
+            },
+            "intermediary": "",
+            "descriptor": "()V"
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.display_info_format_2arg",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.official-export.display-info-format",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CDisplayInfoJsonParser"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Z)Ljava/lang/String;"
           }
         ]
       },
@@ -22579,8 +22636,18 @@
       },
       {
         "op": "replace",
+        "path": "/metadata/selectorCount",
+        "value": 1222
+      },
+      {
+        "op": "replace",
+        "path": "/metadata/capabilityCount",
+        "value": 123
+      },
+      {
+        "op": "replace",
         "path": "/metadata/mergedFrom/entryUnionCount",
-        "value": 1219
+        "value": 1222
       },
       {
         "op": "replace",
@@ -22647,6 +22714,7 @@
           "cubism.editor-model.edit.session.notify-undo-cancel",
           "cubism.editor-model.glue-inspector.write",
           "cubism.editor-model.moc-export.read",
+          "cubism.editor-model.moc-export.display-info",
           "cubism.editor-model.model-instance.read",
           "cubism.editor-model.model-name.write",
           "cubism.editor-model.model-profile.read",

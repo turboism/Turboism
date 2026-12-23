@@ -55,9 +55,40 @@ class EditorFileCommandRequestTest {
         assertEquals(UserFileMode.WRITE, EditorFileCommand.CSV_EXPORT_MODEL_IDS.mode());
         assertEquals(UserFileMode.READ, EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION.mode());
         assertEquals(UserFileMode.WRITE, EditorFileCommand.EXPORT_PHYSICS_SETTINGS.mode());
+        assertEquals(UserFileMode.WRITE, EditorFileCommand.EXPORT_MOTION.mode());
+        assertEquals(true, EditorFileCommand.EXPORT_MOTION.supports("5.0.00"));
+        assertEquals(true, EditorFileCommand.EXPORT_MOTION.supports("5.3.05"));
+    }
+
+    @Test
+    void embeddedModelExportRequiresBundleScopedWriteGrantAndSingleFileCommandsRejectIt() {
+        UserFileHandle regularWrite = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+        UserFileHandle bundleWrite = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, true);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_EMBEDDED_MODEL, regularWrite, EditorOverwritePolicy.REPLACE_EXISTING));
+        EditorFileCommandRequest accepted = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL, bundleWrite, EditorOverwritePolicy.REJECT_EXISTING);
+        assertEquals("export.embedded.model", accepted.commandId());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.SAVE_AS, bundleWrite, EditorOverwritePolicy.REPLACE_EXISTING));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MOTION, bundleWrite, EditorOverwritePolicy.REPLACE_EXISTING));
     }
 
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {
+        return handle(mode, state, false);
+    }
+
+    private static UserFileHandle handle(
+            final UserFileMode mode, final UserFileHandleState state, final boolean bundleGrant) {
         return new UserFileHandle() {
             @Override
             public String id() {
@@ -82,6 +113,11 @@ class EditorFileCommandRequestTest {
             @Override
             public UserFileHandleState state() {
                 return state;
+            }
+
+            @Override
+            public boolean isBundleGrant() {
+                return bundleGrant;
             }
 
             @Override
