@@ -47,11 +47,11 @@ final class McpParameterStructureDomain {
             if (args.containsKey("documentId")
                     && !text(args.get("documentId"), 4096)
                             .equals(current.binding().get("documentId"))) {
-                throw new Stale();
+                throw new McpDomainSupport.Stale();
             }
             if (args.containsKey("modelId")
                     && !text(args.get("modelId"), 4096).equals(current.binding().get("modelId"))) {
-                throw new Stale();
+                throw new McpDomainSupport.Stale();
             }
             var state = capture(current.model());
             verify(current.binding(), state, true, Map.of());
@@ -84,12 +84,12 @@ final class McpParameterStructureDomain {
             Map<String, Object> binding, State expected, boolean exactHistory, Map<String, String> created) {
         var current = context.get();
         if (exactHistory ? !binding.equals(current.binding()) : !McpDomainSupport.sameScope(binding, current.binding()))
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         var actual = capture(current.model());
         var aliases = new HashMap<String, String>();
         created.forEach((ref, id) -> aliases.put(id, NEW + ref));
         if (!actual.normalize(aliases).equals(expected)
-                || !current.binding().equals(context.get().binding())) throw new Stale();
+                || !current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
         return actual;
     }
 
@@ -118,20 +118,12 @@ final class McpParameterStructureDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
         if (e instanceof Ambiguous) return "AMBIGUOUS_DISPLAY_ID";
         if (e instanceof InvalidState) return "INVALID_STRUCTURE";
         if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof IllegalArgumentException || e instanceof NullPointerException) return "INVALID_ARGUMENT";
-        return "READ_OR_PREFLIGHT_FAILED";
+        if (e instanceof NullPointerException) return "INVALID_ARGUMENT";
+        return McpDomainSupport.errorCode(e, "READ_OR_PREFLIGHT_FAILED");
     }
 
     private record Snapshot(String session, Map<String, Object> binding, State state, long created) {}
-
-    private static final class Stale extends IllegalStateException {}
 }

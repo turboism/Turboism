@@ -918,13 +918,43 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertLess(reject, recheck)
         self.assertLess(recheck, admit)
         self.assertLess(admit, promote)
+        expected_framework_if = (
+            "startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-') "
+            "&& inputs.framework_publish != 'none'"
+        )
         for name in (
             "Reject a candidate without signed framework documents",
             "Re-verify the framework package against its shipped activation resources",
             "Stage immutable framework objects and request feed admission",
         ):
             step = next(item for item in job["steps"] if item.get("name") == name)
-            self.assertEqual(step.get("if"), "inputs.framework_publish != 'none'", name)
+            self.assertEqual(step.get("if"), expected_framework_if, name)
+        rollback = next(
+            item
+            for item in job["steps"]
+            if item.get("name")
+            == "Withdraw the feed release when GitHub promotion is refused"
+        )
+        self.assertEqual(
+            rollback.get("if"),
+            f"failure() && {expected_framework_if} && steps.feed.outputs.admitted_id != ''",
+        )
+        preflight = next(
+            item
+            for item in job["steps"]
+            if item.get("name")
+            == "Preflight candidate payload before any remote mutation"
+        )
+        self.assertIn("--framework-publish", preflight.get("run", ""))
+        self.assertIn("--framework-reactivate", preflight.get("run", ""))
+        self.assertEqual(
+            preflight.get("env", {}).get("FRAMEWORK_PUBLISH"),
+            "${{ inputs.framework_publish }}",
+        )
+        self.assertEqual(
+            preflight.get("env", {}).get("FRAMEWORK_REACTIVATE"),
+            "${{ inputs.framework_reactivate }}",
+        )
         self.assertIn("inputs.framework_publish != 'none'", workflow)
         self.assertIn("node distribution/publish-framework.mjs", workflow)
         self.assertIn(

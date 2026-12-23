@@ -1,16 +1,15 @@
 package dev.turboism.plugin.webdavbackup.application;
 
+import dev.turboism.plugin.settingsbinding.ConfigRevisionBridge;
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
-import dev.turboism.sdk.config.ConfigError;
-import dev.turboism.sdk.config.ConfigErrorCode;
 import dev.turboism.sdk.config.ConfigKey;
-import dev.turboism.sdk.config.ConfigReadResult;
-import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Revision-chained reader/writer for {@link WebDavConfigSchema} used by both
@@ -28,7 +27,6 @@ public final class WebDavConfigWriter {
     public static final int MAX_URL_LENGTH = 512;
     public static final int MAX_USERNAME_LENGTH = 256;
     public static final int MAX_PASSWORD_LENGTH = 512;
-    private static final long IO_TIMEOUT_MILLIS = 1_500L;
 
     /** Explicit intent for updating the stored password key. */
     public enum PasswordUpdate {
@@ -37,82 +35,93 @@ public final class WebDavConfigWriter {
         REPLACE
     }
 
-    private final PluginConfigRegistry registry;
-    private long revision;
+    private final ConfigRevisionBridge bridge;
 
     public WebDavConfigWriter(final PluginConfigRegistry registry) {
-        this.registry = Objects.requireNonNull(registry, "registry");
+        this.bridge = new ConfigRevisionBridge(Objects.requireNonNull(registry, "registry"));
     }
 
     /** Reads a single typed key from the registry, falling back to its default. */
     public synchronized <T> T read(final ConfigKey<T> key) {
-        try {
-            final ConfigReadResult<T> result =
-                    registry.read(key).toCompletableFuture().get(IO_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-            if (result != null && result.value() != null) {
-                revision = result.value().revision();
-                return result.value().value() != null ? result.value().value() : key.defaultValue();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (Exception ignored) {
-            // Fall back to schema default when config read is unavailable.
-        }
-        return key.defaultValue();
+        return bridge.read(key);
     }
 
     /** Writes a single typed key with one automatic retry on revision conflict. */
     public synchronized <T> boolean write(final ConfigKey<T> key, final T value) {
-        ConfigWriteResult result = writeOnce(key, value);
-        if (result != null
-                && !result.written()
-                && result.error()
-                        .map(ConfigError::code)
-                        .filter(ConfigErrorCode.REVISION_CONFLICT::equals)
-                        .isPresent()) {
-            read(key);
-            result = writeOnce(key, value);
-        }
-        if (result != null && result.written()) {
-            revision = result.revision();
-            return true;
-        }
-        return false;
+        return bridge.write(key, value);
+    }
+
+    /**
+     * Writes a single typed key asynchronously with one automatic retry on
+     * {@link dev.turboism.sdk.config.ConfigErrorCode#REVISION_CONFLICT}. Never blocks the caller thread.
+     *
+     * @param <T> key value type
+     * @param key config key to write
+     * @param value new value to store
+     * @return stage completing with {@code true} when the write succeeds
+     */
+    public <T> CompletionStage<Boolean> writeAsync(final ConfigKey<T> key, final T value) {
+        return bridge.writeAsync(key, value);
     }
 
     /**
      * Reads the current snapshot of all WebDAV settings from the config registry.
      */
     public synchronized WebDavConfig readConfig() {
-        final boolean enabled = Boolean.TRUE.equals(read(WebDavConfigSchema.ENABLED));
-        final String rawUrl = read(WebDavConfigSchema.URL);
-        final URI url =
-                isSupportedUrl(rawUrl) ? URI.create(rawUrl.strip()) : URI.create(WebDavConfigSchema.DEFAULT_URL);
-        final String username = Objects.toString(read(WebDavConfigSchema.USERNAME), "");
-        final String password = Objects.toString(read(WebDavConfigSchema.PASSWORD), "");
-        final String rawPath =
-                Objects.toString(read(WebDavConfigSchema.REMOTE_PATH), WebDavConfigSchema.DEFAULT_REMOTE_PATH);
-        final String remotePath = isSupportedRemotePath(rawPath)
-                ? WebDavConfig.normalizePath(rawPath)
-                : WebDavConfigSchema.DEFAULT_REMOTE_PATH;
-        final boolean verifyTls = Boolean.TRUE.equals(read(WebDavConfigSchema.VERIFY_TLS));
-        final int retryMax = clampInt(read(WebDavConfigSchema.RETRY_MAX), 0, 10, WebDavConfigSchema.DEFAULT_RETRY_MAX);
-        final int retryBaseDelayMs = clampInt(read(WebDavConfigSchema.RETRY_BASE_DELAY_MS), 0, 60_000, (int)
-                WebDavConfigSchema.DEFAULT_RETRY_BASE_DELAY_MS);
-        final int timeoutSeconds =
-                clampInt(read(WebDavConfigSchema.TIMEOUT_SECONDS), 1, 300, WebDavConfigSchema.DEFAULT_TIMEOUT_SECONDS);
-        final WebDavConfig.RemoteTrigger trigger = parseTrigger(read(WebDavConfigSchema.REMOTE_TRIGGER));
-        return new WebDavConfig(
-                enabled,
-                url,
-                username,
-                password,
-                remotePath,
-                verifyTls,
-                retryMax,
-                retryBaseDelayMs,
-                timeoutSeconds,
-                trigger);
+        return buildConfig(
+                read(WebDavConfigSchema.ENABLED),
+                read(WebDavConfigSchema.URL),
+                read(WebDavConfigSchema.USERNAME),
+                read(WebDavConfigSchema.PASSWORD),
+                read(WebDavConfigSchema.REMOTE_PATH),
+                read(WebDavConfigSchema.VERIFY_TLS),
+                read(WebDavConfigSchema.RETRY_MAX),
+                read(WebDavConfigSchema.RETRY_BASE_DELAY_MS),
+                read(WebDavConfigSchema.TIMEOUT_SECONDS),
+                read(WebDavConfigSchema.REMOTE_TRIGGER));
+    }
+
+    /**
+     * Reads the current snapshot of all WebDAV settings asynchronously by fanning out
+     * all 10 key reads concurrently with {@link CompletableFuture#allOf(CompletableFuture[])}.
+     * Individual read failures fall back to schema defaults. Never blocks the caller thread.
+     *
+     * @return stage completing with the validated WebDAV configuration snapshot
+     */
+    public CompletionStage<WebDavConfig> readConfigAsync() {
+        final CompletableFuture<Boolean> enabledRead = bridge.readAsync(WebDavConfigSchema.ENABLED);
+        final CompletableFuture<String> urlRead = bridge.readAsync(WebDavConfigSchema.URL);
+        final CompletableFuture<String> usernameRead = bridge.readAsync(WebDavConfigSchema.USERNAME);
+        final CompletableFuture<String> passwordRead = bridge.readAsync(WebDavConfigSchema.PASSWORD);
+        final CompletableFuture<String> remotePathRead = bridge.readAsync(WebDavConfigSchema.REMOTE_PATH);
+        final CompletableFuture<Boolean> verifyTlsRead = bridge.readAsync(WebDavConfigSchema.VERIFY_TLS);
+        final CompletableFuture<Integer> retryMaxRead = bridge.readAsync(WebDavConfigSchema.RETRY_MAX);
+        final CompletableFuture<Integer> retryBaseRead = bridge.readAsync(WebDavConfigSchema.RETRY_BASE_DELAY_MS);
+        final CompletableFuture<Integer> timeoutRead = bridge.readAsync(WebDavConfigSchema.TIMEOUT_SECONDS);
+        final CompletableFuture<String> remoteTriggerRead = bridge.readAsync(WebDavConfigSchema.REMOTE_TRIGGER);
+
+        return CompletableFuture.allOf(
+                        enabledRead,
+                        urlRead,
+                        usernameRead,
+                        passwordRead,
+                        remotePathRead,
+                        verifyTlsRead,
+                        retryMaxRead,
+                        retryBaseRead,
+                        timeoutRead,
+                        remoteTriggerRead)
+                .thenApply(ignored -> buildConfig(
+                        enabledRead.join(),
+                        urlRead.join(),
+                        usernameRead.join(),
+                        passwordRead.join(),
+                        remotePathRead.join(),
+                        verifyTlsRead.join(),
+                        retryMaxRead.join(),
+                        retryBaseRead.join(),
+                        timeoutRead.join(),
+                        remoteTriggerRead.join()));
     }
 
     /**
@@ -156,18 +165,82 @@ public final class WebDavConfigWriter {
         return ok;
     }
 
-    /** True when {@code raw} is an http(s) endpoint without embedded credentials. */
+    /**
+     * Saves the window's editable settings into {@link WebDavConfigSchema} asynchronously by
+     * chaining key writes with {@code thenCompose}, retrying once on
+     * {@link dev.turboism.sdk.config.ConfigErrorCode#REVISION_CONFLICT}.
+     * Preserves {@link WebDavConfigSchema#PASSWORD} when {@code passwordUpdate} is {@link PasswordUpdate#KEEP},
+     * writes {@code ""} when {@link PasswordUpdate#CLEAR}, and writes the new clamped password when
+     * {@link PasswordUpdate#REPLACE}. Never blocks the caller thread.
+     *
+     * @param enabled whether remote backup sync is enabled
+     * @param url WebDAV endpoint URL
+     * @param username WebDAV account username
+     * @param passwordUpdate explicit password update mode
+     * @param newPassword replacement password when {@code passwordUpdate} is {@link PasswordUpdate#REPLACE}
+     * @param remotePath destination collection path on the WebDAV server
+     * @param verifyTls whether TLS certificates must be verified
+     * @param remoteTrigger trigger mode controlling when uploads run
+     * @param timeoutSeconds network timeout in seconds
+     * @return stage completing with {@code true} when every key write succeeds
+     */
+    public CompletionStage<Boolean> saveWindowSettingsAsync(
+            final boolean enabled,
+            final String url,
+            final String username,
+            final PasswordUpdate passwordUpdate,
+            final String newPassword,
+            final String remotePath,
+            final boolean verifyTls,
+            final WebDavConfig.RemoteTrigger remoteTrigger,
+            final int timeoutSeconds) {
+        Objects.requireNonNull(passwordUpdate, "passwordUpdate");
+        Objects.requireNonNull(remoteTrigger, "remoteTrigger");
+        final String clampedUrl = clampString(url == null ? "" : url.strip(), MAX_URL_LENGTH);
+        final String clampedUsername = clampString(username == null ? "" : username.strip(), MAX_USERNAME_LENGTH);
+        final String normalizedPath = WebDavConfig.normalizePath(remotePath == null ? "" : remotePath);
+
+        CompletionStage<Boolean> chain = CompletableFuture.completedFuture(Boolean.TRUE);
+        chain = chainWrite(chain, WebDavConfigSchema.ENABLED, enabled);
+        chain = chainWrite(chain, WebDavConfigSchema.URL, clampedUrl);
+        chain = chainWrite(chain, WebDavConfigSchema.USERNAME, clampedUsername);
+        switch (passwordUpdate) {
+            case KEEP -> {
+                // Preserve stored credential untouched.
+            }
+            case CLEAR -> chain = chainWrite(chain, WebDavConfigSchema.PASSWORD, "");
+            case REPLACE -> {
+                final String sanitized = newPassword == null ? "" : clampString(newPassword, MAX_PASSWORD_LENGTH);
+                chain = chainWrite(chain, WebDavConfigSchema.PASSWORD, sanitized);
+            }
+        }
+        chain = chainWrite(chain, WebDavConfigSchema.REMOTE_PATH, normalizedPath);
+        chain = chainWrite(chain, WebDavConfigSchema.VERIFY_TLS, verifyTls);
+        chain = chainWrite(chain, WebDavConfigSchema.REMOTE_TRIGGER, remoteTrigger.name());
+        chain = chainWrite(chain, WebDavConfigSchema.TIMEOUT_SECONDS, timeoutSeconds);
+        return chain;
+    }
+
+    /** True when {@code raw} is an http(s) endpoint with a non-blank host and no embedded credentials. */
     public static boolean isSupportedUrl(final String raw) {
+        return isSupportedUrl(raw, true);
+    }
+
+    /**
+     * True when {@code raw} is an http(s) endpoint without embedded credentials, optionally
+     * requiring a non-blank host.
+     */
+    static boolean isSupportedUrl(final String raw, final boolean requireHost) {
         if (raw == null || raw.isBlank()) {
             return false;
         }
         try {
             final URI uri = URI.create(raw.strip());
             final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-            return ("http".equals(scheme) || "https".equals(scheme))
-                    && uri.getHost() != null
-                    && !uri.getHost().isBlank()
-                    && uri.getUserInfo() == null;
+            final boolean supportedScheme = "http".equals(scheme) || "https".equals(scheme);
+            final boolean validHost =
+                    !requireHost || (uri.getHost() != null && !uri.getHost().isBlank());
+            return supportedScheme && validHost && uri.getUserInfo() == null;
         } catch (IllegalArgumentException invalid) {
             return false;
         }
@@ -185,20 +258,12 @@ public final class WebDavConfigWriter {
 
     /** Parses an integer within {@code [min, max]}, returning {@code null} when invalid. */
     public static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final int parsed = Integer.parseInt(raw.strip());
-            return (parsed >= min && parsed <= max) ? parsed : null;
-        } catch (NumberFormatException invalid) {
-            return null;
-        }
+        return SettingsContributionSupport.parseBoundedIntOrNull(raw, min, max);
     }
 
     /** Truncates {@code raw} to at most {@code maxLength} characters. */
     public static String clampString(final String raw, final int maxLength) {
-        return raw.length() > maxLength ? raw.substring(0, maxLength) : raw;
+        return SettingsContributionSupport.clampString(raw, maxLength);
     }
 
     private static int clampInt(final Integer value, final int min, final int max, final int fallback) {
@@ -219,16 +284,48 @@ public final class WebDavConfigWriter {
         }
     }
 
-    private <T> ConfigWriteResult writeOnce(final ConfigKey<T> key, final T value) {
-        try {
-            return registry.write(key, value, revision)
-                    .toCompletableFuture()
-                    .get(IO_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception ignored) {
-            return null;
-        }
+    private static WebDavConfig buildConfig(
+            final Boolean enabledValue,
+            final String rawUrl,
+            final String rawUsername,
+            final String rawPassword,
+            final String rawPathValue,
+            final Boolean verifyTlsValue,
+            final Integer rawRetryMax,
+            final Integer rawRetryBaseDelayMs,
+            final Integer rawTimeoutSeconds,
+            final String rawTrigger) {
+        final boolean enabled = Boolean.TRUE.equals(enabledValue);
+        final URI url =
+                isSupportedUrl(rawUrl) ? URI.create(rawUrl.strip()) : URI.create(WebDavConfigSchema.DEFAULT_URL);
+        final String username = Objects.toString(rawUsername, "");
+        final String password = Objects.toString(rawPassword, "");
+        final String rawPath = Objects.toString(rawPathValue, WebDavConfigSchema.DEFAULT_REMOTE_PATH);
+        final String remotePath = isSupportedRemotePath(rawPath)
+                ? WebDavConfig.normalizePath(rawPath)
+                : WebDavConfigSchema.DEFAULT_REMOTE_PATH;
+        final boolean verifyTls = Boolean.TRUE.equals(verifyTlsValue);
+        final int retryMax = clampInt(rawRetryMax, 0, 10, WebDavConfigSchema.DEFAULT_RETRY_MAX);
+        final int retryBaseDelayMs =
+                clampInt(rawRetryBaseDelayMs, 0, 60_000, (int) WebDavConfigSchema.DEFAULT_RETRY_BASE_DELAY_MS);
+        final int timeoutSeconds = clampInt(rawTimeoutSeconds, 1, 300, WebDavConfigSchema.DEFAULT_TIMEOUT_SECONDS);
+        final WebDavConfig.RemoteTrigger trigger = parseTrigger(rawTrigger);
+        return new WebDavConfig(
+                enabled,
+                url,
+                username,
+                password,
+                remotePath,
+                verifyTls,
+                retryMax,
+                retryBaseDelayMs,
+                timeoutSeconds,
+                trigger);
+    }
+
+    private <T> CompletionStage<Boolean> chainWrite(
+            final CompletionStage<Boolean> previous, final ConfigKey<T> key, final T value) {
+        return previous.thenCompose(ok ->
+                writeAsync(key, value).thenApply(written -> Boolean.TRUE.equals(ok) && Boolean.TRUE.equals(written)));
     }
 }

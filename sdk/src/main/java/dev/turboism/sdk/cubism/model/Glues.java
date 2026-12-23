@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -14,6 +15,23 @@ public interface Glues {
 
     /** @throws NoSuchElementException when the ID is absent */
     Glue find(GlueId id);
+
+    /**
+     * Creates a new Glue relation binding {@code drawableA} and {@code drawableB} inside the
+     * native Undo envelope.
+     *
+     * @param name display name of the new Glue relation
+     * @param drawableA first target ArtMesh identifier
+     * @param drawableB second target ArtMesh identifier
+     * @return handle to the newly created Glue relation
+     * @throws IllegalArgumentException when {@code name} is blank or {@code drawableA} equals
+     *     {@code drawableB}
+     * @throws NoSuchElementException when either target ArtMesh is absent
+     * @throws UnsupportedOperationException when Glue creation is unavailable on this host
+     */
+    default Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+        throw new UnsupportedOperationException("Glue creation is unavailable.");
+    }
 
     /**
      * Deletes {@code glue} from the model inside the native Undo envelope.

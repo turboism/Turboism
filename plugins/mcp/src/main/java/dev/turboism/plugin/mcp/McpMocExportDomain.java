@@ -117,7 +117,8 @@ final class McpMocExportDomain implements AutoCloseable {
         try {
             var current = context.get();
             if (!Objects.equals(args.get("documentId"), current.binding().get("documentId"))
-                    || !Objects.equals(args.get("modelId"), current.binding().get("modelId"))) throw new Stale();
+                    || !Objects.equals(args.get("modelId"), current.binding().get("modelId")))
+                throw new McpDomainSupport.Stale();
             String session = McpRequestRegistry.currentSessionId();
             if (session.isBlank()) return error("SESSION_REQUIRED");
             String operation = McpDomainSupport.text(args.get("operationId"), 128),
@@ -235,7 +236,7 @@ final class McpMocExportDomain implements AutoCloseable {
                         var export = context.get().model().exportMoc(plan.settings);
                         if (!export.settings().equals(plan.settings)) throw new IllegalArgumentException();
                         var moc = export.moc3();
-                        if (moc.length > plan.budget.mocBytes()) throw new Limit();
+                        if (moc.length > plan.budget.mocBytes()) throw new McpDomainSupport.Budget();
                         validateTextures(export, plan.source, plan.budget);
                         var info = core.mocInspector().inspect(MocData.copyOf(moc));
                         if (info.version() != MocVersion.V5_3 || info.consistency() != MocConsistency.CONSISTENT)
@@ -303,7 +304,7 @@ final class McpMocExportDomain implements AutoCloseable {
                     }));
         } catch (CancellationException failure) {
             finish(job, "CANCELLED", "CANCELLED_BEFORE_WRITE");
-        } catch (McpMocPackage.Budget | Limit failure) {
+        } catch (McpMocPackage.Budget | McpDomainSupport.Budget failure) {
             finish(job, "NOT_WRITTEN", "BUDGET_EXCEEDED");
         } catch (InvalidMoc failure) {
             finish(job, "NOT_WRITTEN", "MOC_VALIDATION_FAILED");
@@ -329,7 +330,7 @@ final class McpMocExportDomain implements AutoCloseable {
                     || !Objects.equals(row.get("height"), texture.height())) throw new IllegalArgumentException();
             pixels += (long) texture.width() * texture.height();
         }
-        if (pixels > budget.pixels()) throw new Limit();
+        if (pixels > budget.pixels()) throw new McpDomainSupport.Budget();
     }
 
     private Map<String, Object> source(McpStoredAuthoringDomain.Context current, McpMocPackage.Budgets budget) {
@@ -337,7 +338,7 @@ final class McpMocExportDomain implements AutoCloseable {
             McpDomainSupport.text(current.binding().get(key), 4096);
         var atlases = current.model().textures().textureAtlases();
         if (atlases.isEmpty()) throw new EmptyAtlas();
-        if (atlases.size() > 32) throw new Limit();
+        if (atlases.size() > 32) throw new McpDomainSupport.Budget();
         var rows = new ArrayList<Map<String, Object>>();
         var ids = new HashSet<String>();
         long pixels = 0;
@@ -349,9 +350,9 @@ final class McpMocExportDomain implements AutoCloseable {
                     || height < 1
                     || width > 8192
                     || height > 8192
-                    || (long) width * height > CubismExportTexture.MAX_PIXELS) throw new Limit();
+                    || (long) width * height > CubismExportTexture.MAX_PIXELS) throw new McpDomainSupport.Budget();
             pixels += (long) width * height;
-            if (pixels > budget.pixels() || pixels > McpMocPackage.MAX_PIXELS) throw new Limit();
+            if (pixels > budget.pixels() || pixels > McpMocPackage.MAX_PIXELS) throw new McpDomainSupport.Budget();
             rows.add(Map.of(
                     "id",
                     id,
@@ -375,7 +376,7 @@ final class McpMocExportDomain implements AutoCloseable {
         var current = context.get();
         if (!binding.equals(current.binding())
                 || !expected.equals(source(current, budget))
-                || !binding.equals(context.get().binding())) throw new Stale();
+                || !binding.equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }
 
     private synchronized Plan get(Job job) {
@@ -478,17 +479,10 @@ final class McpMocExportDomain implements AutoCloseable {
     }
 
     private static String code(RuntimeException failure) {
-        if (failure instanceof Stale || failure instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (failure instanceof Limit || failure instanceof McpAtlasLayout.Budget) return "BUDGET_EXCEEDED";
+        if (failure instanceof McpAtlasLayout.Budget) return "BUDGET_EXCEEDED";
         if (failure instanceof EmptyAtlas) return "NO_TEXTURE_ATLAS";
-        if (failure instanceof NoSuchElementException) return "NOT_FOUND";
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (failure instanceof SecurityException
-                || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) return "PERMISSION_DENIED";
-        if (failure instanceof UnsupportedOperationException
-                || failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
-        if (failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "EXPORT_ADMISSION_OR_EXECUTION_FAILED";
+        if (failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
+        return McpDomainSupport.errorCode(failure, "EXPORT_ADMISSION_OR_EXECUTION_FAILED");
     }
 
     private record Plan(
@@ -505,10 +499,6 @@ final class McpMocExportDomain implements AutoCloseable {
     private record Exported(Plan plan, CubismMocExport export, String physicsJson) {}
 
     private record Key(String session, String id) {}
-
-    private static class Stale extends RuntimeException {}
-
-    private static class Limit extends RuntimeException {}
 
     private static class EmptyAtlas extends RuntimeException {}
 

@@ -950,6 +950,7 @@ public final class EditorTestFixtures {
         final PartSourceSet partSet = new PartSourceSet();
         final DeformerSourceSet deformerSet = new DeformerSourceSet();
         final DrawableSourceSet drawableSet = new DrawableSourceSet();
+        final List<GlueSource> glues = new ArrayList<>();
         final ModelHandler handler = new ModelHandler(this);
         public Model model = new Model(this);
         int updateCount;
@@ -1092,8 +1093,21 @@ public final class EditorTestFixtures {
             return deformerSet;
         }
 
-        public List<Object> allGlues() {
-            return List.of();
+        public List<GlueSource> allGlues() {
+            return glues;
+        }
+
+        public void addGlue(final GlueSource glue, final int index) {
+            if (index < 0) glues.add(glue);
+            else glues.add(Math.min(index, glues.size()), glue);
+            allObjects.add(glue);
+            glue.record(
+                    "glue-add",
+                    () -> {
+                        glues.remove(glue);
+                        allObjects.remove(glue);
+                    },
+                    () -> addGlue(glue, index));
         }
 
         public void updateVisibleAndLockHierarchy() {
@@ -1574,6 +1588,9 @@ public final class EditorTestFixtures {
         public boolean visibleInHierarchy = true;
         public boolean lockedInHierarchy;
         public boolean sketch;
+        public boolean useOffscreen;
+        public boolean invertClippingMask;
+        public boolean enableDrawOrderGroup;
         public HostColor editColor = new HostColor(0.1F, 0.2F, 0.3F, 0.4F);
         public PartHandler handler = new PartHandler(this);
 
@@ -1653,6 +1670,39 @@ public final class EditorTestFixtures {
 
         public void setSketch(final boolean value) {
             sketch = value;
+        }
+
+        public boolean useOffscreen() {
+            return useOffscreen;
+        }
+
+        public void setUseOffscreen(final boolean value) {
+            final boolean previous = useOffscreen;
+            record("set-use-offscreen", () -> useOffscreen = previous, () -> useOffscreen = value);
+            useOffscreen = value;
+        }
+
+        public boolean invertClippingMask() {
+            return invertClippingMask;
+        }
+
+        public void setInvertClippingMask(final boolean value) {
+            final boolean previous = invertClippingMask;
+            record("set-invert-clipping-mask", () -> invertClippingMask = previous, () -> invertClippingMask = value);
+            invertClippingMask = value;
+        }
+
+        public boolean enableDrawOrderGroup() {
+            return enableDrawOrderGroup;
+        }
+
+        public void setEnableDrawOrderGroup(final boolean value) {
+            final boolean previous = enableDrawOrderGroup;
+            record(
+                    "set-enable-draw-order-group",
+                    () -> enableDrawOrderGroup = previous,
+                    () -> enableDrawOrderGroup = value);
+            enableDrawOrderGroup = value;
         }
 
         public int defaultOrder() {
@@ -1920,6 +1970,8 @@ public final class EditorTestFixtures {
                 source.deformerSet.add(deformer, index);
             } else if (item instanceof ACDrawableSource drawable) {
                 source.drawableSet.add(drawable, index);
+            } else if (item instanceof GlueSource glue) {
+                source.addGlue(glue, index);
             } else {
                 throw new IllegalArgumentException("Unsupported fixture source: " + item);
             }
@@ -2781,13 +2833,52 @@ public final class EditorTestFixtures {
         }
     }
 
-    public static final class GlueSource {
+    public static final class GlueForm extends Form {
+        public GlueForm(final GlueSource source, final Object ignoredGlue) {}
+    }
+
+    public static final class GlueSource extends ObjectSource {
+        final ObjectList keyforms = new ObjectList();
+        private final ACDrawableSource targetA;
+        private final ACDrawableSource targetB;
+
+        public GlueSource() {
+            super("Glue_" + (++ModelSource.counter), null);
+            this.targetA = null;
+            this.targetB = null;
+        }
+
+        public GlueSource(
+                final ModelSource modelSource, final ACDrawableSource targetA, final ACDrawableSource targetB) {
+            super("Glue_" + (++ModelSource.counter), modelSource);
+            this.targetA = targetA;
+            this.targetB = targetB;
+        }
+
+        public void setId(final Id value) {
+            this.id = value;
+        }
+
+        @Override
+        public String localName() {
+            return super.localName();
+        }
+
+        @Override
+        public void setLocalName(final String value) {
+            super.setLocalName(value);
+        }
+
+        public ObjectList keyforms() {
+            return keyforms;
+        }
+
         public ACDrawableSource targetA() {
-            return null;
+            return targetA;
         }
 
         public ACDrawableSource targetB() {
-            return null;
+            return targetB;
         }
     }
 
@@ -3207,6 +3298,32 @@ public final class EditorTestFixtures {
                 "cubism.editor-model.model-source.all-glues", ModelSource.class, "allGlues", "()Ljava/util/List;"));
         selectors.add(
                 StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(GlueSource.class)));
+        selectors.add(StaticSelector.constructor(
+                "cubism.editor-model.glue-source.create",
+                internal(GlueSource.class),
+                "(" + type(ModelSource.class) + type(ACDrawableSource.class) + type(ACDrawableSource.class) + ")V",
+                StaticSelector.ACCESS_PUBLIC));
+        selectors.add(method(
+                "cubism.editor-model.glue-source.set-id", GlueSource.class, "setId", "(" + type(Id.class) + ")V"));
+        selectors.add(method(
+                "cubism.editor-model.glue-source.local-name", GlueSource.class, "localName", "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.glue-source.set-local-name",
+                GlueSource.class,
+                "setLocalName",
+                "(Ljava/lang/String;)V"));
+        selectors.add(method(
+                "cubism.editor-model.glue-source.keyforms", GlueSource.class, "keyforms", desc(ObjectList.class)));
+        selectors.add(StaticSelector.constructor(
+                "cubism.editor-model.glue-id.create",
+                internal(Id.class),
+                "(Ljava/lang/String;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        selectors.add(StaticSelector.constructor(
+                "cubism.editor-model.glue-form.create",
+                internal(GlueForm.class),
+                "(" + type(GlueSource.class) + "Ljava/lang/Object;)V",
+                StaticSelector.ACCESS_PUBLIC));
         selectors.add(method(
                 "cubism.editor-model.glue-source.target-art-mesh-a",
                 GlueSource.class,
@@ -3318,6 +3435,26 @@ public final class EditorTestFixtures {
                 "cubism.editor-model.part-source.set-default-order", PartSource.class, "setDefaultOrder", "(I)V"));
         selectors.add(method("cubism.editor-model.part-source.sketch", PartSource.class, "sketch", "()Z"));
         selectors.add(method("cubism.editor-model.part-source.set-sketch", PartSource.class, "setSketch", "(Z)V"));
+        selectors.add(method("cubism.editor-model.part-source.use-offscreen", PartSource.class, "useOffscreen", "()Z"));
+        selectors.add(method(
+                "cubism.editor-model.part-source.set-use-offscreen", PartSource.class, "setUseOffscreen", "(Z)V"));
+        selectors.add(method(
+                "cubism.editor-model.part-source.invert-clipping-mask", PartSource.class, "invertClippingMask", "()Z"));
+        selectors.add(method(
+                "cubism.editor-model.part-source.set-invert-clipping-mask",
+                PartSource.class,
+                "setInvertClippingMask",
+                "(Z)V"));
+        selectors.add(method(
+                "cubism.editor-model.part-source.enable-draw-order-group",
+                PartSource.class,
+                "enableDrawOrderGroup",
+                "()Z"));
+        selectors.add(method(
+                "cubism.editor-model.part-source.set-enable-draw-order-group",
+                PartSource.class,
+                "setEnableDrawOrderGroup",
+                "(Z)V"));
         selectors.add(method(
                 "cubism.editor-model.part-source.edit-color", PartSource.class, "editColor", desc(HostColor.class)));
         selectors.add(method(

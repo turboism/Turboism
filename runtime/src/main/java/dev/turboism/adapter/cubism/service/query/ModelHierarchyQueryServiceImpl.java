@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.service.query.HierarchyNode;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchy;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,8 +108,9 @@ public final class ModelHierarchyQueryServiceImpl implements ModelHierarchyQuery
         final ModelSnapshot model = snapshot.model().orElseThrow();
         final boolean canReadMesh = canReadMesh();
         final ModelObjectId rootId = new ModelObjectId(model.modelId());
-        final Map<String, List<ModelObjectId>> childrenByParentId =
-                childrenByParentId(model, rootId.value(), canReadMesh);
+        final HierarchyIndex hierarchyIndex = indexHierarchy(model, rootId.value(), canReadMesh);
+        final Map<String, List<ModelObjectId>> childrenByParentId = hierarchyIndex.childrenByParentId();
+        final Map<String, String> parentByChildId = hierarchyIndex.parentByChildId();
         final List<HierarchyNode> nodes = new ArrayList<>();
         nodes.add(new HierarchyNode(
                 rootId,
@@ -135,8 +137,8 @@ public final class ModelHierarchyQueryServiceImpl implements ModelHierarchyQuery
         if (canReadMesh) {
             for (ArtMeshSnapshot artMesh : model.artMeshes()) {
                 final ModelObjectId id = new ModelObjectId(artMesh.id());
-                final Optional<ModelObjectId> parentId = Optional.of(
-                        new ModelObjectId(parentIdForArtMesh(childrenByParentId, rootId.value(), artMesh.id())));
+                final Optional<ModelObjectId> parentId =
+                        Optional.of(new ModelObjectId(parentByChildId.getOrDefault(artMesh.id(), rootId.value())));
                 nodes.add(new HierarchyNode(id, artMesh.name(), HierarchyNode.Kind.ART_MESH, parentId, List.of()));
             }
         }
@@ -148,53 +150,44 @@ public final class ModelHierarchyQueryServiceImpl implements ModelHierarchyQuery
         return permissionGate.hasPermission(CubismFacadeImpl.MESH_READ_PERMISSION);
     }
 
-    private Map<String, List<ModelObjectId>> childrenByParentId(
-            final ModelSnapshot model, final String rootId, final boolean canReadMesh) {
+    private HierarchyIndex indexHierarchy(final ModelSnapshot model, final String rootId, final boolean canReadMesh) {
         final Map<String, List<ModelObjectId>> childrenByParentId = new LinkedHashMap<>();
+        final Map<String, String> parentByChildId = new HashMap<>();
         for (ParameterSnapshot parameter : model.parameters()) {
             childrenByParentId
                     .computeIfAbsent(rootId, ignored -> new ArrayList<>())
                     .add(new ModelObjectId(parameter.id()));
+            parentByChildId.putIfAbsent(parameter.id(), rootId);
         }
         for (DeformerSnapshot deformer : model.deformers()) {
+            final String parentId = deformer.parentId().orElse(rootId);
             childrenByParentId
-                    .computeIfAbsent(deformer.parentId().orElse(rootId), ignored -> new ArrayList<>())
+                    .computeIfAbsent(parentId, ignored -> new ArrayList<>())
                     .add(new ModelObjectId(deformer.id()));
+            parentByChildId.putIfAbsent(deformer.id(), parentId);
             for (String childId : deformer.childIds()) {
                 childrenByParentId
                         .computeIfAbsent(deformer.id(), ignored -> new ArrayList<>())
                         .add(new ModelObjectId(childId));
+                parentByChildId.putIfAbsent(childId, deformer.id());
             }
         }
         if (canReadMesh) {
             for (ArtMeshSnapshot artMesh : model.artMeshes()) {
-                if (!hasParent(childrenByParentId, artMesh.id())) {
+                if (!parentByChildId.containsKey(artMesh.id())) {
                     childrenByParentId
                             .computeIfAbsent(rootId, ignored -> new ArrayList<>())
                             .add(new ModelObjectId(artMesh.id()));
+                    parentByChildId.putIfAbsent(artMesh.id(), rootId);
                 }
             }
         }
-        return childrenByParentId;
+        return new HierarchyIndex(childrenByParentId, parentByChildId);
     }
 
     private List<ModelObjectId> childIds(
             final Map<String, List<ModelObjectId>> childrenByParentId, final String parentId) {
         return List.copyOf(childrenByParentId.getOrDefault(parentId, List.of()));
-    }
-
-    private String parentIdForArtMesh(
-            final Map<String, List<ModelObjectId>> childrenByParentId, final String rootId, final String artMeshId) {
-        for (Map.Entry<String, List<ModelObjectId>> entry : childrenByParentId.entrySet()) {
-            if (!entry.getKey().equals(rootId) && entry.getValue().contains(new ModelObjectId(artMeshId))) {
-                return entry.getKey();
-            }
-        }
-        return rootId;
-    }
-
-    private boolean hasParent(final Map<String, List<ModelObjectId>> childrenByParentId, final String childId) {
-        return childrenByParentId.values().stream().anyMatch(childIds -> childIds.contains(new ModelObjectId(childId)));
     }
 
     private void assertUniqueIds(final List<HierarchyNode> nodes) throws CubismServiceException {
@@ -205,6 +198,14 @@ public final class ModelHierarchyQueryServiceImpl implements ModelHierarchyQuery
                         ServiceError.INVALID_SNAPSHOT,
                         "Duplicate hierarchy node id " + node.id().value());
             }
+        }
+    }
+
+    private record HierarchyIndex(
+            Map<String, List<ModelObjectId>> childrenByParentId, Map<String, String> parentByChildId) {
+        private HierarchyIndex {
+            childrenByParentId = Objects.requireNonNull(childrenByParentId, "childrenByParentId");
+            parentByChildId = Objects.requireNonNull(parentByChildId, "parentByChildId");
         }
     }
 

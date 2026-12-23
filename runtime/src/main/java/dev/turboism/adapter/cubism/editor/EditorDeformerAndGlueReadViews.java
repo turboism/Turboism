@@ -1079,6 +1079,37 @@ final class EditorDeformerAndGlueReadViews {
         }
 
         @Override
+        public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(drawableA, "drawableA");
+            Objects.requireNonNull(drawableB, "drawableB");
+            if (drawableA.equals(drawableB)) {
+                throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
+            }
+            return EditorHostThread.dispatch("Cubism Glue creation", () -> {
+                requireHierarchyEditAccess();
+                final List<ObjectRef> meshes = core.artMeshes(identity, source, model);
+                final Object drawableASource = meshes.stream()
+                        .filter(ref -> ref.id().equals(drawableA.value()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + drawableA.value()))
+                        .source();
+                final Object drawableBSource = meshes.stream()
+                        .filter(ref -> ref.id().equals(drawableB.value()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + drawableB.value()))
+                        .source();
+                final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createGlueSource(
+                        identity, source, model, name, drawableASource, drawableBSource);
+                return core.glueRefs(identity, source, model).stream()
+                        .filter(ref -> ref.source() == created.source())
+                        .findFirst()
+                        .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
+                        .orElseThrow(() -> unavailable("Created Glue is absent after the Editor instance update."));
+            });
+        }
+
+        @Override
         public void remove(final Glue glue) {
             Objects.requireNonNull(glue, "glue");
             EditorHostThread.dispatch("Cubism Glue deletion", () -> {

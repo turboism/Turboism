@@ -3,6 +3,8 @@ package dev.turboism.shell;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
+import dev.turboism.sdk.ui.UiHostColorMode;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.GridBagConstraints;
@@ -42,6 +44,8 @@ final class InfoWindows {
     private static final String VERSION_PROPERTY = "version";
     private static final String DISPLAY_VERSION_PROPERTY = "displayVersion";
     private static final String UNKNOWN_VERSION = "unknown";
+    private static final String ABOUT_TAGLINE_LIGHT_HEX = "#6495ED";
+    private static final String ABOUT_TAGLINE_DARK_HEX = "#8AB4F8";
 
     private final PluginLocalization i18n;
     private final CoreLogWindow logWindow;
@@ -90,10 +94,13 @@ final class InfoWindows {
                 CoreDialogs.create(i18n.text(WINDOW_ABOUT_TITLE_KEY), ABOUT_DIALOG_WIDTH, ABOUT_DIALOG_HEIGHT);
         dialog.setLayout(new BorderLayout(0, ABOUT_LAYOUT_VGAP));
 
-        final JEditorPane content = new JEditorPane(HTML_CONTENT_TYPE, aboutHtml(i18n, frameworkDisplayVersion()));
+        final UiHostColorMode mode = TurboismThemeTokens.currentColorMode();
+        final Color surface = TurboismThemeTokens.surfaceBackground(mode);
+        final JEditorPane content =
+                new JEditorPane(HTML_CONTENT_TYPE, aboutHtml(i18n, frameworkDisplayVersion(), mode));
         content.setEditable(false);
         content.setOpaque(true);
-        content.setBackground(Color.WHITE);
+        content.setBackground(surface);
         content.addHyperlinkListener(event -> {
             if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED && event.getURL() != null) {
                 openAboutLink(event.getURL().toString());
@@ -102,28 +109,39 @@ final class InfoWindows {
 
         // Center the pane inside the dialog; the fixed-width HTML table wraps the tagline and sets preferred size.
         final JPanel body = new JPanel(new GridBagLayout());
-        body.setBackground(Color.WHITE);
+        body.setBackground(surface);
         body.add(content, new GridBagConstraints());
 
         dialog.add(body, BorderLayout.CENTER);
         return dialog;
     }
 
-    /** Builds the minimal centered HTML body for the About dialog. */
+    /** Builds the minimal centered HTML body for the About dialog using the active theme. */
     static String aboutHtml(final PluginLocalization i18n, final String version) {
+        return aboutHtml(i18n, version, TurboismThemeTokens.currentColorMode());
+    }
+
+    /** Builds the minimal centered HTML body for the About dialog for an explicit host color mode. */
+    static String aboutHtml(final PluginLocalization i18n, final String version, final UiHostColorMode mode) {
+        final boolean dark = TurboismThemeTokens.isDark(mode);
+        final String surfaceHex = TurboismThemeTokens.toHex(TurboismThemeTokens.surfaceBackground(dark));
+        final String textHex = TurboismThemeTokens.toHex(TurboismThemeTokens.textPrimary(dark));
+        final String mutedHex = TurboismThemeTokens.toHex(TurboismThemeTokens.textMuted(dark));
+        final String taglineHex = dark ? ABOUT_TAGLINE_DARK_HEX : ABOUT_TAGLINE_LIGHT_HEX;
+        final String linkHex = TurboismThemeTokens.linkHex(dark);
         return "<html><head><meta charset=\"UTF-8\"><style>"
                 + "body{margin:0;width:" + ABOUT_BODY_WIDTH + "px;"
                 + "font-family:Inter,\"Segoe UI\",\"Microsoft YaHei\",sans-serif;"
-                + "background:#ffffff;color:#1f2937;}"
+                + "background:" + surfaceHex + ";color:" + textHex + ";}"
                 + ".name{font-size:22px;font-weight:bold;text-align:center;}"
-                + ".version{margin-top:4px;font-size:13px;color:#6b7280;text-align:center;}"
-                + ".tagline{margin-top:10px;font-size:11px;color:#6495ED;text-align:center;}"
+                + ".version{margin-top:4px;font-size:13px;color:" + mutedHex + ";text-align:center;}"
+                + ".tagline{margin-top:10px;font-size:11px;color:" + taglineHex + ";text-align:center;}"
                 + ".links{margin-top:14px;font-size:12px;text-align:center;}"
                 + "a{text-decoration:none;}"
-                + ".name a{color:#1f2937;}"
-                + ".version a{color:#6b7280;}"
-                + ".tagline a{color:#6495ED;}"
-                + ".links a{color:#155dfc;}"
+                + ".name a{color:" + textHex + ";}"
+                + ".version a{color:" + mutedHex + ";}"
+                + ".tagline a{color:" + taglineHex + ";}"
+                + ".links a{color:" + linkHex + ";}"
                 + "</style></head><body>"
                 + "<table width=\"" + ABOUT_BODY_WIDTH + "\" cellpadding=\"0\" cellspacing=\"0\">"
                 + "<tr><td align=\"center\">"
