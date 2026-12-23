@@ -187,11 +187,62 @@ public interface UiHostCapabilityService {
     Optional<String> requestFile(FileChooserRequest request);
 
     /**
+     * Opens a live, host-rendered progress dialog described by {@code request}.
+     *
+     * <p>Requires {@code turboism.ui.dialog.contribute}. Closing the returned handle
+     * disposes the dialog idempotently, and plugin teardown disposes any open progress
+     * dialog automatically.</p>
+     *
+     * @param request validated progress dialog descriptor
+     * @return a live progress handle whose {@code close()} disposes the dialog
+     * @throws UnsupportedOperationException when the host has no verified progress-dialog surface
+     */
+    default ProgressDialogHandle openProgressDialog(final ProgressDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("progress dialogs are not available");
+    }
+
+    /**
+     * Opens a multi-page frameless card window described by {@code request}.
+     *
+     * <p>Requires {@code turboism.ui.dialog.contribute}. Closing the returned registration
+     * disposes the card window without firing the user-dismissal callback; plugin teardown
+     * disposes open card windows automatically.</p>
+     *
+     * @param request validated card window descriptor
+     * @return a registration whose {@code close()} disposes the card window
+     * @throws UnsupportedOperationException when the host has no verified card-window surface
+     */
+    default Registration openCardWindow(final CardWindowRequest request) {
+        Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("card windows are not available");
+    }
+
+    /**
      * Reports the host's active color theme mode (Cubism light/dark). Used by
      * plugins to filter base-compatible options such as theme packages.
      */
     default UiHostColorMode currentColorMode() {
         return UiHostColorMode.LIGHT;
+    }
+
+    /**
+     * Returns the immutable semantic theme token snapshot for the host's active color mode.
+     *
+     * @return semantic theme color tokens matching {@link #currentColorMode()}
+     */
+    default UiThemeTokens themeTokens() {
+        return themeTokens(currentColorMode());
+    }
+
+    /**
+     * Returns the immutable semantic theme token snapshot for the requested color mode.
+     *
+     * @param mode target color mode, or {@code null} to use {@link #currentColorMode()}
+     * @return semantic theme color tokens for {@code mode}
+     */
+    default UiThemeTokens themeTokens(final UiHostColorMode mode) {
+        return UiThemeTokens.forMode(mode == null ? currentColorMode() : mode);
     }
 
     /**

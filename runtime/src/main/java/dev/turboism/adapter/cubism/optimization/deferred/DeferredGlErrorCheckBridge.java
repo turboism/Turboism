@@ -279,12 +279,15 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         }
         deferredChecks++;
         deferredQueries++;
-        if (deferredContext == null) {
+        if (deferredQueries == 1) {
             deferredContext = context;
             deferredThrowSite = throwing;
+        } else if (throwing && !deferredThrowSite) {
+            deferredContext = context;
+            deferredThrowSite = true;
         }
         // Enable inline fast-path deferral after the first checkpoint opens this frame.
-        deferredActive.set(new Object[] {frameOwner, frameGl});
+        deferredActive.set(new Object[] {frameOwner, frameGl, deferredThrowSite ? Boolean.TRUE : null});
         return 0;
     }
 

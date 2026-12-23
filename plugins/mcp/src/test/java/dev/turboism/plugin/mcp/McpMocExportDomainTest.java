@@ -450,6 +450,13 @@ class McpMocExportDomainTest {
                 afterExport.run();
                 return export;
             }
+            if (name.equals("exportExpressionJson")) {
+                return "{\"Type\":\"Live2D Expression\",\"FadeInTime\":" + args[0] + ",\"FadeOutTime\":" + args[1]
+                        + ",\"Parameters\":[]}";
+            }
+            if (name.equals("exportPoseJson")) {
+                return "{\"Type\":\"Live2D Pose\",\"FadeInTime\":" + args[0] + ",\"Groups\":[]}";
+            }
             throw new AssertionError(name);
         });
         final CoreRuntimeInfo core = new CoreRuntimeInfo() {
@@ -584,13 +591,42 @@ class McpMocExportDomainTest {
 
     @Test
     void exportBundlesPhysicsJsonWhenRequestedAndFailsClosedWhenUnavailable() throws Exception {
+        // Explicit includePhysicsFps requires PhysicsSimulatorService and fails closed when unavailable.
         var unavailable = new Fixture();
-        var unavailableArgs = unavailable.args("no-physics", unavailable.grant("WRITE", List.of("zip")));
+        var unavailableArgs = unavailable.args("no-physics-fps", unavailable.grant("WRITE", List.of("zip")));
         unavailableArgs.put("includePhysics", true);
+        unavailableArgs.put("includePhysicsFps", true);
         assertEquals(
                 false,
                 unavailable.call(McpMocExportDomain.PLAN, unavailableArgs).get("ok"));
 
+        // Default includePhysics (without includePhysicsFps) uses native includePhysicsJson without requiring
+        // simulator.
+        var nativePhysics = new Fixture();
+        var nativePhysicsSettings = new CubismMocExportSettings(
+                0, 0, 100, false, false, false, false, true, false, Optional.empty(), true, true, false, false, false);
+        nativePhysics.export = new CubismMocExport(
+                McpMocPackageTest.moc(),
+                McpMocPackageTest.export().textures(),
+                nativePhysicsSettings,
+                Optional.empty(),
+                Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                Optional.of("{\"Version\":3,\"PhysicsSettings\":[]}"),
+                Optional.empty());
+        var nativePlanArgs = nativePhysics.args("native-physics", nativePhysics.grant("WRITE", List.of("zip")));
+        nativePlanArgs.put("includePhysics", true);
+        var nativePlan = nativePhysics.call(McpMocExportDomain.PLAN, nativePlanArgs);
+        assertEquals(true, nativePlan.get("ok"), nativePlan.toString());
+        nativePhysics.start(new LinkedHashMap<>(map(nativePlan.get("executeRequest"))));
+        nativePhysics.worker.runNext();
+        nativePhysics.complete(true);
+        var nativeResult = nativePhysics.result("native-physics");
+        assertEquals("WRITTEN", nativeResult.get("outcome"), nativeResult.toString());
+        var nativeZip = McpMocPackageTest.unzip(nativePhysics.written);
+        assertTrue(nativeZip.containsKey("model.physics3.json"));
+        assertTrue(nativeZip.containsKey("model.model3.json"));
+
+        // Explicit includePhysicsFps falls back to PhysicsSimulatorService.exportPhysicsJson.
         var f = new Fixture();
         f.physicsSimulator = proxy(dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.class, (name, args) -> {
             assertEquals("exportPhysicsJson", name);
@@ -610,6 +646,79 @@ class McpMocExportDomainTest {
         var zip = McpMocPackageTest.unzip(f.written);
         assertTrue(zip.containsKey("model.physics3.json"));
         assertTrue(zip.containsKey("model.model3.json"));
+    }
+
+    @Test
+    void exportBundlesUserDataHitAreasExpressionsAndPoseWithZipParity() throws Exception {
+        var f = new Fixture();
+        var fullSettings = new CubismMocExportSettings(
+                0, 0, 100, false, false, false, false, true, true, Optional.empty(), true, true, false, true, true);
+        var nativeModelWithHitAreas = """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "model.moc3",
+                    "Textures": ["textures/texture_00.png", "textures/texture_01.png"],
+                    "UserData": "model.userdata3.json"
+                  },
+                  "Groups": [],
+                  "HitAreas": [{"Id": "HitAreaHead", "Name": "Head"}]
+                }
+                """;
+        f.export = new CubismMocExport(
+                McpMocPackageTest.moc(),
+                McpMocPackageTest.export().textures(),
+                fullSettings,
+                Optional.of("{\"Version\":3,\"Parameters\":[]}"),
+                Optional.of(nativeModelWithHitAreas),
+                Optional.of("{\"Version\":3,\"PhysicsSettings\":[]}"),
+                Optional.empty(),
+                Optional.of(
+                        "{\"Version\":3,\"UserData\":[{\"Target\":\"ArtMesh\",\"Id\":\"Mesh1\",\"Value\":\"tag\"}]}"));
+        var planArgs = f.args("full-bundle", f.grant("WRITE", List.of("zip")));
+        var settingsMap = new LinkedHashMap<>(map(planArgs.get("settings")));
+        settingsMap.put("includeArtMeshDisplayInfo", true);
+        planArgs.put("settings", settingsMap);
+        planArgs.put("budgets", Map.of("maxMocBytes", 1024, "maxArchiveBytes", 16384, "maxTotalPixels", 4));
+        planArgs.put("includePhysics", true);
+        planArgs.put("includeUserData", true);
+        planArgs.put("includeHitAreas", true);
+        planArgs.put("includePose", true);
+        planArgs.put("poseFadeInTime", 0.4);
+        planArgs.put("poseGroups", List.of(List.of(Map.of("id", "PartArmA", "link", List.of("PartSleeveA")))));
+        planArgs.put(
+                "expressions",
+                List.of(Map.of(
+                        "name",
+                        "Smile",
+                        "fadeInTime",
+                        0.3,
+                        "fadeOutTime",
+                        0.6,
+                        "parameters",
+                        List.of(Map.of("id", "ParamSmile", "value", 1.0, "blend", "Add")))));
+
+        var plan = f.call(McpMocExportDomain.PLAN, planArgs);
+        assertEquals(true, plan.get("ok"), plan.toString());
+        f.start(new LinkedHashMap<>(map(plan.get("executeRequest"))));
+        f.worker.runNext();
+        f.complete(true);
+        var result = f.result("full-bundle");
+        assertEquals("WRITTEN", result.get("outcome"), result.toString());
+
+        var zip = McpMocPackageTest.unzip(f.written);
+        assertTrue(zip.containsKey("model.cdi3.json"));
+        assertTrue(zip.containsKey("model.physics3.json"));
+        assertTrue(zip.containsKey("model.userdata3.json"));
+        assertTrue(zip.containsKey("model.pose3.json"));
+        assertTrue(zip.containsKey("expressions/Smile.exp3.json"));
+        var model = dev.turboism.sdk.json.Json.parseObject(zip.get("model.model3.json"));
+        var refs = (Map<?, ?>) model.get("FileReferences");
+        assertEquals("model.userdata3.json", refs.get("UserData"));
+        assertEquals("model.physics3.json", refs.get("Physics"));
+        assertEquals("model.pose3.json", refs.get("Pose"));
+        assertEquals(List.of(Map.of("Name", "Smile", "File", "expressions/Smile.exp3.json")), refs.get("Expressions"));
+        assertEquals(List.of(Map.of("Id", "HitAreaHead", "Name", "Head")), model.get("HitAreas"));
     }
 
     @Test

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,9 +19,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.29` |
+| 버전 | `0.68.30` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 130 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -225,7 +225,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 130개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 136개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -296,6 +296,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 변경 이력
+
+### 0.68.30
+
+- 네이티브 3D 회전(`turboism.rotate_3d.read`, `turboism.rotate_3d.apply`, Cubism 5.1.00–5.3.05), 파라미터 컨트롤러(`turboism.parameter_controller.read`, `turboism.parameter_controller.apply`, Cubism 5.2.00–5.3.05), 얼굴 모션 자동 생성(`turboism.auto_face.status`, `turboism.auto_face.apply`, Cubism 5.0.00–5.3.05) 도메인을 추가하고 `expectedState` 낙관적 동시성 토큰 및 독립 실행형 네이티브 Undo 리드백을 지원합니다.
 
 ### 0.68.29
 

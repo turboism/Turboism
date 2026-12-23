@@ -3,18 +3,31 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPhysicsReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorRotate3DReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorRotate3DWriteSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AutoFace;
+import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
+import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
 import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.AutoYureBinding;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
+import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
+import dev.turboism.sdk.cubism.model.Rotate3D;
+import dev.turboism.sdk.cubism.model.Rotate3DBinding;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
 import java.util.ArrayList;
@@ -219,6 +232,153 @@ final class EditorDocumentReadAccess {
                 "Auto-Yure authoring");
         NativeAutoYureBridge.removeBinding(
                 resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, deformerId, parameterId);
+    }
+
+    Rotate3D rotate3d(final String identity, final Object source, final Object model) {
+        readRotate3DBindings(identity, source, model);
+        return new Rotate3D() {
+            @Override
+            public List<Rotate3DBinding> bindings() {
+                return readRotate3DBindings(identity, source, model);
+            }
+
+            @Override
+            public void applyBinding(final BindingSpec binding) {
+                requireAuthorization(
+                        EditorRotate3DWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
+                        EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES,
+                        "3D Rotation authoring");
+                NativeRotate3DBridge.applyBinding(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, binding);
+            }
+
+            @Override
+            public void removeBinding(final String targetId) {
+                requireAuthorization(
+                        EditorRotate3DWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
+                        EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES,
+                        "3D Rotation authoring");
+                NativeRotate3DBridge.removeBinding(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, targetId);
+            }
+        };
+    }
+
+    private List<Rotate3DBinding> readRotate3DBindings(final String identity, final Object source, final Object model) {
+        requireAuthorization(
+                EditorRotate3DReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorRotate3DReadSelectorContract.CAPABILITY_ID,
+                EditorRotate3DReadSelectorContract.REQUIRED_ALIASES,
+                "3D Rotation evaluation access");
+        modelGuard.requireCurrent(identity, model);
+        final List<Rotate3DBinding> bindings = NativeRotate3DBridge.readBindings(resolver, source, model);
+        modelGuard.requireCurrent(identity, model);
+        return bindings;
+    }
+
+    ParameterControllers parameterControllers(final String identity, final Object source, final Object model) {
+        readParameterControllers(identity, source, model);
+        return new ParameterControllers() {
+            @Override
+            public List<ParameterControllerMarker> controllers() {
+                return readParameterControllers(identity, source, model);
+            }
+
+            @Override
+            public void upsertController(final ControllerSpec spec) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller authoring");
+                NativeParameterControllerBridge.upsertController(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, spec);
+            }
+
+            @Override
+            public void removeController(final String controllerGuid) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller authoring");
+                NativeParameterControllerBridge.removeController(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, controllerGuid);
+            }
+
+            @Override
+            public String exportJson() {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller export");
+                modelGuard.requireCurrent(identity, model);
+                final String json = NativeParameterControllerBridge.exportJson(resolver, source);
+                modelGuard.requireCurrent(identity, model);
+                return json;
+            }
+
+            @Override
+            public void importJson(final String json) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller import");
+                NativeParameterControllerBridge.importJson(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, json);
+            }
+        };
+    }
+
+    private List<ParameterControllerMarker> readParameterControllers(
+            final String identity, final Object source, final Object model) {
+        requireAuthorization(
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                "Parameter Controller read access");
+        modelGuard.requireCurrent(identity, model);
+        final List<ParameterControllerMarker> markers =
+                NativeParameterControllerBridge.listControllers(resolver, source);
+        modelGuard.requireCurrent(identity, model);
+        return markers;
+    }
+
+    AutoFace autoFace(final String identity, final Object source, final Object model) {
+        modelGuard.requireCurrent(identity, model);
+        return new AutoFace() {
+            @Override
+            public AutoFaceModelStatus modelStatus() {
+                modelGuard.requireCurrent(identity, model);
+                return NativeAutoFaceBridge.modelStatus();
+            }
+
+            @Override
+            public void generateDeformers(final AutoFaceDeformerRequest request) {
+                requireAuthorization(
+                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                        "Auto Facial Motion authoring");
+                NativeAutoFaceBridge.generateDeformers(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, request);
+            }
+
+            @Override
+            public void generateMotion(final AutoFaceMotionRequest request) {
+                requireAuthorization(
+                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                        "Auto Facial Motion authoring");
+                NativeAutoFaceBridge.generateMotion(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, request);
+            }
+        };
     }
 
     List<AnimationDocument> animationDocuments(final String identity, final Object source, final Object model) {

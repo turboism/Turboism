@@ -194,13 +194,16 @@ public final class NativeHistoryOperations {
         if (SemanticHistoryOperationCatalog.isOpacityChannel(targetType, property)) {
             return switch (targetType) {
                 case "ART_MESH" -> Optional.of(CubismOperation.SET_DRAWABLE_OPACITY);
+                case "ART_PATH" -> Optional.of(CubismOperation.SET_ART_PATH_OPACITY);
                 case "WARP_DEFORMER", "ROTATION_DEFORMER" -> Optional.of(CubismOperation.SET_DEFORMER_OPACITY);
                 case "PART" -> Optional.of(CubismOperation.SET_PART_OPACITY);
                 default -> Optional.empty();
             };
         }
         if (SemanticHistoryOperationCatalog.isDrawOrderChannel(targetType, property)) {
-            return Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER);
+            return "ART_PATH".equals(targetType)
+                    ? Optional.of(CubismOperation.SET_ART_PATH_DRAW_ORDER)
+                    : Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER);
         }
         return switch (targetType) {
             case "ART_MESH" ->
@@ -209,6 +212,17 @@ public final class NativeHistoryOperations {
                     case "locked" -> Optional.of(CubismOperation.SET_DRAWABLE_LOCKED);
                     case "vertexPositions" -> Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS);
                     case "meshTopology" -> Optional.of(CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+                    default -> Optional.empty();
+                };
+            case "ART_PATH" ->
+                switch (property) {
+                    case "name" -> Optional.of(CubismOperation.SET_ART_PATH_NAME);
+                    case "id" -> Optional.of(CubismOperation.SET_ART_PATH_ID);
+                    case "visible" -> Optional.of(CubismOperation.SET_ART_PATH_VISIBLE);
+                    case "locked" -> Optional.of(CubismOperation.SET_ART_PATH_LOCKED);
+                    case "brushGuid" -> Optional.of(CubismOperation.SET_ART_PATH_BRUSH_GUID);
+                    case "curveType" -> Optional.of(CubismOperation.SET_ART_PATH_CURVE_TYPE);
+                    case "controlPointPositions" -> Optional.of(CubismOperation.SET_ART_PATH_CONTROL_POINTS);
                     default -> Optional.empty();
                 };
             case "WARP_DEFORMER" ->

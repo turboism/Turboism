@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.29` |
+| Version | `0.68.30` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 130 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -168,8 +168,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.reference.transfer_deformers` | Fit a warp grid or rotation pivot to one target part. |
 | `turboism.reference.transfer_rigging` | Apply explicit mesh pairs from a matching native template in ADD mode. |
 | `turboism.parameter_bindings.write` | Applies typed parameter-binding operations and native atomic transfers with `expectedState` CAS validation (`transactionEligible: true`). |
-| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, WarpDeformers, and RotationDeformers. |
-| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across targets and morphs. |
+| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers. |
+| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across ArtMeshes, ArtPaths, deformers, and morphs. |
+| `turboism.art_paths.read` | Reads Cubism 5.1–5.3 ArtPath metadata, control points, curve/brush settings, clipping masks, and parameter bindings. |
+| `turboism.art_paths.write` | Creates, renames, edits, updates geometry/brush, or deletes Cubism 5.1–5.3 ArtPaths with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.drawables.read` | Reads typed drawable metadata and CAS `state` for active ArtMeshes. |
 | `turboism.drawables.select` | Selects explicit drawable IDs on the active model. |
 | `turboism.drawables.write` | Applies typed drawable writes with `expectedState` CAS validation (`transactionEligible: true`). |
@@ -193,8 +195,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.atlas.result` | Read retained atlas job outcome without host access. |
 | `turboism.atlas.cancel` | Request cancellation before native admission. |
 | `turboism.atlas.window` | Inspect live Texture Atlas editor session summary, list native and third-party packing algorithms, and select the active auto-layout algorithm. |
-| `turboism.export.moc.plan` | Inspect export settings/source metadata (Cubism 5.0.00–5.3.05, optional `settings.targetFormat`, `includePhysics`, and `settings.includeArtMeshDisplayInfo`) and issue an immutable session plan without exporting or consuming a grant. |
-| `turboism.export.moc.execute` | Start official MOC/Core validation, PNG/normalized native `model3.json`/manifest ZIP encoding, and an authorized atomic file write. |
+| `turboism.export.moc.plan` | Inspect export settings/source metadata (Cubism 5.0.00–5.3.05, optional `settings.targetFormat`, `includePhysics`, `includeUserData`, `includeHitAreas`, `includePose`/`poseGroups`, `expressions`, and `settings.includeArtMeshDisplayInfo`) and issue an immutable session plan without exporting or consuming a grant. |
+| `turboism.export.moc.execute` | Start official MOC/Core validation, PNG/normalized native `model3.json` (with optional `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/*.exp3.json`, and `HitAreas`) ZIP encoding, and an authorized atomic file write. |
 | `turboism.export.moc.result` | Read retained export/file outcome and artifact hashes without host reads. |
 | `turboism.export.moc.cancel` | Request cancellation before file-write admission. |
 | `turboism.history.read` | Reads the immutable native Undo-history snapshot. |
@@ -230,6 +232,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.mirror.apply` | Apply verified symmetric mirror updates to Warp Deformers and paired objects. |
 | `turboism.authoring.mirror.art_mesh.read` | Read ArtMesh mirror counterpart candidates and symmetry metadata. |
 | `turboism.authoring.mirror.art_mesh.control` | Apply bounded ArtMesh mirror symmetry controls across paired vertices. |
+| `turboism.authoring.deform_paths.inspect` | Inspect native Deform Path curves and control points on ArtMeshes or Warp Deformers (optional `coordinates` for keyform curves). |
+| `turboism.authoring.deform_paths.apply` | Create, update, deform, or remove native Deform Paths on ArtMeshes or Warp Deformers inside authoring transactions (`transactionEligible: true`). |
 | `turboism.authoring.properties.read` | Read source visibility, lock, culling, colors, Cubism 5.3 `alphaComposition` and Part compositing properties (`maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`), native `labelColor`, and optional `labelTextColor`. |
 | `turboism.authoring.properties.write` | Batch-update source properties (including Cubism 5.3 `alphaComposition` and Part properties), native `labelColor`, and optional palette `labelTextColor` for up to 64 objects. |
 | `turboism.authoring.properties.result` | Read retained source property results without entering the UI queue. |
@@ -269,6 +273,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
 | `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.1.00–5.3.05. |
 | `turboism.motion_sync.apply` | Replaces MotionSync settings or runs non-dialog WAV MotionSync baking from an authorized audio grant. |
+| `turboism.rotate_3d.read` | Reads native Apply 3D Rotation Expression (`CRotate3DExtension`) bindings across Cubism 5.1.00–5.3.05 with a fresh CAS state token. |
+| `turboism.rotate_3d.apply` | Applies or removes 3D Rotation bindings on deformers, ArtMeshes, or ArtPaths with `expectedState` CAS validation and standalone native Undo (`5.1.00–5.3.05`). |
+| `turboism.parameter_controller.read` | Reads Cubism 5.2.00–5.3.05 Animation Parameter Controllers on the active model track and optionally exports `.paramctrl3.json`. |
+| `turboism.parameter_controller.apply` | Creates, updates, removes, or imports `.paramctrl3.json` Parameter Controllers with `expectedState` CAS validation and standalone native Undo (`5.2.00–5.3.05`). |
+| `turboism.auto_face.status` | Checks local Auto Facial Motion ONNX model readiness without network downloads across Cubism 5.0.00–5.3.05 and returns a fresh CAS state token. |
+| `turboism.auto_face.apply` | Generates facial deformers or XY/4-corner facial motion keyforms headlessly inside standalone native Undo after verifying local ONNX models (`5.0.00–5.3.05`). |
 | `turboism.export.animation.plan` | Plans bounded `.motion3.json` and `.userdata3.json` exports with full `RuntimeAnimationExporter` parity across Cubism 5.0.00–5.3.05. |
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
@@ -470,7 +480,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 130 typed tool workflows. |
+| `mcp.tools` | Publishes 136 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -546,6 +556,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.30
+
+- Add native 3D Rotation (`turboism.rotate_3d.read`, `turboism.rotate_3d.apply`, Cubism 5.1.00–5.3.05), Parameter Controllers (`turboism.parameter_controller.read`, `turboism.parameter_controller.apply`, Cubism 5.2.00–5.3.05), and Auto Facial Motion (`turboism.auto_face.status`, `turboism.auto_face.apply`, Cubism 5.0.00–5.3.05) domains with `expectedState` optimistic concurrency tokens and standalone native-Undo readback envelopes.
 
 ### 0.68.29
 
@@ -863,7 +877,7 @@ Apply is asynchronous; poll `turboism.atlas.result`. One global active job and 2
 
 `turboism.export.moc.plan` accepts documentId/modelId, operationId, a same-session WRITE grantId with exactly ["zip"] filter, explicit writePolicy=REPLACE_AUTHORIZED_FILE, all native export settings (originX/originY/pixelsPerUnit and the five inclusion/edge booleans), and budgets (maxMocBytes64..67108864, maxArchiveBytes1..134217728, maxTotalPixels1..33554432). It normalizes native float settings, checks populated atlas metadata/Core inspection availability, and returns an exact executeRequest. Planning neither invokes export/Core byte inspection nor consumes the grant; writeAdmission remains NOT_CHECKED. Plans last5minutes, maximum16 retained. Source identity covers history and atlas metadata/order, not a full immutable geometry snapshot.
 
-Send the issued executeRequest unchanged to `turboism.export.moc.execute`; poll result, and use cancel only to prevent file-write admission. The asynchronous job rechecks source/history, calls official MOC5.3 export, requires exact settings and native texture order/dimensions, and requires admitted Core inspection to report V5_3/CONSISTENT. It encodes top-left ARGB to PNG, preserving MOC texture indices, and creates model.moc3, textures/texture_NN.png, model.model3.json (static relative Moc/Textures references) and export-manifest.json (settings/source/hash/size metadata). No arbitrary archive paths or inline bytes. Physics, motions, expressions, pose, display info and blink/lipsync groups are explicitly omitted; fullCharacterDelivery/playerLoadVerified=false. This is an export foundation, not full character acceptance.
+Send the issued executeRequest unchanged to `turboism.export.moc.execute`; poll result, and use cancel only to prevent file-write admission. The asynchronous job rechecks source/history, calls official MOC export across Cubism 5.0.00–5.3.05, requires exact settings and native texture order/dimensions, and requires admitted Core inspection. It encodes top-left ARGB to PNG, preserving MOC texture indices, and creates `model.moc3`, `textures/texture_NN.png`, normalized `model.model3.json` (plus optional `model.cdi3.json`, `model.physics3.json`, `model.userdata3.json`, `model.pose3.json`, `expressions/<name>.exp3.json`, and `HitAreas`), and `export-manifest.json`. No arbitrary archive paths or inline bytes. Unrequested assets are explicitly omitted; `fullCharacterDelivery`/`playerLoadVerified=false`.
 
 Before writing, recheck TTL/history/atlas metadata and consume the one-use ZIP WRITE grant. REPLACE_AUTHORIZED_FILE explicitly permits atomic replacement of that user-selected target. New SDK writeBytesAtomicBounded supports explicit budgets up to128MiB in Runtime; the original writer retains its8MiB limit. The compatibility default delegates at most8MiB and fails closed above it. SDK native MOC/texture allocations occur before tighter MCP post-return budgets; encoding also requires temporary pixel/PNG/ZIP copies. One global job,128retained identities; exact replay never exports/writes again. Pending writes retain their lease/global slot until real completion, including cancel/disconnect/stop. WRITTEN means SDK atomic replacement reported success; false means NOT_WRITTEN, exceptional/lost completion OUTCOME_UNKNOWN. There is no Undo/automatic retry, file reread or player acceptance guarantee. Results contain only hashes/metadata, no ZIP/base64/paths/handles.
 

@@ -51,6 +51,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import javax.swing.SwingUtilities;
 
 /** Production connector pinned to the reviewed project/workspace verification trust root. */
@@ -91,7 +98,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     VerifiedHostAdapterConnector() {
         this(
-                new VerifiedRuntimeHostAdaptersFactory()::create,
+                verifiedAdapterFactory(new VerifiedRuntimeHostAdaptersFactory()),
                 slice -> resolverForSlice(slice, SliceRegistry.EDITOR_MODEL.resolverFactory()),
                 VerifiedHostAdapterConnector::productionEditorAccess,
                 slice -> resolverForSlice(slice, SliceRegistry.MAIN_TOOLBAR.resolverFactory()),
@@ -527,7 +534,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     @Override
     public HostAdapterConnection connect(final HostInstanceDescriptor descriptor) throws Exception {
         return connectWithWiring(
-                descriptor, this::panelMaterial, VerifiedHostAdapterConnector::productionUiResourceOwner);
+                descriptor, this::panelMaterial, VerifiedHostAdapterConnector::productionUiResourceOwner, true);
     }
 
     /**
@@ -542,154 +549,345 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         return connectWithWiring(
                 descriptor,
                 Objects.requireNonNull(panelMaterialFactory, "panelMaterialFactory"),
-                Objects.requireNonNull(resourceOwnerFactory, "resourceOwnerFactory"));
+                Objects.requireNonNull(resourceOwnerFactory, "resourceOwnerFactory"),
+                false);
     }
 
     private HostAdapterConnection connectWithWiring(
             final HostInstanceDescriptor descriptor,
             final PanelMaterialFactory panelMaterialFactory,
-            final UiResourceOwnerFactory resourceOwnerFactory)
+            final UiResourceOwnerFactory resourceOwnerFactory,
+            final boolean shareEmbeddedPanelResolver)
             throws Exception {
         RuntimeCoreModelBackend ownedCore = null;
         // Host admission is the longest unexplained block of a launch, so each material step
         // reports its own cost; without this the phase is one opaque number.
         final StringBuilder wiringTimeline = new StringBuilder();
         final long wiringStartedAt = System.nanoTime();
-        long wiringMark = wiringStartedAt;
         try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
             Objects.requireNonNull(descriptor, "descriptor");
             final HostVerificationEvidence evidence = descriptor.verificationEvidence();
-            final RuntimeHostAdapters adapters = factory.create(evidence);
-            wiringMark = wiringStep(wiringTimeline, "adapters", wiringMark);
-            final AppearanceHostProvider appearanceProvider =
-                    appearanceProviderFactory.create(evidence.projectWorkspace());
-            wiringMark = wiringStep(wiringTimeline, "appearance", wiringMark);
-            final dev.turboism.ui.workspace.WorkspaceHostProvider workspace = evidence.workspaceControl()
-                            .isPresent()
-                    ? dev.turboism.ui.workspace.WorkspaceHostProviderFactory.create(workspaceResolverFactory.create(
-                            evidence.workspaceControl().orElseThrow()))
-                    : null;
-            wiringMark = wiringStep(wiringTimeline, "workspace", wiringMark);
-            if (evidence.editorModel().isEmpty()) {
-                ownedCore = coreBackendFactory.create(evidence);
-                final RuntimeCoreModelBackend core = ownedCore;
-                final HostAdapterConnection base = HostAdapterConnection.of(
-                        adapters,
-                        UnavailableCubismModelAccess.INSTANCE,
-                        null,
-                        appearanceProvider,
-                        core == null ? DynamicCoreRuntimeInfo.unavailableRuntime() : core.coreRuntimeInfo(),
-                        core);
-                if (workspace == null) {
-                    return base;
+            final ExecutorService lane =
+                    ArtifactJarSession.isVerificationLaneWorker() ? null : ArtifactJarSession.verificationLane();
+            final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
+            final List<SubmittedTask> submitted = new ArrayList<>();
+            Future<TimedValue<RuntimeCoreModelBackend>> coreFuture = null;
+            try {
+                if (evidence.editorModel().isEmpty()) {
+                    final Future<TimedValue<AppearanceHostProvider>> appearanceFuture = submitWiringTask(
+                            lane,
+                            parentScope,
+                            submitted,
+                            () -> appearanceProviderFactory.create(evidence.projectWorkspace()));
+                    final Future<TimedValue<dev.turboism.ui.workspace.WorkspaceHostProvider>> workspaceFuture =
+                            submitWiringTask(
+                                    lane,
+                                    parentScope,
+                                    submitted,
+                                    () -> evidence.workspaceControl().isPresent()
+                                            ? dev.turboism.ui.workspace.WorkspaceHostProviderFactory.create(
+                                                    workspaceResolverFactory.create(evidence.workspaceControl()
+                                                            .orElseThrow()))
+                                            : null);
+                    coreFuture =
+                            submitWiringTask(lane, parentScope, submitted, () -> coreBackendFactory.create(evidence));
+                    final long adaptersStartedAt = System.nanoTime();
+                    final RuntimeHostAdapters adapters = factory.create(evidence);
+                    wiringStep(wiringTimeline, "adapters", adaptersStartedAt);
+                    final AppearanceHostProvider appearanceProvider =
+                            awaitStep(appearanceFuture, wiringTimeline, "appearance");
+                    final dev.turboism.ui.workspace.WorkspaceHostProvider workspace =
+                            awaitStep(workspaceFuture, wiringTimeline, "workspace");
+                    ownedCore = awaitStep(coreFuture, null, null);
+                    final RuntimeCoreModelBackend core = ownedCore;
+                    final HostAdapterConnection base = HostAdapterConnection.of(
+                            adapters,
+                            UnavailableCubismModelAccess.INSTANCE,
+                            null,
+                            appearanceProvider,
+                            core == null ? DynamicCoreRuntimeInfo.unavailableRuntime() : core.coreRuntimeInfo(),
+                            core);
+                    if (workspace == null) {
+                        return base;
+                    }
+                    // Workspace control is the one independent slice: it composes on its own even
+                    // without a verified editor-model slice; UI slices still fail closed.
+                    return new HostAdapterConnection() {
+                        @Override
+                        public RuntimeHostAdapters adapters() {
+                            return base.adapters();
+                        }
+
+                        @Override
+                        public dev.turboism.ui.workspace.WorkspaceHostProvider workspaceProvider() {
+                            return workspace;
+                        }
+
+                        @Override
+                        public AppearanceHostProvider appearanceProvider() {
+                            return base.appearanceProvider();
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo() {
+                            return base.coreRuntimeInfo();
+                        }
+
+                        @Override
+                        public void close() throws Exception {
+                            base.close();
+                        }
+                    };
                 }
-                // Workspace control is the one independent slice: it composes on its own even
-                // without a verified editor-model slice; UI slices still fail closed.
-                return new HostAdapterConnection() {
-                    @Override
-                    public RuntimeHostAdapters adapters() {
-                        return base.adapters();
-                    }
 
-                    @Override
-                    public dev.turboism.ui.workspace.WorkspaceHostProvider workspaceProvider() {
-                        return workspace;
-                    }
+                final boolean canSharePanelResolver = shareEmbeddedPanelResolver
+                        && evidence.embeddedPanel().isPresent()
+                        && embeddedPanelResolverFactory != null
+                        && embeddedPanelActivation != null
+                        && editorUiActionRouter != null;
+                final Future<TimedValue<VerifiedMemberResolver>> panelResolverFuture = canSharePanelResolver
+                        ? submitWiringTask(
+                                lane,
+                                parentScope,
+                                submitted,
+                                () -> embeddedPanelResolverFactory.create(
+                                        evidence.embeddedPanel().orElseThrow()))
+                        : null;
+                final Future<TimedValue<AppearanceHostProvider>> appearanceFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> appearanceProviderFactory.create(evidence.projectWorkspace()));
+                final Future<TimedValue<dev.turboism.ui.workspace.WorkspaceHostProvider>> workspaceFuture =
+                        submitWiringTask(
+                                lane,
+                                parentScope,
+                                submitted,
+                                () -> evidence.workspaceControl().isPresent()
+                                        ? dev.turboism.ui.workspace.WorkspaceHostProviderFactory.create(
+                                                workspaceResolverFactory.create(evidence.workspaceControl()
+                                                        .orElseThrow()))
+                                        : null);
+                coreFuture = submitWiringTask(lane, parentScope, submitted, () -> coreBackendFactory.create(evidence));
+                final Future<TimedValue<VerifiedMemberResolver>> editorResolverFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> editorResolverFactory.create(
+                                evidence.editorModel().orElseThrow()));
+                final Future<TimedValue<ToolbarMaterial>> toolbarFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> toolbarMaterial(evidence));
+                final Future<TimedValue<PanelMaterial>> panelFuture = canSharePanelResolver
+                        ? null
+                        : submitWiringTask(lane, parentScope, submitted, () -> panelMaterialFactory.create(evidence));
+                final Future<TimedValue<TopMenuMaterial>> topMenuFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> topMenuMaterial(evidence));
+                final Future<TimedValue<VerifiedMemberResolver>> fileCommandsFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> editorFileCommandsResolver(evidence));
+                final Future<TimedValue<VerifiedMemberResolver>> controlAppearanceFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> controlAppearanceResolver(evidence));
+                final Future<TimedValue<VerifiedMemberResolver>> externalAppFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> externalAppIntegrationResolver(evidence));
+                final Future<TimedValue<OverlayMaterial>> overlayFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> optionalOverlayMaterial(evidence));
 
-                    @Override
-                    public AppearanceHostProvider appearanceProvider() {
-                        return base.appearanceProvider();
-                    }
-
-                    @Override
-                    public dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo() {
-                        return base.coreRuntimeInfo();
-                    }
-
-                    @Override
-                    public void close() throws Exception {
-                        base.close();
-                    }
-                };
-            }
-            ownedCore = coreBackendFactory.create(evidence);
-            final RuntimeCoreModelBackend core = ownedCore;
-            final VerifiedMemberResolver resolver =
-                    editorResolverFactory.create(evidence.editorModel().orElseThrow());
-            wiringMark = wiringStep(wiringTimeline, "editorResolver", wiringMark);
-            // Editor CModel is not Core CubismModel. Keep the Core source empty until a
-            // separately verified acquisition path supplies an actual Core model.
-            final dev.turboism.mapping.verification.EditorModelAdmissionEvidence editorAdmission =
-                    editorAdmission(evidence.editorModel().orElseThrow(), resolver);
-            final CubismModelAccess modelAccess = editorAccessFactory.create(resolver, descriptor.sessionId(), core);
-            wiringMark = wiringStep(wiringTimeline, "editorAccess", wiringMark);
-            final TextureAtlasDataModelCapture textureAtlasCapture = new TextureAtlasDataModelCapture();
-            final TextureAtlasLayoutProvider textureAtlasProvider = textureAtlasProvider(
-                    resolver,
-                    descriptor.sessionId(),
-                    textureAtlasCapture,
-                    ambientAuthoringScopeAccess(modelAccess),
-                    authoringWriterAccess(modelAccess));
-            wiringMark = wiringStep(wiringTimeline, "textureAtlas", wiringMark);
-            final ToolbarMaterial toolbar = toolbarMaterial(evidence);
-            wiringMark = wiringStep(wiringTimeline, "toolbar", wiringMark);
-            final PanelMaterial panel = panelMaterialFactory.create(evidence);
-            wiringMark = wiringStep(wiringTimeline, "panel", wiringMark);
-            final TopMenuMaterial topMenu = topMenuMaterial(evidence);
-            wiringMark = wiringStep(wiringTimeline, "topMenu", wiringMark);
-            final VerifiedMemberResolver fileCommands = editorFileCommandsResolver(evidence);
-            wiringMark = wiringStep(wiringTimeline, "fileCommands", wiringMark);
-            final VerifiedMemberResolver controlAppearance = controlAppearanceResolver(evidence);
-            wiringMark = wiringStep(wiringTimeline, "controlAppearance", wiringMark);
-            final VerifiedMemberResolver externalApp = externalAppIntegrationResolver(evidence);
-            wiringMark = wiringStep(wiringTimeline, "externalApp", wiringMark);
-            final OverlayMaterial overlay = optionalOverlayMaterial(evidence);
-            wiringMark = wiringStep(wiringTimeline, "overlay", wiringMark);
-            if (toolbar == null
-                    && panel == null
-                    && topMenu == null
-                    && fileCommands == null
-                    && overlay == null
-                    && workspace == null
-                    && textureAtlasProvider == null
-                    && (editorUiPluginResources == null || editorUiActionRouter == null)) {
-                logWiringTimeline(wiringTimeline, wiringMark, wiringStartedAt);
-                return HostAdapterConnection.of(
+                final TimedValue<VerifiedMemberResolver> sharedPanelTimed =
+                        panelResolverFuture == null ? null : awaitTimed(panelResolverFuture);
+                final long adaptersStartedAt = System.nanoTime();
+                final RuntimeHostAdapters adapters = sharedPanelTimed != null
+                        ? factory.create(evidence, sharedPanelTimed.value())
+                        : factory.create(evidence);
+                wiringStep(wiringTimeline, "adapters", adaptersStartedAt);
+                final AppearanceHostProvider appearanceProvider =
+                        awaitStep(appearanceFuture, wiringTimeline, "appearance");
+                final dev.turboism.ui.workspace.WorkspaceHostProvider workspace =
+                        awaitStep(workspaceFuture, wiringTimeline, "workspace");
+                ownedCore = awaitStep(coreFuture, null, null);
+                final RuntimeCoreModelBackend core = ownedCore;
+                final VerifiedMemberResolver resolver =
+                        awaitStep(editorResolverFuture, wiringTimeline, "editorResolver");
+                // Editor CModel is not Core CubismModel. Keep the Core source empty until a
+                // separately verified acquisition path supplies an actual Core model.
+                final long editorAccessStartedAt = System.nanoTime();
+                final dev.turboism.mapping.verification.EditorModelAdmissionEvidence editorAdmission =
+                        editorAdmission(evidence.editorModel().orElseThrow(), resolver);
+                final CubismModelAccess modelAccess =
+                        editorAccessFactory.create(resolver, descriptor.sessionId(), core);
+                final long textureAtlasStartedAt = wiringStep(wiringTimeline, "editorAccess", editorAccessStartedAt);
+                final TextureAtlasDataModelCapture textureAtlasCapture = new TextureAtlasDataModelCapture();
+                final TextureAtlasLayoutProvider textureAtlasProvider = textureAtlasProvider(
+                        resolver,
+                        descriptor.sessionId(),
+                        textureAtlasCapture,
+                        ambientAuthoringScopeAccess(modelAccess),
+                        authoringWriterAccess(modelAccess));
+                wiringStep(wiringTimeline, "textureAtlas", textureAtlasStartedAt);
+                final ToolbarMaterial toolbar = awaitStep(toolbarFuture, wiringTimeline, "toolbar");
+                final PanelMaterial panel;
+                if (sharedPanelTimed != null) {
+                    final long panelBuildStartedAt = System.nanoTime();
+                    panel = panelMaterialFromResolver(evidence.embeddedPanel().orElseThrow(), sharedPanelTimed.value());
+                    final long panelTotalMs =
+                            sharedPanelTimed.durationMillis() + (System.nanoTime() - panelBuildStartedAt) / 1_000_000L;
+                    appendStepMillis(wiringTimeline, "panel", panelTotalMs);
+                } else {
+                    panel = awaitStep(panelFuture, wiringTimeline, "panel");
+                }
+                final TopMenuMaterial topMenu = awaitStep(topMenuFuture, wiringTimeline, "topMenu");
+                final VerifiedMemberResolver fileCommands =
+                        awaitStep(fileCommandsFuture, wiringTimeline, "fileCommands");
+                final VerifiedMemberResolver controlAppearance =
+                        awaitStep(controlAppearanceFuture, wiringTimeline, "controlAppearance");
+                final VerifiedMemberResolver externalApp = awaitStep(externalAppFuture, wiringTimeline, "externalApp");
+                final OverlayMaterial overlay = awaitStep(overlayFuture, wiringTimeline, "overlay");
+                if (toolbar == null
+                        && panel == null
+                        && topMenu == null
+                        && fileCommands == null
+                        && overlay == null
+                        && workspace == null
+                        && textureAtlasProvider == null
+                        && (editorUiPluginResources == null || editorUiActionRouter == null)) {
+                    logWiringTimeline(wiringTimeline, System.nanoTime(), wiringStartedAt);
+                    return HostAdapterConnection.of(
+                            adapters,
+                            modelAccess,
+                            resolver,
+                            appearanceProvider,
+                            core == null ? DynamicCoreRuntimeInfo.unavailableRuntime() : core.coreRuntimeInfo(),
+                            core);
+                }
+                final long connectionStartedAt = System.nanoTime();
+                final HostAdapterConnection assembled = connection(
                         adapters,
                         modelAccess,
                         resolver,
+                        editorAdmission,
+                        toolbar,
+                        panel,
+                        topMenu,
+                        fileCommands,
+                        controlAppearance,
+                        externalApp,
+                        overlay,
                         appearanceProvider,
-                        core == null ? DynamicCoreRuntimeInfo.unavailableRuntime() : core.coreRuntimeInfo(),
-                        core);
+                        core,
+                        workspace,
+                        textureAtlasCapture,
+                        textureAtlasProvider,
+                        resourceOwnerFactory);
+                final long wiringMark = wiringStep(wiringTimeline, "connection", connectionStartedAt);
+                logWiringTimeline(wiringTimeline, wiringMark, wiringStartedAt);
+                return assembled;
+            } catch (Throwable failure) {
+                // @containment-exempt: drain in-flight wiring tasks and capture ownedCore before rethrowing with fatal
+                // prioritized
+                Throwable combined = failure;
+                if (ownedCore == null && coreFuture != null) {
+                    try {
+                        ownedCore = awaitTimed(coreFuture).value();
+                    } catch (Throwable coreFailure) {
+                        // @containment-exempt: secondary core failure merged with fatal prioritized
+                        combined = FatalErrors.mergeForCleanup(combined, coreFailure);
+                    }
+                }
+                combined = drainSubmittedTasks(submitted, combined);
+                FatalErrors.rethrowIfFatal(combined);
+                throw combined;
             }
-            final long connectionStartedAt = System.nanoTime();
-            final HostAdapterConnection assembled = connection(
-                    adapters,
-                    modelAccess,
-                    resolver,
-                    editorAdmission,
-                    toolbar,
-                    panel,
-                    topMenu,
-                    fileCommands,
-                    controlAppearance,
-                    externalApp,
-                    overlay,
-                    appearanceProvider,
-                    core,
-                    workspace,
-                    textureAtlasCapture,
-                    textureAtlasProvider,
-                    resourceOwnerFactory);
-            wiringMark = wiringStep(wiringTimeline, "connection", connectionStartedAt);
-            logWiringTimeline(wiringTimeline, wiringMark, wiringStartedAt);
-            return assembled;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             closeAfterFailure(failure, ownedCore);
             rethrowConnectionFailure(failure);
             throw new AssertionError("unreachable");
         }
+    }
+
+    private record TimedValue<T>(T value, long durationMillis) {}
+
+    private static final class SubmittedTask {
+        final java.util.concurrent.atomic.AtomicBoolean started = new java.util.concurrent.atomic.AtomicBoolean();
+        Future<?> future;
+    }
+
+    private static <T> Future<TimedValue<T>> submitWiringTask(
+            final ExecutorService lane,
+            final ArtifactJarSession.Scope parentScope,
+            final List<SubmittedTask> submitted,
+            final Callable<T> work) {
+        final SubmittedTask task = new SubmittedTask();
+        final Callable<TimedValue<T>> timed = () -> {
+            if (!task.started.compareAndSet(false, true)) {
+                return null;
+            }
+            final long startedAt = System.nanoTime();
+            try (ArtifactJarSession ignored = ArtifactJarSession.join(parentScope)) {
+                final T value = work.call();
+                return new TimedValue<>(value, (System.nanoTime() - startedAt) / 1_000_000L);
+            }
+        };
+        if (lane != null) {
+            try {
+                final Future<TimedValue<T>> future = lane.submit(timed);
+                task.future = future;
+                submitted.add(task);
+                return future;
+            } catch (RejectedExecutionException saturated) {
+                // Fall back to inline execution if the bounded lane is saturated.
+            }
+        }
+        final FutureTask<TimedValue<T>> inline = new FutureTask<>(timed);
+        inline.run();
+        return inline;
+    }
+
+    private static <T> TimedValue<T> awaitTimed(final Future<TimedValue<T>> future) throws Throwable {
+        try {
+            return future.get();
+        } catch (ExecutionException execution) {
+            throw execution.getCause() != null ? execution.getCause() : execution;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        }
+    }
+
+    private static <T> T awaitStep(final Future<TimedValue<T>> future, final StringBuilder timeline, final String step)
+            throws Throwable {
+        final TimedValue<T> timed = awaitTimed(future);
+        if (timeline != null && step != null) {
+            appendStepMillis(timeline, step, timed.durationMillis());
+        }
+        return timed.value();
+    }
+
+    private static Throwable drainSubmittedTasks(final List<SubmittedTask> submitted, final Throwable primaryFailure) {
+        Throwable combined = primaryFailure;
+        for (final SubmittedTask task : submitted) {
+            // Only cancel tasks that have not started running. Calling Future.cancel(false) on an
+            // already-running FutureTask transitions it to CANCELLED and suppresses any fatal Error
+            // thrown by the worker thread.
+            if (task.started.compareAndSet(false, true)) {
+                task.future.cancel(false);
+            }
+        }
+        for (final SubmittedTask task : submitted) {
+            if (task.future.isCancelled()) {
+                continue;
+            }
+            try {
+                task.future.get();
+            } catch (CancellationException ignored) {
+                // Unstarted task cancelled cleanly.
+            } catch (ExecutionException execution) {
+                final Throwable cause = execution.getCause() != null ? execution.getCause() : execution;
+                combined = FatalErrors.mergeForCleanup(combined, cause);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                combined = FatalErrors.mergeForCleanup(combined, interrupted);
+            }
+        }
+        return combined;
     }
 
     static TextureAtlasLayoutProvider textureAtlasProvider(
@@ -826,8 +1024,12 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     private static long wiringStep(final StringBuilder timeline, final String step, final long previousMark) {
         final long now = System.nanoTime();
-        timeline.append(' ').append(step).append('=').append((now - previousMark) / 1_000_000L);
+        appendStepMillis(timeline, step, (now - previousMark) / 1_000_000L);
         return now;
+    }
+
+    private static void appendStepMillis(final StringBuilder timeline, final String step, final long millis) {
+        timeline.append(' ').append(step).append('=').append(millis);
     }
 
     private static void diag(final String message) {
@@ -864,6 +1066,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         }
         final HostVerificationEvidence.Slice slice = evidence.embeddedPanel().orElseThrow();
         final VerifiedMemberResolver resolver = embeddedPanelResolverFactory.create(slice);
+        return panelMaterialFromResolver(slice, resolver);
+    }
+
+    private static PanelMaterial panelMaterialFromResolver(
+            final HostVerificationEvidence.Slice slice, final VerifiedMemberResolver resolver) throws Exception {
         if (resolver.isCompatibilityBinding()
                 && !dev.turboism.ui.workspace.layout.VerifiedWorkspaceLayoutHostProvider.supports(resolver)) {
             return null;
@@ -1531,6 +1738,29 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     @FunctionalInterface
     interface VerifiedAdapterFactory {
         RuntimeHostAdapters create(HostVerificationEvidence evidence) throws Exception;
+
+        default RuntimeHostAdapters create(
+                final HostVerificationEvidence evidence, final VerifiedMemberResolver embeddedPanelResolver)
+                throws Exception {
+            return create(evidence);
+        }
+    }
+
+    static VerifiedAdapterFactory verifiedAdapterFactory(final VerifiedRuntimeHostAdaptersFactory delegate) {
+        Objects.requireNonNull(delegate, "delegate");
+        return new VerifiedAdapterFactory() {
+            @Override
+            public RuntimeHostAdapters create(final HostVerificationEvidence evidence) throws Exception {
+                return delegate.create(evidence);
+            }
+
+            @Override
+            public RuntimeHostAdapters create(
+                    final HostVerificationEvidence evidence, final VerifiedMemberResolver embeddedPanelResolver)
+                    throws Exception {
+                return delegate.create(evidence, embeddedPanelResolver);
+            }
+        };
     }
 
     @FunctionalInterface

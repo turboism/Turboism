@@ -98,7 +98,7 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedUndoable = Map.of(
                         McpArtPathDomain.ART_PATHS_WRITE,
-                        Set.of("rename", "set_id", "edit", "delete"),
+                        Set.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete"),
                         McpGlueDomain.GLUES_WRITE,
                         Set.of(
                                 "set_name",
@@ -154,6 +154,15 @@ final class McpSdkCoverageGuardTest {
                         Set.of(McpMirrorDomain.OP_WARP_MIRROR),
                         McpMirrorDomain.APPLY,
                         Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW),
+                        McpRotate3DDomain.APPLY,
+                        Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING),
+                        McpParameterControllerDomain.APPLY,
+                        Set.of(
+                                McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
+                                McpParameterControllerDomain.OP_IMPORT_JSON),
+                        McpAutoFaceDomain.APPLY,
+                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION),
                         McpEffectParameterGroupsDomain.APPLY,
                         Set.of("replace"),
                         McpMotionSyncDomain.APPLY,

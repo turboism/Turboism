@@ -1,8 +1,10 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import java.util.List;
 import java.util.Optional;
 
 /** One Cubism 5 ArtPath drawable object. */
@@ -134,6 +136,82 @@ public interface ArtPath {
     }
 
     /**
+     * Returns the ordered control points on the ArtPath's active or default form.
+     *
+     * @return immutable list of control-point records
+     */
+    default List<ArtPathPoint> controlPoints() {
+        throw unavailable("ArtPath control points");
+    }
+
+    /**
+     * Returns whether this ArtPath curve is closed.
+     *
+     * @return {@code true} when the curve is closed
+     */
+    default boolean closed() {
+        throw unavailable("ArtPath closed state");
+    }
+
+    /**
+     * Returns the clipping-mask ArtMesh IDs currently applied to this ArtPath.
+     *
+     * @return immutable list of clipping-mask ArtMesh IDs
+     */
+    default List<ArtMeshId> clippingMaskIds() {
+        throw unavailable("ArtPath clipping masks");
+    }
+
+    /**
+     * Returns whether this ArtPath's clipping mask is inverted.
+     *
+     * @return {@code true} when the clipping mask is inverted
+     */
+    default boolean invertClippingMask() {
+        throw unavailable("ArtPath inverted clipping mask");
+    }
+
+    /**
+     * Returns this ArtPath's generation-bound Editor authoring bindings: keyform grid bindings
+     * followed by morph-target bindings, in stable host order.
+     *
+     * @return immutable list of parameter bindings targeting this ArtPath
+     */
+    default List<ParameterBinding> getParameterBindings() {
+        throw unavailable("ArtPath parameter binding projection");
+    }
+
+    /**
+     * Returns this ArtPath's morph-target ({@link ParameterBindingFamily#BLEND_SHAPE}) bindings only.
+     *
+     * @return immutable list of morph-target parameter bindings targeting this ArtPath
+     */
+    default List<ParameterBinding> getMorphParameterBindings() {
+        return getParameterBindings().stream()
+                .filter(binding -> binding.family() == ParameterBindingFamily.BLEND_SHAPE)
+                .toList();
+    }
+
+    /**
+     * Returns this ArtPath's normal bindings: keyform-grid bindings whose parameter is neither
+     * a morph target nor Combined in the Editor.
+     *
+     * @return immutable list of normal parameter bindings targeting this ArtPath
+     */
+    default List<ParameterBinding> getNormalParameterBindings() {
+        throw unavailable("Normal ArtPath parameter binding projection");
+    }
+
+    /**
+     * Returns this ArtPath's keyform bindings whose parameter is Combined in the Editor.
+     *
+     * @return immutable list of combined parameter bindings targeting this ArtPath
+     */
+    default List<ParameterBinding> getCombinedParameterBindings() {
+        throw unavailable("Combined ArtPath parameter binding projection");
+    }
+
+    /**
      * Renames this ArtPath (Inspector {@code name} entry) inside the native Undo envelope.
      * The Inspector requires a non-empty name.
      *
@@ -187,6 +265,61 @@ public interface ArtPath {
      */
     default void setDrawOrder(final int drawOrder) {
         throw unavailable("ArtPath draw-order editing");
+    }
+
+    /**
+     * Replaces the control points on this ArtPath's active or default form inside the native Undo
+     * envelope.
+     *
+     * @param controlPoints non-empty ordered list of control points
+     */
+    default void setControlPoints(final List<ArtPathPoint> controlPoints) {
+        throw unavailable("ArtPath control-point editing");
+    }
+
+    /**
+     * Sets or clears the brush GUID assigned to this ArtPath inside the native Undo envelope.
+     *
+     * @param brushGuid new brush GUID, or empty to clear
+     */
+    default void setBrushGuid(final Optional<String> brushGuid) {
+        throw unavailable("ArtPath brush GUID editing");
+    }
+
+    /**
+     * Sets the ArtPath curve algorithm/type inside the native Undo envelope.
+     *
+     * @param curveType curve algorithm name (for example {@code "LCNS"} or {@code "CATMULL_ROM"})
+     */
+    default void setCurveType(final String curveType) {
+        throw unavailable("ArtPath curve-type editing");
+    }
+
+    /**
+     * Sets whether this ArtPath curve is closed inside the native Undo envelope.
+     *
+     * @param closed {@code true} to close the curve
+     */
+    default void setClosed(final boolean closed) {
+        throw unavailable("ArtPath closed-state editing");
+    }
+
+    /**
+     * Replaces this ArtPath's clipping-mask ArtMesh list inside the native Undo envelope.
+     *
+     * @param maskIds ordered list of ArtMesh clipping-mask IDs
+     */
+    default void setClippingMaskIds(final List<ArtMeshId> maskIds) {
+        throw unavailable("ArtPath clipping-mask editing");
+    }
+
+    /**
+     * Sets whether this ArtPath's clipping mask is inverted inside the native Undo envelope.
+     *
+     * @param inverted {@code true} to invert the clipping mask
+     */
+    default void setInvertClippingMask(final boolean inverted) {
+        throw unavailable("ArtPath inverted-clipping-mask editing");
     }
 
     /**

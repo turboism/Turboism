@@ -3,6 +3,8 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
+import dev.turboism.core.version.VersionRange;
+import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.i18n.LocalizationDiagnosticSink;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CoreUpdateService;
@@ -10,6 +12,7 @@ import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.update.UpdateFileSupport;
 import java.awt.Component;
 import java.awt.HeadlessException;
 import java.io.IOException;
@@ -476,28 +479,95 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         synchronized (PluginUpdateGate.rootLock(home)) {
             synchronized (mutationLock) {
                 beforePythonZipInstall.run();
-                final PythonPluginZipInstaller.InstallResult installed =
-                        PythonPluginZipInstaller.installZip(zipPath, pluginsDirectory);
-                if (!installed.accepted()) {
-                    return OperationResult.rejected(installed.code(), installed.message());
+                if (pending.recoveryRequired()) {
+                    return pendingRecoveryRequired();
                 }
-                installedSummaryCache.clear();
-                if (hotReloadCoordinator != null && installed.hotReload()) {
-                    if (hotReloadCoordinator.isLoaded(installed.pluginId())) {
-                        hotReloadCoordinator.hotUnload(installed.pluginId());
-                    }
-                    final var hotResult = hotReloadCoordinator.hotLoad(installed.installedDir());
-                    if (hotResult.succeeded()) {
-                        return OperationResult.accepted(
-                                "PLUGIN_HOT_APPLIED",
-                                "Python plugin " + installed.pluginId() + " (" + installed.version()
-                                        + ") was installed and enabled immediately.");
+                final Path stagingRoot = home.resolve("state/runtime/plugin-management");
+                final Path packagesDir = stagingRoot.resolve("packages");
+                final PythonPluginZipInstaller.PreparationResult prep =
+                        PythonPluginZipInstaller.prepareZip(zipPath, packagesDir);
+                if (!prep.accepted() || prep.prepared() == null) {
+                    return OperationResult.rejected(prep.code(), prep.message());
+                }
+                final PreparedPluginJar prepared = prep.prepared();
+                final String pluginId = prepared.descriptor().id();
+                final String version = prepared.descriptor().version();
+                if (!VersionRange.parse(prepared.descriptor().turboismApi())
+                        .contains(FrameworkBuildInfo.current().apiVersion())) {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                    return OperationResult.rejected(
+                            "TURBOISM_API_INCOMPATIBLE",
+                            "Plugin requires Turboism API "
+                                    + prepared.descriptor().turboismApi());
+                }
+                final Path targetDir = pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
+                final boolean targetExists = PythonPluginZipInstaller.isPythonPluginDirectory(targetDir);
+                final boolean otherJarExists =
+                        Files.isRegularFile(pluginsDirectory.resolve(pluginId + ".jar"), LinkOption.NOFOLLOW_LINKS);
+                final boolean hotEligible = hotReloadCoordinator != null
+                        && prepared.descriptor().hotReload()
+                        && !hasPendingOperation(pluginId)
+                        && pending.canHotApply(pluginId)
+                        && !otherJarExists;
+                if (hotEligible) {
+                    Path extractTempDir = null;
+                    try {
+                        Files.createDirectories(stagingRoot);
+                        extractTempDir = Files.createTempDirectory(stagingRoot, ".py-hot-extract-");
+                        final Path candidateRoot =
+                                PythonPluginZipInstaller.extractToDirectory(prepared.stagedJar(), extractTempDir);
+                        if (hotReloadCoordinator.isHotReloadSafe(candidateRoot)) {
+                            Files.createDirectories(pluginsDirectory);
+                            final dev.turboism.kernel.PluginHotReloadCoordinator.HotReloadResult hotResult;
+                            if (targetExists) {
+                                hotResult = hotReloadCoordinator.hotReplace(pluginId, candidateRoot, targetDir);
+                            } else {
+                                UpdateFileSupport.replaceDirectoryAtomic(candidateRoot, targetDir);
+                                hotResult = hotReloadCoordinator.hotLoad(targetDir);
+                                if (!hotResult.succeeded()) {
+                                    UpdateFileSupport.deleteDirectoryTree(targetDir);
+                                }
+                            }
+                            if (hotResult.succeeded()) {
+                                installedSummaryCache.clear();
+                                pending.discardIfUnreferenced(prepared.stagedJar());
+                                return OperationResult.accepted(
+                                        "PLUGIN_HOT_APPLIED",
+                                        "Python plugin " + pluginId + " (" + version
+                                                + ") was installed and enabled immediately.");
+                            }
+                            if (hotResult.rolledBack() && "HOT_RELOAD_FAILED".equals(hotResult.code())) {
+                                installedSummaryCache.clear();
+                                pending.discardIfUnreferenced(prepared.stagedJar());
+                                return OperationResult.rejected(
+                                        "PLUGIN_HOT_UPDATE_ROLLED_BACK",
+                                        "Python plugin " + pluginId + " (" + version
+                                                + ") failed to start; previous version restored.");
+                            }
+                        }
+                    } catch (IOException | RuntimeException ignored) {
+                        // Fall back to staging for restart
+                    } finally {
+                        if (extractTempDir != null) {
+                            try {
+                                UpdateFileSupport.deleteDirectoryTree(extractTempDir);
+                            } catch (IOException ignored) {
+                                // Best-effort cleanup of temporary extraction directory.
+                            }
+                        }
                     }
                 }
-                return OperationResult.accepted(
-                        "PLUGIN_INSTALLED",
-                        "Python plugin " + installed.pluginId() + " (" + installed.version()
-                                + ") was installed; restart Cubism to activate it.");
+                final PendingPluginOperations.StagedInstall staged = pending.stage(prepared);
+                if (staged.accepted()) {
+                    return OperationResult.accepted(
+                            staged.code(),
+                            "Python plugin " + pluginId + " (" + version
+                                    + ") installation is pending; restart Cubism to apply it.");
+                }
+                pending.discardIfUnreferenced(prepared.stagedJar());
+                return staged.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
+                        ? pendingRecoveryRequired()
+                        : OperationResult.rejected(staged.code(), "Plugin package was rejected safely.");
             }
         }
     }
@@ -538,31 +608,27 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 if (archives.isEmpty()) {
                     return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
                 }
-                if (PythonPluginZipInstaller.isPythonPluginDirectory(archives.get(0))) {
-                    if (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
-                        hotReloadCoordinator.hotUnload(pluginId);
-                    }
-                    try {
-                        PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId);
-                        installedSummaryCache.clear();
-                        return OperationResult.accepted(
-                                "PLUGIN_HOT_APPLIED", "Python plugin was uninstalled immediately.");
-                    } catch (IOException failure) {
-                        return OperationResult.rejected(
-                                "PLUGIN_UNINSTALL_FAILED", "Python plugin directory could not be removed.");
-                    }
-                }
                 final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
                 if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
                     final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
                     if (hotResult.succeeded()) {
+                        final Path installedPath = archives.get(0);
                         try {
-                            Files.deleteIfExists(archives.get(0));
-                            installedSummaryCache.remove(archives.get(0));
-                            return OperationResult.accepted(
-                                    "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
+                            if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
+                                if (PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId)
+                                        && !Files.exists(installedPath, LinkOption.NOFOLLOW_LINKS)) {
+                                    installedSummaryCache.clear();
+                                    return OperationResult.accepted(
+                                            "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
+                                }
+                            } else {
+                                Files.deleteIfExists(installedPath);
+                                installedSummaryCache.remove(installedPath);
+                                return OperationResult.accepted(
+                                        "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
+                            }
                         } catch (IOException locked) {
-                            // File locked; fall back to staging
+                            // File or directory locked; fall back to staging
                         }
                     }
                 }

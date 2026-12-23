@@ -132,6 +132,109 @@ class VerifiedRuntimeHostAdaptersFactoryTest {
         }
     }
 
+    @Test
+    void createBuildsProjectWorkspaceOnceAndReusesPrebuiltEmbeddedPanelResolver() throws Exception {
+        final Path artifact = jarContaining(Host.class);
+        final HostArtifactDigest digest = HostArtifactDigest.from(artifact);
+        final Path projectRecord = recordFor(
+                artifact,
+                "5.3.02",
+                ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID,
+                List.copyOf(ProjectWorkspaceVerificationManifest.CAPABILITY_IDS),
+                ProjectWorkspaceVerificationManifest.REQUIRED_ALIASES);
+        final Path panelRecord = recordFor(
+                artifact,
+                "5.3.02",
+                dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID,
+                List.copyOf(dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest.CAPABILITY_IDS),
+                dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest.REQUIRED_ALIASES);
+        final SliceContract projectContract = new SliceContract(
+                "project-workspace",
+                "5.3.02",
+                projectRecord.getFileName().toString(),
+                "fixture.runtime",
+                ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID,
+                "5.3.02",
+                503020001,
+                digest,
+                true,
+                ProjectWorkspaceVerificationManifest.CAPABILITY_IDS,
+                Map.of());
+        final SliceContract panelContract = new SliceContract(
+                "embedded-panel",
+                "5.3.02",
+                panelRecord.getFileName().toString(),
+                "fixture.runtime",
+                dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID,
+                "5.3.02",
+                503020001,
+                digest,
+                true,
+                dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest.CAPABILITY_IDS,
+                Map.of());
+        final ClassLoader loader =
+                new URLClassLoader(new URL[] {artifact.toUri().toURL()}, null);
+        final HostVerificationEvidence.Slice projectSlice =
+                new HostVerificationEvidence.Slice(projectRecord, artifact, loader, Optional.of(projectContract));
+        final HostVerificationEvidence.Slice panelSlice =
+                new HostVerificationEvidence.Slice(panelRecord, artifact, loader, Optional.of(panelContract));
+        final HostVerificationEvidence evidence =
+                HostVerificationEvidence.projectOnly(projectSlice).addingEmbeddedPanel(panelSlice);
+
+        final java.util.concurrent.atomic.AtomicInteger projectBuilds = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger panelBuilds = new java.util.concurrent.atomic.AtomicInteger();
+        final dev.turboism.mapping.verification.SliceResolverFactory countingProject = countingFactory(
+                dev.turboism.mapping.verification.SliceRegistry.PROJECT_WORKSPACE.resolverFactory(), projectBuilds);
+        final dev.turboism.mapping.verification.SliceResolverFactory countingPanel = countingFactory(
+                dev.turboism.mapping.verification.SliceRegistry.EMBEDDED_PANEL.resolverFactory(), panelBuilds);
+        final VerifiedRuntimeHostAdaptersFactory factory = new VerifiedRuntimeHostAdaptersFactory(
+                countingProject,
+                dev.turboism.mapping.verification.SliceRegistry.CLIP_MASK.resolverFactory(),
+                dev.turboism.mapping.verification.SliceRegistry.STATUS_BAR.resolverFactory(),
+                countingPanel,
+                () -> java.util.Locale.ROOT,
+                ignored -> {});
+
+        factory.create(evidence);
+        assertEquals(1, projectBuilds.get(), "projectWorkspace resolver must be built exactly once");
+        assertEquals(1, panelBuilds.get(), "embeddedPanel resolver must be built exactly once when not prebuilt");
+
+        projectBuilds.set(0);
+        panelBuilds.set(0);
+        final dev.turboism.mapping.verification.VerifiedMemberResolver prebuiltPanel =
+                dev.turboism.mapping.verification.SliceRegistry.EMBEDDED_PANEL
+                        .resolverFactory()
+                        .createCompatible(panelRecord, artifact, loader, panelContract);
+        factory.create(evidence, prebuiltPanel);
+        assertEquals(1, projectBuilds.get(), "projectWorkspace resolver must be built exactly once");
+        assertEquals(0, panelBuilds.get(), "embeddedPanel factory must not run when a prebuilt resolver is provided");
+    }
+
+    private static dev.turboism.mapping.verification.SliceResolverFactory countingFactory(
+            final dev.turboism.mapping.verification.SliceResolverFactory delegate,
+            final java.util.concurrent.atomic.AtomicInteger counter) {
+        return new dev.turboism.mapping.verification.SliceResolverFactory() {
+            @Override
+            public dev.turboism.mapping.verification.VerifiedMemberResolver create(
+                    final Path reviewedRecord, final Path verifiedArtifact, final ClassLoader hostClassLoader)
+                    throws java.io.IOException {
+                counter.incrementAndGet();
+                return delegate.create(reviewedRecord, verifiedArtifact, hostClassLoader);
+            }
+
+            @Override
+            public dev.turboism.mapping.verification.VerifiedMemberResolver createCompatible(
+                    final Path reviewedRecord,
+                    final Path hostArtifact,
+                    final ClassLoader hostClassLoader,
+                    final SliceContract contract)
+                    throws java.io.IOException {
+                counter.incrementAndGet();
+                return delegate.createCompatible(reviewedRecord, hostArtifact, hostClassLoader, contract);
+            }
+        };
+    }
+
     private static HostVerificationEvidence.Slice slice(
             final String name, final String artifact, final ClassLoader classLoader) {
         return new HostVerificationEvidence.Slice(Path.of("records/" + name + ".json"), Path.of(artifact), classLoader);

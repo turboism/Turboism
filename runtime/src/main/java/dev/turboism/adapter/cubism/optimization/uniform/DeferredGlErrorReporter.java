@@ -134,8 +134,8 @@ public final class DeferredGlErrorReporter {
      *
      * @param accessors host error logger and {@code GLException} accessors, or {@code null}
      * @param error nonzero OpenGL error code
-     * @param context checkpoint message context recorded at first deferred check
-     * @param throwSite whether the first checkpoint requested throwing on error
+     * @param context checkpoint message context recorded for the frame's deferred error report
+     * @param throwSite whether any deferred checkpoint in the frame requested throwing on error
      * @return throwable to arm for frame return, or {@code null}
      */
     public static Throwable buildReport(
