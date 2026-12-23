@@ -22971,6 +22971,158 @@
       "x.verification": {
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
       }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_weights",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.weights",
+      "runtime": "getWeights",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "()[F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_weights",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.set-weights",
+      "runtime": "setWeights",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "([F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_bind_vertex_uids",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.bind-vertex-uids",
+      "runtime": "getBindVertexUids",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "()[J"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_bind_vertex_uids",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.set-bind-vertex-uids",
+      "runtime": "setBindVertexUids",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "([J)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_cached_bind_vertex_indices",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.cached-bind-vertex-indices",
+      "runtime": "getCached_bindVertexIndices",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "()[I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_updated",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.glue-source.set-updated",
+      "runtime": "setUpdated",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.editable_mesh_points",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.editable-mesh.points",
+      "runtime": "getPoints",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/graphics3d/editableMesh/GEditableMesh2"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.editable_mesh_point_uid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.editable-mesh-point.uid",
+      "runtime": "getPointUid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/graphics3d/editableMesh/MPoint2"
+      },
+      "intermediary": "",
+      "descriptor": "()J"
     }
   ],
   "metadata": {
@@ -23046,6 +23198,8 @@
       "cubism.editor-model.edit.session.get-is-edit-approval",
       "cubism.editor-model.edit.session.notify-undo-cancel",
       "cubism.editor-model.glue-inspector.write",
+      "cubism.editor-model.glue.parameter-bindings.write",
+      "cubism.editor-model.glue-weights.write",
       "cubism.editor-model.moc-export.read",
       "cubism.editor-model.moc-export.display-info",
       "cubism.editor-model.model-instance.read",

@@ -63,6 +63,8 @@
       "cubism.editor-model.edit.session.get-is-edit-approval",
       "cubism.editor-model.edit.session.notify-undo-cancel",
       "cubism.editor-model.glue-inspector.write",
+      "cubism.editor-model.glue.parameter-bindings.write",
+      "cubism.editor-model.glue-weights.write",
       "cubism.editor-model.moc-export.read",
       "cubism.editor-model.moc-export.display-info",
       "cubism.editor-model.model-instance.read",
@@ -472,6 +474,12 @@
       ],
       "cubism.editor-model.moc-export.display-info": [
         "structure"
+      ],
+      "cubism.editor-model.glue-weights.write": [
+        "declaredGeneration"
+      ],
+      "cubism.editor-model.glue.parameter-bindings.write": [
+        "declaredGeneration"
       ]
     }
   },
@@ -539,6 +547,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
         "cubism.editor-model.moc-export.read",
         "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
@@ -664,6 +674,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
         "cubism.editor-model.moc-export.read",
         "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
@@ -792,6 +804,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
         "cubism.editor-model.moc-export.read",
         "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
@@ -917,6 +931,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -1052,6 +1068,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
         "cubism.editor-model.moc-export.read",
         "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
@@ -1183,6 +1201,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
         "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.moc-export.read",
         "cubism.editor-model.model-instance.read",
@@ -1619,6 +1639,12 @@
         ],
         "cubism.editor-model.art-path-inspector.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
+          "declaredGeneration"
         ]
       }
     },
@@ -1984,6 +2010,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ]
       }
@@ -2360,6 +2392,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ]
       }
@@ -2742,6 +2780,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ]
       }
@@ -54336,6 +54380,310 @@
           "id": "cubism.mapping.v5_3_02.editor_model.class.art_path_point_class"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.weights",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getWeights",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_weights"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_weights"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_weights"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.set-weights",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "setWeights",
+        "descriptor": "([F)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_set_weights"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_weights"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_set_weights"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.bind-vertex-uids",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getBindVertexUids",
+        "descriptor": "()[J",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_bind_vertex_uids"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_bind_vertex_uids"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_bind_vertex_uids"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.set-bind-vertex-uids",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "setBindVertexUids",
+        "descriptor": "([J)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_set_bind_vertex_uids"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_bind_vertex_uids"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_set_bind_vertex_uids"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.cached-bind-vertex-indices",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getCached_bindVertexIndices",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_cached_bind_vertex_indices"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_cached_bind_vertex_indices"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_cached_bind_vertex_indices"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.set-updated",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "setUpdated",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_set_updated"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_updated"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_set_updated"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editable-mesh.points",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberName": "getPoints",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.editable_mesh_points"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.editable_mesh_points"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.editable_mesh_points"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editable-mesh-point.uid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics3d/editableMesh/MPoint2",
+        "memberName": "getPointUid",
+        "descriptor": "()J",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.editable_mesh_point_uid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.editable_mesh_point_uid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.editable_mesh_point_uid"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -55514,7 +55862,15 @@
         1383,
         1384,
         1385,
-        1386
+        1386,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -56694,7 +57050,15 @@
         1383,
         1384,
         1385,
-        1386
+        1386,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -57875,7 +58239,15 @@
         1383,
         1384,
         1385,
-        1386
+        1386,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -59056,7 +59428,15 @@
         1383,
         1384,
         1385,
-        1386
+        1386,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -60287,7 +60667,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -61518,7 +61906,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -62756,7 +63152,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -63999,7 +64403,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -65242,7 +65654,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -66512,7 +66932,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -67791,7 +68219,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -69070,7 +69506,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -70349,7 +70793,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     },
     {
@@ -71628,7 +72080,15 @@
         1394,
         1395,
         1396,
-        1397
+        1397,
+        1398,
+        1399,
+        1400,
+        1401,
+        1402,
+        1403,
+        1404,
+        1405
       ]
     }
   ],

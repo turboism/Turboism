@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
@@ -1147,7 +1148,9 @@ final class McpParameterDomain {
             case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
-            default -> throw new InputException("target.type must be art_mesh, warp_deformer, or rotation_deformer");
+            case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
+            default ->
+                throw new InputException("target.type must be art_mesh, warp_deformer, rotation_deformer, or glue");
         };
     }
 
@@ -1620,7 +1623,7 @@ final class McpParameterDomain {
     private static Map<String, Object> targetSchema() {
         return object(
                 properties(
-                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer"))),
+                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer", "glue"))),
                         entry(ID, stringSchema())),
                 List.of(TYPE, ID));
     }

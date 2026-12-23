@@ -2483,13 +2483,31 @@
         "template": 19
       }
     ],
+    "cubism.editor-model.auto-yure-config-extension.add-config": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.auto-yure-config-extension.class": [
       {
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 9
       }
     ],
+    "cubism.editor-model.auto-yure-config-extension.create": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.auto-yure-config-extension.param-to-config-map": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-yure-config-extension.remove-config": [
       {
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8
@@ -2531,6 +2549,12 @@
         "template": 9
       }
     ],
+    "cubism.editor-model.auto-yure-config.create": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.auto-yure-config.flip": [
       {
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -2556,6 +2580,24 @@
       }
     ],
     "cubism.editor-model.auto-yure-config.sync-left-right": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-yure-creator.apply": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-yure-creator.create": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-yure-creator.key-values": [
       {
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8
@@ -3101,6 +3143,12 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.editable-mesh-point.uid": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.editable-mesh.class": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -3151,6 +3199,12 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 14
+      }
+    ],
+    "cubism.editor-model.editable-mesh.points": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
       }
     ],
     "cubism.editor-model.editable-mesh.selection": [
@@ -3453,6 +3507,18 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.glue-source.bind-vertex-uids": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.glue-source.cached-bind-vertex-indices": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.glue-source.class": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -3472,6 +3538,12 @@
       }
     ],
     "cubism.editor-model.glue-source.local-name": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.glue-source.set-bind-vertex-uids": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8
@@ -3501,6 +3573,18 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.glue-source.set-updated": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.glue-source.set-weights": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.glue-source.target-art-mesh-a": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -3511,6 +3595,12 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 16
+      }
+    ],
+    "cubism.editor-model.glue-source.weights": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
       }
     ],
     "cubism.editor-model.glue.current-keyform": [
@@ -5618,6 +5708,12 @@
     "cubism.editor-model.parameter-controllable-source.name-or-id-string": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-controllable-source.remove-extension": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8
       }
     ],
@@ -8059,6 +8155,12 @@
         "template": 9
       }
     ],
+    "cubism.editor-model.yure-deform-config.create": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.yure-deform-config.decay-level": [
       {
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -8907,60 +9009,6 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 93
-      }
-    ],
-    "cubism.editor-model.yure-deform-config.create": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-config.create": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-config-extension.create": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-config-extension.add-config": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-config-extension.remove-config": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.parameter-controllable-source.remove-extension": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-creator.create": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-creator.apply": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.auto-yure-creator.key-values": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
       }
     ]
   },

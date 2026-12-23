@@ -128,6 +128,7 @@ final class McpSdkCoverageGuardTest {
                                 "set_intensity",
                                 "set_drawable_a",
                                 "set_drawable_b",
+                                "set_vertex_bindings",
                                 "create",
                                 "delete"),
                         McpProductionDomainCatalog.WRITE,

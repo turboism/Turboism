@@ -50,4 +50,15 @@ public record ParameterBindingTarget(ParameterBindingTargetType type, String id)
                 ParameterBindingTargetType.ROTATION_DEFORMER,
                 Objects.requireNonNull(id, "id").value());
     }
+
+    /**
+     * @param id Glue relation that owns the binding
+     * @return a target naming that Glue relation
+     * @throws NullPointerException if {@code id} is {@code null}
+     */
+    public static ParameterBindingTarget glue(final GlueId id) {
+        return new ParameterBindingTarget(
+                ParameterBindingTargetType.GLUE,
+                Objects.requireNonNull(id, "id").value());
+    }
 }

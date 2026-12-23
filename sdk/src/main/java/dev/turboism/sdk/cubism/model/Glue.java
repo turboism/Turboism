@@ -95,6 +95,27 @@ public interface Glue {
         throw unavailable("Glue parameters");
     }
 
+    /**
+     * Returns the bound vertex pairs and their per-vertex A/B weights for this Glue seam,
+     * in host order.
+     *
+     * @return immutable list of bound vertex pairs and per-vertex A/B weights
+     */
+    default List<GlueVertexBinding> vertexBindings() {
+        throw unavailable("Glue vertex bindings");
+    }
+
+    /**
+     * Replaces this Glue's bound vertex pairs and per-vertex A/B weights inside the native Undo
+     * envelope. Vertex indices must refer to valid vertices on {@code drawableA} and
+     * {@code drawableB}, with no duplicate pairs and finite {@code [0, 1]} weights.
+     *
+     * @param bindings ordered vertex-pair bindings and A/B weights to store
+     */
+    default void setVertexBindings(final List<GlueVertexBinding> bindings) {
+        throw unavailable("Glue vertex binding editing");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

@@ -839,6 +839,17 @@ final class EditorDeformerAndGlueReadViews {
         }
 
         @Override
+        public List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings() {
+            return inspector.glueVertexBindings(identity, modelSource, model, current());
+        }
+
+        @Override
+        public void setVertexBindings(final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings) {
+            final GlueRef value = current();
+            inspector.setGlueVertexBindings(identity, modelSource, model, value, bindings);
+        }
+
+        @Override
         public int drawableA() {
             return core.artMeshIndex(
                     identity,
@@ -1080,9 +1091,20 @@ final class EditorDeformerAndGlueReadViews {
 
         @Override
         public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+            return create(name, drawableA, drawableB, List.of());
+        }
+
+        @Override
+        public Glue create(
+                final String name,
+                final ArtMeshId drawableA,
+                final ArtMeshId drawableB,
+                final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings) {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(drawableA, "drawableA");
             Objects.requireNonNull(drawableB, "drawableB");
+            final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings =
+                    List.copyOf(Objects.requireNonNull(vertexBindings, "vertexBindings"));
             if (drawableA.equals(drawableB)) {
                 throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
             }
@@ -1100,7 +1122,7 @@ final class EditorDeformerAndGlueReadViews {
                         .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + drawableB.value()))
                         .source();
                 final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createGlueSource(
-                        identity, source, model, name, drawableASource, drawableBSource);
+                        identity, source, model, name, drawableASource, drawableBSource, bindings);
                 return core.glueRefs(identity, source, model).stream()
                         .filter(ref -> ref.source() == created.source())
                         .findFirst()

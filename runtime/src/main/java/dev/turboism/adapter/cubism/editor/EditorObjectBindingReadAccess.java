@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
@@ -57,6 +58,20 @@ final class EditorObjectBindingReadAccess {
                     .filter(binding -> binding.parameterId().equals(parameterId))
                     .forEach(result::add);
         }
+        if (resolver.hasAlias("cubism.editor-model.model-source.all-glues")
+                && resolver.hasAlias("cubism.editor-model.glue-source.class")) {
+            for (GlueRef value : core.glueRefs(identity, source, model)) {
+                parameterBindings(
+                                identity,
+                                source,
+                                model,
+                                value.source(),
+                                ParameterBindingTarget.glue(new GlueId(value.id())))
+                        .stream()
+                        .filter(binding -> binding.parameterId().equals(parameterId))
+                        .forEach(result::add);
+            }
+        }
         return List.copyOf(result);
     }
 
@@ -91,6 +106,12 @@ final class EditorObjectBindingReadAccess {
                         .map(DeformerRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("Deformer", target.id()));
+            case GLUE ->
+                core.glueRefs(identity, source, model).stream()
+                        .filter(value -> value.id().equals(target.id()))
+                        .map(GlueRef::source)
+                        .findFirst()
+                        .orElseThrow(() -> stale("Glue", target.id()));
         };
     }
 
