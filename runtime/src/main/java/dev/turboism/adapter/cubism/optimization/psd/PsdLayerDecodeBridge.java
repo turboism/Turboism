@@ -298,6 +298,16 @@ public final class PsdLayerDecodeBridge {
         PREPARED_ICONS.remove();
     }
 
+    static boolean hasPreparedLayerIconsForTest() {
+        return PREPARED_ICONS.get() != null;
+    }
+
+    static void seedPreparedLayerIconsForTest(final BufferedImage key, final Object icon16, final Object icon64) {
+        final IdentityHashMap<BufferedImage, Object[]> cache = new IdentityHashMap<>(1);
+        cache.put(key, new Object[] {icon16, icon64});
+        PREPARED_ICONS.set(cache);
+    }
+
     /**
      * Returns a precomputed icon when available, falling back to {@code CWritableImage.createFit}.
      *
