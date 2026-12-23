@@ -6,6 +6,7 @@ import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
+import java.awt.image.Raster;
 import java.awt.image.SampleModel;
 import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.ByteArrayOutputStream;
@@ -58,6 +59,7 @@ public final class FastPngEncoder {
     private static final int RGB_RED_MASK = 0x00FF0000;
     private static final int RGB_GREEN_MASK = 0x0000FF00;
     private static final int RGB_BLUE_MASK = 0x000000FF;
+    private static final int ARGB_ALPHA_MASK = 0xFF000000;
     private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
     private static final boolean DEFLATE_RAW = true;
     private static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
@@ -120,10 +122,10 @@ public final class FastPngEncoder {
      * @throws IOException if writing to {@code output} fails
      */
     public static boolean writeIfSupported(final BufferedImage image, final OutputStream output) throws IOException {
-        if (image == null || output == null || image.getType() != BufferedImage.TYPE_INT_ARGB) {
+        if (output == null) {
             return false;
         }
-        final int[] pixels = extractPackedIntData(image);
+        final int[] pixels = extractIntArgbData(image);
         if (pixels == null) {
             return false;
         }
@@ -142,7 +144,7 @@ public final class FastPngEncoder {
             return false;
         }
         return switch (image.getType()) {
-            case BufferedImage.TYPE_INT_ARGB -> extractPackedIntData(image) != null;
+            case BufferedImage.TYPE_INT_ARGB -> extractIntArgbData(image) != null;
             case BufferedImage.TYPE_INT_RGB -> extractIntRgbData(image) != null;
             case BufferedImage.TYPE_4BYTE_ABGR -> extractByteAbgrData(image) != null;
             case BufferedImage.TYPE_3BYTE_BGR -> extractByteBgrData(image) != null;
@@ -167,7 +169,7 @@ public final class FastPngEncoder {
         final int height = image.getHeight();
         switch (image.getType()) {
             case BufferedImage.TYPE_INT_ARGB -> {
-                final int[] pixels = extractPackedIntData(image);
+                final int[] pixels = extractIntArgbData(image);
                 if (pixels == null) {
                     return false;
                 }
@@ -246,7 +248,7 @@ public final class FastPngEncoder {
     }
 
     private static byte[] encodeArgbImage(final BufferedImage image) throws IOException {
-        final int[] pixels = extractPackedIntData(image);
+        final int[] pixels = extractIntArgbData(image);
         if (pixels == null) {
             return null;
         }
@@ -899,13 +901,51 @@ public final class FastPngEncoder {
         return 1 + width * bytesPerPixel;
     }
 
+    /**
+     * Extracts the backing pixel array of a standard zero-origin, untranslated, tightly packed
+     * {@code TYPE_INT_ARGB} image.
+     *
+     * @param image candidate image, nullable
+     * @return backing {@code 0xAARRGGBB} pixel array, or {@code null} when fallback is required
+     */
+    public static int[] extractIntArgbData(final BufferedImage image) {
+        if (image == null || image.getType() != BufferedImage.TYPE_INT_ARGB) {
+            return null;
+        }
+        final int[] pixels = extractPackedIntData(image);
+        if (pixels == null || !(image.getRaster().getSampleModel() instanceof SinglePixelPackedSampleModel spModel)) {
+            return null;
+        }
+        final int[] masks = spModel.getBitMasks();
+        if (masks.length != BYTES_PER_PIXEL
+                || masks[0] != RGB_RED_MASK
+                || masks[1] != RGB_GREEN_MASK
+                || masks[2] != RGB_BLUE_MASK
+                || masks[3] != ARGB_ALPHA_MASK) {
+            return null;
+        }
+        return pixels;
+    }
+
+    private static boolean hasZeroOriginUntranslatedRaster(final Raster raster) {
+        return raster != null
+                && raster.getMinX() == 0
+                && raster.getMinY() == 0
+                && raster.getSampleModelTranslateX() == 0
+                && raster.getSampleModelTranslateY() == 0;
+    }
+
     private static int[] extractPackedIntData(final BufferedImage image) {
         final int width = image.getWidth();
         final int height = image.getHeight();
         if (width <= 0 || height <= 0) {
             return null;
         }
-        final DataBuffer buffer = image.getRaster().getDataBuffer();
+        final Raster raster = image.getRaster();
+        if (!hasZeroOriginUntranslatedRaster(raster)) {
+            return null;
+        }
+        final DataBuffer buffer = raster.getDataBuffer();
         if (!(buffer instanceof DataBufferInt dataBuffer)
                 || dataBuffer.getNumBanks() != 1
                 || dataBuffer.getOffset() != 0) {
@@ -915,8 +955,8 @@ public final class FastPngEncoder {
         if ((long) width * height > pixels.length) {
             return null;
         }
-        final SampleModel model = image.getSampleModel();
-        if (model instanceof SinglePixelPackedSampleModel spModel && spModel.getScanlineStride() != width) {
+        final SampleModel model = raster.getSampleModel();
+        if (!(model instanceof SinglePixelPackedSampleModel spModel) || spModel.getScanlineStride() != width) {
             return null;
         }
         return pixels;
@@ -924,7 +964,7 @@ public final class FastPngEncoder {
 
     private static int[] extractIntRgbData(final BufferedImage image) {
         final int[] pixels = extractPackedIntData(image);
-        if (pixels == null || !(image.getSampleModel() instanceof SinglePixelPackedSampleModel spModel)) {
+        if (pixels == null || !(image.getRaster().getSampleModel() instanceof SinglePixelPackedSampleModel spModel)) {
             return null;
         }
         final int[] masks = spModel.getBitMasks();
@@ -937,7 +977,14 @@ public final class FastPngEncoder {
     private static byte[] extractByteAbgrData(final BufferedImage image) {
         final int width = image.getWidth();
         final int height = image.getHeight();
-        final DataBuffer buffer = image.getRaster().getDataBuffer();
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        final Raster raster = image.getRaster();
+        if (!hasZeroOriginUntranslatedRaster(raster)) {
+            return null;
+        }
+        final DataBuffer buffer = raster.getDataBuffer();
         if (!(buffer instanceof DataBufferByte dataBuffer)
                 || dataBuffer.getNumBanks() != 1
                 || dataBuffer.getOffset() != 0) {
@@ -947,7 +994,7 @@ public final class FastPngEncoder {
         if ((long) width * height * BYTES_PER_PIXEL > pixels.length) {
             return null;
         }
-        final SampleModel model = image.getSampleModel();
+        final SampleModel model = raster.getSampleModel();
         if (!(model instanceof ComponentSampleModel csm)
                 || csm.getPixelStride() != BYTES_PER_PIXEL
                 || csm.getScanlineStride() != width * BYTES_PER_PIXEL) {
@@ -963,7 +1010,14 @@ public final class FastPngEncoder {
     private static byte[] extractByteBgrData(final BufferedImage image) {
         final int width = image.getWidth();
         final int height = image.getHeight();
-        final DataBuffer buffer = image.getRaster().getDataBuffer();
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        final Raster raster = image.getRaster();
+        if (!hasZeroOriginUntranslatedRaster(raster)) {
+            return null;
+        }
+        final DataBuffer buffer = raster.getDataBuffer();
         if (!(buffer instanceof DataBufferByte dataBuffer)
                 || dataBuffer.getNumBanks() != 1
                 || dataBuffer.getOffset() != 0) {
@@ -973,7 +1027,7 @@ public final class FastPngEncoder {
         if ((long) width * height * RGB_BYTES_PER_PIXEL > pixels.length) {
             return null;
         }
-        final SampleModel model = image.getSampleModel();
+        final SampleModel model = raster.getSampleModel();
         if (!(model instanceof ComponentSampleModel csm)
                 || csm.getPixelStride() != RGB_BYTES_PER_PIXEL
                 || csm.getScanlineStride() != width * RGB_BYTES_PER_PIXEL) {
