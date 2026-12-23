@@ -44,7 +44,11 @@ interface: swing
 <!-- compatibility:begin -->
 **Cubism Editor 버전 지원(자동 생성):** 검토된 모든 버전(5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05, 정확한 버전 21개).
 전체 기능(검토된 버전): 5.3.00–5.3.05.
+- 알파 합성(블렌드 모드) 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Blend modes (independent RGB & Alpha composition) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 드로어블 알파 합성 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Blend modes (independent RGB & Alpha composition) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 파트 클리핑 마스크 ID 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 파트 알파合成 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Blend modes (independent RGB & Alpha composition) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 파트 클리핑 마스크 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 파트 불투명도 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 네이티브 아틀라스 편집기 세션 액세스 에서만 5.2.00–5.3.05（5.0.00–5.1.03 미확인）
 - 외부 편집 세션 API(edit()) 제외 5.0.00–5.1.01（[Cubism 5.1.00에 External application integration (WebSocket API) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
