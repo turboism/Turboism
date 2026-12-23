@@ -338,6 +338,9 @@ public final class NativeModelTemplateBridge {
     /**
      * Applies a user-chosen {@code .cmo3} template file directly to the active modeling document
      * inside one standalone Undo group without opening dialogs or replacing the active document.
+     *
+     * @param templateModelFile the {@code .cmo3} template file to merge into the active modeling document
+     * @return the template application result summarizing merged items and mapping counts
      */
     public static ModelTemplateService.ApplyResult applyFile(final File templateModelFile) {
         requireUi();

@@ -84,6 +84,16 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
         this(resolver, editorModelResolver, fileCommandResolver, externalAppResolver, null);
     }
 
+    /**
+     * Builds an adapter with explicit authoring-transaction support for file commands.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves the typed
+     *     external-application settings command unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     */
     public VerifiedEditorCommandAdapter(
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver editorModelResolver,

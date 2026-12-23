@@ -65,10 +65,12 @@ public final class EditorFileCommandsVerificationManifest {
         "cubism.editor-command.file.export-template.meta-create",
         "cubism.editor-command.file.export-template.execute"
     );
+    /** Verified selector aliases required for native {@code .motion3.json} export across all reviewed versions. */
     public static final Set<String> EXPORT_MOTION_ALIASES = Set.of(
         "cubism.editor-command.file.motion.exporter-create",
         "cubism.editor-command.file.motion.export-json"
     );
+    /** Verified result-wrapper selector aliases used by native {@code .motion3.json} export on Cubism 5.3.00+. */
     public static final Set<String> EXPORT_MOTION_V53_RESULT_ALIASES = Set.of(
         "cubism.editor-command.file.motion.result-success",
         "cubism.editor-command.file.motion.result-json"

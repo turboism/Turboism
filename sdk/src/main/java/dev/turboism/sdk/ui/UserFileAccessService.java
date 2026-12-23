@@ -41,6 +41,9 @@ public interface UserFileAccessService {
      * is {@link UserFileMode#WRITE}. A granted handle reports {@link UserFileHandle#isBundleGrant()}
      * as {@code true} and authorizes multi-file bundle output (for example {@code EXPORT_EMBEDDED_MODEL})
      * strictly inside the user-chosen target directory.
+     *
+     * @param request the bundle-scoped write request; must have {@link UserFileMode#WRITE}
+     * @return a completion stage yielding the chooser outcome and granted bundle-scoped handle, or the reason none was granted
      */
     default CompletionStage<UserFileRequestResult> requestBundleWrite(final UserFileRequest request) {
         java.util.Objects.requireNonNull(request, "request");

@@ -13,6 +13,14 @@ public record ResolvedEditorFileCommand(
         this(command, file, overwritePolicy, false);
     }
 
+    /**
+     * Validates and normalizes a resolved file command.
+     *
+     * @param command the SDK file command to execute
+     * @param file the resolved filesystem target path
+     * @param overwritePolicy the overwrite policy applied to the target path
+     * @param bundleScoped whether the grant authorizes multi-file bundle output inside the target directory
+     */
     public ResolvedEditorFileCommand {
         command = Objects.requireNonNull(command, "command");
         file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
