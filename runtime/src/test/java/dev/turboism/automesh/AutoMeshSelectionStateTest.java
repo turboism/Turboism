@@ -254,26 +254,23 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void aTransientValueSetIsCurrentButWaitsForTheStoreUntilItIsPersisted() {
+    void aStoredValueSetIsCurrentAndPersistedAtOnce() {
         final AutoMeshPresetStore store =
                 new AutoMeshPresetStore(directory.resolve("automesh-presets.xml"), message -> {});
         final AutoMeshSelectionState first = new AutoMeshSelectionState(catalog, store);
 
-        first.setParameterValuesTransient(algorithm, Map.of("density", "9"));
-
-        assertEquals("9", first.parameterValues(algorithm).get("density"), "a run must read the live value");
-        assertFalse(
-                Files.exists(directory.resolve("automesh-presets.xml")),
-                "a streamed value must not force the preset file");
-
         first.setParameterValues(algorithm, Map.of("density", "9"));
 
+        assertEquals("9", first.parameterValues(algorithm).get("density"), "a run must read the live value");
+        assertTrue(
+                Files.exists(directory.resolve("automesh-presets.xml")),
+                "a stored value set must reach the preset file at once");
         assertEquals(
                 "9",
                 new AutoMeshSelectionState(catalog, store)
                         .parameterValues(algorithm)
                         .get("density"),
-                "the final set of one stream must persist");
+                "the next session must read the stored value");
     }
 
     @Test

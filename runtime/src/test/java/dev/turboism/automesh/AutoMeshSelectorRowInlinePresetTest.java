@@ -81,7 +81,12 @@ class AutoMeshSelectorRowInlinePresetTest {
             SwingUtilities.invokeAndWait(() -> harness.toggleCheckBox(autoCheck, false));
             assertTrue(harness.isEnabled(spacingSlider), "autoSpacing=false must enable spacing control");
 
+            final int placementsBeforeEdit = placements.get();
             SwingUtilities.invokeAndWait(() -> harness.changeIntSlider(levelSlider, 3));
+            assertEquals(
+                    placementsBeforeEdit + 1,
+                    placements.get(),
+                    "an inline edit must place at once instead of waiting for a timer");
             assertEquals(
                     Optional.of("Sparse"),
                     selection.selectedPresetName(ALGORITHM_ID),

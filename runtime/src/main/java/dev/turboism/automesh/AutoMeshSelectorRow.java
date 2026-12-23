@@ -24,7 +24,6 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /**
  * The "Algorithm / Preset / Parameters…" row one native Auto Mesh Generate container gains.
@@ -182,14 +181,6 @@ public final class AutoMeshSelectorRow {
     private static final int PARAMETER_LABEL_MAX_WIDTH = 150;
     private static final float PARAMETER_SLIDE_WEIGHT = 5.0f;
     private static final String AUTO_PREFIX = "auto";
-
-    /**
-     * Delay before one inline edit stream is written to the preset store.
-     *
-     * <p>A slider reports every step of a drag and each store write forces the preset file. The
-     * selection state follows every step, so only the durable copy waits for this delay.</p>
-     */
-    private static final int PARAMETER_COMMIT_DELAY_MILLIS = 150;
 
     private static final int MAX_WIDGET_SCAN_DEPTH = 8;
     private static final int DELETE_BUTTON_INDEX = 0;
@@ -396,10 +387,8 @@ public final class AutoMeshSelectorRow {
         private final Object presetGroup;
         private final Object settingsGroup;
         private final List<InlineRow> parameterRows = new ArrayList<>();
-        private final Timer commitTimer = new Timer(PARAMETER_COMMIT_DELAY_MILLIS, event -> guard(this::placeNow));
         private AutoMeshParameterModel model;
         private boolean writing;
-        private boolean dirtyParameters;
 
         private Inline(final Object container, final Object mount) throws ReflectiveOperationException {
             this.container = container;
@@ -425,7 +414,6 @@ public final class AutoMeshSelectorRow {
             this.presetMenu = buildPresetMenu();
             this.presetGroup = buildPresetGroup();
             this.settingsGroup = buildSettingsGroup();
-            this.commitTimer.setRepeats(false);
         }
 
         /**
@@ -592,7 +580,6 @@ public final class AutoMeshSelectorRow {
             if (writing) {
                 return;
             }
-            commitParameters();
             controller.selectAlgorithm(index);
             refresh();
             placeNow();
@@ -608,7 +595,6 @@ public final class AutoMeshSelectorRow {
             if (writing) {
                 return;
             }
-            discardPendingParameters();
             if (controller.selectPreset(index)) {
                 refresh();
                 placeNow();
@@ -636,7 +622,6 @@ public final class AutoMeshSelectorRow {
                         + singleLine(String.valueOf(rejected.getMessage())));
                 return;
             }
-            discardPendingParameters();
             refresh();
         }
 
@@ -655,7 +640,6 @@ public final class AutoMeshSelectorRow {
                         "auto mesh selector: preset was refused: " + singleLine(String.valueOf(rejected.getMessage())));
                 return;
             }
-            discardPendingParameters();
             refresh();
         }
 
@@ -675,7 +659,6 @@ public final class AutoMeshSelectorRow {
                         + singleLine(String.valueOf(rejected.getMessage())));
                 return;
             }
-            discardPendingParameters();
             refresh();
         }
 
@@ -687,7 +670,6 @@ public final class AutoMeshSelectorRow {
             if (!confirmPresetAction(AutoMeshParameterDialog.PRESET_DELETE_CONFIRM_KEY, active.get())) {
                 return;
             }
-            discardPendingParameters();
             if (controller.deletePreset(active.get())) {
                 refresh();
                 placeNow();
@@ -695,13 +677,12 @@ public final class AutoMeshSelectorRow {
         }
 
         /**
-         * Persists pending edits and reveals the folder that holds the preset file.
+         * Reveals the folder that holds the preset file.
          *
          * <p>The action reveals the shared Auto Mesh preset store, not the session model. The file
          * is materialized first so a fresh selection still shows a concrete preset file.</p>
          */
         private void openPresetLocation() {
-            commitParameters();
             final Optional<Path> location = controller.persistPresetLocation();
             if (location.isEmpty()) {
                 diagnostic("auto mesh selector: no preset save location exists for this session");
@@ -738,7 +719,6 @@ public final class AutoMeshSelectorRow {
             final boolean previousWriting = writing;
             writing = true;
             try {
-                discardPendingParameters();
                 fillCombo(presetCombo, controller.presetEntries());
                 syncPresetState();
                 rebuildParameterRows();
@@ -966,14 +946,15 @@ public final class AutoMeshSelectorRow {
         }
 
         /**
-         * Stores one inline edit and republishes the preset bar.
+         * Stores one inline edit, republishes the preset bar and re-places the selection.
          *
          * <p>A rejected value keeps the previous one, because the algorithm would refuse it at run
          * time. The control is then rewritten from the model, so what the user sees and what a run
          * would use can never differ.</p>
          *
-         * <p>The accepted set reaches the selection state at once and the preset file after the edit
-         * stream ends, so a drag neither stutters on forced writes nor leaves a run on a stale value.</p>
+         * <p>The accepted set reaches the selection state and the preset store at once, and the
+         * points move in the same callback: an inline control behaves like the native rows, which
+         * apply on every step without a delay of their own.</p>
          */
         private void applyParameter(final String parameterId, final String value) {
             if (writing || model == null) {
@@ -985,11 +966,10 @@ public final class AutoMeshSelectorRow {
                 restoreParameter(parameterId);
                 return;
             }
-            controller.storeParametersTransient(model.algorithm(), model.values());
-            dirtyParameters = true;
+            controller.storeParameters(model.algorithm(), model.values());
             syncCompanionControls();
             syncPresetState();
-            commitTimer.restart();
+            placeNow();
         }
 
         /** Updates companion controls whose enablement tracks a paired {@code auto*} flag. */
@@ -1007,32 +987,14 @@ public final class AutoMeshSelectorRow {
             }
         }
 
-        /** Discards any uncommitted inline edit stream without touching stored presets. */
-        private void discardPendingParameters() {
-            commitTimer.stop();
-            dirtyParameters = false;
-        }
-
-        /** Writes the pending edit stream to the preset store when dirty. */
-        private void commitParameters() {
-            commitTimer.stop();
-            if (!dirtyParameters || model == null) {
-                dirtyParameters = false;
-                return;
-            }
-            controller.storeParameters(model.algorithm(), model.values());
-            dirtyParameters = false;
-        }
-
         /**
-         * Persists the pending edit stream and re-places the selection with the native route.
+         * Re-places the selection with the native route.
          *
-         * <p>One entry point serves an accepted dialog, an algorithm or preset change and the end of
-         * an inline edit stream, so a change places points exactly once even when a timer and a
-         * combo callback follow each other.</p>
+         * <p>One entry point serves an accepted dialog, an algorithm or preset change and an inline
+         * edit, so a change places points exactly once and the native route stays the only placement
+         * path.</p>
          */
         private void placeNow() {
-            commitParameters();
             controller.placeCurrentSelection(container, diagnostics);
         }
 

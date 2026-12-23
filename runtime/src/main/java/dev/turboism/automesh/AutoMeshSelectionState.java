@@ -240,57 +240,32 @@ public final class AutoMeshSelectionState {
         final AutoMeshValueCodec codec = AutoMeshValueCodec.forAlgorithm(algorithm);
         final LinkedHashMap<String, String> values = new LinkedHashMap<>(parameterValues(algorithm));
         values.put(parameterId, codec.canonicalize(parameterId, value));
-        recordValues(algorithm, codec.resolve(values), true);
+        recordValues(algorithm, codec.resolve(values));
     }
 
     /**
      * Records a whole accepted value set and persists it into the selected preset.
      *
-     * <p>A dialog session commits every row at once, so a preset stays selected and keeps its
-     * values when the user merely reopened the dialog and pressed OK.</p>
+     * <p>A dialog session and an inline control both commit the whole set at once, so a preset stays
+     * selected and keeps its values when the user merely reopened the dialog and pressed OK.</p>
      *
      * @param algorithm the algorithm that declares the parameters
      * @param values the values to store; every id must be declared and every value valid
      * @throws IllegalArgumentException when an id is undeclared or a value is invalid
      */
     public synchronized void setParameterValues(final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
-        storeValues(algorithm, values, true);
-    }
-
-    /**
-     * Records a whole accepted value set without writing the preset store.
-     *
-     * <p>An inline control reports every step of one drag, and each store write forces the preset
-     * file. A caller that reports such a stream keeps the selection and selected preset current here
-     * and persists the final set with {@link #setParameterValues} once the stream ends. The next run
-     * already sees the streamed value, so only the durability waits.</p>
-     *
-     * @param algorithm the algorithm that declares the parameters
-     * @param values the values to store; every id must be declared and every value valid
-     * @throws IllegalArgumentException when an id is undeclared or a value is invalid
-     */
-    public synchronized void setParameterValuesTransient(
-            final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
-        storeValues(algorithm, values, false);
-    }
-
-    private void storeValues(
-            final AutoMeshAlgorithm algorithm, final Map<String, String> values, final boolean persist) {
         Objects.requireNonNull(algorithm, "algorithm");
         Objects.requireNonNull(values, "values");
         final AutoMeshValueCodec codec = AutoMeshValueCodec.forAlgorithm(algorithm);
         final LinkedHashMap<String, String> canonical = new LinkedHashMap<>();
         values.forEach((parameterId, value) -> canonical.put(parameterId, codec.canonicalize(parameterId, value)));
-        recordValues(algorithm, codec.resolve(canonical), persist);
+        recordValues(algorithm, codec.resolve(canonical));
     }
 
-    private void recordValues(
-            final AutoMeshAlgorithm algorithm, final Map<String, String> resolved, final boolean persist) {
+    private void recordValues(final AutoMeshAlgorithm algorithm, final Map<String, String> resolved) {
         lastValues.put(algorithm.id(), Collections.unmodifiableMap(new LinkedHashMap<>(resolved)));
         updateSelectedPreset(algorithm, resolved);
-        if (persist) {
-            persist();
-        }
+        persist();
     }
 
     /**
