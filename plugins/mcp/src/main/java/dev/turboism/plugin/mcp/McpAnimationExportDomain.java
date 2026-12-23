@@ -99,7 +99,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
 
     McpToolCatalog tools() {
         final List<String> versions =
-                ReviewedVersions.since("5.3.00").stream().sorted().toList();
+                ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.definition(PLAN),
@@ -250,6 +250,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                     () -> execution.ui(() -> {
                         check(job);
                         final Plan plan = get(job);
+                        final CubismModel activeModel = cubism.model().active();
                         final AnimationDocument document = requireAnimationDocument();
                         final AnimationScene scene = resolveScene(document, plan.sceneGuid);
                         verifySource(document, scene, plan.source);
@@ -259,7 +260,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                             job.phase = "EXPORTING";
                         }
                         final List<RuntimeAnimationAsset> assets =
-                                RuntimeAnimationExporter.export(scene, plan.settings);
+                                RuntimeAnimationExporter.export(scene, activeModel, plan.settings);
                         verifySource(document, scene, plan.source);
                         synchronized (this) {
                             job.sourceVerified = true;
@@ -444,6 +445,23 @@ final class McpAnimationExportDomain implements AutoCloseable {
         }
         final double fadeInTime = map.get("fadeInTime") instanceof Number n ? n.doubleValue() : 0.5;
         final double fadeOutTime = map.get("fadeOutTime") instanceof Number n ? n.doubleValue() : 0.5;
+        final boolean areBeziersRestricted = !Boolean.FALSE.equals(map.get("areBeziersRestricted"));
+        final Map<String, Double> parameterFadeInTimes = parseFadeTimeMap(map.get("parameterFadeInTimes"));
+        final Map<String, Double> parameterFadeOutTimes = parseFadeTimeMap(map.get("parameterFadeOutTimes"));
+        final List<RuntimeAnimationExportSettings.MotionUserDataEvent> motionUserData = new ArrayList<>();
+        if (map.get("motionUserData") instanceof List<?> rawMotionUserData) {
+            for (Object item : rawMotionUserData) {
+                if (!(item instanceof Map<?, ?> row)) {
+                    throw new IllegalArgumentException("motionUserData entry must be an object");
+                }
+                final Object value = row.get("value");
+                if (!(value instanceof String text)) {
+                    throw new IllegalArgumentException("motionUserData.value must be a string");
+                }
+                motionUserData.add(
+                        new RuntimeAnimationExportSettings.MotionUserDataEvent(requireNumber(row.get("time")), text));
+            }
+        }
         final List<RuntimeAnimationExportSettings.ExpressionParameter> expParams = new ArrayList<>();
         if (map.get("expressionParameters") instanceof List<?> rawExp) {
             for (Object item : rawExp) {
@@ -496,7 +514,31 @@ final class McpAnimationExportDomain implements AutoCloseable {
             }
         }
         return new RuntimeAnimationExportSettings(
-                baseName, kinds, fadeInTime, fadeOutTime, expParams, poseGroups, userData);
+                baseName,
+                kinds,
+                fadeInTime,
+                fadeOutTime,
+                expParams,
+                poseGroups,
+                userData,
+                areBeziersRestricted,
+                parameterFadeInTimes,
+                parameterFadeOutTimes,
+                motionUserData);
+    }
+
+    private static Map<String, Double> parseFadeTimeMap(final Object raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("parameter fade time map must be an object");
+        }
+        final Map<String, Double> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            out.put(McpDomainSupport.text(entry.getKey(), 256), requireNumber(entry.getValue()));
+        }
+        return out;
     }
 
     private static Map<String, Object> projectSettings(final RuntimeAnimationExportSettings settings) {
@@ -505,6 +547,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
         out.put("kinds", settings.kinds().stream().map(Enum::name).sorted().toList());
         out.put("fadeInTime", settings.fadeInTime());
         out.put("fadeOutTime", settings.fadeOutTime());
+        out.put("areBeziersRestricted", settings.areBeziersRestricted());
         return out;
     }
 

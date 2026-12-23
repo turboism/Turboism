@@ -10,8 +10,10 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +63,7 @@ final class EditorTimelineProjections {
     static final class ProjectedScene implements AnimationScene {
 
         private final EditorTimelineAccessCore core;
+        private final EditorAnimationTimelineAccess projector;
         private final Object sceneSource;
         private final Object fileContent;
         private final String name;
@@ -79,6 +82,7 @@ final class EditorTimelineProjections {
 
         ProjectedScene(
                 final EditorTimelineAccessCore core,
+                final EditorAnimationTimelineAccess projector,
                 final Object sceneSource,
                 final Object fileContent,
                 final String name,
@@ -95,6 +99,7 @@ final class EditorTimelineProjections {
                 final int workspaceEndFrame,
                 final List<AnimationTrack> tracks) {
             this.core = core;
+            this.projector = projector;
             this.sceneSource = sceneSource;
             this.fileContent = fileContent;
             this.name = name;
@@ -290,6 +295,220 @@ final class EditorTimelineProjections {
                             core.curveTypeConstant(curveType)));
         }
 
+        @Override
+        public void setStartFrame(final int newStartFrame) {
+            editSceneBasicData(
+                    "Turboism: Set Scene Start Frame",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.movie-info.set-start-frame", movieInfo(), newStartFrame));
+        }
+
+        @Override
+        public void setDurationFrames(final int newDurationFrames) {
+            if (newDurationFrames <= 0) {
+                throw new IllegalArgumentException("durationFrames must be > 0");
+            }
+            editSceneBasicData(
+                    "Turboism: Set Scene Duration",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.movie-info.set-duration", movieInfo(), newDurationFrames));
+        }
+
+        @Override
+        public void setFramesPerSecond(final double newFps) {
+            if (!Double.isFinite(newFps) || newFps <= 0.0) {
+                throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+            }
+            editSceneBasicData(
+                    "Turboism: Set Scene FPS",
+                    () -> core.resolver.invoke("cubism.editor-model.movie-info.set-fps", movieInfo(), newFps));
+        }
+
+        @Override
+        public void setWidth(final int newWidth) {
+            if (newWidth <= 0) {
+                throw new IllegalArgumentException("width must be > 0");
+            }
+            editSceneBasicData(
+                    "Turboism: Set Scene Width",
+                    () -> core.resolver.invoke("cubism.editor-model.movie-info.set-width", movieInfo(), newWidth));
+        }
+
+        @Override
+        public void setHeight(final int newHeight) {
+            if (newHeight <= 0) {
+                throw new IllegalArgumentException("height must be > 0");
+            }
+            editSceneBasicData(
+                    "Turboism: Set Scene Height",
+                    () -> core.resolver.invoke("cubism.editor-model.movie-info.set-height", movieInfo(), newHeight));
+        }
+
+        @Override
+        public void setLoopMotion(final boolean newLoopMotion) {
+            editSceneBasicData(
+                    "Turboism: Set Scene Loop Motion",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.movie-info.set-loop-motion", movieInfo(), newLoopMotion));
+        }
+
+        @Override
+        public void setWorkspaceRange(final int newStartFrame, final int newEndFrame) {
+            if (newStartFrame > newEndFrame) {
+                throw new IllegalArgumentException("startFrame must be <= endFrame");
+            }
+            editSceneBasicData("Turboism: Set Scene Workspace Range", () -> {
+                final Object info = movieInfo();
+                core.resolver.invoke("cubism.editor-model.movie-info.set-workspace-start", info, newStartFrame);
+                core.resolver.invoke("cubism.editor-model.movie-info.set-workspace-end", info, newEndFrame);
+            });
+        }
+
+        @Override
+        public void setTag(final String newTag) {
+            final String normalized = (newTag == null || newTag.isBlank()) ? "" : newTag;
+            editSceneBasicData(
+                    "Turboism: Set Scene Tag",
+                    () -> core.resolver.invoke("cubism.editor-model.scene-source.set-tag", sceneSource, normalized));
+        }
+
+        @Override
+        public void setMarker(final int frame, final String label) {
+            if (label == null || label.isBlank()) {
+                throw new IllegalArgumentException("marker label must be non-blank");
+            }
+            editSceneBasicData("Turboism: Set Scene Marker", () -> {
+                final HashMap<Integer, String> updated = copyMarkers();
+                updated.put(frame, label);
+                core.resolver.invoke("cubism.editor-model.scene-source.set-marker", sceneSource, updated);
+            });
+        }
+
+        @Override
+        public void removeMarker(final int frame) {
+            editSceneBasicData("Turboism: Remove Scene Marker", () -> {
+                final HashMap<Integer, String> updated = copyMarkers();
+                updated.remove(frame);
+                core.resolver.invoke("cubism.editor-model.scene-source.set-marker", sceneSource, updated);
+            });
+        }
+
+        @Override
+        public AnimationTrack addGroupTrack(final String trackName) {
+            if (trackName == null || trackName.isBlank()) {
+                throw new IllegalArgumentException("track name must be non-blank");
+            }
+            return EditorHostThread.dispatch("Cubism animation track creation", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object rootTrack = rootTrack();
+                final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
+                final Object group = core.resolver.construct(
+                        "cubism.editor-model.track-group.create", sceneSource, trackName, trackGuid);
+                final int insertIndex = core.list(
+                                core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                                "Editor animation root track children")
+                        .size();
+                core.write(
+                        sceneDocument,
+                        rootTrack,
+                        "Turboism: Add Group Track",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-group.add-child",
+                                rootTrack,
+                                group,
+                                insertIndex,
+                                Boolean.TRUE));
+                return projector.track(group, sceneSource, fileContent, 1);
+            });
+        }
+
+        @Override
+        public void removeTrack(final String trackGuid) {
+            if (trackGuid == null || trackGuid.isBlank()) {
+                throw new IllegalArgumentException("trackGuid must be non-blank");
+            }
+            EditorHostThread.dispatch("Cubism animation track removal", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object rootTrack = rootTrack();
+                final Object target = findTrackByGuid(core, rootTrack, trackGuid);
+                if (target == null) {
+                    throw new IllegalArgumentException("Animation track not found: " + trackGuid);
+                }
+                final Object parent = core.resolver.invoke("cubism.editor-model.track-source.parent", target);
+                final Object ownerGroup = parent != null ? parent : rootTrack;
+                core.requireInstance(
+                        "cubism.editor-model.track-group.class",
+                        ownerGroup,
+                        "Editor animation parent track is invalid.");
+                core.write(
+                        sceneDocument,
+                        ownerGroup,
+                        "Turboism: Remove Track",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-group.remove-child", ownerGroup, target, Boolean.TRUE));
+                return null;
+            });
+        }
+
+        @Override
+        public void reorderTrack(final String trackGuid, final int targetIndex) {
+            if (trackGuid == null || trackGuid.isBlank()) {
+                throw new IllegalArgumentException("trackGuid must be non-blank");
+            }
+            if (targetIndex < 0) {
+                throw new IllegalArgumentException("targetIndex must be >= 0");
+            }
+            EditorHostThread.dispatch("Cubism animation track reorder", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object rootTrack = rootTrack();
+                reorderChildInGroup(core, sceneDocument, rootTrack, trackGuid, targetIndex, "Turboism: Reorder Track");
+                return null;
+            });
+        }
+
+        private void editSceneBasicData(final String label, final Runnable mutation) {
+            EditorHostThread.dispatch("Cubism animation scene write", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.writeWithSceneBasicDataUndo(sceneDocument, sceneSource, label, mutation);
+                return null;
+            });
+        }
+
+        private Object movieInfo() {
+            final Object info = core.resolver.invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
+            core.requireInstance(
+                    "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
+            return info;
+        }
+
+        private Object rootTrack() {
+            final Object root = core.resolver.invoke("cubism.editor-model.scene-source.root-track", sceneSource);
+            core.requireInstance(
+                    "cubism.editor-model.track-group.class", root, "Editor animation root track is invalid.");
+            return root;
+        }
+
+        private HashMap<Integer, String> copyMarkers() {
+            final Object raw = core.resolver.invoke("cubism.editor-model.scene-source.marker", sceneSource);
+            final HashMap<Integer, String> copy = new HashMap<>();
+            if (raw instanceof Map<?, ?> existing) {
+                for (Map.Entry<?, ?> entry : existing.entrySet()) {
+                    if (entry.getKey() instanceof Integer k && entry.getValue() instanceof String v) {
+                        copy.put(k, v);
+                    }
+                }
+            }
+            return copy;
+        }
+
         private List<?> sceneInstances() {
             final List<?> instances = core.list(
                     core.resolver.invoke("cubism.editor-model.scene-source.scene-instances", sceneSource),
@@ -330,6 +549,7 @@ final class EditorTimelineProjections {
     static final class ProjectedTrack implements AnimationTrack {
 
         private final EditorTimelineAccessCore core;
+        private final EditorAnimationTimelineAccess projector;
         private final Object trackSource;
         private final Object sceneSource;
         private final Object fileContent;
@@ -347,9 +567,11 @@ final class EditorTimelineProjections {
         private final List<AnimationAttribute> attributes;
         private final Optional<String> linkedModelGuid;
         private final Optional<String> linkedSceneGuid;
+        private final Map<Integer, String> userDataEvents;
 
         ProjectedTrack(
                 final EditorTimelineAccessCore core,
+                final EditorAnimationTimelineAccess projector,
                 final Object trackSource,
                 final Object sceneSource,
                 final Object fileContent,
@@ -366,8 +588,10 @@ final class EditorTimelineProjections {
                 final List<AnimationTrack> children,
                 final List<AnimationAttribute> attributes,
                 final Optional<String> linkedModelGuid,
-                final Optional<String> linkedSceneGuid) {
+                final Optional<String> linkedSceneGuid,
+                final Map<Integer, String> userDataEvents) {
             this.core = core;
+            this.projector = projector;
             this.trackSource = trackSource;
             this.sceneSource = sceneSource;
             this.fileContent = fileContent;
@@ -385,6 +609,7 @@ final class EditorTimelineProjections {
             this.attributes = attributes;
             this.linkedModelGuid = linkedModelGuid;
             this.linkedSceneGuid = linkedSceneGuid;
+            this.userDataEvents = userDataEvents;
         }
 
         @Override
@@ -456,6 +681,237 @@ final class EditorTimelineProjections {
         public Optional<String> linkedSceneGuid() {
             return linkedSceneGuid;
         }
+
+        @Override
+        public Map<Integer, String> userDataEvents() {
+            return userDataEvents;
+        }
+
+        @Override
+        public void setName(final String newName) {
+            if (newName == null || newName.isBlank()) {
+                throw new IllegalArgumentException("track name must be non-blank");
+            }
+            editTrack(
+                    "Turboism: Rename Track",
+                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-name", trackSource, newName));
+        }
+
+        @Override
+        public void setStartFrame(final int newStartFrame) {
+            editTrack(
+                    "Turboism: Set Track Start Frame",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-start", trackSource, newStartFrame));
+        }
+
+        @Override
+        public void setDurationFrames(final int newDurationFrames) {
+            if (newDurationFrames <= 0) {
+                throw new IllegalArgumentException("durationFrames must be > 0");
+            }
+            editTrack(
+                    "Turboism: Set Track Duration",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-duration", trackSource, newDurationFrames));
+        }
+
+        @Override
+        public void setVisible(final boolean newVisible) {
+            editTrack(
+                    "Turboism: Set Track Visibility",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-visible", trackSource, newVisible));
+        }
+
+        @Override
+        public void setEditable(final boolean newEditable) {
+            editTrack(
+                    "Turboism: Set Track Editability",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-editable", trackSource, newEditable));
+        }
+
+        @Override
+        public void setMuted(final boolean newMuted) {
+            editTrack(
+                    "Turboism: Set Track Mute",
+                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-mute", trackSource, newMuted));
+        }
+
+        @Override
+        public void setRepeat(final boolean newRepeat) {
+            editTrack(
+                    "Turboism: Set Track Repeat",
+                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-repeat", trackSource, newRepeat));
+        }
+
+        @Override
+        public AnimationTrack addChildGroup(final String childName) {
+            if (childName == null || childName.isBlank()) {
+                throw new IllegalArgumentException("track name must be non-blank");
+            }
+            return EditorHostThread.dispatch("Cubism animation child track creation", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireGroupTrack();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
+                final Object group = core.resolver.construct(
+                        "cubism.editor-model.track-group.create", sceneSource, childName, trackGuid);
+                final int insertIndex = core.list(
+                                core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                                "Editor animation group track children")
+                        .size();
+                core.write(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Add Child Group Track",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-group.add-child",
+                                trackSource,
+                                group,
+                                insertIndex,
+                                Boolean.TRUE));
+                return projector.track(group, sceneSource, fileContent, 1);
+            });
+        }
+
+        @Override
+        public void moveChild(final String childTrackGuid, final int targetIndex) {
+            if (childTrackGuid == null || childTrackGuid.isBlank()) {
+                throw new IllegalArgumentException("childTrackGuid must be non-blank");
+            }
+            if (targetIndex < 0) {
+                throw new IllegalArgumentException("targetIndex must be >= 0");
+            }
+            EditorHostThread.dispatch("Cubism animation child track reorder", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireGroupTrack();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                reorderChildInGroup(
+                        core, sceneDocument, trackSource, childTrackGuid, targetIndex, "Turboism: Move Child Track");
+                return null;
+            });
+        }
+
+        @Override
+        public void removeChild(final String childTrackGuid) {
+            if (childTrackGuid == null || childTrackGuid.isBlank()) {
+                throw new IllegalArgumentException("childTrackGuid must be non-blank");
+            }
+            EditorHostThread.dispatch("Cubism animation child track removal", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireGroupTrack();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object child = findDirectChildByGuid(core, trackSource, childTrackGuid);
+                if (child == null) {
+                    throw new IllegalArgumentException("Child animation track not found: " + childTrackGuid);
+                }
+                core.write(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Remove Child Track",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-group.remove-child", trackSource, child, Boolean.TRUE));
+                return null;
+            });
+        }
+
+        private void editTrack(final String label, final Runnable mutation) {
+            EditorHostThread.dispatch("Cubism animation track write", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(sceneDocument, trackSource, label, mutation);
+                return null;
+            });
+        }
+
+        private void requireGroupTrack() {
+            if (kind != AnimationTrackKind.GROUP
+                    || !core.resolver.isInstance("cubism.editor-model.track-group.class", trackSource)) {
+                throw new IllegalStateException("Track is not a group track: " + guid);
+            }
+        }
+    }
+
+    private static Object findDirectChildByGuid(
+            final EditorTimelineAccessCore core, final Object groupTrack, final String guid) {
+        for (Object child : core.list(
+                core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
+                "Editor animation group track children")) {
+            final String childGuid = core.guidValue(
+                    core.resolver.invoke("cubism.editor-model.track-source.guid", child),
+                    "Editor animation track guid");
+            if (guid.equals(childGuid)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static Object findTrackByGuid(
+            final EditorTimelineAccessCore core, final Object groupTrack, final String guid) {
+        for (Object child : core.list(
+                core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
+                "Editor animation group track children")) {
+            final String childGuid = core.guidValue(
+                    core.resolver.invoke("cubism.editor-model.track-source.guid", child),
+                    "Editor animation track guid");
+            if (guid.equals(childGuid)) {
+                return child;
+            }
+            if (core.resolver.isInstance("cubism.editor-model.track-group.class", child)) {
+                final Object nested = findTrackByGuid(core, child, guid);
+                if (nested != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void reorderChildInGroup(
+            final EditorTimelineAccessCore core,
+            final Object sceneDocument,
+            final Object groupTrack,
+            final String childTrackGuid,
+            final int targetIndex,
+            final String label) {
+        final List<?> children = core.list(
+                core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
+                "Editor animation group track children");
+        Object target = null;
+        int currentIndex = -1;
+        for (int i = 0; i < children.size(); i++) {
+            final Object child = children.get(i);
+            final String childGuid = core.guidValue(
+                    core.resolver.invoke("cubism.editor-model.track-source.guid", child),
+                    "Editor animation track guid");
+            if (childTrackGuid.equals(childGuid)) {
+                target = child;
+                currentIndex = i;
+                break;
+            }
+        }
+        if (target == null) {
+            throw new IllegalArgumentException("Animation track not found: " + childTrackGuid);
+        }
+        if (targetIndex >= children.size()) {
+            throw new IllegalArgumentException("targetIndex out of bounds: " + targetIndex);
+        }
+        if (currentIndex == targetIndex) {
+            return;
+        }
+        final Object movedTrack = target;
+        core.write(sceneDocument, groupTrack, label, () -> {
+            core.resolver.invoke("cubism.editor-model.track-group.remove-child", groupTrack, movedTrack, Boolean.TRUE);
+            core.resolver.invoke(
+                    "cubism.editor-model.track-group.add-child", groupTrack, movedTrack, targetIndex, Boolean.TRUE);
+        });
     }
 
     static final class ProjectedAttribute implements AnimationAttribute {
@@ -470,6 +926,7 @@ final class EditorTimelineProjections {
         private final String guid;
         private final String effectId;
         private final Optional<ParameterId> parameterId;
+        private final Optional<PartId> partId;
         private final AnimationAttributeKind kind;
         private final boolean active;
         private final boolean editable;
@@ -486,6 +943,7 @@ final class EditorTimelineProjections {
                 final String guid,
                 final String effectId,
                 final Optional<ParameterId> parameterId,
+                final Optional<PartId> partId,
                 final AnimationAttributeKind kind,
                 final boolean active,
                 final boolean editable,
@@ -500,6 +958,7 @@ final class EditorTimelineProjections {
             this.guid = guid;
             this.effectId = effectId;
             this.parameterId = parameterId;
+            this.partId = partId;
             this.kind = kind;
             this.active = active;
             this.editable = editable;
@@ -529,6 +988,11 @@ final class EditorTimelineProjections {
         @Override
         public Optional<ParameterId> parameterId() {
             return parameterId;
+        }
+
+        @Override
+        public Optional<PartId> partId() {
+            return partId;
         }
 
         @Override

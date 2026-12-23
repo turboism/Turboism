@@ -49,6 +49,13 @@ class McpAnimationExportDomainTest {
                 RuntimeAnimationAssetKind.USERDATA3,
                 new String(zip.get("Idle.userdata3.json"), StandardCharsets.UTF_8));
 
+        // Verify 5.2.00+ version admission on animation export plan/execute tools
+        for (String toolName : List.of(McpAnimationExportDomain.PLAN, McpAnimationExportDomain.EXECUTE)) {
+            final var support = f.catalog.registration(toolName).versionSupport();
+            assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
+            assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
+        }
+
         f.complete(true);
         final var done = f.result("anim-op-1");
         assertEquals("WRITTEN", done.get("outcome"));
@@ -344,10 +351,30 @@ class McpAnimationExportDomainTest {
                     return List.of(scene);
                 }
             };
+            final Parts parts = (Parts) Proxy.newProxyInstance(
+                    Parts.class.getClassLoader(), new Class<?>[] {Parts.class}, (proxy, method, args) -> {
+                        if ("all".equals(method.getName())) {
+                            return List.of();
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final Drawables drawables = (Drawables) Proxy.newProxyInstance(
+                    Drawables.class.getClassLoader(), new Class<?>[] {Drawables.class}, (proxy, method, args) -> {
+                        if ("all".equals(method.getName())) {
+                            return List.of();
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
             final CubismModel model = (CubismModel) Proxy.newProxyInstance(
                     CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
                         if ("animationDocuments".equals(method.getName())) {
                             return List.of(doc);
+                        }
+                        if ("parts".equals(method.getName())) {
+                            return parts;
+                        }
+                        if ("drawables".equals(method.getName())) {
+                            return drawables;
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });

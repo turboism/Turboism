@@ -234,7 +234,7 @@ CONTROL_CHAR_JAVA_ROOTS = SOURCE_SCAN_ROOTS + ("buildSrc/src/main/java",)
 # ratchet ceilings initialized to the audited baseline so new gaps fail immediately while legacy
 # documentation burns down safely.
 JAVADOC_BACKLOG_MAXIMUM = 0
-JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = 1412
+JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = 1411
 JAVADOC_MEMBER_BACKLOG_MAXIMUM = 2850
 JAVADOC_TAG_BACKLOG_MAXIMUM = 9038
 JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = 256

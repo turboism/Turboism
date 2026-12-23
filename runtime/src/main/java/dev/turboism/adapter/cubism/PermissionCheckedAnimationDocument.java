@@ -49,4 +49,28 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
                 .map(scene -> (AnimationScene) new PermissionCheckedAnimationScene(facade, scene))
                 .toList();
     }
+
+    @Override
+    public AnimationScene createScene(final String name) {
+        facade.requireModelWrite("model.animationDocument.createScene");
+        return new PermissionCheckedAnimationScene(facade, delegate.createScene(name));
+    }
+
+    @Override
+    public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
+        facade.requireModelWrite("model.animationDocument.duplicateScene");
+        return new PermissionCheckedAnimationScene(facade, delegate.duplicateScene(sceneGuid, newName));
+    }
+
+    @Override
+    public void reorderScene(final String sceneGuid, final int targetIndex) {
+        facade.requireModelWrite("model.animationDocument.reorderScene");
+        delegate.reorderScene(sceneGuid, targetIndex);
+    }
+
+    @Override
+    public void deleteScene(final String sceneGuid) {
+        facade.requireModelWrite("model.animationDocument.deleteScene");
+        delegate.deleteScene(sceneGuid);
+    }
 }

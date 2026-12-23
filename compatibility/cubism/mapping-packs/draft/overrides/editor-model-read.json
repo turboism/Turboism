@@ -22512,6 +22512,612 @@
             },
             "intermediary": "",
             "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_user-data",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.user-data",
+            "runtime": "getUserData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "()Ljava/util/HashMap;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.effect-parts-visible_class",
+            "kind": "class",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.effect-parts-visible.class",
+            "runtime": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DPartsVisible",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DPartsVisible"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-name",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-name",
+            "runtime": "setName",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-start",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-start",
+            "runtime": "setStart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-duration",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-duration",
+            "runtime": "setDuration",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-visible",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-visible",
+            "runtime": "setVisible",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-editable",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-editable",
+            "runtime": "setEditable",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-mute",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-mute",
+            "runtime": "setMute",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-repeat",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.set-repeat",
+            "runtime": "setRepeat",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-source_parent",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-source.parent",
+            "runtime": "getParent",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Source;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.track-guid_create",
+            "kind": "constructor",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-guid.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/type/CTrackGuid"
+            },
+            "intermediary": "",
+            "descriptor": "()V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.track-group_create",
+            "kind": "constructor",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-group.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;Ljava/lang/String;Lcom/live2d/type/CTrackGuid;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-group_add-child",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-group.add-child",
+            "runtime": "addChild",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;IZ)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.track-group_remove-child",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.track-group.remove-child",
+            "runtime": "removeChild",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Source"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.scene-source_set-tag",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.scene-source.set-tag",
+            "runtime": "setTag",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.scene-source_set-marker",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.scene-source.set-marker",
+            "runtime": "setMarker",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Ljava/util/HashMap;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-start-frame",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-start-frame",
+            "runtime": "setStartFrame",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-duration",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-duration",
+            "runtime": "setDuration",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-fps",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-fps",
+            "runtime": "setFps",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(D)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-width",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-width",
+            "runtime": "setWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-height",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-height",
+            "runtime": "setHeight",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-loop-motion",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-loop-motion",
+            "runtime": "setLoopMotion",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-workspace-start",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-workspace-start",
+            "runtime": "setWorkspaceStart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.movie-info_set-workspace-end",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.movie-info.set-workspace-end",
+            "runtime": "setWorkspaceEnd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+            },
+            "intermediary": "",
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.animation-file-content_add-scene",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.animation-file-content.add-scene",
+            "runtime": "addScene",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.animation-file-content_delete-scene",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.animation-file-content.delete-scene",
+            "runtime": "deleteScene",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.animation_raw-scenes",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.animation.raw-scenes",
+            "runtime": "get_scenes",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimation"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/type/CArrayList;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.scene-source_create",
+            "kind": "constructor",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.scene-source.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/CAnimation;Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.scene-source_deep-copy",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.scene-source.deep-copy",
+            "runtime": "deepCopy",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/cubism/doc/animation/CSceneSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.scene-source_set-guid",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.scene-source.set-guid",
+            "runtime": "setGuid",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/type/CSceneGuid;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.scene-guid_create",
+            "kind": "constructor",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.scene-guid.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/type/CSceneGuid"
+            },
+            "intermediary": "",
+            "descriptor": "()V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.lambda-undo_create",
+            "kind": "constructor",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.lambda-undo.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/undo/LambdaUndo"
+            },
+            "intermediary": "",
+            "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
           }
         ]
       },

@@ -2,17 +2,26 @@ package dev.turboism.sdk.cubism.export;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.json.Json;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,7 +43,11 @@ class RuntimeAnimationExporterTest {
                 List.of(List.of(
                         new RuntimeAnimationExportSettings.PosePart("PartArmLA", List.of("PartArmLA2")),
                         new RuntimeAnimationExportSettings.PosePart("PartArmLB", List.of()))),
-                List.of(new RuntimeAnimationExportSettings.UserDataEntry("ArtMesh", "ArtMesh0", "blink")));
+                List.of(new RuntimeAnimationExportSettings.UserDataEntry("ArtMesh", "ArtMesh0", "blink")),
+                true,
+                Map.of("ParamAngleX", 0.15),
+                Map.of("ParamAngleX", 0.35),
+                List.of(new RuntimeAnimationExportSettings.MotionUserDataEvent(1.0, "Footstep")));
 
         final List<RuntimeAnimationAsset> assets = RuntimeAnimationExporter.export(scene, settings);
         assertEquals(5, assets.size());
@@ -54,10 +67,15 @@ class RuntimeAnimationExporterTest {
         assertEquals(3L, meta.get("TotalSegmentCount"));
         assertEquals(6L, meta.get("TotalPointCount"));
         assertEquals(1L, meta.get("UserDataCount"));
+        assertEquals(0.25, ((Number) meta.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(0.5, ((Number) meta.get("FadeOutTime")).doubleValue(), 1e-6);
+        assertEquals(Boolean.TRUE, meta.get("AreBeziersRestricted"));
         final List<?> curves = (List<?>) motion3.get("Curves");
         final Map<?, ?> curve = (Map<?, ?>) curves.get(0);
         assertEquals("Parameter", curve.get("Target"));
         assertEquals("ParamAngleX", curve.get("Id"));
+        assertEquals(0.15, ((Number) curve.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(0.35, ((Number) curve.get("FadeOutTime")).doubleValue(), 1e-6);
         final List<?> segments = (List<?>) curve.get("Segments");
         // [0.0, 0.0, BEZIER(1), 0.2, 2.0, 0.8, 8.0, 1.0, 10.0, STEP(2), 2.0, 20.0, LINEAR(0), 3.0, 0.0]
         assertEquals(15, segments.size());
@@ -76,10 +94,271 @@ class RuntimeAnimationExporterTest {
         final Map<String, ?> fade = Json.parseObject(assets.get(3).jsonContent());
         assertEquals(0L, fade.get("Version"));
         assertEquals(List.of("ParamAngleX"), fade.get("ParameterIds"));
+        assertEquals(0.15, ((Number) ((List<?>) fade.get("ParameterFadeInTimes")).get(0)).doubleValue(), 1e-6);
+        assertEquals(0.35, ((Number) ((List<?>) fade.get("ParameterFadeOutTimes")).get(0)).doubleValue(), 1e-6);
 
         final Map<String, ?> userData3 = Json.parseObject(assets.get(4).jsonContent());
         assertEquals(3L, userData3.get("Version"));
         assertEquals(1, ((List<?>) userData3.get("UserData")).size());
+    }
+
+    @Test
+    void motion3SeparatesMarkersFromUserDataClampsBeziersAndClassifiesByExplicitMetadata() {
+        final AnimationAttribute partAttr = attribute(
+                "opaque-attr-id",
+                "Opacity",
+                "attr-part",
+                Optional.empty(),
+                Optional.of(new PartId("PartArmL")),
+                List.of(
+                        keyframe(
+                                0, 0.0, AnimationCurveType.BEZIER, null, new AnimationBezierHandle(-15.0f, 1.0, false)),
+                        keyframe(
+                                30,
+                                1.0,
+                                AnimationCurveType.LINEAR,
+                                new AnimationBezierHandle(45.0f, 2.0, false),
+                                null)));
+        final AnimationAttribute misleadingModelAttr = attribute(
+                "PartLookingNameWithoutPartId",
+                "ModelOpacity",
+                "attr-model",
+                Optional.empty(),
+                Optional.empty(),
+                List.of(keyframe(0, 1.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationTrack track =
+                trackWith("track-meta", List.of(partAttr, misleadingModelAttr), Map.of(15, "TrackEvent"));
+        final AnimationScene scene = sceneWith(List.of(track), 0, Map.of(30, "TimelineMarkerNotUserData"));
+
+        // Restricted Beziers: control-point times clamped to [0.0, 1.0]; markers excluded from UserData
+        final var restricted = new RuntimeAnimationExportSettings(
+                "Clamped",
+                Set.of(RuntimeAnimationAssetKind.MOTION3),
+                0.5,
+                0.5,
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                Map.of(),
+                Map.of(),
+                List.of());
+        final Map<String, ?> clampedDoc =
+                Json.parseObject(RuntimeAnimationExporter.exportMotion3Json(scene, restricted));
+        final Map<?, ?> clampedMeta = (Map<?, ?>) clampedDoc.get("Meta");
+        assertEquals(Boolean.TRUE, clampedMeta.get("AreBeziersRestricted"));
+        assertEquals(1L, clampedMeta.get("UserDataCount"));
+        final List<?> userDataList = (List<?>) clampedDoc.get("UserData");
+        assertEquals(1, userDataList.size());
+        assertEquals(0.5, ((Number) ((Map<?, ?>) userDataList.get(0)).get("Time")).doubleValue(), 1e-6);
+        assertEquals("TrackEvent", ((Map<?, ?>) userDataList.get(0)).get("Value"));
+
+        final List<?> curves = (List<?>) clampedDoc.get("Curves");
+        final Map<?, ?> partCurve = (Map<?, ?>) curves.get(0);
+        assertEquals("PartOpacity", partCurve.get("Target"));
+        assertEquals("PartArmL", partCurve.get("Id"));
+        final List<?> segs = (List<?>) partCurve.get("Segments");
+        // p1x clamped from -0.5 to 0.0; p2x clamped from 1.5 to 1.0
+        assertEquals(0.0, ((Number) segs.get(3)).doubleValue(), 1e-6);
+        assertEquals(1.0, ((Number) segs.get(5)).doubleValue(), 1e-6);
+
+        final Map<?, ?> modelCurve = (Map<?, ?>) curves.get(1);
+        assertEquals("Model", modelCurve.get("Target"));
+        assertEquals("PartLookingNameWithoutPartId", modelCurve.get("Id"));
+
+        // Unrestricted Beziers: control-point times preserved
+        final var unrestricted = new RuntimeAnimationExportSettings(
+                "Unclamped",
+                Set.of(RuntimeAnimationAssetKind.MOTION3),
+                0.5,
+                0.5,
+                List.of(),
+                List.of(),
+                List.of(),
+                false,
+                Map.of(),
+                Map.of(),
+                List.of());
+        final Map<String, ?> unclampedDoc =
+                Json.parseObject(RuntimeAnimationExporter.exportMotion3Json(scene, unrestricted));
+        assertEquals(Boolean.FALSE, ((Map<?, ?>) unclampedDoc.get("Meta")).get("AreBeziersRestricted"));
+        final List<?> unclampedSegs =
+                (List<?>) ((Map<?, ?>) ((List<?>) unclampedDoc.get("Curves")).get(0)).get("Segments");
+        assertEquals(-0.5, ((Number) unclampedSegs.get(3)).doubleValue(), 1e-6);
+        assertEquals(1.5, ((Number) unclampedSegs.get(5)).doubleValue(), 1e-6);
+    }
+
+    @Test
+    void exp3EvaluatesAllFiveCurveTypesAtPlayheadFrame() {
+        final AnimationAttribute linear = attribute(
+                "ParamLinear",
+                "Linear",
+                "a-lin",
+                Optional.of(new ParameterId("ParamLinear")),
+                Optional.empty(),
+                List.of(
+                        keyframe(0, 0.0, AnimationCurveType.LINEAR, null, null),
+                        keyframe(10, 10.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute bezier = attribute(
+                "ParamBezier",
+                "Bezier",
+                "a-bez",
+                Optional.of(new ParameterId("ParamBezier")),
+                Optional.empty(),
+                List.of(
+                        keyframe(0, 0.0, AnimationCurveType.BEZIER, null, new AnimationBezierHandle(2.0f, 10.0, false)),
+                        keyframe(
+                                10,
+                                10.0,
+                                AnimationCurveType.LINEAR,
+                                new AnimationBezierHandle(8.0f, 10.0, false),
+                                null)));
+        final AnimationAttribute smooth = attribute(
+                "ParamSmooth",
+                "Smooth",
+                "a-sm",
+                Optional.of(new ParameterId("ParamSmooth")),
+                Optional.empty(),
+                List.of(
+                        keyframe(0, 0.0, AnimationCurveType.SMOOTH, null, null),
+                        keyframe(10, 10.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute step = attribute(
+                "ParamStep",
+                "Step",
+                "a-st",
+                Optional.of(new ParameterId("ParamStep")),
+                Optional.empty(),
+                List.of(
+                        keyframe(0, 2.0, AnimationCurveType.STEP, null, null),
+                        keyframe(10, 8.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute invStep = attribute(
+                "ParamInvStep",
+                "InvStep",
+                "a-ist",
+                Optional.of(new ParameterId("ParamInvStep")),
+                Optional.empty(),
+                List.of(
+                        keyframe(0, 2.0, AnimationCurveType.INVERSE_STEP, null, null),
+                        keyframe(10, 8.0, AnimationCurveType.LINEAR, null, null)));
+
+        final AnimationScene scene = sceneWith(
+                List.of(trackWith("t-exp", List.of(linear, bezier, smooth, step, invStep), Map.of())), 5, Map.of());
+        final var settings = new RuntimeAnimationExportSettings(
+                "Eval", Set.of(RuntimeAnimationAssetKind.EXP3), 0.5, 0.5, List.of(), List.of(), List.of());
+        final Map<String, ?> exp3 = Json.parseObject(RuntimeAnimationExporter.exportExp3Json(scene, settings));
+        final List<?> params = (List<?>) exp3.get("Parameters");
+        assertEquals(5, params.size());
+        final Map<String, Double> byId = new java.util.LinkedHashMap<>();
+        for (Object item : params) {
+            final Map<?, ?> row = (Map<?, ?>) item;
+            byId.put((String) row.get("Id"), ((Number) row.get("Value")).doubleValue());
+        }
+        assertEquals(5.0, byId.get("ParamLinear"), 1e-6);
+        assertTrue(
+                byId.get("ParamBezier") > 7.0 && byId.get("ParamBezier") < 9.5,
+                "Bezier midpoint: " + byId.get("ParamBezier"));
+        assertEquals(5.0, byId.get("ParamSmooth"), 1e-6);
+        assertEquals(2.0, byId.get("ParamStep"), 1e-6);
+        assertEquals(8.0, byId.get("ParamInvStep"), 1e-6);
+    }
+
+    @Test
+    void derivesPose3AndUserData3FromCubismModelMetadataWhenOverridesEmpty() {
+        final Part root = part("PartRoot", Optional.empty());
+        final Part armA = part("PartArmA", Optional.of(new PartId("PartRoot")));
+        final Part armB = part("PartArmB", Optional.of(new PartId("PartRoot")));
+        final Drawable meshWithData = drawable("ArtMeshEye", "blink=true");
+        final Drawable meshEmpty = drawable("ArtMeshBlank", "");
+        final CubismModel model = modelWith(List.of(root, armA, armB), List.of(meshWithData, meshEmpty));
+
+        final var settings = new RuntimeAnimationExportSettings(
+                "ModelDerived",
+                Set.of(RuntimeAnimationAssetKind.POSE3, RuntimeAnimationAssetKind.USERDATA3),
+                0.5,
+                0.5,
+                List.of(),
+                List.of(),
+                List.of());
+        final List<RuntimeAnimationAsset> assets = RuntimeAnimationExporter.export(sampleScene(), model, settings);
+        assertEquals(2, assets.size());
+
+        final Map<String, ?> pose3 = Json.parseObject(assets.get(0).jsonContent());
+        final List<?> groups = (List<?>) pose3.get("Groups");
+        assertEquals(1, groups.size());
+        final List<?> group0 = (List<?>) groups.get(0);
+        assertEquals(2, group0.size());
+        assertEquals("PartArmA", ((Map<?, ?>) group0.get(0)).get("Id"));
+        assertEquals("PartArmB", ((Map<?, ?>) group0.get(1)).get("Id"));
+
+        final Map<String, ?> userData3 = Json.parseObject(assets.get(1).jsonContent());
+        final List<?> entries = (List<?>) userData3.get("UserData");
+        assertEquals(1, entries.size());
+        final Map<?, ?> entry = (Map<?, ?>) entries.get(0);
+        assertEquals("ArtMesh", entry.get("Target"));
+        assertEquals("ArtMeshEye", entry.get("Id"));
+        assertEquals("blink=true", entry.get("Value"));
+    }
+
+    @Test
+    void defaultAnimationMutationMethodsValidateAndFailClosed() {
+        final AnimationDocument doc = new AnimationDocument() {
+            @Override
+            public String animationName() {
+                return "Anim";
+            }
+
+            @Override
+            public int sceneCount() {
+                return 0;
+            }
+
+            @Override
+            public Optional<String> currentSceneName() {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> sceneNames() {
+                return List.of();
+            }
+        };
+        assertThrows(IllegalArgumentException.class, () -> doc.createScene(" "));
+        assertThrows(UnsupportedOperationException.class, () -> doc.createScene("S2"));
+        assertThrows(UnsupportedOperationException.class, () -> doc.duplicateScene("g1", "S2"));
+        assertThrows(IllegalArgumentException.class, () -> doc.reorderScene("g1", -1));
+        assertThrows(UnsupportedOperationException.class, () -> doc.reorderScene("g1", 0));
+        assertThrows(UnsupportedOperationException.class, () -> doc.deleteScene("g1"));
+
+        final AnimationScene scene = sampleScene();
+        assertThrows(UnsupportedOperationException.class, () -> scene.setStartFrame(0));
+        assertThrows(IllegalArgumentException.class, () -> scene.setDurationFrames(0));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setDurationFrames(60));
+        assertThrows(IllegalArgumentException.class, () -> scene.setFramesPerSecond(0f));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setFramesPerSecond(60f));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setWidth(1280));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setHeight(720));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setLoopMotion(false));
+        assertThrows(IllegalArgumentException.class, () -> scene.setWorkspaceRange(20, 10));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setWorkspaceRange(10, 20));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setTag("idle"));
+        assertThrows(UnsupportedOperationException.class, () -> scene.setMarker(10, "M"));
+        assertThrows(UnsupportedOperationException.class, () -> scene.removeMarker(10));
+        assertThrows(UnsupportedOperationException.class, () -> scene.addGroupTrack("Grp"));
+        assertThrows(UnsupportedOperationException.class, () -> scene.removeTrack("t1"));
+        assertThrows(UnsupportedOperationException.class, () -> scene.reorderTrack("t1", 0));
+
+        final AnimationTrack track = scene.tracks().get(0);
+        assertEquals(Map.of(), track.userDataEvents());
+        assertThrows(UnsupportedOperationException.class, () -> track.setName("T"));
+        assertThrows(UnsupportedOperationException.class, () -> track.setStartFrame(0));
+        assertThrows(UnsupportedOperationException.class, () -> track.setDurationFrames(30));
+        assertThrows(UnsupportedOperationException.class, () -> track.setVisible(false));
+        assertThrows(UnsupportedOperationException.class, () -> track.setEditable(false));
+        assertThrows(UnsupportedOperationException.class, () -> track.setMuted(true));
+        assertThrows(UnsupportedOperationException.class, () -> track.setRepeat(true));
+        assertThrows(UnsupportedOperationException.class, () -> track.addChildGroup("Child"));
+        assertThrows(UnsupportedOperationException.class, () -> track.moveChild("c1", 0));
+        assertThrows(UnsupportedOperationException.class, () -> track.removeChild("c1"));
     }
 
     @Test
@@ -387,5 +666,278 @@ class RuntimeAnimationExporterTest {
                 return Optional.ofNullable(outHandle);
             }
         };
+    }
+
+    private static AnimationAttribute attribute(
+            final String id,
+            final String name,
+            final String guid,
+            final Optional<ParameterId> parameterId,
+            final Optional<PartId> partId,
+            final List<AnimationKeyframe> keys) {
+        return new AnimationAttribute() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public String guid() {
+                return guid;
+            }
+
+            @Override
+            public String effectId() {
+                return "Effect";
+            }
+
+            @Override
+            public Optional<ParameterId> parameterId() {
+                return parameterId;
+            }
+
+            @Override
+            public Optional<PartId> partId() {
+                return partId;
+            }
+
+            @Override
+            public AnimationAttributeKind kind() {
+                return AnimationAttributeKind.FLOAT;
+            }
+
+            @Override
+            public boolean active() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public List<AnimationKeyframe> keyframes() {
+                return keys;
+            }
+        };
+    }
+
+    private static AnimationTrack trackWith(
+            final String guid, final List<AnimationAttribute> attrs, final Map<Integer, String> userData) {
+        return new AnimationTrack() {
+            @Override
+            public String guid() {
+                return guid;
+            }
+
+            @Override
+            public String name() {
+                return "Track";
+            }
+
+            @Override
+            public AnimationTrackKind kind() {
+                return AnimationTrackKind.LIVE2D_MODEL;
+            }
+
+            @Override
+            public int startFrame() {
+                return 0;
+            }
+
+            @Override
+            public int durationFrames() {
+                return 60;
+            }
+
+            @Override
+            public List<Integer> keyframeFrames() {
+                return List.of(0, 30);
+            }
+
+            @Override
+            public boolean visible() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public boolean muted() {
+                return false;
+            }
+
+            @Override
+            public boolean repeat() {
+                return false;
+            }
+
+            @Override
+            public List<AnimationTrack> children() {
+                return List.of();
+            }
+
+            @Override
+            public List<AnimationAttribute> attributes() {
+                return attrs;
+            }
+
+            @Override
+            public Optional<String> linkedModelGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> linkedSceneGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Map<Integer, String> userDataEvents() {
+                return userData;
+            }
+        };
+    }
+
+    private static AnimationScene sceneWith(
+            final List<AnimationTrack> tracks, final int playhead, final Map<Integer, String> markers) {
+        return new AnimationScene() {
+            @Override
+            public String name() {
+                return "Scene";
+            }
+
+            @Override
+            public String guid() {
+                return "scene-x";
+            }
+
+            @Override
+            public Optional<String> tag() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Map<Integer, String> markers() {
+                return markers;
+            }
+
+            @Override
+            public int startFrame() {
+                return 0;
+            }
+
+            @Override
+            public int durationFrames() {
+                return 60;
+            }
+
+            @Override
+            public double framesPerSecond() {
+                return 30.0;
+            }
+
+            @Override
+            public int width() {
+                return 1920;
+            }
+
+            @Override
+            public int height() {
+                return 1080;
+            }
+
+            @Override
+            public boolean loopMotion() {
+                return true;
+            }
+
+            @Override
+            public int workspaceStartFrame() {
+                return 0;
+            }
+
+            @Override
+            public int workspaceEndFrame() {
+                return 60;
+            }
+
+            @Override
+            public List<AnimationTrack> tracks() {
+                return tracks;
+            }
+
+            @Override
+            public int playheadFrame() {
+                return playhead;
+            }
+
+            @Override
+            public boolean current() {
+                return true;
+            }
+
+            @Override
+            public AnimationCurveType defaultCurveType() {
+                return AnimationCurveType.LINEAR;
+            }
+        };
+    }
+
+    private static Part part(final String id, final Optional<PartId> parentId) {
+        return (Part) Proxy.newProxyInstance(
+                Part.class.getClassLoader(),
+                new Class<?>[] {Part.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new PartId(id);
+                    case "parentId" -> parentId;
+                    case "childIds" -> List.of();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static Drawable drawable(final String id, final String userData) {
+        return (Drawable) Proxy.newProxyInstance(
+                Drawable.class.getClassLoader(),
+                new Class<?>[] {Drawable.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new ArtMeshId(id);
+                    case "userData" -> userData;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static CubismModel modelWith(final List<Part> partList, final List<Drawable> drawableList) {
+        final Parts parts = (Parts) Proxy.newProxyInstance(
+                Parts.class.getClassLoader(), new Class<?>[] {Parts.class}, (proxy, method, args) -> {
+                    if ("all".equals(method.getName())) {
+                        return partList;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final Drawables drawables = (Drawables) Proxy.newProxyInstance(
+                Drawables.class.getClassLoader(), new Class<?>[] {Drawables.class}, (proxy, method, args) -> {
+                    if ("all".equals(method.getName())) {
+                        return drawableList;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        return (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(),
+                new Class<?>[] {CubismModel.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "parts" -> parts;
+                    case "drawables" -> drawables;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
     }
 }

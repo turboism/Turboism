@@ -57,16 +57,34 @@ public final class EditorAnimationSceneOperationSelectorContract {
         "cubism.editor-model.scene-time.set-frame"
     );
 
-    /** Record aliases consumed by scene activation and curve defaults. */
+    /** Record aliases consumed by scene activation, curve defaults, scene properties, and scene lifecycle. */
     public static final Set<String> SCENE_EDIT_RECORD_ALIASES = Set.of(
         "cubism.editor-model.animation.set-current-scene",
+        "cubism.editor-model.animation.raw-scenes",
         "cubism.editor-model.animation-file-content.current-scene-doc",
         "cubism.editor-model.animation-file-content.set-current-scene-doc",
+        "cubism.editor-model.animation-file-content.add-scene",
+        "cubism.editor-model.animation-file-content.delete-scene",
         "cubism.editor-model.scene-document.animation",
         "cubism.editor-model.scene-handler.create",
         "cubism.editor-model.scene-handler.basic-undo",
         "cubism.editor-model.scene-source.default-curve-type",
-        "cubism.editor-model.scene-source.set-default-curve-type"
+        "cubism.editor-model.scene-source.set-default-curve-type",
+        "cubism.editor-model.scene-source.set-tag",
+        "cubism.editor-model.scene-source.set-marker",
+        "cubism.editor-model.scene-source.create",
+        "cubism.editor-model.scene-source.deep-copy",
+        "cubism.editor-model.scene-source.set-guid",
+        "cubism.editor-model.scene-guid.create",
+        "cubism.editor-model.lambda-undo.create",
+        "cubism.editor-model.movie-info.set-start-frame",
+        "cubism.editor-model.movie-info.set-duration",
+        "cubism.editor-model.movie-info.set-fps",
+        "cubism.editor-model.movie-info.set-width",
+        "cubism.editor-model.movie-info.set-height",
+        "cubism.editor-model.movie-info.set-loop-motion",
+        "cubism.editor-model.movie-info.set-workspace-start",
+        "cubism.editor-model.movie-info.set-workspace-end"
     );
 
     /** Record aliases consumed by evaluated recording + baking. */

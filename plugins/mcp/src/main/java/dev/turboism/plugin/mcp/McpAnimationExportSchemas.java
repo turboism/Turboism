@@ -126,6 +126,18 @@ final class McpAnimationExportSchemas {
         props.put("kinds", Map.of("type", "array", "items", Map.of("enum", ASSET_KINDS), "minItems", 1));
         props.put("fadeInTime", Map.of("type", "number"));
         props.put("fadeOutTime", Map.of("type", "number"));
+        props.put("areBeziersRestricted", Map.of("type", "boolean"));
+        props.put("parameterFadeInTimes", Map.of("type", "object", "additionalProperties", Map.of("type", "number")));
+        props.put("parameterFadeOutTimes", Map.of("type", "object", "additionalProperties", Map.of("type", "number")));
+        props.put(
+                "motionUserData",
+                Map.of(
+                        "type",
+                        "array",
+                        "items",
+                        object(
+                                Map.of("time", Map.of("type", "number"), "value", text(4096)),
+                                List.of("time", "value"))));
         props.put(
                 "expressionParameters",
                 Map.of(

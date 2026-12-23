@@ -141,4 +141,82 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
         facade.requireModelWrite("model.animationScene.rename");
         delegate.rename(name);
     }
+
+    @Override
+    public void setStartFrame(final int startFrame) {
+        facade.requireModelWrite("model.animationScene.setStartFrame");
+        delegate.setStartFrame(startFrame);
+    }
+
+    @Override
+    public void setDurationFrames(final int durationFrames) {
+        facade.requireModelWrite("model.animationScene.setDurationFrames");
+        delegate.setDurationFrames(durationFrames);
+    }
+
+    @Override
+    public void setFramesPerSecond(final double framesPerSecond) {
+        facade.requireModelWrite("model.animationScene.setFramesPerSecond");
+        delegate.setFramesPerSecond(framesPerSecond);
+    }
+
+    @Override
+    public void setWidth(final int width) {
+        facade.requireModelWrite("model.animationScene.setWidth");
+        delegate.setWidth(width);
+    }
+
+    @Override
+    public void setHeight(final int height) {
+        facade.requireModelWrite("model.animationScene.setHeight");
+        delegate.setHeight(height);
+    }
+
+    @Override
+    public void setLoopMotion(final boolean loopMotion) {
+        facade.requireModelWrite("model.animationScene.setLoopMotion");
+        delegate.setLoopMotion(loopMotion);
+    }
+
+    @Override
+    public void setWorkspaceRange(final int startFrame, final int endFrame) {
+        facade.requireModelWrite("model.animationScene.setWorkspaceRange");
+        delegate.setWorkspaceRange(startFrame, endFrame);
+    }
+
+    @Override
+    public void setTag(final String tag) {
+        facade.requireModelWrite("model.animationScene.setTag");
+        delegate.setTag(tag);
+    }
+
+    @Override
+    public void setMarker(final int frame, final String label) {
+        facade.requireModelWrite("model.animationScene.setMarker");
+        delegate.setMarker(frame, label);
+    }
+
+    @Override
+    public void removeMarker(final int frame) {
+        facade.requireModelWrite("model.animationScene.removeMarker");
+        delegate.removeMarker(frame);
+    }
+
+    @Override
+    public AnimationTrack addGroupTrack(final String name) {
+        facade.requireModelWrite("model.animationScene.addGroupTrack");
+        return new PermissionCheckedAnimationTrack(facade, delegate.addGroupTrack(name));
+    }
+
+    @Override
+    public void removeTrack(final String trackGuid) {
+        facade.requireModelWrite("model.animationScene.removeTrack");
+        delegate.removeTrack(trackGuid);
+    }
+
+    @Override
+    public void reorderTrack(final String trackGuid, final int targetIndex) {
+        facade.requireModelWrite("model.animationScene.reorderTrack");
+        delegate.reorderTrack(trackGuid, targetIndex);
+    }
 }

@@ -259,6 +259,40 @@ final class EditorDocumentReadAccess {
                     }
                     return projectedScenes;
                 }
+
+                @Override
+                public AnimationScene createScene(final String name) {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.createScene(name);
+                    }
+                    return timelineAccess.createScene(content, animation, name);
+                }
+
+                @Override
+                public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.duplicateScene(sceneGuid, newName);
+                    }
+                    return timelineAccess.duplicateScene(content, animation, sceneGuid, newName);
+                }
+
+                @Override
+                public void reorderScene(final String sceneGuid, final int targetIndex) {
+                    if (timelineAccess == null) {
+                        AnimationDocument.super.reorderScene(sceneGuid, targetIndex);
+                        return;
+                    }
+                    timelineAccess.reorderScene(content, animation, sceneGuid, targetIndex);
+                }
+
+                @Override
+                public void deleteScene(final String sceneGuid) {
+                    if (timelineAccess == null) {
+                        AnimationDocument.super.deleteScene(sceneGuid);
+                        return;
+                    }
+                    timelineAccess.deleteScene(content, animation, sceneGuid);
+                }
             });
         }
         final List<AnimationDocument> projectedDocuments = List.copyOf(documents);

@@ -32,6 +32,17 @@ public interface AnimationAttribute {
      */
     Optional<ParameterId> parameterId();
 
+    /**
+     * The model part whose opacity this attribute animates, when it belongs to the
+     * track's Live2D part opacity effect. Joined by the host's
+     * {@code live2DPartsOpacity_}-prefixed attribute id convention.
+     *
+     * @return the animated part identifier, if present
+     */
+    default Optional<PartId> partId() {
+        return Optional.empty();
+    }
+
     /** The value kind this attribute carries (float, integer, or point). */
     AnimationAttributeKind kind();
 
