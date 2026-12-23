@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
@@ -27,6 +28,7 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -760,9 +762,15 @@ final class McpParameterDomain {
                                 model.parameterBindingBatch().transferClamped(plan);
                             }
                         },
-                        () -> linked(
-                                entry("source", bindingResults(model, plan.sourceParameterId(), plan.targets())),
-                                entry("target", bindingResults(model, plan.targetParameterId(), plan.targets()))),
+                        () -> {
+                            final Map<ParameterBindingTarget, List<ParameterBinding>> snapshot =
+                                    targetBindingsSnapshot(model, plan.targets());
+                            return linked(
+                                    entry("source", bindingResults(plan.sourceParameterId(), plan.targets(), snapshot)),
+                                    entry(
+                                            "target",
+                                            bindingResults(plan.targetParameterId(), plan.targets(), snapshot)));
+                        },
                         linked(
                                 entry(
                                         "sourceParameterId",
@@ -781,9 +789,15 @@ final class McpParameterDomain {
                 final ParameterBindingTransferPlan plan = transferPlan(operation);
                 yield bindingWrite(
                         () -> model.parameterBindingBatch().transferMorphClamped(plan),
-                        () -> linked(
-                                entry("source", bindingResults(model, plan.sourceParameterId(), plan.targets())),
-                                entry("target", bindingResults(model, plan.targetParameterId(), plan.targets()))),
+                        () -> {
+                            final Map<ParameterBindingTarget, List<ParameterBinding>> snapshot =
+                                    targetBindingsSnapshot(model, plan.targets());
+                            return linked(
+                                    entry("source", bindingResults(plan.sourceParameterId(), plan.targets(), snapshot)),
+                                    entry(
+                                            "target",
+                                            bindingResults(plan.targetParameterId(), plan.targets(), snapshot)));
+                        },
                         linked(
                                 entry(
                                         "sourceParameterId",
@@ -853,17 +867,24 @@ final class McpParameterDomain {
 
     private static List<Map<String, Object>> allTargetBindings(
             final CubismModel model, final List<ParameterBindingTarget> targets) {
-        final Set<ParameterBindingTarget> selected = Set.copyOf(targets);
-        final List<Map<String, Object>> bindings = new ArrayList<>();
+        final Map<ParameterId, Integer> parameterOrder = new LinkedHashMap<>();
+        int index = 0;
         for (Parameter parameter : model.parameters().all()) {
-            if (parameter.isBlendShape()) continue;
-            for (ParameterBinding binding : parameter.getParameterBindings()) {
-                if (binding.family() == ParameterBindingFamily.KEYFORM_GRID && selected.contains(binding.target())) {
-                    bindings.add(binding(binding));
+            if (!parameter.isBlendShape()) {
+                parameterOrder.putIfAbsent(parameter.id(), index++);
+            }
+        }
+        final List<ParameterBinding> matched = new ArrayList<>();
+        for (ParameterBindingTarget target : new LinkedHashSet<>(targets)) {
+            for (ParameterBinding binding : targetBindings(model, target)) {
+                if (binding.family() == ParameterBindingFamily.KEYFORM_GRID
+                        && parameterOrder.containsKey(binding.parameterId())) {
+                    matched.add(binding);
                 }
             }
         }
-        return List.copyOf(bindings);
+        matched.sort(Comparator.comparingInt(binding -> parameterOrder.get(binding.parameterId())));
+        return matched.stream().map(McpParameterDomain::binding).toList();
     }
 
     private CubismModel activeModel() {
@@ -1027,10 +1048,42 @@ final class McpParameterDomain {
                 .toList();
     }
 
+    private static List<ParameterBinding> targetBindings(final CubismModel model, final ParameterBindingTarget target) {
+        final List<ParameterBinding> bindings =
+                switch (target.type()) {
+                    case ART_MESH ->
+                        model.drawables().find(new ArtMeshId(target.id())).getParameterBindings();
+                    case WARP_DEFORMER, ROTATION_DEFORMER ->
+                        model.deformers().find(new DeformerId(target.id())).getParameterBindings();
+                    case GLUE ->
+                        model.parameters().all().stream()
+                                .flatMap(parameter -> parameter.getParameterBindings().stream())
+                                .toList();
+                };
+        return bindings.stream()
+                .filter(binding -> binding.target().equals(target))
+                .toList();
+    }
+
+    private static Map<ParameterBindingTarget, List<ParameterBinding>> targetBindingsSnapshot(
+            final CubismModel model, final List<ParameterBindingTarget> targets) {
+        final Map<ParameterBindingTarget, List<ParameterBinding>> snapshot = new LinkedHashMap<>();
+        for (ParameterBindingTarget target : targets) {
+            snapshot.computeIfAbsent(target, key -> targetBindings(model, key));
+        }
+        return snapshot;
+    }
+
     private static Map<String, Object> bindingResult(
             final CubismModel model, final ParameterId parameterId, final ParameterBindingTarget target) {
-        final Map<String, Object> binding = model.parameters().find(parameterId).getParameterBindings().stream()
-                .filter(value -> value.target().equals(target))
+        return bindingResult(parameterId, target, targetBindings(model, target));
+    }
+
+    private static Map<String, Object> bindingResult(
+            final ParameterId parameterId, final ParameterBindingTarget target, final List<ParameterBinding> bindings) {
+        final Map<String, Object> binding = bindings.stream()
+                .filter(value -> value.parameterId().equals(parameterId)
+                        && value.target().equals(target))
                 .findFirst()
                 .map(McpParameterDomain::binding)
                 .orElse(null);
@@ -1042,13 +1095,16 @@ final class McpParameterDomain {
     }
 
     private static Map<String, Object> bindingResults(
-            final CubismModel model, final ParameterId parameterId, final List<ParameterBindingTarget> targets) {
+            final ParameterId parameterId,
+            final List<ParameterBindingTarget> targets,
+            final Map<ParameterBindingTarget, List<ParameterBinding>> snapshot) {
         return linked(
                 entry(PARAMETER, parameterId.value()),
                 entry(
                         "bindings",
                         targets.stream()
-                                .map(target -> bindingResult(model, parameterId, target))
+                                .map(target ->
+                                        bindingResult(parameterId, target, snapshot.getOrDefault(target, List.of())))
                                 .toList()));
     }
 
@@ -1147,7 +1203,9 @@ final class McpParameterDomain {
             case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
-            default -> throw new InputException("target.type must be art_mesh, warp_deformer, or rotation_deformer");
+            case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
+            default ->
+                throw new InputException("target.type must be art_mesh, warp_deformer, rotation_deformer, or glue");
         };
     }
 
@@ -1620,7 +1678,7 @@ final class McpParameterDomain {
     private static Map<String, Object> targetSchema() {
         return object(
                 properties(
-                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer"))),
+                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer", "glue"))),
                         entry(ID, stringSchema())),
                 List.of(TYPE, ID));
     }

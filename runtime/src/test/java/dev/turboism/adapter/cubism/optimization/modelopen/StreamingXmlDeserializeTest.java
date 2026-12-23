@@ -24,7 +24,9 @@ import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -550,6 +552,180 @@ final class StreamingXmlDeserializeTest {
     }
 
     @Test
+    void drainsDeferredFloatBatchesBeforeHostCallbacksAndKotlinSetters() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+
+        final int tailCount = 128;
+        final int pooledCount = 8_200;
+        final String tailFloatText = buildFloatSequence(tailCount, 1.25f);
+        final String pooledFloatText = buildFloatSequence(pooledCount, 10.5f);
+        final String afterSharedFloatText = buildFloatSequence(tailCount, 50.25f);
+        final String childFloatText = buildFloatSequence(tailCount, 200.5f);
+        final String kotlinSetterFloatText = buildFloatSequence(tailCount, 300.25f);
+        final String kotlinFallbackFloatText = buildFloatSequence(tailCount, 400.75f);
+        final String kotlinFieldFloatText = buildFloatSequence(tailCount, 500.5f);
+
+        // Register KMutableProperty1 proxies for KotlinSetterFloatHolder:
+        // 1. kotlinSetterFloats -> Java setter method (invokesHostSetter == true)
+        // 2. kotlinFallbackFloats -> Kotlin reflection fallback (invokesHostSetter == true)
+        // 3. kotlinDirectFieldFloats -> direct backing field (invokesHostSetter == false)
+        final Object propJavaSetter = env.newKotlinMutablePropertyProxy(null);
+        final Method javaSetterMethod =
+                KotlinSetterFloatHolder.class.getDeclaredMethod("setKotlinSetterFloats", float[].class);
+        env.registerKotlinSetter(propJavaSetter, javaSetterMethod);
+        env.registerClassKotlinProperty("KotlinSetterFloatHolder.kotlinSetterFloats", propJavaSetter, true);
+
+        final Object propFallback = env.newKotlinMutablePropertyProxy((target, value) -> {
+            final KotlinSetterFloatHolder holder = (KotlinSetterFloatHolder) target;
+            final float[] arr = (float[]) value;
+            holder.fallbackObservedFirst = arr[0];
+            holder.fallbackObservedLast = arr[arr.length - 1];
+            holder.kotlinFallbackFloats = arr;
+        });
+        env.registerClassKotlinProperty("KotlinSetterFloatHolder.kotlinFallbackFloats", propFallback, false);
+
+        final Object propDirectField = env.newKotlinMutablePropertyProxy(null);
+        final Field directField = KotlinSetterFloatHolder.class.getDeclaredField("kotlinDirectFieldFloats");
+        env.registerKotlinField(propDirectField, directField);
+        env.registerClassKotlinProperty("KotlinSetterFloatHolder.kotlinDirectFieldFloats", propDirectField, true);
+
+        final String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<?import " + DeferredFloatGraphRoot.class.getName() + "?>\n"
+                + "<?import " + KotlinSetterFloatHolder.class.getName() + "?>\n"
+                + "<?import com.live2d.test.SharedEagerFloatCallbackNode?>\n"
+                + "<?import com.live2d.test.SharedDeferredFloatCallbackNode?>\n"
+                + "<?import com.live2d.test.MainLocalJdomFloatNode?>\n"
+                + "<?import com.live2d.test.SuperFloatBase?>\n"
+                + "<?import com.live2d.test.SuperFloatChild?>\n"
+                + "<root>\n"
+                + "  <shared>\n"
+                + "    <float-array xs.id=\"sfPooled\" count=\"" + pooledCount + "\">" + pooledFloatText
+                + "</float-array>\n"
+                + "    <float-array xs.id=\"sfTail\" count=\"" + tailCount + "\">" + tailFloatText + "</float-array>\n"
+                + "    <SharedEagerFloatCallbackNode xs.id=\"eagerCb\" createRef=\"sfTail\" createPooledRef=\"sfPooled\" setupRef=\"sfAfter\"/>\n"
+                + "    <SharedDeferredFloatCallbackNode xs.id=\"deferCb\" setupRef=\"sfAfter\" postRef=\"sfPooled\"/>\n"
+                + "    <float-array xs.id=\"sfAfter\" count=\"" + tailCount + "\">" + afterSharedFloatText
+                + "</float-array>\n"
+                + "  </shared>\n"
+                + "  <main>\n"
+                + "    <DeferredFloatGraphRoot>\n"
+                + "      <SharedEagerFloatCallbackNode xs.n=\"eagerShared\" xs.ref=\"eagerCb\"/>\n"
+                + "      <SharedDeferredFloatCallbackNode xs.n=\"deferredShared\" xs.ref=\"deferCb\"/>\n"
+                + "      <float-array xs.n=\"mainDirectFloats\" count=\"" + tailCount + "\">" + tailFloatText
+                + "</float-array>\n"
+                + "      <MainLocalJdomFloatNode xs.n=\"localJdom\" refId=\"sfAfter\"/>\n"
+                + "      <SuperFloatChild xs.n=\"superChild\">\n"
+                + "        <float-array xs.n=\"childFloats\" count=\"" + tailCount + "\">" + childFloatText
+                + "</float-array>\n"
+                + "        <SuperFloatBase xs.n=\"super\" refId=\"sfAfter\"/>\n"
+                + "      </SuperFloatChild>\n"
+                + "      <KotlinSetterFloatHolder xs.n=\"kotlinHolder\">\n"
+                + "        <float-array xs.n=\"kotlinSetterFloats\" count=\"" + tailCount + "\">"
+                + kotlinSetterFloatText + "</float-array>\n"
+                + "        <float-array xs.n=\"kotlinFallbackFloats\" count=\"" + tailCount + "\">"
+                + kotlinFallbackFloatText + "</float-array>\n"
+                + "        <float-array xs.n=\"kotlinDirectFieldFloats\" count=\"" + tailCount + "\">"
+                + kotlinFieldFloatText + "</float-array>\n"
+                + "      </KotlinSetterFloatHolder>\n"
+                + "    </DeferredFloatGraphRoot>\n"
+                + "  </main>\n"
+                + "</root>";
+
+        final Object raw = StreamingXmlDeserializeBridge.tryDeserialize(
+                xml.getBytes(StandardCharsets.UTF_8), env.newArchiveReader(), new HashMap<>(), -1, false);
+        assertTrue(raw instanceof DeferredFloatGraphRoot, "Expected DeferredFloatGraphRoot, got: " + raw);
+        final DeferredFloatGraphRoot root = (DeferredFloatGraphRoot) raw;
+
+        // 1. Shared Pass 1 createInstance + Pass 2 setupInstance & onDeserialized (eager JDOM).
+        assertNotNull(root.eagerShared);
+        assertEquals(1.25f, invokeFloatGetter(root.eagerShared, "getCreateObservedFirst"));
+        assertEquals(1.25f + (tailCount - 1), invokeFloatGetter(root.eagerShared, "getCreateObservedLast"));
+        assertEquals(10.5f, invokeFloatGetter(root.eagerShared, "getCreatePooledFirst"));
+        assertEquals(10.5f + (pooledCount - 1), invokeFloatGetter(root.eagerShared, "getCreatePooledLast"));
+        assertEquals(50.25f, invokeFloatGetter(root.eagerShared, "getSetupObservedFirst"));
+        assertEquals(50.25f + (tailCount - 1), invokeFloatGetter(root.eagerShared, "getSetupObservedLast"));
+        assertEquals(50.25f, invokeFloatGetter(root.eagerShared, "getPostObservedFirst"));
+        assertEquals(50.25f + (tailCount - 1), invokeFloatGetter(root.eagerShared, "getPostObservedLast"));
+
+        // 2. Shared Pass 2 setupInstance & onDeserialized (deferred JDOM).
+        assertNotNull(root.deferredShared);
+        assertEquals(50.25f, invokeFloatGetter(root.deferredShared, "getSetupObservedFirst"));
+        assertEquals(50.25f + (tailCount - 1), invokeFloatGetter(root.deferredShared, "getSetupObservedLast"));
+        assertEquals(10.5f, invokeFloatGetter(root.deferredShared, "getPostObservedFirst"));
+        assertEquals(10.5f + (pooledCount - 1), invokeFloatGetter(root.deferredShared, "getPostObservedLast"));
+
+        // 3. Main-section deserializeViaLocalJdom (createInstance, setupInstance, onDeserialized).
+        assertNotNull(root.localJdom);
+        assertEquals(50.25f, invokeFloatGetter(root.localJdom, "getSetupObservedFirst"));
+        assertEquals(50.25f + (tailCount - 1), invokeFloatGetter(root.localJdom, "getSetupObservedLast"));
+        assertEquals(50.25f, invokeFloatGetter(root.localJdom, "getPostObservedFirst"));
+        assertEquals(50.25f + (tailCount - 1), invokeFloatGetter(root.localJdom, "getPostObservedLast"));
+
+        // 4. <super> JDOM fallback inspecting both child's inline deferred float[] and shared float[].
+        assertNotNull(root.superChild);
+        assertEquals(200.5f, invokeFloatGetter(root.superChild, "getSuperObservedChildFirst"));
+        assertEquals(200.5f + (tailCount - 1), invokeFloatGetter(root.superChild, "getSuperObservedChildLast"));
+        assertEquals(50.25f, invokeFloatGetter(root.superChild, "getSuperObservedSharedFirst"));
+        assertEquals(50.25f + (tailCount - 1), invokeFloatGetter(root.superChild, "getSuperObservedSharedLast"));
+
+        // 5. Kotlin KMutableProperty1 setters (Java setter, Kotlin reflection fallback, and direct field).
+        assertNotNull(root.kotlinHolder);
+        assertEquals(300.25f, root.kotlinHolder.setterObservedFirst);
+        assertEquals(300.25f + (tailCount - 1), root.kotlinHolder.setterObservedLast);
+        assertEquals(400.75f, root.kotlinHolder.fallbackObservedFirst);
+        assertEquals(400.75f + (tailCount - 1), root.kotlinHolder.fallbackObservedLast);
+        assertNotNull(root.kotlinHolder.kotlinDirectFieldFloats);
+        assertEquals(500.5f, root.kotlinHolder.kotlinDirectFieldFloats[0]);
+        assertEquals(500.5f + (tailCount - 1), root.kotlinHolder.kotlinDirectFieldFloats[tailCount - 1]);
+
+        // 6. Bulk backing-field float[] on root still populated.
+        assertNotNull(root.mainDirectFloats);
+        assertEquals(1.25f, root.mainDirectFloats[0]);
+        assertEquals(1.25f + (tailCount - 1), root.mainDirectFloats[tailCount - 1]);
+
+        // 7. Malformed deferred float-array drained inside assignProperty must abort to UNHANDLED, not be swallowed.
+        final String malformedFloatText = buildFloatSequence(tailCount - 1, 1.0f) + " not-a-float";
+        final String malformedXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<?import " + KotlinSetterFloatHolder.class.getName() + "?>\n"
+                + "<root>\n"
+                + "  <shared/>\n"
+                + "  <main>\n"
+                + "    <KotlinSetterFloatHolder>\n"
+                + "      <float-array xs.n=\"kotlinSetterFloats\" count=\"" + tailCount + "\">"
+                + malformedFloatText + "</float-array>\n"
+                + "    </KotlinSetterFloatHolder>\n"
+                + "  </main>\n"
+                + "</root>";
+        assertSame(
+                StreamingXmlDeserializeBridge.UNHANDLED,
+                StreamingXmlDeserializeBridge.tryDeserialize(
+                        malformedXml.getBytes(StandardCharsets.UTF_8),
+                        env.newArchiveReader(),
+                        new HashMap<>(),
+                        -1,
+                        false),
+                "Malformed deferred float-array drained inside assignProperty must fail closed to UNHANDLED");
+    }
+
+    private static String buildFloatSequence(final int count, final float start) {
+        final StringBuilder sb = new StringBuilder(count * 8);
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            sb.append(start + i);
+        }
+        return sb.toString();
+    }
+
+    private static float invokeFloatGetter(final Object target, final String methodName) throws Exception {
+        return ((Number) target.getClass().getMethod(methodName).invoke(target)).floatValue();
+    }
+
+    @Test
     void realCubism5305HostBindingResolvesCustomValueFastPaths() throws Exception {
         final Path jar5305 = Path.of(System.getProperty("user.home")).resolve(JAR_5305_REL);
         Assumptions.assumeTrue(Files.isRegularFile(jar5305), "Cubism 5.3.05 JAR not present");
@@ -701,6 +877,36 @@ final class StreamingXmlDeserializeTest {
         public Object ppB;
         public CustomPayload customA;
         public CustomPayload customB;
+    }
+
+    public static final class DeferredFloatGraphRoot {
+        public Object eagerShared;
+        public Object deferredShared;
+        public float[] mainDirectFloats;
+        public Object localJdom;
+        public Object superChild;
+        public KotlinSetterFloatHolder kotlinHolder;
+    }
+
+    public static final class KotlinSetterFloatHolder {
+        public float[] kotlinSetterFloats;
+        public float setterObservedFirst;
+        public float setterObservedLast;
+        public float[] kotlinFallbackFloats;
+        public float fallbackObservedFirst;
+        public float fallbackObservedLast;
+        public float[] kotlinDirectFieldFloats;
+
+        public void setKotlinSetterFloats(final float[] values) {
+            this.setterObservedFirst = values[0];
+            this.setterObservedLast = values[values.length - 1];
+            this.kotlinSetterFloats = values;
+        }
+    }
+
+    @FunctionalInterface
+    private interface FallbackSetterAction {
+        void apply(Object target, Object value);
     }
 
     // ---- Helpers for host JAR discovery & bytecode inspection ----
@@ -917,6 +1123,70 @@ final class StreamingXmlDeserializeTest {
             return versions.get(key);
         }
 
+        Object newKotlinMutablePropertyProxy(final FallbackSetterAction fallbackAction) throws Exception {
+            final Class<?> kMutableProp1 = loader.loadClass("kotlin.reflect.KMutableProperty1");
+            final Class<?> kMutableSetter = loader.loadClass("kotlin.reflect.KMutableProperty1$Setter");
+            final Object setterProxy =
+                    Proxy.newProxyInstance(loader, new Class<?>[] {kMutableSetter}, (proxy, method, args) -> {
+                        if ("call".equals(method.getName())
+                                && fallbackAction != null
+                                && args != null
+                                && args.length == 1) {
+                            final Object[] callArgs = (Object[]) args[0];
+                            fallbackAction.apply(callArgs[0], callArgs[1]);
+                            return null;
+                        }
+                        if ("toString".equals(method.getName())) {
+                            return "StubKMutableSetter";
+                        }
+                        if ("hashCode".equals(method.getName())) {
+                            return System.identityHashCode(proxy);
+                        }
+                        if ("equals".equals(method.getName())) {
+                            return proxy == args[0];
+                        }
+                        return null;
+                    });
+            return Proxy.newProxyInstance(loader, new Class<?>[] {kMutableProp1}, (proxy, method, args) -> {
+                if ("getSetter".equals(method.getName())) {
+                    return setterProxy;
+                }
+                if ("toString".equals(method.getName())) {
+                    return "StubKMutableProperty1";
+                }
+                if ("hashCode".equals(method.getName())) {
+                    return System.identityHashCode(proxy);
+                }
+                if ("equals".equals(method.getName())) {
+                    return proxy == args[0];
+                }
+                return null;
+            });
+        }
+
+        @SuppressWarnings("unchecked")
+        void registerKotlinSetter(final Object property, final Method setter) throws Exception {
+            final Class<?> mapping = loader.loadClass("kotlin.reflect.jvm.ReflectJvmMapping");
+            ((Map<Object, Method>) mapping.getField("SETTERS").get(null)).put(property, setter);
+        }
+
+        @SuppressWarnings("unchecked")
+        void registerKotlinField(final Object property, final Field field) throws Exception {
+            final Class<?> mapping = loader.loadClass("kotlin.reflect.jvm.ReflectJvmMapping");
+            ((Map<Object, Field>) mapping.getField("FIELDS").get(null)).put(property, field);
+        }
+
+        @SuppressWarnings("unchecked")
+        void registerClassKotlinProperty(
+                final String classDotField, final Object kProperty, final boolean keepBackingField) throws Exception {
+            final Class<?> manager = loader.loadClass("com.live2d.serialize.impl.SerializeManager");
+            ((Map<String, Object>) manager.getField("KOTLIN_PROPS").get(null)).put(classDotField, kProperty);
+            if (!keepBackingField) {
+                ((Map<String, Boolean>) manager.getField("OMIT_BACKING_FIELD").get(null))
+                        .put(classDotField, Boolean.TRUE);
+            }
+        }
+
         private void defineAllStubs() throws Exception {
             // Minimal JDOM classes: Content, Parent, Attribute, Text, CDATA, ProcessingInstruction,
             // Element, Document, UncheckedJDOMFactory.
@@ -1071,6 +1341,95 @@ final class StreamingXmlDeserializeTest {
                                 + "public void deserialize(Element e, XmlReader r) { setIdString(e.getAttributeValue(\"idstr\")); } }");
                 writeJava(
                         tmpDir,
+                        "kotlin/reflect/jvm/ReflectJvmMapping.java",
+                        "package kotlin.reflect.jvm; import java.lang.reflect.Field; import java.lang.reflect.Method; "
+                                + "import java.util.Map; import java.util.concurrent.ConcurrentHashMap; "
+                                + "public final class ReflectJvmMapping { "
+                                + "public static final Map<Object, Method> SETTERS = new ConcurrentHashMap<>(); "
+                                + "public static final Map<Object, Field> FIELDS = new ConcurrentHashMap<>(); "
+                                + "public static Method getJavaSetter(Object property) { return SETTERS.get(property); } "
+                                + "public static Field getJavaField(Object property) { return FIELDS.get(property); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/SharedEagerFloatCallbackNode.java",
+                        "package com.live2d.test; import com.live2d.serialize.IXmlSerializable_postProcess; "
+                                + "import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class SharedEagerFloatCallbackNode implements IXmlSerializable_postProcess { "
+                                + "public float createObservedFirst; public float createObservedLast; "
+                                + "public float createPooledFirst; public float createPooledLast; "
+                                + "public float setupObservedFirst; public float setupObservedLast; "
+                                + "public float postObservedFirst; public float postObservedLast; "
+                                + "public float getCreateObservedFirst() { return createObservedFirst; } "
+                                + "public float getCreateObservedLast() { return createObservedLast; } "
+                                + "public float getCreatePooledFirst() { return createPooledFirst; } "
+                                + "public float getCreatePooledLast() { return createPooledLast; } "
+                                + "public float getSetupObservedFirst() { return setupObservedFirst; } "
+                                + "public float getSetupObservedLast() { return setupObservedLast; } "
+                                + "public float getPostObservedFirst() { return postObservedFirst; } "
+                                + "public float getPostObservedLast() { return postObservedLast; } "
+                                + "public void onDeserialized(Element e, XmlReader r) { "
+                                + "  float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"setupRef\")); "
+                                + "  this.postObservedFirst = arr[0]; this.postObservedLast = arr[arr.length - 1]; } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/SharedDeferredFloatCallbackNode.java",
+                        "package com.live2d.test; import com.live2d.serialize.IXmlSerializable_postProcess; "
+                                + "import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class SharedDeferredFloatCallbackNode implements IXmlSerializable_postProcess { "
+                                + "public float setupObservedFirst; public float setupObservedLast; "
+                                + "public float postObservedFirst; public float postObservedLast; "
+                                + "public float getSetupObservedFirst() { return setupObservedFirst; } "
+                                + "public float getSetupObservedLast() { return setupObservedLast; } "
+                                + "public float getPostObservedFirst() { return postObservedFirst; } "
+                                + "public float getPostObservedLast() { return postObservedLast; } "
+                                + "public void deserialize(Element e, XmlReader r) { "
+                                + "  float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"setupRef\")); "
+                                + "  this.setupObservedFirst = arr[0]; this.setupObservedLast = arr[arr.length - 1]; } "
+                                + "public void onDeserialized(Element e, XmlReader r) { "
+                                + "  float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"postRef\")); "
+                                + "  this.postObservedFirst = arr[0]; this.postObservedLast = arr[arr.length - 1]; } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/MainLocalJdomFloatNode.java",
+                        "package com.live2d.test; import com.live2d.serialize.IXmlSerializable_postProcess; "
+                                + "import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class MainLocalJdomFloatNode implements IXmlSerializable_postProcess { "
+                                + "public float setupObservedFirst; public float setupObservedLast; "
+                                + "public float postObservedFirst; public float postObservedLast; "
+                                + "public float getSetupObservedFirst() { return setupObservedFirst; } "
+                                + "public float getSetupObservedLast() { return setupObservedLast; } "
+                                + "public float getPostObservedFirst() { return postObservedFirst; } "
+                                + "public float getPostObservedLast() { return postObservedLast; } "
+                                + "public void deserialize(Element e, XmlReader r) { "
+                                + "  float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"refId\")); "
+                                + "  this.setupObservedFirst = arr[0]; this.setupObservedLast = arr[arr.length - 1]; } "
+                                + "public void onDeserialized(Element e, XmlReader r) { "
+                                + "  float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"refId\")); "
+                                + "  this.postObservedFirst = arr[0]; this.postObservedLast = arr[arr.length - 1]; } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/SuperFloatBase.java",
+                        "package com.live2d.test; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public class SuperFloatBase { "
+                                + "public float superObservedChildFirst; public float superObservedChildLast; "
+                                + "public float superObservedSharedFirst; public float superObservedSharedLast; "
+                                + "public float getSuperObservedChildFirst() { return superObservedChildFirst; } "
+                                + "public float getSuperObservedChildLast() { return superObservedChildLast; } "
+                                + "public float getSuperObservedSharedFirst() { return superObservedSharedFirst; } "
+                                + "public float getSuperObservedSharedLast() { return superObservedSharedLast; } "
+                                + "public void deserialize(Element e, XmlReader r) { "
+                                + "  float[] sharedArr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"refId\")); "
+                                + "  this.superObservedSharedFirst = sharedArr[0]; this.superObservedSharedLast = sharedArr[sharedArr.length - 1]; "
+                                + "  if (this instanceof SuperFloatChild) { "
+                                + "    float[] childArr = ((SuperFloatChild) this).childFloats; "
+                                + "    this.superObservedChildFirst = childArr[0]; this.superObservedChildLast = childArr[childArr.length - 1]; } } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/SuperFloatChild.java",
+                        "package com.live2d.test; public final class SuperFloatChild extends SuperFloatBase { "
+                                + "public float[] childFloats; }");
+                writeJava(
+                        tmpDir,
                         "com/live2d/test/DeferredPostProcessNode.java",
                         "package com.live2d.test; import com.live2d.serialize.IXmlSerializable_postProcess; "
                                 + "import com.live2d.serialize.XmlReader; import org.jdom.Element; import org.jdom.UncheckedJDOMFactory; "
@@ -1158,16 +1517,22 @@ final class StreamingXmlDeserializeTest {
                         "com/live2d/serialize/impl/SerializeManager.java",
                         "package com.live2d.serialize.impl; import com.live2d.serialize.XmlParam; import java.lang.reflect.Field; import java.util.*; import org.jdom.Element; "
                                 + "public final class SerializeManager { public static final SerializeManager INSTANCE = new SerializeManager(); "
+                                + "public static final Map<String, Object> KOTLIN_PROPS = new HashMap<>(); "
+                                + "public static final Map<String, Boolean> OMIT_BACKING_FIELD = new HashMap<>(); "
                                 + "private final Map<Class<?>, AClassSerializer> cache = new HashMap<>(); "
                                 + "public AClassSerializer findOrBuildObjectSerializer(Class<?> c, XmlParam p) { "
                                 + "  if (c == Object.class) return null; "
                                 + "  AClassSerializer existing = cache.get(c); if (existing != null) return existing; "
                                 + "  AClassSerializer created; "
                                 + "  boolean hasCustomDeser = c.getSimpleName().equals(\"CustomPayload\"); "
-                                + "  if (!hasCustomDeser) { try { c.getMethod(\"deserialize\", Element.class, com.live2d.serialize.XmlReader.class); hasCustomDeser = true; } catch (NoSuchMethodException ignored) {} } "
+                                + "  if (!hasCustomDeser) { try { c.getDeclaredMethod(\"deserialize\", Element.class, com.live2d.serialize.XmlReader.class); hasCustomDeser = true; } catch (NoSuchMethodException ignored) {} } "
                                 + "  if (hasCustomDeser) { created = new CustomClassSerializer(c); } "
                                 + "  else { Map<String, PropertySet> props = new LinkedHashMap<>(); "
-                                + "    for (Field f : c.getDeclaredFields()) { props.put(f.getName(), new PropertySet(null, f)); } "
+                                + "    for (Field f : c.getDeclaredFields()) { "
+                                + "      String key = c.getSimpleName() + \".\" + f.getName(); "
+                                + "      Object kProp = KOTLIN_PROPS.get(key); "
+                                + "      Field backing = Boolean.TRUE.equals(OMIT_BACKING_FIELD.get(key)) ? null : f; "
+                                + "      props.put(f.getName(), new PropertySet(kProp, backing)); } "
                                 + "    created = new ClassSerializer(c, props); } "
                                 + "  cache.put(c, created); return created; } }");
                 writeJava(
@@ -1183,6 +1548,7 @@ final class StreamingXmlDeserializeTest {
                                 + "private final ArrayList<Object> postProcessTasks = new ArrayList<>(); "
                                 + "private final HashMap<String, Class<?>> simpleNameToClassMap = new HashMap<>(); "
                                 + "public XmlReader(ArchiveReader ar, HashMap<String, Object> cp) { lastVersions = versions; } "
+                                + "public Object getReadObjectRef(String id) { return readObjectRefs.get(id); } "
                                 + "public Integer getVersion(String key) { return versions.get(key); } "
                                 + "public Float readFloat(Element e, String name) { String v = e.getAttributeValue(name); return v != null ? Float.valueOf(Float.parseFloat(v)) : null; } "
                                 + "public Integer readInt(Element e, String name) { String v = e.getAttributeValue(name); return v != null ? Integer.valueOf(Integer.parseInt(v)) : null; } "
@@ -1195,7 +1561,25 @@ final class StreamingXmlDeserializeTest {
                                 + "public SimpleSerializer.c findSerializer$core(String tag) { "
                                 + "  Class<?> c = getClassByTagName(tag); if (c == null) return null; "
                                 + "  if (c.getSimpleName().equals(\"PostProcessNode\")) { return new CustomPostProcessSerializer(c); } "
+                                + "  if (c.getSimpleName().equals(\"SharedEagerFloatCallbackNode\")) { return new EagerFloatCallbackSerializer(c); } "
                                 + "  return SerializeManager.INSTANCE.findOrBuildObjectSerializer(c, this); } "
+                                + "private static final class EagerFloatCallbackSerializer implements SimpleSerializer.c { "
+                                + "  private final Class<?> c; EagerFloatCallbackSerializer(Class<?> c) { this.c = c; } "
+                                + "  public Object createInstance(org.jdom.Element e, XmlReader r) { try { "
+                                + "    Object o = c.getDeclaredConstructor().newInstance(); "
+                                + "    float[] tail = (float[]) r.getReadObjectRef(e.getAttributeValue(\"createRef\")); "
+                                + "    c.getField(\"createObservedFirst\").setFloat(o, tail[0]); "
+                                + "    c.getField(\"createObservedLast\").setFloat(o, tail[tail.length - 1]); "
+                                + "    float[] pooled = (float[]) r.getReadObjectRef(e.getAttributeValue(\"createPooledRef\")); "
+                                + "    c.getField(\"createPooledFirst\").setFloat(o, pooled[0]); "
+                                + "    c.getField(\"createPooledLast\").setFloat(o, pooled[pooled.length - 1]); "
+                                + "    return o; "
+                                + "  } catch (Exception ex) { throw new RuntimeException(ex); } } "
+                                + "  public void setupInstance(org.jdom.Element e, Object o, XmlReader r) { try { "
+                                + "    float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"setupRef\")); "
+                                + "    c.getField(\"setupObservedFirst\").setFloat(o, arr[0]); "
+                                + "    c.getField(\"setupObservedLast\").setFloat(o, arr[arr.length - 1]); "
+                                + "  } catch (Exception ex) { throw new RuntimeException(ex); } } } "
                                 + "private static final class CustomPostProcessSerializer implements SimpleSerializer.c { "
                                 + "  private final Class<?> c; CustomPostProcessSerializer(Class<?> c) { this.c = c; } "
                                 + "  public Object createInstance(org.jdom.Element e, XmlReader r) { try { return c.getDeclaredConstructor().newInstance(); } catch (Exception ex) { throw new RuntimeException(ex); } } "

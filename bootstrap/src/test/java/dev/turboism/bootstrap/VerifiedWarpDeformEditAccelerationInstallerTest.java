@@ -1,11 +1,15 @@
 package dev.turboism.bootstrap;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
 import dev.turboism.config.RuntimeStartupConfig;
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -83,6 +87,33 @@ class VerifiedWarpDeformEditAccelerationInstallerTest {
         } finally {
             if (prior == null) System.clearProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
             else System.setProperty(WarpDeformEditBridge.ENABLE_PROPERTY, prior);
+        }
+    }
+
+    @Test
+    void bindHandlesAbsentRuntimeAndLifecycleAttachmentSafely() throws Exception {
+        final HookEnvironment envWithoutRuntime = HookEnvironment.builder()
+                .options(AgentOptions.parse("home=" + home, home))
+                .build();
+        final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> method.getReturnType() == boolean.class ? false : null);
+        final InstallContext context = new InstallContext(
+                instrumentation,
+                MISSING_ARTIFACT,
+                VerifiedWarpDeformEditAccelerationInstallerTest.class.getClassLoader(),
+                new RuntimeStartupConfig(false, false, false, false),
+                Runtime.version().feature());
+        final VerifiedWarpDeformEditAccelerationInstaller installer =
+                new VerifiedWarpDeformEditAccelerationInstaller(context);
+        try (ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator()) {
+            assertDoesNotThrow(() -> installer.bind(null));
+            assertDoesNotThrow(() -> installer.bind(envWithoutRuntime));
+            assertDoesNotThrow(() -> installer.bindProjectFileLifecycle(null));
+            assertDoesNotThrow(() -> installer.bindProjectFileLifecycle(lifecycle));
+        } finally {
+            installer.close();
         }
     }
 }

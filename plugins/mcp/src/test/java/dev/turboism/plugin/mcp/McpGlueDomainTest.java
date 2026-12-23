@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -359,7 +360,7 @@ final class McpGlueDomainTest {
         assertEquals(
                 McpGlueDomain.SUPPORTED_VERSIONS,
                 operationAvailability.get("set_intensity").get("supportedVersions"));
-        for (String operation : List.of("create", "delete")) {
+        for (String operation : List.of("set_vertex_bindings", "create", "delete")) {
             assertEquals("AVAILABLE", operationAvailability.get(operation).get("availability"));
             assertEquals(
                     "RUNTIME_VERIFIED", operationAvailability.get(operation).get("undoVerification"));
@@ -368,6 +369,68 @@ final class McpGlueDomainTest {
                     McpGlueDomain.SUPPORTED_VERSIONS,
                     operationAvailability.get(operation).get("supportedVersions"));
         }
+    }
+
+    @Test
+    void setVertexBindingsAndCreateWithVertexBindingsRoundTrip() {
+        final FakeFacade facade = new FakeFacade(List.of());
+        final McpToolCatalog tools = new McpGlueDomain(facade, new McpExecutionBridge(immediateScheduler())).tools();
+
+        final List<Map<String, Object>> initialBindings = List.of(
+                Map.of("vertexIndexA", 0, "vertexIndexB", 2, "weightA", 0.25, "weightB", 0.75),
+                Map.of("vertexIndexA", 1, "vertexIndexB", 3, "weightA", 0.6, "weightB", 0.4));
+        final Map<String, Object> created = output(tools.call(
+                McpGlueDomain.GLUES_WRITE,
+                Map.of(
+                        "operation", "create",
+                        "name", "Weighted Seam",
+                        "drawableAId", "ArtArmL",
+                        "drawableBId", "ArtTorso",
+                        "vertexBindings", initialBindings)));
+        assertTrue((Boolean) created.get("ok"), created.toString());
+        final String createdId = (String) object(created.get("target")).get("id");
+        final List<Object> createdBindings =
+                array(object(object(created.get("result")).get("readback")).get("vertexBindings"));
+        assertEquals(2, createdBindings.size());
+        assertEquals(0, object(createdBindings.get(0)).get("vertexIndexA"));
+        assertEquals(2, object(createdBindings.get(0)).get("vertexIndexB"));
+        assertEquals(0.25F, ((Number) object(createdBindings.get(0)).get("weightA")).floatValue());
+        assertEquals(0.75F, ((Number) object(createdBindings.get(0)).get("weightB")).floatValue());
+
+        final Map<String, Object> state = state(tools, createdId);
+        final Map<String, Object> updated = output(tools.call(
+                McpGlueDomain.GLUES_WRITE,
+                Map.of(
+                        "operation",
+                        "set_vertex_bindings",
+                        "id",
+                        createdId,
+                        "vertexBindings",
+                        List.of(Map.of("vertexIndexA", 4, "vertexIndexB", 5, "weightA", 0.5, "weightB", 0.5)),
+                        "expectedState",
+                        state)));
+        assertTrue((Boolean) updated.get("ok"), updated.toString());
+        assertEquals("APPLIED", updated.get("outcome"));
+        final List<Object> updatedBindings =
+                array(object(object(updated.get("result")).get("readback")).get("vertexBindings"));
+        assertEquals(1, updatedBindings.size());
+        assertEquals(4, object(updatedBindings.get(0)).get("vertexIndexA"));
+        assertEquals(5, object(updatedBindings.get(0)).get("vertexIndexB"));
+        assertEquals(0.5F, ((Number) object(updatedBindings.get(0)).get("weightA")).floatValue());
+        assertEquals(0.5F, ((Number) object(updatedBindings.get(0)).get("weightB")).floatValue());
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> tools.call(
+                        McpGlueDomain.GLUES_WRITE,
+                        Map.of(
+                                "operation",
+                                "set_vertex_bindings",
+                                "id",
+                                createdId,
+                                "vertexBindings",
+                                List.of(Map.of(
+                                        "vertexIndexA", 0, "vertexIndexB", 1, "weightA", 1.5, "weightB", 0.5)))));
     }
 
     @Test
@@ -863,6 +926,15 @@ final class McpGlueDomainTest {
 
                 @Override
                 public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+                    return create(name, drawableA, drawableB, List.of());
+                }
+
+                @Override
+                public Glue create(
+                        final String name,
+                        final ArtMeshId drawableA,
+                        final ArtMeshId drawableB,
+                        final List<GlueVertexBinding> vertexBindings) {
                     if (drawableA.equals(drawableB)) {
                         throw new IllegalArgumentException(
                                 "Glue targets drawableA and drawableB must be distinct ArtMeshes.");
@@ -877,7 +949,8 @@ final class McpGlueDomainTest {
                             1.0F,
                             drawableA.value(),
                             drawableB.value(),
-                            List.of());
+                            List.of(),
+                            vertexBindings);
                     created.onChanged = onChanged;
                     backingGlues.add(created);
                     onChanged.run();
@@ -910,6 +983,7 @@ final class McpGlueDomainTest {
         private ArtMeshId drawableAId;
         private ArtMeshId drawableBId;
         private final List<ParameterId> parameterIds;
+        private List<GlueVertexBinding> vertexBindings;
         private Runnable onChanged = () -> {};
         private RuntimeException intensityFailureBefore;
         private RuntimeException intensityFailureAfter;
@@ -923,6 +997,18 @@ final class McpGlueDomainTest {
                 final String drawableAId,
                 final String drawableBId,
                 final List<String> parameterIds) {
+            this(id, name, index, intensity, drawableAId, drawableBId, parameterIds, List.of());
+        }
+
+        private FakeGlue(
+                final String id,
+                final String name,
+                final int index,
+                final float intensity,
+                final String drawableAId,
+                final String drawableBId,
+                final List<String> parameterIds,
+                final List<GlueVertexBinding> vertexBindings) {
             this.id = new GlueId(id);
             this.name = name;
             this.index = index;
@@ -930,6 +1016,7 @@ final class McpGlueDomainTest {
             this.drawableAId = new ArtMeshId(drawableAId);
             this.drawableBId = new ArtMeshId(drawableBId);
             this.parameterIds = parameterIds.stream().map(ParameterId::new).toList();
+            this.vertexBindings = List.copyOf(vertexBindings);
         }
 
         @Override
@@ -1045,6 +1132,20 @@ final class McpGlueDomainTest {
         @Override
         public List<ParameterId> parameterIds() {
             return parameterIds;
+        }
+
+        @Override
+        public List<GlueVertexBinding> vertexBindings() {
+            return vertexBindings;
+        }
+
+        @Override
+        public void setVertexBindings(final List<GlueVertexBinding> value) {
+            final List<GlueVertexBinding> copy = List.copyOf(value);
+            if (!vertexBindings.equals(copy)) {
+                vertexBindings = copy;
+                onChanged.run();
+            }
         }
     }
 

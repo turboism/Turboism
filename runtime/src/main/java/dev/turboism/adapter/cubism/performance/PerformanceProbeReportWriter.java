@@ -63,7 +63,8 @@ public final class PerformanceProbeReportWriter {
         final boolean images = "images".equals(scenario);
         final boolean memoryScenario = "memory".equals(scenario);
         final boolean workflowsScenario = "workflows".equals(scenario);
-        final boolean extendedSession = memoryScenario || workflowsScenario;
+        final boolean startupScenario = "startup".equals(scenario);
+        final boolean extendedSession = memoryScenario || workflowsScenario || startupScenario;
         if (!images && !extendedSession && !"camera".equals(scenario) && !"edit".equals(scenario)) {
             throw new IllegalArgumentException("unsupported performance probe scenario");
         }
@@ -118,6 +119,9 @@ public final class PerformanceProbeReportWriter {
             }
             if (workflowsScenario && snapshot.coreWorkflows() != null) {
                 report.put("coreWorkflowLatency", serializeCoreWorkflows(snapshot.coreWorkflows()));
+            }
+            if (snapshot.startupTimeline() != null) {
+                report.put("startupTimeline", serializeStartupTimeline(snapshot.startupTimeline()));
             }
         }
         final Map<String, Long> clipMask = ClipMaskProbeBridge.installedSnapshot();
@@ -203,6 +207,17 @@ public final class PerformanceProbeReportWriter {
             entries.put(name, item);
         });
         section.put("workflows", entries);
+        return section;
+    }
+
+    private static Map<String, Object> serializeStartupTimeline(
+            final PerformanceProbeStartupTimeline.Snapshot timeline) {
+        final Map<String, Object> section = new LinkedHashMap<>();
+        section.put("metricId", "host-startup-time");
+        section.put("preRuntimeMs", timeline.preRuntimeMs());
+        section.put("hostObservedMs", timeline.hostObservedMs());
+        section.put("loadingWindowClosedMs", timeline.loadingWindowClosedMs());
+        section.put("complete", timeline.isComplete());
         return section;
     }
 

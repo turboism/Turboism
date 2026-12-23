@@ -29,9 +29,10 @@ import org.objectweb.asm.Opcodes;
  *       {@code BiPredicate<Object, Object>} slot and returns immediately when it
  *       reports a dedupe hit, skipping the mask FBO acquire, bind, clear and draws.
  *       On a miss the same call starts the scissor pass. The mask {@code glClear} runs the
- *       {@code Function<Object, Runnable>} slot before it, which returns the restore action
- *       that runs after {@code glClear} — a clear that needs no narrowing therefore reads no
- *       driver state at all. Every normal
+ *       {@code Function<Object, Consumer<Boolean>>} slot before it, which returns the restore
+ *       action that runs after {@code glClear} with {@code Boolean.TRUE} on normal return or
+ *       {@code Boolean.FALSE} in a catch-and-rethrow handler — a clear that needs no narrowing
+ *       therefore reads no driver state at all. Every normal
  *       {@code RETURN} runs the {@code BiConsumer<Object, Object>} exit consult, which
  *       records the newly rendered mask and ends the scissor pass.</li>
  *   <li>{@code a(AGRenderer, a)V} (endClipping): entry consults
@@ -237,12 +238,14 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
         private final int tempGl;
         private final int tempMask;
         private final int tempRestore;
+        private final int tempThrowable;
 
         MaskPassVisitor(final MethodVisitor delegate, final int maskPassMaxLocals) {
             super(Opcodes.ASM9, delegate);
             tempGl = maskPassMaxLocals;
             tempMask = maskPassMaxLocals + 1;
             tempRestore = maskPassMaxLocals + 2;
+            tempThrowable = maskPassMaxLocals + 3;
         }
 
         @Override
@@ -286,17 +289,36 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
                     && "com/jogamp/opengl/GL3".equals(owner)
                     && "glClear".equals(name)
                     && "(I)V".equals(descriptor);
-            if (maskClear) {
-                super.visitVarInsn(Opcodes.ISTORE, tempMask);
-                super.visitVarInsn(Opcodes.ASTORE, tempGl);
-                super.visitInsn(Opcodes.ACONST_NULL);
-                super.visitVarInsn(Opcodes.ASTORE, tempRestore);
-                emitBeforeClear();
-                super.visitVarInsn(Opcodes.ALOAD, tempGl);
-                super.visitVarInsn(Opcodes.ILOAD, tempMask);
+            if (!maskClear) {
+                super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                return;
             }
+            super.visitVarInsn(Opcodes.ISTORE, tempMask);
+            super.visitVarInsn(Opcodes.ASTORE, tempGl);
+            super.visitInsn(Opcodes.ACONST_NULL);
+            super.visitVarInsn(Opcodes.ASTORE, tempRestore);
+            emitBeforeClear();
+
+            final Label clearStart = new Label();
+            final Label clearEnd = new Label();
+            final Label clearHandler = new Label();
+            final Label afterClear = new Label();
+            super.visitTryCatchBlock(clearStart, clearEnd, clearHandler, null);
+            super.visitLabel(clearStart);
+            super.visitVarInsn(Opcodes.ALOAD, tempGl);
+            super.visitVarInsn(Opcodes.ILOAD, tempMask);
             super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
-            if (maskClear) emitAfterClear();
+            super.visitLabel(clearEnd);
+            emitAfterClear(true);
+            super.visitJumpInsn(Opcodes.GOTO, afterClear);
+
+            super.visitLabel(clearHandler);
+            super.visitVarInsn(Opcodes.ASTORE, tempThrowable);
+            emitAfterClear(false);
+            super.visitVarInsn(Opcodes.ALOAD, tempThrowable);
+            super.visitInsn(Opcodes.ATHROW);
+
+            super.visitLabel(afterClear);
         }
 
         @Override
@@ -361,17 +383,20 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
         }
 
         /** Runs the restore action the clear bracket returned, right after {@code glClear}. */
-        private void emitAfterClear() {
+        private void emitAfterClear(final boolean succeeded) {
             final Label start = new Label(), end = new Label(), handler = new Label();
             final Label skip = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
             super.visitVarInsn(Opcodes.ALOAD, tempRestore);
-            super.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/Runnable");
+            super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
             super.visitJumpInsn(Opcodes.IFEQ, skip);
             super.visitVarInsn(Opcodes.ALOAD, tempRestore);
-            super.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Runnable");
-            super.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+            super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
+            super.visitFieldInsn(
+                    Opcodes.GETSTATIC, "java/lang/Boolean", succeeded ? "TRUE" : "FALSE", "Ljava/lang/Boolean;");
+            super.visitMethodInsn(
+                    Opcodes.INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);
             super.visitLabel(end);
             super.visitJumpInsn(Opcodes.GOTO, done);
             super.visitLabel(handler);

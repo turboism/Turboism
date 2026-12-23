@@ -23,6 +23,7 @@ import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorCo
 import dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorGlueWeightsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryMoveSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -336,6 +337,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorGlueInspectorSelectorContract.CAPABILITY_ID,
                 EditorGlueInspectorSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorGlueWeightsSelectorContract.CAPABILITY_ID,
+                EditorGlueWeightsSelectorContract.REQUIRED_ALIASES);
         add(result, EditorArtPathSelectorContract.CAPABILITY_ID, EditorArtPathSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
@@ -489,6 +494,10 @@ final class CapabilitySelectorDependencies {
         add(
                 result,
                 EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID,
+                EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID,
                 EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,

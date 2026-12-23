@@ -154,7 +154,7 @@ cd Turboism
 - [ユーザー・開発者向けドキュメント](https://docs.turboism.dev)
 - [アーキテクチャ](../architecture/ARCHITECTURE.md) · [ロードマップ](../ROADMAP.md)
 - [SDK API 契約](../../sdk/api-contracts/) · [現在の公開 SDK サーフェス](../../sdk/api-contracts/current.txt)
-- [プラグイン開発ガイド](../../sdk/plugin-author-guide.md) · [プラグインテンプレート](https://github.com/turboism/turboism-plugin-template) · [デモプラグイン](../../plugins/demo/README.md)
+- [プラグイン開発ガイド](../../sdk/plugin-author-guide.md) · [Java プラグインテンプレート](https://github.com/turboism/turboism-plugin-template) · [Python プラグインテンプレート](https://github.com/turboism/turboism-python-plugin-template) · [デモプラグイン](../../plugins/demo/README.md)
 - [リリース手順](../RELEASING.md) · [変更履歴](CHANGELOG.md)
 
 ## ライセンス

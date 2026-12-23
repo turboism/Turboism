@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations.*;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Preserves ordinary geometry while native morph writes join the existing authoring transaction. */
@@ -34,8 +35,22 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final String WARP_FORM_SET_POSITIONS = "cubism.editor-model.warp-form.set-positions";
     private static final String DRAWABLE_FORM_OPACITY = "cubism.editor-model.drawable-form.opacity";
     private static final String DRAWABLE_FORM_SET_OPACITY = "cubism.editor-model.drawable-form.set-opacity";
+    private static final String DRAWABLE_FORM_DRAW_ORDER = "cubism.editor-model.drawable-form.draw-order";
+    private static final String DRAWABLE_FORM_SET_DRAW_ORDER = "cubism.editor-model.drawable-form.set-draw-order";
+    private static final String DRAWABLE_FORM_MULTIPLY_COLOR = "cubism.editor-model.drawable-form.multiply-color";
+    private static final String DRAWABLE_FORM_SCREEN_COLOR = "cubism.editor-model.drawable-form.screen-color";
     private static final String DEFORMER_FORM_OPACITY = "cubism.editor-model.deformer-form.opacity";
     private static final String DEFORMER_FORM_SET_OPACITY = "cubism.editor-model.deformer-form.set-opacity";
+    private static final String DEFORMER_FORM_MULTIPLY_COLOR = "cubism.editor-model.deformer-form.multiply-color";
+    private static final String DEFORMER_FORM_SCREEN_COLOR = "cubism.editor-model.deformer-form.screen-color";
+    private static final String FLOAT_COLOR_RED = "cubism.editor-model.float-color.red";
+    private static final String FLOAT_COLOR_GREEN = "cubism.editor-model.float-color.green";
+    private static final String FLOAT_COLOR_BLUE = "cubism.editor-model.float-color.blue";
+    private static final String FLOAT_COLOR_ALPHA = "cubism.editor-model.float-color.alpha";
+    private static final String FLOAT_COLOR_SET_RED = "cubism.editor-model.float-color.set-red";
+    private static final String FLOAT_COLOR_SET_GREEN = "cubism.editor-model.float-color.set-green";
+    private static final String FLOAT_COLOR_SET_BLUE = "cubism.editor-model.float-color.set-blue";
+    private static final String FLOAT_COLOR_SET_ALPHA = "cubism.editor-model.float-color.set-alpha";
     private static final String ART_MESH_SOURCE_KEYFORMS = "cubism.editor-model.art-mesh-source.keyforms";
     private static final String WARP_SOURCE_KEYFORMS = "cubism.editor-model.warp-source.keyforms";
     private static final String ROTATION_SOURCE_KEYFORMS = "cubism.editor-model.rotation-source.keyforms";
@@ -49,11 +64,14 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             FORM_GUID = "cubism.editor-model.form-guid.value";
     private static final String TARGET_SET = "cubism.editor-model.parameter-controllable.morph-target-set";
     private static final String TARGETS = "cubism.editor-model.morph-target-set.morph-targets";
+    private static final String TARGET_REMOVE = "cubism.editor-model.morph-target-set.remove";
     private static final String CONSTRAINTS = "cubism.editor-model.morph-target-set.constraints";
     private static final String ENTRIES = "cubism.editor-model.morph-constraints.entries";
     private static final String KEY_GUID = "cubism.editor-model.morph-target.parameter-guid",
             KEY_VALUE = "cubism.editor-model.morph-target.key-value";
     private static final String KEY_FORM = "cubism.editor-model.morph-target.keyform-guid";
+    private static final String MORPH_TARGET_UTILS = "cubism.editor-model.morph-target-utils.instance";
+    private static final String MORPH_TARGET_CHANGE_PARAMETER = "cubism.editor-model.morph-target.change-parameter";
     private static final String PARAMETER_GUID = "cubism.editor-model.parameter-source.guid";
     private static final String MINIMUM = "cubism.editor-model.parameter-source.minimum",
             MAXIMUM = "cubism.editor-model.parameter-source.maximum";
@@ -100,7 +118,8 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             INVALID = "Invalid blend authoring input.";
     private static final String STALE = "Blend authoring source changed.",
             NATIVE_FAILURE = "Native blend operation failed.";
-    private static final float ZERO = 0f, MAX_OPACITY = 1.0f, OPACITY_TOLERANCE = 1e-5f;
+    private static final float ZERO = 0f, MAX_OPACITY = 1.0f, OPACITY_TOLERANCE = 1e-5f, COLOR_TOLERANCE = 1e-5f;
+    private static final int MIN_DRAW_ORDER = 0, MAX_DRAW_ORDER = 1000;
     private static final int MAX_KEYS = 64, MAX_POINTS = 32768, COMPONENTS = 2;
     private final VerifiedMemberResolver resolver;
     private final ParameterBindingTarget target;
@@ -314,6 +333,133 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     }
 
     @Override
+    public void deleteKey(float key) {
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            Snapshot before = read();
+            String guid = parameterGuid();
+            Key selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(guid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetFormGuid = selected.form().formGuid();
+            boolean lastKeyForParameter = before.keys().stream()
+                            .filter(k -> k.parameterGuid().equals(guid))
+                            .count()
+                    == SINGLE_ENTRY;
+            var expectedKeys = new ArrayList<>(before.keys());
+            expectedKeys.remove(selected);
+            var expectedLimits = lastKeyForParameter ? List.<WeightLimit>of() : before.weightLimits();
+            boolean formBecomesOrphan =
+                    expectedKeys.stream().noneMatch(k -> k.form().formGuid().equals(targetFormGuid));
+            write(
+                    before,
+                    () -> {
+                        Object set = call(TARGET_SET, source);
+                        Object nativeTarget = nativeMorphTarget(set, guid, targetFormGuid, key);
+                        call(TARGET_REMOVE, set, nativeTarget);
+                        removeOrphanedForms(set, Set.of(targetFormGuid));
+                        if (lastKeyForParameter && !before.weightLimits().isEmpty()) {
+                            invoke(call(CONSTRAINTS, set), REMOVE, call(PARAMETER_GUID, parameter));
+                        }
+                    },
+                    () -> read().equals(new Snapshot(before.sourceGuid(), before.base(), expectedKeys, expectedLimits))
+                            && (!formBecomesOrphan || !hasNativeForm(targetFormGuid)));
+            return null;
+        });
+    }
+
+    @Override
+    public void unbind() {
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            Snapshot before = read();
+            String guid = parameterGuid();
+            var toRemove = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(guid))
+                    .toList();
+            if (toRemove.isEmpty() && before.weightLimits().isEmpty()) return null;
+            var removedFormGuids = new HashSet<String>();
+            for (Key k : toRemove) {
+                removedFormGuids.add(k.form().formGuid());
+            }
+            var expectedKeys = before.keys().stream()
+                    .filter(k -> !k.parameterGuid().equals(guid))
+                    .toList();
+            var orphanFormGuids = new HashSet<>(removedFormGuids);
+            for (Key k : expectedKeys) {
+                orphanFormGuids.remove(k.form().formGuid());
+            }
+            write(
+                    before,
+                    () -> {
+                        Object set = call(TARGET_SET, source);
+                        var matchingTargets = new ArrayList<Object>();
+                        for (Object t : list(call(TARGETS, set))) {
+                            if (guid.equals(text(call(GUID, call(KEY_GUID, t))))) {
+                                matchingTargets.add(t);
+                            }
+                        }
+                        for (Object t : matchingTargets) {
+                            call(TARGET_REMOVE, set, t);
+                        }
+                        removeOrphanedForms(set, removedFormGuids);
+                        if (!before.weightLimits().isEmpty()) {
+                            invoke(call(CONSTRAINTS, set), REMOVE, call(PARAMETER_GUID, parameter));
+                        }
+                    },
+                    () -> read().equals(new Snapshot(before.sourceGuid(), before.base(), expectedKeys, List.of()))
+                            && orphanFormGuids.stream().noneMatch(this::hasNativeForm));
+            return null;
+        });
+    }
+
+    @Override
+    public void moveKey(float fromKey, float toKey) {
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(fromKey);
+            validateNonDefaultKey(toKey);
+            Snapshot before = read();
+            String guid = parameterGuid();
+            Key selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(guid) && k.value() == fromKey)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            if (Float.compare(fromKey, toKey) == 0) return null;
+            float snapEpsilon = number(call(EPSILON, parameter));
+            for (Key other : before.keys()) {
+                if (!other.equals(selected)
+                        && other.parameterGuid().equals(guid)
+                        && Math.abs(other.value() - toKey) <= snapEpsilon) {
+                    throw invalid("BlendShape target key " + toKey + " collides with existing key " + other.value());
+                }
+            }
+            String targetFormGuid = selected.form().formGuid();
+            var expected = new Key(selected.parameterGuid(), toKey, selected.form());
+            var desired = new ArrayList<>(before.keys());
+            desired.set(desired.indexOf(selected), expected);
+            write(
+                    before,
+                    () -> {
+                        Object set = call(TARGET_SET, source);
+                        Object nativeTarget = nativeMorphTarget(set, guid, targetFormGuid, fromKey);
+                        Object utils = resolver.readStaticField(MORPH_TARGET_UTILS);
+                        call(
+                                MORPH_TARGET_CHANGE_PARAMETER,
+                                utils,
+                                nativeTarget,
+                                call(PARAMETER_GUID, parameter),
+                                Float.valueOf(toKey));
+                    },
+                    () -> read().equals(
+                                    new Snapshot(before.sourceGuid(), before.base(), desired, before.weightLimits())));
+            return null;
+        });
+    }
+
+    @Override
     public void write(float key, Geometry geometry) {
         Objects.requireNonNull(geometry);
         EditorHostThread.dispatch(LABEL, () -> {
@@ -382,6 +528,120 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     }
 
     @Override
+    public void writeDrawOrder(float key, int drawOrder) {
+        if (target.type() != ParameterBindingTargetType.ART_MESH) {
+            throw unavailable("Draw order is only supported on ArtMesh targets: " + target.id());
+        }
+        if (drawOrder < MIN_DRAW_ORDER || drawOrder > MAX_DRAW_ORDER) {
+            throw invalid("BlendShape draw order must be between 0 and 1000: " + drawOrder);
+        }
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            Snapshot before = read();
+            Key selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetGuid = selected.form().formGuid();
+            int currentOrder = intValue(call(DRAWABLE_FORM_DRAW_ORDER, nativeForm(targetGuid)));
+            if (currentOrder == drawOrder) return null;
+            write(before, () -> call(DRAWABLE_FORM_SET_DRAW_ORDER, nativeForm(targetGuid), drawOrder), () -> {
+                int updated = intValue(call(DRAWABLE_FORM_DRAW_ORDER, nativeForm(targetGuid)));
+                return updated == drawOrder && read().equals(before);
+            });
+            return null;
+        });
+    }
+
+    @Override
+    public Map<String, Integer> formDrawOrders() {
+        if (target.type() != ParameterBindingTargetType.ART_MESH) {
+            return Map.of();
+        }
+        return EditorHostThread.dispatch(LABEL, () -> {
+            current.run();
+            EditorArtMeshMorphState.requireAuthorized(resolver);
+            var result = new LinkedHashMap<String, Integer>();
+            for (Object form : list(call(formsAlias(), source))) {
+                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
+                Object raw = call(DRAWABLE_FORM_DRAW_ORDER, form);
+                if (raw instanceof Integer order) {
+                    result.put(guid, order);
+                }
+            }
+            return Collections.unmodifiableMap(result);
+        });
+    }
+
+    @Override
+    public void writeMultiplyColor(float key, Color color) {
+        writeColor(key, Objects.requireNonNull(color, "color"), multiplyColorAlias());
+    }
+
+    @Override
+    public Map<String, Color> formMultiplyColors() {
+        return readFormColors(multiplyColorAlias());
+    }
+
+    @Override
+    public void writeScreenColor(float key, Color color) {
+        writeColor(key, Objects.requireNonNull(color, "color"), screenColorAlias());
+    }
+
+    @Override
+    public Map<String, Color> formScreenColors() {
+        return readFormColors(screenColorAlias());
+    }
+
+    private void writeColor(float key, Color color, String colorAlias) {
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            Snapshot before = read();
+            Key selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetGuid = selected.form().formGuid();
+            Object hostColor = call(colorAlias, nativeForm(targetGuid));
+            if (hostColor == null) throw unavailable("Form color is unavailable");
+            Color currentColor = readColor(hostColor);
+            if (colorsEqual(currentColor, color)) return null;
+            write(
+                    before,
+                    () -> {
+                        Object targetColor = call(colorAlias, nativeForm(targetGuid));
+                        if (targetColor == null) throw unavailable("Form color is unavailable");
+                        setHostColor(targetColor, color);
+                    },
+                    () -> {
+                        Object updatedColor = call(colorAlias, nativeForm(targetGuid));
+                        return updatedColor != null
+                                && colorsClose(readColor(updatedColor), color)
+                                && read().equals(before);
+                    });
+            return null;
+        });
+    }
+
+    private Map<String, Color> readFormColors(String colorAlias) {
+        return EditorHostThread.dispatch(LABEL, () -> {
+            current.run();
+            EditorArtMeshMorphState.requireAuthorized(resolver);
+            var result = new LinkedHashMap<String, Color>();
+            for (Object form : list(call(formsAlias(), source))) {
+                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
+                Object raw = call(colorAlias, form);
+                if (raw != null) {
+                    result.put(guid, readColor(raw));
+                }
+            }
+            return Collections.unmodifiableMap(result);
+        });
+    }
+
+    @Override
     public void setWeightLimits(List<WeightLimit> limits) {
         List<WeightLimit> input = List.copyOf(limits);
         EditorHostThread.dispatch(LABEL, () -> {
@@ -422,7 +682,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         });
     }
 
-    private void write(Snapshot before, Runnable mutation, java.util.function.BooleanSupplier applied) {
+    private void write(Snapshot before, Runnable mutation, BooleanSupplier applied) {
         var undo = new EditorArtMeshMorphUndo(
                 resolver, source, call(formsAlias(), source), call(TARGET_SET, source), current, this::refresh);
         writer.apply(EditorAuthoringWrite.of(OPERATION, LABEL)
@@ -466,8 +726,8 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         if (!Boolean.FALSE.equals(call(LOCKED, source))) {
             throw unavailable("Target is locked in hierarchy: " + target.id());
         }
-        if (call(EXTENDED, source) != null) {
-            throw unavailable("Target has extended morph set: " + target.id());
+        if (call(EXTENDED, source) != null && !ExtendedInterpolationSync.isSupported(resolver, source)) {
+            throw unavailable("Target has unsupported extended morph set: " + target.id());
         }
     }
 
@@ -511,6 +771,66 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         for (Object form : list(call(formsAlias(), source)))
             if (guid.equals(text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form))))) return form;
         throw new NoSuchElementException();
+    }
+
+    private boolean hasNativeForm(String guid) {
+        for (Object form : list(call(formsAlias(), source))) {
+            if (guid.equals(text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form))))) return true;
+        }
+        return false;
+    }
+
+    private Object nativeMorphTarget(Object set, String paramGuid, String formGuid, float key) {
+        for (Object entry : list(call(TARGETS, set))) {
+            if (paramGuid.equals(text(call(GUID, call(KEY_GUID, entry))))
+                    && formGuid.equals(text(call(FORM_GUID, call(KEY_FORM, entry))))
+                    && Float.compare(number(call(KEY_VALUE, entry)), key) == 0) {
+                return entry;
+            }
+        }
+        throw new NoSuchElementException();
+    }
+
+    private void removeOrphanedForms(Object set, Set<String> candidateFormGuids) {
+        var remainingFormGuids = new HashSet<String>();
+        for (Object remaining : list(call(TARGETS, set))) {
+            remainingFormGuids.add(text(call(FORM_GUID, call(KEY_FORM, remaining))));
+        }
+        var toRemove = new HashSet<>(candidateFormGuids);
+        toRemove.removeAll(remainingFormGuids);
+        if (!toRemove.isEmpty()) {
+            list(call(formsAlias(), source))
+                    .removeIf(form -> toRemove.contains(text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)))));
+        }
+    }
+
+    private Color readColor(Object hostColor) {
+        return new Color(
+                number(call(FLOAT_COLOR_RED, hostColor)),
+                number(call(FLOAT_COLOR_GREEN, hostColor)),
+                number(call(FLOAT_COLOR_BLUE, hostColor)),
+                number(call(FLOAT_COLOR_ALPHA, hostColor)));
+    }
+
+    private void setHostColor(Object hostColor, Color color) {
+        call(FLOAT_COLOR_SET_RED, hostColor, Float.valueOf(color.red()));
+        call(FLOAT_COLOR_SET_GREEN, hostColor, Float.valueOf(color.green()));
+        call(FLOAT_COLOR_SET_BLUE, hostColor, Float.valueOf(color.blue()));
+        call(FLOAT_COLOR_SET_ALPHA, hostColor, Float.valueOf(color.alpha()));
+    }
+
+    private static boolean colorsEqual(Color a, Color b) {
+        return Float.compare(a.red(), b.red()) == 0
+                && Float.compare(a.green(), b.green()) == 0
+                && Float.compare(a.blue(), b.blue()) == 0
+                && Float.compare(a.alpha(), b.alpha()) == 0;
+    }
+
+    private static boolean colorsClose(Color a, Color b) {
+        return Math.abs(a.red() - b.red()) <= COLOR_TOLERANCE
+                && Math.abs(a.green() - b.green()) <= COLOR_TOLERANCE
+                && Math.abs(a.blue() - b.blue()) <= COLOR_TOLERANCE
+                && Math.abs(a.alpha() - b.alpha()) <= COLOR_TOLERANCE;
     }
 
     private Form form(Object nativeForm) {
@@ -589,6 +909,22 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         return target.type() == ParameterBindingTargetType.ART_MESH
                 ? DRAWABLE_FORM_SET_OPACITY
                 : DEFORMER_FORM_SET_OPACITY;
+    }
+
+    private String multiplyColorAlias() {
+        return target.type() == ParameterBindingTargetType.ART_MESH
+                ? DRAWABLE_FORM_MULTIPLY_COLOR
+                : DEFORMER_FORM_MULTIPLY_COLOR;
+    }
+
+    private String screenColorAlias() {
+        return target.type() == ParameterBindingTargetType.ART_MESH
+                ? DRAWABLE_FORM_SCREEN_COLOR
+                : DEFORMER_FORM_SCREEN_COLOR;
+    }
+
+    private static int intValue(Object raw) {
+        return EditorAuthoringCoercions.requireInt(raw, NativeBlendShapeBridge::unavailable);
     }
 
     private void refresh() {

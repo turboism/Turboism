@@ -21,6 +21,9 @@ final class PermissionCheckedModel implements CubismModel {
     private static final String BIND_PARAMETER = "model.parameterBindings.bind";
     private static final String BLEND_SNAPSHOT_OPERATION = "model.blendShapes.snapshot";
     private static final String BLEND_BIND_OPERATION = "model.blendShapes.bind";
+    private static final String BLEND_DELETE_KEY_OPERATION = "model.blendShapes.deleteKey";
+    private static final String BLEND_UNBIND_OPERATION = "model.blendShapes.unbind";
+    private static final String BLEND_MOVE_KEY_OPERATION = "model.blendShapes.moveKey";
     private static final String BLEND_WRITE_OPERATION = "model.blendShapes.write";
     private static final String BLEND_LIMIT_OPERATION = "model.blendShapes.setWeightLimits";
 
@@ -714,6 +717,24 @@ final class PermissionCheckedModel implements CubismModel {
                     }
 
                     @Override
+                    public void deleteKey(float key) {
+                        facade.requireModelWrite(BLEND_DELETE_KEY_OPERATION);
+                        blend.deleteKey(key);
+                    }
+
+                    @Override
+                    public void unbind() {
+                        facade.requireModelWrite(BLEND_UNBIND_OPERATION);
+                        blend.unbind();
+                    }
+
+                    @Override
+                    public void moveKey(float fromKey, float toKey) {
+                        facade.requireModelWrite(BLEND_MOVE_KEY_OPERATION);
+                        blend.moveKey(fromKey, toKey);
+                    }
+
+                    @Override
                     public void write(float key, Geometry geometry) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
                         blend.write(key, geometry);
@@ -729,6 +750,42 @@ final class PermissionCheckedModel implements CubismModel {
                     public java.util.Map<String, Float> formOpacities() {
                         facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
                         return blend.formOpacities();
+                    }
+
+                    @Override
+                    public void writeDrawOrder(float key, int drawOrder) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        blend.writeDrawOrder(key, drawOrder);
+                    }
+
+                    @Override
+                    public java.util.Map<String, Integer> formDrawOrders() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.formDrawOrders();
+                    }
+
+                    @Override
+                    public void writeMultiplyColor(float key, dev.turboism.sdk.cubism.model.Color color) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        blend.writeMultiplyColor(key, color);
+                    }
+
+                    @Override
+                    public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formMultiplyColors() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.formMultiplyColors();
+                    }
+
+                    @Override
+                    public void writeScreenColor(float key, dev.turboism.sdk.cubism.model.Color color) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        blend.writeScreenColor(key, color);
+                    }
+
+                    @Override
+                    public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.formScreenColors();
                     }
 
                     @Override
@@ -1230,6 +1287,22 @@ final class PermissionCheckedModel implements CubismModel {
                                 Objects.requireNonNull(name, "name"),
                                 Objects.requireNonNull(drawableA, "drawableA"),
                                 Objects.requireNonNull(drawableB, "drawableB")));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Glue create(
+                    final String name,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId drawableA,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId drawableB,
+                    final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings) {
+                facade.requireModelWrite("model.glues.create");
+                return new PermissionCheckedGlue(
+                        facade,
+                        values.create(
+                                Objects.requireNonNull(name, "name"),
+                                Objects.requireNonNull(drawableA, "drawableA"),
+                                Objects.requireNonNull(drawableB, "drawableB"),
+                                Objects.requireNonNull(vertexBindings, "vertexBindings")));
             }
 
             @Override

@@ -91,6 +91,14 @@ IMAGE_MEASUREMENT = {
     "uploadBytes": "not-measured",
 }
 LATENCY_FIELDS = ("samples", "p50UpperBoundNanos", "p95UpperBoundNanos", "p99UpperBoundNanos")
+STARTUP_TIMELINE_FIELDS = (
+    "metricId",
+    "preRuntimeMs",
+    "hostObservedMs",
+    "loadingWindowClosedMs",
+    "complete",
+)
+STARTUP_METRIC_ID = "host-startup-time"
 
 MIN_CAPTURE_MS = 5_000   # documented capture duration range (5-120 s)
 MAX_CAPTURE_MS = 120_000
@@ -267,7 +275,8 @@ def validate_report(path, scenario, run_properties):
     if report.get("format") != REPORT_FORMAT:
         fail(f"probe report format {report.get('format')!r} is not {REPORT_FORMAT!r}")
     images = scenario == "images"
-    expected_schema = 2 if images else 1
+    startup = scenario == "startup"
+    expected_schema = 3 if startup else (2 if images else 1)
     if type(report.get("schemaVersion")) is not int or report["schemaVersion"] != expected_schema:
         fail(f"probe report schemaVersion must be the integer {expected_schema}")
     if images and report.get("measurement") != IMAGE_MEASUREMENT:
@@ -345,6 +354,34 @@ def validate_report(path, scenario, run_properties):
         for name in P0_METRICS:
             if metrics[name]["calls"] == 0:
                 fail(f"camera scenario recorded zero calls for P0 metric {name}; capture is empty")
+    if startup:
+        validate_startup_timeline(report)
+
+
+def validate_startup_timeline(report):
+    timeline = report.get("startupTimeline")
+    if not isinstance(timeline, dict) or set(timeline.keys()) != set(STARTUP_TIMELINE_FIELDS):
+        fail(f"probe report startupTimeline must have exactly fields {STARTUP_TIMELINE_FIELDS}")
+    if timeline.get("metricId") != STARTUP_METRIC_ID:
+        fail(f"startupTimeline.metricId must be {STARTUP_METRIC_ID!r}, got {timeline.get('metricId')!r}")
+    if timeline.get("complete") is not True:
+        fail(f"startupTimeline.complete must be true, got {timeline.get('complete')!r}")
+    pre_runtime = timeline.get("preRuntimeMs")
+    host_observed = timeline.get("hostObservedMs")
+    loading_closed = timeline.get("loadingWindowClosedMs")
+    require_positive_int(pre_runtime, "startupTimeline.preRuntimeMs")
+    require_positive_int(host_observed, "startupTimeline.hostObservedMs")
+    require_positive_int(loading_closed, "startupTimeline.loadingWindowClosedMs")
+    if pre_runtime > host_observed:
+        fail(
+            f"startupTimeline.preRuntimeMs={pre_runtime} exceeds "
+            f"hostObservedMs={host_observed}"
+        )
+    if host_observed > loading_closed:
+        fail(
+            f"startupTimeline.hostObservedMs={host_observed} exceeds "
+            f"loadingWindowClosedMs={loading_closed}"
+        )
 
 
 def validate_latency(metric, name):
@@ -368,8 +405,8 @@ def validate_latency(metric, name):
 def verify(arguments):
     if arguments.variant not in ("on", "off"):
         fail("--variant must be on or off")
-    if arguments.scenario not in ("camera", "edit", "images"):
-        fail("--scenario must be camera, edit or images")
+    if arguments.scenario not in ("camera", "edit", "images", "startup"):
+        fail("--scenario must be camera, edit, images or startup")
     if not isinstance(arguments.run_id, str) or not RUN_ID.match(arguments.run_id):
         fail(f"--run-id must match {RUN_ID.pattern}, got {arguments.run_id!r}")
     if not arguments.run_properties:
@@ -606,7 +643,7 @@ def main():
     parser.add_argument("--diagnostics", required=True)
     parser.add_argument("--rollback-manifest", required=True)
     parser.add_argument("--run-properties", required=True)
-    parser.add_argument("--scenario", choices=("camera", "edit", "images"), required=True)
+    parser.add_argument("--scenario", choices=("camera", "edit", "images", "startup"), required=True)
     parser.add_argument("--self-test", action="store_true")
     arguments = parser.parse_args()
     if arguments.self_test:

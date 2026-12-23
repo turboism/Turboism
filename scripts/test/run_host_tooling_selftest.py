@@ -20,6 +20,7 @@ PATTERNS = (
     "test_host_task_processes.py",
     "test_axiomatic_design_matrix.py",
     "test_generate_python_sdk.py",
+    "test_python_worker_sandbox.py",
     "test_run_host_tooling_selftest.py",
 )
 SHELL_TESTS = (

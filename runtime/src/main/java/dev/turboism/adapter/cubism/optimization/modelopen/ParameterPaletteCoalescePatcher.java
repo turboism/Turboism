@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.ATHROW;
 import static org.objectweb.asm.Opcodes.DUP2;
+import static org.objectweb.asm.Opcodes.F_NEW;
 import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.ILOAD;
@@ -40,6 +41,7 @@ final class ParameterPaletteCoalescePatcher {
 
     private static final String BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/modelopen/ParameterPaletteCoalesceBridge";
+    private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final String UPDATE_PARAM_NAME = "updateParameter";
     private static final String UPDATE_PARAM_DESC = "(Z)V";
     private static final String DOC_LOAD_NAME = OptimizationHostNames.DOC_LOAD_NAME2;
@@ -167,18 +169,38 @@ final class ParameterPaletteCoalescePatcher {
                 }
                 patched[0] = true;
                 return new MethodVisitor(ASM9, mv) {
+                    private final Label tryStart = new Label();
+                    private final Label tryEnd = new Label();
+                    private final Label catchHandler = new Label();
+                    private boolean codeVisited;
+
                     @Override
                     public void visitCode() {
                         super.visitCode();
+                        codeVisited = true;
                         super.visitMethodInsn(INVOKESTATIC, BRIDGE_OWNER, "beginDocumentLoad", "()V", false);
+                        super.visitLabel(tryStart);
                     }
 
                     @Override
                     public void visitInsn(final int opcode) {
-                        if (opcode == RETURN || opcode == ATHROW) {
+                        if (opcode == RETURN) {
                             super.visitMethodInsn(INVOKESTATIC, BRIDGE_OWNER, "endDocumentLoad", "()V", false);
                         }
                         super.visitInsn(opcode);
+                    }
+
+                    @Override
+                    public void visitMaxs(final int maxStack, final int maxLocals) {
+                        if (codeVisited) {
+                            super.visitLabel(tryEnd);
+                            super.visitLabel(catchHandler);
+                            super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                            super.visitMethodInsn(INVOKESTATIC, BRIDGE_OWNER, "endDocumentLoad", "()V", false);
+                            super.visitInsn(ATHROW);
+                            super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+                        }
+                        super.visitMaxs(maxStack, maxLocals);
                     }
                 };
             }

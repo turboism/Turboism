@@ -32,4 +32,11 @@ interface VerifiedHookInstaller extends AutoCloseable {
      *     a post-check fails
      */
     void install() throws Exception;
+
+    /**
+     * Optionally binds runtime-owned services once {@code KernelRuntime} has started.
+     *
+     * @param environment the runtime-ready hook environment
+     */
+    default void bind(final HookEnvironment environment) {}
 }

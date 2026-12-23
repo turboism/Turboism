@@ -21,7 +21,6 @@
       "cubism.editor-model.art-mesh.parameter-interpolation.read",
       "cubism.editor-model.art-mesh.parameter-interpolation.write",
       "cubism.editor-model.art-mesh.write",
-      "cubism.editor-model.auto-face.write",
       "cubism.editor-model.clip-mask.write",
       "cubism.editor-model.default-keyform-lock.read",
       "cubism.editor-model.default-keyform-lock.write",
@@ -65,8 +64,8 @@
       "cubism.editor-model.edit.session.get-is-edit-approval",
       "cubism.editor-model.edit.session.notify-undo-cancel",
       "cubism.editor-model.glue-inspector.write",
-      "cubism.editor-model.moc-export.display-info",
       "cubism.editor-model.moc-export.read",
+      "cubism.editor-model.moc-export.display-info",
       "cubism.editor-model.model-instance.read",
       "cubism.editor-model.model-name.write",
       "cubism.editor-model.model-profile.read",
@@ -123,7 +122,10 @@
       "cubism.texture-atlas.dialog-injection",
       "cubism.texture-atlas.layout.write",
       "cubism.texture-atlas.native-layout-invocation",
-      "ui.object-context-menu.contribute"
+      "ui.object-context-menu.contribute",
+      "cubism.editor-model.glue.parameter-bindings.write",
+      "cubism.editor-model.glue-weights.write",
+      "cubism.editor-model.auto-face.write"
     ],
     "evidenceType": "JAR_METADATA",
     "owner": "runtime-editor-model-adapter",
@@ -482,6 +484,12 @@
       "cubism.editor-model.moc-export.display-info": [
         "structure"
       ],
+      "cubism.editor-model.glue-weights.write": [
+        "declaredGeneration"
+      ],
+      "cubism.editor-model.glue.parameter-bindings.write": [
+        "declaredGeneration"
+      ],
       "cubism.editor-model.auto-face.write": [
         "declaredGeneration"
       ]
@@ -507,8 +515,6 @@
         "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
-        "cubism.editor-model.art-path-inspector.write",
-        "cubism.editor-model.auto-face.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.auto-yure.write",
         "cubism.editor-model.clip-mask.write",
@@ -554,8 +560,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
-        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.moc-export.read",
+        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -590,8 +596,6 @@
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
         "cubism.editor-model.render.read",
-        "cubism.editor-model.rotate-3d.read",
-        "cubism.editor-model.rotate-3d.write",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
@@ -615,7 +619,13 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
+        "cubism.editor-model.auto-face.write",
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.rotate-3d.write"
       ]
     },
     {
@@ -637,8 +647,6 @@
         "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
-        "cubism.editor-model.art-path-inspector.write",
-        "cubism.editor-model.auto-face.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.auto-yure.write",
         "cubism.editor-model.clip-mask.write",
@@ -684,8 +692,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
-        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.moc-export.read",
+        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -720,8 +728,6 @@
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
         "cubism.editor-model.render.read",
-        "cubism.editor-model.rotate-3d.read",
-        "cubism.editor-model.rotate-3d.write",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
@@ -746,7 +752,13 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
+        "cubism.editor-model.auto-face.write",
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.rotate-3d.write"
       ]
     },
     {
@@ -770,8 +782,6 @@
         "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
-        "cubism.editor-model.art-path-inspector.write",
-        "cubism.editor-model.auto-face.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.auto-yure.write",
         "cubism.editor-model.clip-mask.write",
@@ -817,8 +827,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
-        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.moc-export.read",
+        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -835,8 +845,6 @@
         "cubism.editor-model.parameter-bindings.read",
         "cubism.editor-model.parameter-bindings.transfer",
         "cubism.editor-model.parameter-combined.write",
-        "cubism.editor-model.parameter-controller.read",
-        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
         "cubism.editor-model.parameter-structure.write",
@@ -855,8 +863,6 @@
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
         "cubism.editor-model.render.read",
-        "cubism.editor-model.rotate-3d.read",
-        "cubism.editor-model.rotate-3d.write",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
@@ -882,7 +888,15 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
+        "cubism.editor-model.auto-face.write",
+        "cubism.editor-model.parameter-controller.read",
+        "cubism.editor-model.parameter-controller.write",
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.rotate-3d.write"
       ]
     },
     {
@@ -891,7 +905,6 @@
       "value": [
         "cubism.editor-history.move",
         "cubism.editor-history.read",
-        "cubism.editor-history.semantic-read",
         "cubism.editor-model.animation-eval",
         "cubism.editor-model.animation-playback",
         "cubism.editor-model.animation-scene-edit",
@@ -899,15 +912,9 @@
         "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
         "cubism.editor-model.art-mesh-clip-mask.read",
-        "cubism.editor-model.art-mesh.evaluated-read",
         "cubism.editor-model.art-mesh.inspector-write",
-        "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
-        "cubism.editor-model.art-mesh.parameter-interpolation.read",
-        "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
-        "cubism.editor-model.art-path-inspector.write",
-        "cubism.editor-model.auto-face.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.auto-yure.write",
         "cubism.editor-model.clip-mask.write",
@@ -953,8 +960,6 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
-        "cubism.editor-model.moc-export.display-info",
-        "cubism.editor-model.moc-export.read",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -971,40 +976,26 @@
         "cubism.editor-model.parameter-bindings.read",
         "cubism.editor-model.parameter-bindings.transfer",
         "cubism.editor-model.parameter-combined.write",
-        "cubism.editor-model.parameter-controller.read",
-        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
         "cubism.editor-model.parameter-structure.write",
         "cubism.editor-model.part-basic-settings.read",
         "cubism.editor-model.part-basic-settings.write",
-        "cubism.editor-model.part-inspector.id-write",
         "cubism.editor-model.part-inspector.write",
         "cubism.editor-model.part-name.read",
         "cubism.editor-model.part-name.write",
-        "cubism.editor-model.part-opacity.read",
         "cubism.editor-model.part-opacity.write",
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
         "cubism.editor-model.physics.write",
-        "cubism.editor-model.psd.raw-image.export",
-        "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
-        "cubism.editor-model.render.read",
-        "cubism.editor-model.rotate-3d.read",
-        "cubism.editor-model.rotate-3d.write",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
-        "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
-        "cubism.editor-model.target-version.read",
-        "cubism.editor-model.target-version.write",
-        "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
-        "cubism.editor-model.texture.register-bind",
         "cubism.editor-model.texture.write",
         "cubism.editor-model.undo.revert",
         "cubism.editor-model.warp-deformer.parameter-bindings.write",
@@ -1013,14 +1004,39 @@
         "cubism.editor-model.write",
         "cubism.integration.edit-api-bridge.dispatch",
         "cubism.integration.external-app-settings.edit-toggle",
-        "cubism.mesh-tool.session",
-        "cubism.modeling-tool.selection-brush",
+        "cubism.editor-model.part-inspector.id-write",
+        "cubism.editor-model.part-opacity.read",
+        "cubism.editor-history.semantic-read",
         "cubism.texture-atlas.auto-layout-hook",
         "cubism.texture-atlas.data-model-hook",
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.editor-model.psd.raw-image.export",
+        "cubism.editor-model.psd.raw-image.replace",
+        "cubism.mesh-tool.session",
+        "cubism.modeling-tool.selection-brush",
+        "cubism.editor-model.art-mesh.evaluated-read",
+        "cubism.editor-model.art-mesh.morph-authoring",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
+        "cubism.editor-model.art-mesh.parameter-interpolation.write",
+        "cubism.editor-model.moc-export.read",
+        "cubism.editor-model.moc-export.display-info",
+        "cubism.editor-model.render.read",
+        "cubism.editor-model.source-triangulation.read",
+        "cubism.editor-model.texture.register-bind",
+        "cubism.editor-model.texture-pixels.read",
+        "cubism.editor-model.target-version.read",
+        "cubism.editor-model.target-version.write",
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
+        "cubism.editor-model.auto-face.write",
+        "cubism.editor-model.parameter-controller.read",
+        "cubism.editor-model.parameter-controller.write",
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.rotate-3d.write"
       ]
     },
     {
@@ -1044,8 +1060,6 @@
         "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
-        "cubism.editor-model.art-path-inspector.write",
-        "cubism.editor-model.auto-face.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.auto-yure.write",
         "cubism.editor-model.clip-mask.write",
@@ -1091,8 +1105,8 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
-        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.moc-export.read",
+        "cubism.editor-model.moc-export.display-info",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -1109,8 +1123,6 @@
         "cubism.editor-model.parameter-bindings.read",
         "cubism.editor-model.parameter-bindings.transfer",
         "cubism.editor-model.parameter-combined.write",
-        "cubism.editor-model.parameter-controller.read",
-        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
         "cubism.editor-model.parameter-structure.write",
@@ -1131,16 +1143,11 @@
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
         "cubism.editor-model.render.read",
-        "cubism.editor-model.rotate-3d.read",
-        "cubism.editor-model.rotate-3d.write",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
-        "cubism.editor-model.target-version.read",
-        "cubism.editor-model.target-version.write",
-        "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
         "cubism.editor-model.texture.write",
@@ -1158,7 +1165,18 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.editor-model.texture-pixels.read",
+        "cubism.editor-model.target-version.read",
+        "cubism.editor-model.target-version.write",
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
+        "cubism.editor-model.auto-face.write",
+        "cubism.editor-model.parameter-controller.read",
+        "cubism.editor-model.parameter-controller.write",
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.rotate-3d.write"
       ]
     },
     {
@@ -1182,8 +1200,6 @@
         "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
-        "cubism.editor-model.art-path-inspector.write",
-        "cubism.editor-model.auto-face.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.auto-yure.write",
         "cubism.editor-model.clip-mask.write",
@@ -1247,8 +1263,6 @@
         "cubism.editor-model.parameter-bindings.read",
         "cubism.editor-model.parameter-bindings.transfer",
         "cubism.editor-model.parameter-combined.write",
-        "cubism.editor-model.parameter-controller.read",
-        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
         "cubism.editor-model.parameter-structure.write",
@@ -1269,15 +1283,11 @@
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
         "cubism.editor-model.render.read",
-        "cubism.editor-model.rotate-3d.read",
-        "cubism.editor-model.rotate-3d.write",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
-        "cubism.editor-model.target-version.read",
-        "cubism.editor-model.target-version.write",
         "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
@@ -1296,7 +1306,17 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.editor-model.target-version.read",
+        "cubism.editor-model.target-version.write",
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.glue.parameter-bindings.write",
+        "cubism.editor-model.glue-weights.write",
+        "cubism.editor-model.auto-face.write",
+        "cubism.editor-model.parameter-controller.read",
+        "cubism.editor-model.parameter-controller.write",
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.rotate-3d.write"
       ]
     },
     {
@@ -1674,6 +1694,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.auto-face.write": [
@@ -2055,6 +2081,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.auto-face.write": [
@@ -2446,6 +2478,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.auto-face.write": [
@@ -2849,6 +2887,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue-weights.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.glue.parameter-bindings.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.auto-face.write": [
@@ -54879,6 +54923,310 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.glue-source.weights",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getWeights",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_weights"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_weights"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_weights"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.set-weights",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "setWeights",
+        "descriptor": "([F)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_set_weights"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_weights"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_set_weights"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.bind-vertex-uids",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getBindVertexUids",
+        "descriptor": "()[J",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_bind_vertex_uids"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_bind_vertex_uids"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_bind_vertex_uids"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.set-bind-vertex-uids",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "setBindVertexUids",
+        "descriptor": "([J)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_set_bind_vertex_uids"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_bind_vertex_uids"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_set_bind_vertex_uids"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.cached-bind-vertex-indices",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getCached_bindVertexIndices",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_cached_bind_vertex_indices"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_cached_bind_vertex_indices"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_cached_bind_vertex_indices"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.set-updated",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "setUpdated",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_set_updated"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_set_updated"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_set_updated"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editable-mesh.points",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberName": "getPoints",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.editable_mesh_points"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.editable_mesh_points"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.editable_mesh_points"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editable-mesh-point.uid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics3d/editableMesh/MPoint2",
+        "memberName": "getPointUid",
+        "descriptor": "()J",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.editable_mesh_point_uid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.editable_mesh_point_uid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.editable_mesh_point_uid"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.rotate-3d-extension.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension",
@@ -59422,15 +59770,23 @@
         1406,
         1407,
         1408,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1409,
+        1410,
+        1411,
+        1412,
+        1413,
+        1414,
+        1415,
+        1416,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -60622,15 +60978,23 @@
         1406,
         1407,
         1408,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1409,
+        1410,
+        1411,
+        1412,
+        1413,
+        1414,
+        1415,
+        1416,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -61823,15 +62187,23 @@
         1406,
         1407,
         1408,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1409,
+        1410,
+        1411,
+        1412,
+        1413,
+        1414,
+        1415,
+        1416,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -63024,15 +63396,23 @@
         1406,
         1407,
         1408,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1409,
+        1410,
+        1411,
+        1412,
+        1413,
+        1414,
+        1415,
+        1416,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -64318,15 +64698,23 @@
         1449,
         1450,
         1451,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1452,
+        1453,
+        1454,
+        1455,
+        1456,
+        1457,
+        1458,
+        1459,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -65612,15 +66000,23 @@
         1449,
         1450,
         1451,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1452,
+        1453,
+        1454,
+        1455,
+        1456,
+        1457,
+        1458,
+        1459,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -66913,15 +67309,23 @@
         1449,
         1450,
         1451,
-        1483,
-        1485,
-        1487,
-        1488,
-        1489,
+        1452,
+        1453,
+        1454,
+        1455,
+        1456,
+        1457,
+        1458,
+        1459,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -68249,15 +68653,23 @@
         1479,
         1480,
         1481,
+        1482,
         1483,
+        1484,
         1485,
+        1486,
         1487,
         1488,
         1489,
         1491,
         1493,
         1495,
-        1497
+        1496,
+        1497,
+        1499,
+        1501,
+        1503,
+        1505
       ]
     },
     {
@@ -69585,15 +69997,23 @@
         1479,
         1480,
         1481,
+        1482,
+        1483,
         1484,
+        1485,
         1486,
         1487,
         1488,
-        1490,
+        1489,
         1492,
         1494,
+        1495,
         1496,
-        1498
+        1498,
+        1500,
+        1502,
+        1504,
+        1506
       ]
     },
     {
@@ -70948,15 +71368,23 @@
         1479,
         1480,
         1481,
+        1482,
+        1483,
         1484,
+        1485,
         1486,
         1487,
         1488,
-        1490,
+        1489,
         1492,
         1494,
+        1495,
         1496,
-        1498
+        1498,
+        1500,
+        1502,
+        1504,
+        1506
       ]
     },
     {
@@ -72320,15 +72748,23 @@
         1479,
         1480,
         1481,
+        1482,
+        1483,
         1484,
+        1485,
         1486,
         1487,
         1488,
-        1490,
+        1489,
         1492,
         1494,
+        1495,
         1496,
-        1498
+        1498,
+        1500,
+        1502,
+        1504,
+        1506
       ]
     },
     {
@@ -73692,15 +74128,23 @@
         1479,
         1480,
         1481,
+        1482,
+        1483,
         1484,
+        1485,
         1486,
         1487,
         1488,
-        1490,
+        1489,
         1492,
         1494,
+        1495,
         1496,
-        1498
+        1498,
+        1500,
+        1502,
+        1504,
+        1506
       ]
     },
     {
@@ -75063,16 +75507,24 @@
         1478,
         1479,
         1480,
+        1481,
         1482,
+        1483,
         1484,
+        1485,
         1486,
         1487,
         1488,
         1490,
         1492,
         1494,
+        1495,
         1496,
-        1498
+        1498,
+        1500,
+        1502,
+        1504,
+        1506
       ]
     },
     {
@@ -76435,16 +76887,24 @@
         1478,
         1479,
         1480,
+        1481,
         1482,
+        1483,
         1484,
+        1485,
         1486,
         1487,
         1488,
         1490,
         1492,
         1494,
+        1495,
         1496,
-        1498
+        1498,
+        1500,
+        1502,
+        1504,
+        1506
       ]
     }
   ],
