@@ -53,11 +53,14 @@ exec bash "$runner" \
   --fixture-host "$fixture_src" \
   --fixture-sha256 "$fixture_sha256" \
   --require-fixture-unchanged \
+  --focus-editor-window \
+  --jvm-option '-Dturboism.validation.exitOnComplete=true' \
   --ready-marker 'History seed validation probe initialized' \
   --ready-marker 'Plugin load complete' \
   --result-file 'data/dev.turboism.validation.history-seed/history-seed.jsonl' \
   --result-pass-line '{"type":"summary","status":"PASS"}' \
   --result-fail-line '{"type":"summary","status":"FAIL"}' \
+  --failure-marker 'HISTORY_SEED_VALIDATION_RESULT status=FAIL' \
   --ready-timeout 300 \
   --result-timeout 600 \
   --exit-timeout 300 \

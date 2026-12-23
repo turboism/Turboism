@@ -12,6 +12,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -33,8 +35,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * Verifies the batched export artifact writer and its host loop rewrite.
@@ -133,6 +137,17 @@ final class ExportDiskWritePatcherTest {
     }
 
     @Test
+    void discardDropsPendingArtifactsWithoutWriting(@TempDir final Path root) {
+        final File discarded = new File(root.toFile(), "discarded.bin");
+        ExportDiskWriterSupport.enqueue(new Object(), discarded, new byte[] {9, 8, 7});
+        ExportDiskWriterSupport.discard();
+        ExportDiskWriterSupport.flush();
+
+        assertFalse(discarded.exists(), "Discarded artifact must not be written by a subsequent flush");
+        ExportDiskWriterSupport.discard();
+    }
+
+    @Test
     void parallelEligibilityFollowsTheThresholdContract() {
         assertFalse(
                 ExportDiskWriterSupport.isParallelEligible(1, 64L * 1024L * 1024L), "One artifact is never batched");
@@ -162,6 +177,9 @@ final class ExportDiskWritePatcherTest {
             assertEquals(0, countByteSinkCalls(patched), version + " byte sink call survived the patch");
             assertEquals(1, countHelperCalls(patched, "enqueue"), version + " expected one batched enqueue");
             assertEquals(1, countHelperCalls(patched, "flush"), version + " expected one batch flush");
+            assertTrue(
+                    countHelperCalls(patched, "discard") >= 2,
+                    version + " expected discard on both return and exception cleanup paths");
             assertNull(ExportDiskWritePatcher.patch(EXPORT_LOOP_CLASS, patched), version + " patch was not idempotent");
 
             final Path outFile = tempDir.resolve(version).resolve(EXPORT_LOOP_CLASS + CLASS_SUFFIX);
@@ -183,6 +201,179 @@ final class ExportDiskWritePatcherTest {
         assertNull(
                 ExportDiskWritePatcher.patch(EXPORT_LOOP_CLASS, buildExporterLoopStub()),
                 "A loop without a byte sink and its exit label must stay untouched");
+    }
+
+    @Test
+    void patchedSyntheticExporterClearsPendingArtifactsOnExceptionAndEarlyReturn(@TempDir final Path tempDir)
+            throws Exception {
+        final byte[] raw = buildSyntheticExporterClass();
+        assertEquals(1, countByteSinkCalls(raw), "Synthetic host loop must carry one byte sink");
+
+        final byte[] patched = ExportDiskWritePatcher.patch(EXPORT_LOOP_CLASS, raw);
+        assertNotNull(patched, "Synthetic exporter class must match ExportDiskWritePatcher");
+        assertEquals(0, countByteSinkCalls(patched), "Byte sink call must be replaced");
+        assertEquals(1, countHelperCalls(patched, "enqueue"), "Expected one enqueue call");
+        assertEquals(1, countHelperCalls(patched, "flush"), "Expected one flush call");
+        assertEquals(
+                3,
+                countHelperCalls(patched, "discard"),
+                "Expected discard before normal return, early host-catch return, and catch-all rethrow");
+        assertNull(ExportDiskWritePatcher.patch(EXPORT_LOOP_CLASS, patched), "Patch must be idempotent");
+
+        verifySyntheticClassUnderStrictVerifyAll(tempDir, patched);
+
+        final SyntheticExporterLoader loader =
+                new SyntheticExporterLoader(patched, ExportDiskWritePatcherTest.class.getClassLoader());
+        final Class<?> argClass = loader.loadClass("com.live2d.util.a.a");
+        final Class<?> exporterClass = loader.loadClass(EXPORT_LOOP_CLASS.replace('/', '.'));
+        final Object exporter = exporterClass.getDeclaredConstructor().newInstance();
+        final Method exportMethod = exporterClass.getDeclaredMethod("a", argClass);
+
+        try {
+            // 1. Mid-loop uncaught exception after enqueue must discard pending entries.
+            final File staleOnThrow = tempDir.resolve("stale-on-throw.bin").toFile();
+            SyntheticExportHooks.configure(List.of(
+                    new SyntheticStep(staleOnThrow, new byte[] {1, 2, 3}, SyntheticFailureMode.UNCAUGHT_EXCEPTION)));
+            final InvocationTargetException thrown =
+                    assertThrows(InvocationTargetException.class, () -> exportMethod.invoke(exporter, (Object) null));
+            assertTrue(
+                    thrown.getCause() instanceof IllegalStateException,
+                    "Uncaught mid-loop exception must propagate unchanged");
+            assertFalse(staleOnThrow.exists(), "Stale artifact from throwing export must not be written");
+
+            // A subsequent normal export on the same thread must write only its own artifact.
+            final File freshAfterThrow =
+                    tempDir.resolve("fresh-after-throw.bin").toFile();
+            SyntheticExportHooks.configure(
+                    List.of(new SyntheticStep(freshAfterThrow, new byte[] {4, 5}, SyntheticFailureMode.NONE)));
+            exportMethod.invoke(exporter, (Object) null);
+            assertArrayEquals(new byte[] {4, 5}, Files.readAllBytes(freshAfterThrow.toPath()));
+            assertFalse(
+                    staleOnThrow.exists(),
+                    "Subsequent export on the same thread must not flush stale artifacts from a throwing export");
+
+            // 2. Host catch block with early return must not be shadowed and must also discard pending entries.
+            final File staleOnEarlyReturn =
+                    tempDir.resolve("stale-on-early-return.bin").toFile();
+            SyntheticExportHooks.configure(List.of(new SyntheticStep(
+                    staleOnEarlyReturn, new byte[] {6, 7, 8}, SyntheticFailureMode.HOST_CAUGHT_EARLY_RETURN)));
+            exportMethod.invoke(exporter, (Object) null);
+            assertEquals(1, SyntheticExportHooks.hostCatchCount(), "Host catch block must not be shadowed");
+            assertFalse(staleOnEarlyReturn.exists(), "Stale artifact from early-returning export must not be written");
+
+            final File freshAfterEarlyReturn =
+                    tempDir.resolve("fresh-after-early-return.bin").toFile();
+            SyntheticExportHooks.configure(
+                    List.of(new SyntheticStep(freshAfterEarlyReturn, new byte[] {9}, SyntheticFailureMode.NONE)));
+            exportMethod.invoke(exporter, (Object) null);
+            assertArrayEquals(new byte[] {9}, Files.readAllBytes(freshAfterEarlyReturn.toPath()));
+            assertFalse(
+                    staleOnEarlyReturn.exists(),
+                    "Subsequent export on the same thread must not flush stale artifacts from an early-returning export");
+            assertEquals(0, SyntheticExportHooks.rawSinkCalls(), "Patched exporter must never call the host byte sink");
+        } finally {
+            SyntheticExportHooks.clear();
+            ExportDiskWriterSupport.discard();
+        }
+    }
+
+    private static byte[] buildSyntheticExporterClass() {
+        final String hooksInternal = Type.getInternalName(SyntheticExportHooks.class);
+        final String sinkInternal = Type.getInternalName(SyntheticByteSink.class);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, EXPORT_LOOP_CLASS, null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "a", "(Lcom/live2d/util/a/a;)V", null, null);
+        mv.visitCode();
+        final Label tryStart = new Label();
+        final Label tryEnd = new Label();
+        final Label hostCatch = new Label();
+        final Label loopHead = new Label();
+        final Label loopExit = new Label();
+        mv.visitTryCatchBlock(tryStart, tryEnd, hostCatch, "java/lang/IllegalArgumentException");
+
+        mv.visitLabel(tryStart);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "produceItems", "()Ljava/util/List;", false);
+        mv.visitVarInsn(Opcodes.ASTORE, 2);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "byteSink", "()L" + sinkInternal + ";", false);
+        mv.visitVarInsn(Opcodes.ASTORE, 3);
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitVarInsn(Opcodes.ISTORE, 4);
+
+        mv.visitLabel(loopHead);
+        mv.visitVarInsn(Opcodes.ILOAD, 4);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "size", "()I", true);
+        mv.visitJumpInsn(Opcodes.IF_ICMPGE, loopExit);
+
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitVarInsn(Opcodes.ILOAD, 4);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "get", "(I)Ljava/lang/Object;", true);
+        mv.visitVarInsn(Opcodes.ASTORE, 5);
+
+        mv.visitVarInsn(Opcodes.ALOAD, 3);
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC, hooksInternal, "targetOf", "(Ljava/lang/Object;)Ljava/io/File;", false);
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "bytesOf", "(Ljava/lang/Object;)[B", false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, sinkInternal, "a", BYTE_SINK_DESC, false);
+
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "afterStep", "(Ljava/lang/Object;)V", false);
+
+        mv.visitIincInsn(4, 1);
+        mv.visitJumpInsn(Opcodes.GOTO, loopHead);
+
+        mv.visitLabel(loopExit);
+        mv.visitLabel(tryEnd);
+        mv.visitInsn(Opcodes.RETURN);
+
+        mv.visitLabel(hostCatch);
+        mv.visitVarInsn(Opcodes.ASTORE, 2);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "recordHostCatch", "()V", false);
+        mv.visitInsn(Opcodes.RETURN);
+
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static void verifySyntheticClassUnderStrictVerifyAll(final Path tempDir, final byte[] patched)
+            throws Exception {
+        final Path classFile = tempDir.resolve("synthetic-verify").resolve(EXPORT_LOOP_CLASS + CLASS_SUFFIX);
+        Files.createDirectories(classFile.getParent());
+        Files.write(classFile, patched);
+
+        final String javaExe =
+                Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        final String classpath = System.getProperty("java.class.path");
+        final Process process = new ProcessBuilder(
+                        javaExe,
+                        "-Xverify:all",
+                        "-cp",
+                        classpath,
+                        SyntheticChildVerifier.class.getName(),
+                        classFile.toString())
+                .redirectErrorStream(true)
+                .start();
+
+        final String output;
+        try (InputStream stream = process.getInputStream()) {
+            output = new String(stream.readAllBytes());
+        }
+        assertTrue(process.waitFor(VERIFY_TIMEOUT_SECONDS, TimeUnit.SECONDS), "Synthetic verifier timed out");
+        assertEquals(0, process.exitValue(), "Synthetic bytecode verification failed:\n" + output);
     }
 
     private static byte[] buildExporterLoopStub() {
@@ -490,6 +681,164 @@ final class ExportDiskWritePatcherTest {
             } finally {
                 hostJar.close();
             }
+        }
+    }
+
+    /** Loads a patched synthetic exporter under {@code -Xverify:all}. */
+    public static final class SyntheticChildVerifier {
+        private SyntheticChildVerifier() {}
+
+        /**
+         * Loads and links the patched synthetic exporter class under strict JVM verification.
+         *
+         * @param args path to the patched class file
+         * @throws Exception if verification fails
+         */
+        public static void main(final String[] args) throws Exception {
+            final byte[] patched = Files.readAllBytes(Path.of(args[0]));
+            final SyntheticExporterLoader loader =
+                    new SyntheticExporterLoader(patched, SyntheticChildVerifier.class.getClassLoader());
+            final Class<?> defined = Class.forName(EXPORT_LOOP_CLASS.replace('/', '.'), true, loader);
+            defined.getDeclaredMethods();
+        }
+    }
+
+    private static final class SyntheticExporterLoader extends ClassLoader {
+        private final byte[] exporterBytes;
+
+        SyntheticExporterLoader(final byte[] exporterBytes, final ClassLoader parent) {
+            super(parent);
+            this.exporterBytes = exporterBytes;
+        }
+
+        @Override
+        protected Class<?> findClass(final String name) throws ClassNotFoundException {
+            if (EXPORT_LOOP_CLASS.replace('/', '.').equals(name)) {
+                return defineClass(name, exporterBytes, 0, exporterBytes.length);
+            }
+            if ("com.live2d.util.a.a".equals(name)) {
+                final ClassWriter cw = new ClassWriter(0);
+                cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/util/a/a", null, "java/lang/Object", null);
+                cw.visitEnd();
+                final byte[] stub = cw.toByteArray();
+                return defineClass(name, stub, 0, stub.length);
+            }
+            return super.findClass(name);
+        }
+    }
+
+    private enum SyntheticFailureMode {
+        NONE,
+        UNCAUGHT_EXCEPTION,
+        HOST_CAUGHT_EARLY_RETURN
+    }
+
+    private record SyntheticStep(File target, byte[] bytes, SyntheticFailureMode failureMode) {}
+
+    /** Synthetic byte sink whose {@code a(File, byte[])} call is rewritten by {@link ExportDiskWritePatcher}. */
+    public static final class SyntheticByteSink {
+        private int calls;
+
+        /**
+         * Records an unexpected unpatched byte-sink invocation.
+         *
+         * @param target destination file
+         * @param bytes payload bytes
+         */
+        public void a(final File target, final byte[] bytes) {
+            calls++;
+        }
+
+        int calls() {
+            return calls;
+        }
+    }
+
+    /** Thread-local hooks invoked by the synthetic exporter class during tests. */
+    public static final class SyntheticExportHooks {
+        private static final ThreadLocal<List<SyntheticStep>> STEPS = new ThreadLocal<>();
+        private static final ThreadLocal<SyntheticByteSink> SINK = new ThreadLocal<>();
+        private static final ThreadLocal<Integer> HOST_CATCHES = ThreadLocal.withInitial(() -> 0);
+
+        private SyntheticExportHooks() {}
+
+        static void configure(final List<SyntheticStep> steps) {
+            STEPS.set(steps);
+            SINK.set(new SyntheticByteSink());
+            HOST_CATCHES.set(0);
+        }
+
+        static void clear() {
+            STEPS.remove();
+            SINK.remove();
+            HOST_CATCHES.remove();
+        }
+
+        static int hostCatchCount() {
+            return HOST_CATCHES.get();
+        }
+
+        static int rawSinkCalls() {
+            final SyntheticByteSink sink = SINK.get();
+            return sink == null ? 0 : sink.calls();
+        }
+
+        /**
+         * Returns the configured synthetic export steps.
+         *
+         * @return list of steps for the synthetic export loop
+         */
+        public static List<SyntheticStep> produceItems() {
+            return STEPS.get();
+        }
+
+        /**
+         * Returns the synthetic byte sink for the current export run.
+         *
+         * @return synthetic byte sink instance
+         */
+        public static SyntheticByteSink byteSink() {
+            return SINK.get();
+        }
+
+        /**
+         * Extracts the target file from a synthetic step.
+         *
+         * @param item synthetic step
+         * @return target file
+         */
+        public static File targetOf(final Object item) {
+            return ((SyntheticStep) item).target();
+        }
+
+        /**
+         * Extracts the payload bytes from a synthetic step.
+         *
+         * @param item synthetic step
+         * @return payload bytes
+         */
+        public static byte[] bytesOf(final Object item) {
+            return ((SyntheticStep) item).bytes();
+        }
+
+        /**
+         * Runs the configured post-enqueue failure mode for a synthetic step.
+         *
+         * @param item synthetic step
+         */
+        public static void afterStep(final Object item) {
+            final SyntheticStep step = (SyntheticStep) item;
+            if (step.failureMode() == SyntheticFailureMode.UNCAUGHT_EXCEPTION) {
+                throw new IllegalStateException("Simulated mid-loop failure");
+            }
+            if (step.failureMode() == SyntheticFailureMode.HOST_CAUGHT_EARLY_RETURN) {
+                throw new IllegalArgumentException("Simulated host-caught failure");
+            }
+        }
+
+        /** Records that the synthetic host catch block executed. */
+        public static void recordHostCatch() {
+            HOST_CATCHES.set(HOST_CATCHES.get() + 1);
         }
     }
 }

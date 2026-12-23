@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -30,9 +31,10 @@ import java.util.function.Supplier;
  *
  * <p>The woven bytes stay loader-neutral: {@code rendering/e|d.a(AGRenderer, a, CRect)}
  * reports its pass through {@link ClipMaskDeduplicationBridge} before the mask clear,
- * runs the {@code Function<Object, Runnable>} slot in {@link #CLEAR_PROPERTY} right
- * before {@code glClear}, and runs the returned restore action right after it. All
- * host objects stay inside this bridge.</p>
+ * runs the {@code Function<Object, Consumer<Boolean>>} slot in {@link #CLEAR_PROPERTY} right
+ * before {@code glClear}, and runs the returned restore action right after it with
+ * {@code Boolean.TRUE} on normal return or {@code Boolean.FALSE} if {@code glClear} throws.
+ * All host objects stay inside this bridge.</p>
  *
  * <p>Camera zoom and pan change the projection every frame, so this bridge keeps its
  * cost off the per-drawable path: host members are resolved once into
@@ -54,9 +56,10 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     public static final String ENABLE_PROPERTY = "turboism.optimization.clipMaskScissorClear";
 
     /**
-     * Slot for the {@code Function<Object, Runnable>} bracketing the mask {@code glClear}:
+     * Slot for the {@code Function<Object, Consumer<Boolean>>} bracketing the mask {@code glClear}:
      * the argument is the host render context, the result is the restore action to run
-     * after the clear, or {@code null} when nothing was changed and nothing is owed.
+     * after the clear with {@code Boolean.TRUE} on normal return or {@code Boolean.FALSE} when
+     * {@code glClear} throws, or {@code null} when nothing was changed and nothing is owed.
      */
     public static final String CLEAR_PROPERTY = "turboism.clip-mask-scissor.clear";
 
@@ -123,8 +126,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private final LongAdder baselinePixels = new LongAdder();
     private final LongAdder failures = new LongAdder();
 
-    private final Function<Object, Runnable> clearConsult = this::beforeClear;
-    private final Runnable afterClearAction = this::afterClear;
+    private final Function<Object, Consumer<Boolean>> clearConsult = this::beforeClear;
+    private final Consumer<Boolean> afterClearAction = this::afterClear;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
 
     private final PendingClear pending = new PendingClear();
@@ -377,7 +380,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
      * @return the restore action to run right after the clear, or {@code null} when the clear
      *     must stay untouched
      */
-    private Runnable beforeClear(final Object context) {
+    private Consumer<Boolean> beforeClear(final Object context) {
         if (!active.get()) return null;
         if (!enabled) {
             abortPending();
@@ -450,7 +453,11 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (!applyScissor(gl)) invalidatePending();
     }
 
-    private void afterClear() {
+    private void afterClear(final Boolean succeeded) {
+        if (!Boolean.TRUE.equals(succeeded)) {
+            abortPending();
+            return;
+        }
         if (!pendingActive) return;
         pendingActive = false;
         try {
@@ -675,7 +682,9 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
 
     private void restoreScissor() throws Throwable {
         if (!pending.scissorChanged) return;
+        pending.scissorChanged = false;
         final Object gl = pending.gl;
+        if (gl == null) return;
         if (pending.previousScissorEnabled) {
             glEnable.invokeExact(gl, GL_SCISSOR_TEST);
             if (pending.previousBox[2] >= 0 && pending.previousBox[3] >= 0) {
@@ -729,10 +738,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private void abortPending() {
         if (!pendingActive) return;
         pendingActive = false;
-        final boolean changed = pending.scissorChanged;
-        pending.scissorChanged = false;
         dropDirty(pending);
-        if (!changed) return;
+        if (!pending.scissorChanged) return;
         try {
             restoreScissor();
         } catch (Throwable failure) {

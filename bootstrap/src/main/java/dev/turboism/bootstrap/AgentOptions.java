@@ -71,7 +71,11 @@ record AgentOptions(
     private static final String SCENARIO_CAMERA = "camera";
     private static final String SCENARIO_EDIT = "edit";
     private static final String SCENARIO_IMAGES = "images";
-    private static final Set<String> ALLOWED_SCENARIOS = Set.of(SCENARIO_CAMERA, SCENARIO_EDIT, SCENARIO_IMAGES);
+    private static final String SCENARIO_MEMORY = "memory";
+    private static final String SCENARIO_WORKFLOWS = "workflows";
+    private static final String SCENARIO_STARTUP = "startup";
+    private static final Set<String> ALLOWED_SCENARIOS = Set.of(
+            SCENARIO_CAMERA, SCENARIO_EDIT, SCENARIO_IMAGES, SCENARIO_MEMORY, SCENARIO_WORKFLOWS, SCENARIO_STARTUP);
     private static final String UNBOUND_RUN_ID = "unbound";
     private static final String HOME_SYSTEM_PROPERTY = "turboism.home";
     private static final String DEFAULT_HOME_DIR_NAME = "turboism-preview";
@@ -194,7 +198,8 @@ record AgentOptions(
         performanceProbeOutput = Objects.requireNonNull(performanceProbeOutput, "performanceProbeOutput");
         performanceProbeScenario = Objects.requireNonNull(performanceProbeScenario, "performanceProbeScenario");
         if (!ALLOWED_SCENARIOS.contains(performanceProbeScenario)) {
-            throw new IllegalArgumentException("performanceProbeScenario must be camera, edit or images");
+            throw new IllegalArgumentException(
+                    "performanceProbeScenario must be camera, edit, images, memory, workflows or startup");
         }
         if (performanceProbeCapture && !performanceProbeInstall) {
             throw new IllegalArgumentException("performanceProbeCapture requires performanceProbeInstall=true");

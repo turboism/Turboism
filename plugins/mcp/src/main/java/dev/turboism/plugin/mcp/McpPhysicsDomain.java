@@ -187,7 +187,7 @@ final class McpPhysicsDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "physics_read",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Reads active model physics gravity, wind, FPS, pendulum groups, "
@@ -200,12 +200,12 @@ final class McpPhysicsDomain {
                         McpExecutionAffinity.UI_THREAD,
                         true,
                         McpVersionSupport.exact(
-                                "cubism.editor-model.physics.read",
+                                "cubism.editor-model.physics.write",
                                 versions,
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "physics_apply",
                                         McpOperationEffect.UNDOABLE_WRITE,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                         versions,
                                         "Upserts, replaces, deletes, duplicates, reorders, enables, separates, "

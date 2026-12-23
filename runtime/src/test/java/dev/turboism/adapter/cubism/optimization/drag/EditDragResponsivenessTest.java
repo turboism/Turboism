@@ -19,6 +19,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.PaintEvent;
 import java.awt.image.BufferedImage;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -26,6 +27,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.AfterEach;
@@ -666,6 +669,99 @@ final class EditDragResponsivenessTest {
         }
     }
 
+    @Test
+    void deformerSelectorReleasesClosedModelGraphAndPrunesCacheWhilePreservingActiveHits() throws Exception {
+        bridge.close();
+        final SyntheticSelectorHost host535 = new SyntheticSelectorHost(true, true);
+        final DeformerSelectorAccelerator accelerator = DeformerSelectorAccelerator.tryCreate(host535);
+        try (EditDragResponsivenessBridge v535Bridge =
+                new EditDragResponsivenessBridge(host, () -> queue, nowNanos::get, () -> true, accelerator)) {
+            v535Bridge.install(true);
+
+            // 1. Active model: transient empty selection and reselection hit cache without rebuilding.
+            final Object activeModelSrc = host535.newModelSource();
+            final Object activeDef = host535.newDeformer("G_ACTIVE", "ROOT", "ActiveDef", "D_ACTIVE", null);
+            final Object activeFactory = host535.newFactory(
+                    activeModelSrc, new ArrayList<>(List.of(activeDef)), "G_ACTIVE", true, true, false);
+            assertTrue(v535Bridge.shouldDeferDeformerSelector(activeFactory));
+            assertEquals(1, host535.setModelCalls(activeFactory));
+            assertEquals(1L, v535Bridge.snapshot().get("deformerSelectorRebuilt"));
+            assertEquals(1, accelerator.cachedFactoryCount());
+            assertEquals(" ActiveDef", host535.selectedLabel(activeFactory));
+
+            final List<Object> savedValues = host535.detachValues(activeFactory);
+            assertTrue(v535Bridge.shouldDeferDeformerSelector(activeFactory));
+            assertEquals(1, host535.setModelCalls(activeFactory));
+            assertEquals(1, accelerator.cachedFactoryCount());
+
+            host535.restoreValues(activeFactory, savedValues);
+            assertTrue(v535Bridge.shouldDeferDeformerSelector(activeFactory));
+            assertEquals(1, host535.setModelCalls(activeFactory));
+            assertEquals(1L, v535Bridge.snapshot().get("deformerSelectorRebuilt"));
+            assertEquals(" ActiveDef", host535.selectedLabel(activeFactory));
+
+            // 2. If host drops a combo item reference while installedModel matches, rebuild cleanly.
+            final WeakReference<Object> droppedItemRef = host535.dropComboItemAt(activeFactory, 1);
+            assertTrue(
+                    awaitGc(() -> droppedItemRef.get() == null),
+                    "Expected dropped DeformerComboBoxItem to be garbage-collected");
+            assertTrue(v535Bridge.shouldDeferDeformerSelector(activeFactory));
+            assertEquals(2, host535.setModelCalls(activeFactory));
+            assertEquals(2L, v535Bridge.snapshot().get("deformerSelectorRebuilt"));
+            assertEquals(" ActiveDef", host535.selectedLabel(activeFactory));
+
+            // 3. Closed model: CModelSource and ACDeformerSource become GC-collectible and stale entry is pruned.
+            final ClosedModelProbe closedProbe = populateAndCloseModel(host535, v535Bridge, accelerator);
+            assertTrue(
+                    awaitGc(() -> closedProbe.modelSourceRef().get() == null),
+                    "Expected closed CModelSource to be garbage-collectible");
+            assertTrue(
+                    awaitGc(() -> closedProbe.deformerSourceRef().get() == null),
+                    "Expected closed ACDeformerSource to be garbage-collectible");
+
+            assertTrue(v535Bridge.shouldDeferDeformerSelector(closedProbe.factory()));
+            assertEquals(1, accelerator.cachedFactoryCount());
+
+            // Active factory cache entry remains intact and still hits without rebuilding.
+            assertTrue(v535Bridge.shouldDeferDeformerSelector(activeFactory));
+            assertEquals(2, host535.setModelCalls(activeFactory));
+        }
+    }
+
+    private record ClosedModelProbe(
+            Object factory, WeakReference<Object> modelSourceRef, WeakReference<Object> deformerSourceRef) {}
+
+    private static ClosedModelProbe populateAndCloseModel(
+            final SyntheticSelectorHost host535,
+            final EditDragResponsivenessBridge v535Bridge,
+            final DeformerSelectorAccelerator accelerator)
+            throws Exception {
+        final Object closedModelSrc = host535.newModelSource();
+        final Object closedDef = host535.newDeformer("G_CLOSED", "ROOT", "ClosedDef", "D_CLOSED", null);
+        final Object closedDefSrc = host535.deformerSource(closedDef);
+        final Object closedFactory =
+                host535.newFactory(closedModelSrc, new ArrayList<>(List.of(closedDef)), "G_CLOSED", true, true, false);
+        assertTrue(v535Bridge.shouldDeferDeformerSelector(closedFactory));
+        assertEquals(1, host535.setModelCalls(closedFactory));
+        assertEquals(2, accelerator.cachedFactoryCount());
+
+        final WeakReference<Object> modelSrcRef = new WeakReference<>(closedModelSrc);
+        final WeakReference<Object> deformerSrcRef = new WeakReference<>(closedDefSrc);
+        host535.clearForModelClose(closedFactory);
+        return new ClosedModelProbe(closedFactory, modelSrcRef, deformerSrcRef);
+    }
+
+    private static boolean awaitGc(final BooleanSupplier condition) throws InterruptedException {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            System.gc();
+            Thread.sleep(20L);
+        }
+        return condition.getAsBoolean();
+    }
+
     private static MouseEvent dragEvent(
             final Component source, final int x, final int y, final int modifiersEx, final int button) {
         return new MouseEvent(
@@ -1031,6 +1127,50 @@ final class EditDragResponsivenessTest {
             while (values.size() > 1) {
                 values.remove(values.size() - 1);
             }
+        }
+
+        Object deformerSource(final Object deformer) throws Exception {
+            return deformer.getClass().getField("defSource").get(deformer);
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Object> detachValues(final Object factory) throws Exception {
+            final List<Object> values =
+                    (List<Object>) factory.getClass().getField("values").get(factory);
+            final List<Object> snapshot = new ArrayList<>(values);
+            values.clear();
+            return snapshot;
+        }
+
+        @SuppressWarnings("unchecked")
+        void restoreValues(final Object factory, final List<Object> snapshot) throws Exception {
+            final List<Object> values =
+                    (List<Object>) factory.getClass().getField("values").get(factory);
+            values.clear();
+            values.addAll(snapshot);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        void clearForModelClose(final Object factory) throws Exception {
+            final List<Object> values =
+                    (List<Object>) factory.getClass().getField("values").get(factory);
+            values.clear();
+            final JComboBox jc = combo(factory);
+            jc.setModel(new DefaultComboBoxModel<>());
+            if (jc.getEditor() != null) {
+                jc.getEditor().setItem("");
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        WeakReference<Object> dropComboItemAt(final Object factory, final int index) throws Exception {
+            final JComboBox<?> jc = combo(factory);
+            final Object model = jc.getModel();
+            final List<Object> items =
+                    (List<Object>) model.getClass().getField("items").get(model);
+            final Object dropped = items.set(index, null);
+            jc.setSelectedItem(items.get(0));
+            return new WeakReference<>(dropped);
         }
 
         JComboBox<?> combo(final Object factory) throws Exception {

@@ -109,6 +109,7 @@ public final class WindowsMeshEditValidationProbe implements CubismPlugin {
             passed = true;
         } catch (Exception failure) {
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            context.logger().error("Mesh edit validation failed mode=" + mode, failure);
             report.add("error=" + safe(failureDescription(failure)));
             cleanupAfterFailure(report);
         }

@@ -6,6 +6,8 @@ import dev.turboism.automesh.host.AutoMeshTargetResolver;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.selector.MeshToolSessionSelectorContract;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
@@ -91,8 +93,11 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
         if (entries.isEmpty()) {
             return Optional.of(List.of());
         }
-        final Drawables drawables = modelAccess.active().drawables();
+        final CubismModel active = modelAccess.active();
+        final Drawables drawables = active.drawables();
         final List<Drawable> all = drawables.all();
+        // One target has nothing to share a raster with, so its observation is not worth a read.
+        final boolean sharesTextures = entries.size() > 1;
         final List<AutoMeshResolvedTarget> resolved = new ArrayList<>(entries.size());
         for (final Object entry : entries) {
             final Object source = sourceOf(funnel, entry);
@@ -102,7 +107,12 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
                 return Optional.empty();
             }
             resolved.add(new AutoMeshResolvedTarget(
-                    funnel, match, source, editableMeshOf(funnel, entry, source), completePack));
+                    funnel,
+                    match,
+                    source,
+                    editableMeshOf(funnel, entry, source),
+                    completePack,
+                    sharesTextures ? textureInputOf(active, match) : Optional.empty()));
         }
         return Optional.of(List.copyOf(resolved));
     }
@@ -149,6 +159,27 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
                 return firstEditableMesh(source);
             default:
                 return null;
+        }
+    }
+
+    /**
+     * Observes the authored texture input of one target.
+     *
+     * <p>The observation only feeds the dispatch's one-per-resource raster read, so a host that
+     * cannot report it answers empty and the target pays its own read. It never fails the
+     * resolution: the Editor still places the mesh, just without sharing a raster with its
+     * neighbours.</p>
+     *
+     * @param active the model the projection already reads
+     * @param drawable the SDK view of the target ArtMesh
+     * @return the observed texture input, or empty when the host exposed none
+     */
+    private static Optional<ArtMeshTextureInput> textureInputOf(final CubismModel active, final Drawable drawable) {
+        try {
+            return active.textures().textureInput(drawable.id());
+        } catch (RuntimeException | LinkageError unavailable) {
+            FatalErrors.rethrowIfFatal(unavailable);
+            return Optional.empty();
         }
     }
 

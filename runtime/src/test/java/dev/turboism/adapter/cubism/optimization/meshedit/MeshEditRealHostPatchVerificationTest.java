@@ -383,6 +383,114 @@ final class MeshEditRealHostPatchVerificationTest {
         }
     }
 
+    @Test
+    void patchedGEditableMesh2InvalidatesOnSetEdgeUpdatedInitByIndicesAndAddEdgeExceptions(@TempDir final Path tempDir)
+            throws Exception {
+        final List<Path> jars = discoverAllTwentyOneJars();
+        Assumptions.assumeTrue(
+                jars.size() == EXPECTED_TOTAL_JARS,
+                "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
+
+        final Path jarPath = jars.get(jars.size() - 1);
+        final Path patchedDir = tempDir.resolve("patched-edge-ver");
+        Files.createDirectories(patchedDir);
+
+        final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+        try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
+            final byte[] original = jar.getInputStream(
+                            jar.getJarEntry(MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL + CLASS_SUFFIX))
+                    .readAllBytes();
+            final byte[] patched =
+                    transformer.transform(null, MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL, null, null, original);
+            assertNotNull(patched);
+            final Path out = patchedDir.resolve(MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL + CLASS_SUFFIX);
+            Files.createDirectories(out.getParent());
+            Files.write(out, patched);
+        }
+
+        try (PatchedJarLoader optLoader =
+                new PatchedJarLoader(jarPath, patchedDir, getClass().getClassLoader())) {
+            final Class<?> meshCls =
+                    Class.forName("com.live2d.graphics3d.editableMesh.GEditableMesh2", true, optLoader);
+            final Class<?> ptType =
+                    Class.forName("com.live2d.graphics3d.editableMesh.MPoint2$PointType", true, optLoader);
+            final Class<?> edgeType =
+                    Class.forName("com.live2d.graphics3d.editableMesh.MEdge$EdgeType", true, optLoader);
+            final Class<?> coordTypeCls = Class.forName("com.live2d.doc.CoordType", true, optLoader);
+            final Object normalPt = enumConstant(ptType, "NORMAL");
+            final Object normalEdge = enumConstant(edgeType, "NORMAL");
+            final Object autoEdge = enumConstant(edgeType, "AUTO_TRIANGULATION");
+            final Object coordCompanion = coordTypeCls.getField("Companion").get(null);
+            final Object canvasCoord = coordCompanion.getClass().getMethod("c").invoke(coordCompanion);
+
+            final Method addPoint = meshCls.getMethod("addPoint", float.class, float.class, ptType, long.class);
+            final Method addEdge =
+                    meshCls.getMethod("addEdge", int.class, int.class, edgeType, boolean.class, boolean.class);
+            final Method getEdgeIndex = meshCls.getMethod("getEdgeIndex", int.class, int.class);
+            final Method setEdgeUpdated = meshCls.getMethod("setEdgeUpdated");
+            final Method initByIndices = meshCls.getMethod("initByIndices", float[].class, int[].class, coordTypeCls);
+            final Method checkExisting =
+                    meshCls.getDeclaredMethod("chechExistingEdge_exe", int.class, int.class, boolean.class);
+            checkExisting.setAccessible(true);
+
+            final Object mesh = meshCls.getConstructor().newInstance();
+            addPoint.invoke(mesh, 0.0f, 0.0f, normalPt, 1L);
+            addPoint.invoke(mesh, 1.0f, 0.0f, normalPt, 2L);
+            addPoint.invoke(mesh, 1.0f, 1.0f, normalPt, 3L);
+            addPoint.invoke(mesh, 0.0f, 1.0f, normalPt, 4L);
+            addEdge.invoke(mesh, 0, 1, normalEdge, false, false);
+            addEdge.invoke(mesh, 1, 2, normalEdge, false, false);
+            addEdge.invoke(mesh, 2, 3, normalEdge, false, false);
+
+            EditableMeshTopologyOptimizer.resetBuildCountForTest();
+            assertEquals(0, (int) getEdgeIndex.invoke(mesh, 0, 1));
+            assertEquals(0, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+            // 1. Direct setEdgeUpdated() outside addEdge must invalidate the topology cache.
+            setEdgeUpdated.invoke(mesh);
+            assertEquals(0, (int) getEdgeIndex.invoke(mesh, 0, 1));
+            assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+            // 2. Exception thrown inside addEdge (null EdgeType) must pop scope so subsequent setEdgeUpdated
+            // invalidates.
+            boolean threw = false;
+            try {
+                addEdge.invoke(mesh, 0, 3, null, false, false);
+            } catch (final java.lang.reflect.InvocationTargetException expected) {
+                threw = expected.getCause() instanceof NullPointerException;
+            }
+            assertTrue(threw, "Expected NullPointerException from addEdge with null EdgeType");
+            setEdgeUpdated.invoke(mesh);
+            assertEquals(0, (int) getEdgeIndex.invoke(mesh, 0, 1));
+            assertEquals(2, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+            // 3. initByIndices must invalidate the cached topology on return and reflect the new edges.
+            final float[] triPos = new float[] {0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 2.0f};
+            final int[] triIdx = new int[] {0, 1, 2};
+            initByIndices.invoke(mesh, triPos, triIdx, canvasCoord);
+            final int buildsAfterInit = EditableMeshTopologyOptimizer.fullBuildCountForTest();
+            assertTrue((int) getEdgeIndex.invoke(mesh, 0, 2) >= 0);
+            assertEquals(-1, (int) getEdgeIndex.invoke(mesh, 2, 3));
+            assertEquals(buildsAfterInit + 1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+            // 4. Edge replacement + setEdgeUpdated must be visible to chechExistingEdge_exe.
+            @SuppressWarnings("unchecked")
+            final List<Object> edges =
+                    (List<Object>) meshCls.getMethod("getEdges").invoke(mesh);
+            final Object firstEdge = edges.get(0);
+            final int u = (int) firstEdge.getClass().getMethod("getIndex1").invoke(firstEdge);
+            final int v = (int) firstEdge.getClass().getMethod("getIndex2").invoke(firstEdge);
+            final Object autoReplacement = firstEdge
+                    .getClass()
+                    .getConstructor(int.class, int.class, edgeType)
+                    .newInstance(u, v, autoEdge);
+            edges.set(0, autoReplacement);
+            setEdgeUpdated.invoke(mesh);
+            assertNull(checkExisting.invoke(mesh, u, v, true));
+            assertEquals(0, checkExisting.invoke(mesh, u, v, false));
+        }
+    }
+
     private static List<Integer> runTenThousandEdgeIncrementalLoop(final ClassLoader loader, final boolean exerciseAll)
             throws Exception {
         final Class<?> meshCls = Class.forName("com.live2d.graphics3d.editableMesh.GEditableMesh2", true, loader);

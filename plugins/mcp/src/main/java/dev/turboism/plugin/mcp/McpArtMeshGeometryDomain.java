@@ -186,7 +186,7 @@ final class McpArtMeshGeometryDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "inspect_artmesh_texture",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Reads one ArtMesh texture raster, exact pixel-to-canvas affines, and simplified alpha contours."))),
@@ -205,7 +205,7 @@ final class McpArtMeshGeometryDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "inspect_artmesh_silhouette",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Extracts an isolated Crop-UV silhouette PNG, optional full-body locating thumbnail, and intrinsic geometric statistics for declarative meshing."))),
@@ -243,7 +243,7 @@ final class McpArtMeshGeometryDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "replace_artmesh_geometry",
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Replaces an existing ArtMesh's vertex positions, UVs, and triangle topology in one Undo step."))),

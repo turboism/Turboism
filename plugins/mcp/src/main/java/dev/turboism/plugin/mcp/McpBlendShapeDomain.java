@@ -61,7 +61,7 @@ final class McpBlendShapeDomain {
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "blend_shape_read",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Reads bound BlendShape targets, opacities, and base geometry."))),

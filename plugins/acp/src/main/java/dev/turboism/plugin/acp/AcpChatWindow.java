@@ -1559,8 +1559,9 @@ final class AcpChatWindow implements AcpChatController.View {
         agentFrame.setMinimumSize(new Dimension(900, 640));
         agentFrame.setPreferredSize(new Dimension(1040, 720));
         final JPanel content = agentContent();
-        titleBar.install(agentFrame, content, sessionHeaderPanel, sessionTitleLabel);
-        agentFrame.setContentPane(AcpWindowShadow.install(agentFrame, content));
+        final AcpWindowShadow shell = AcpWindowShadow.install(agentFrame, content);
+        agentFrame.setContentPane(shell);
+        titleBar.install(agentFrame, content, shell, sessionHeaderPanel, sessionTitleLabel);
         agentFrame.pack();
         agentFrame.setLocationByPlatform(true);
         settingsFrame.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);

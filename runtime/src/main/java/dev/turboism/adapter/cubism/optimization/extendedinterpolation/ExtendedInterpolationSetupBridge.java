@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -72,7 +73,8 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
     private static final String GUID_OWNER = "com/live2d/type/Guid";
     private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String ROOT_DEFORMER_FIELD = "ROOT";
+    private static final String DEFORMER_GUID_COMPANION_OWNER = OptimizationHostNames.DEFORMER_GUID_COMPANION_OWNER;
+    private static final String COMPANION_FIELD = "Companion";
     private static final String FORM_OWNER = "com/live2d/cubism/doc/model/ACForm";
     private static final String KEYFORM_GRID_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
     private static final String KEYFORM_BINDING_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
@@ -92,7 +94,9 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private final Class<?> controllableSourceType;
     private final Class<?> formType;
     private final HostHandles.HostField linearTypeField;
-    private final HostHandles.HostField rootDeformerGuidField;
+    private final MethodHandle deformerGuidCompanionGetter;
+    private final MethodHandle deformerGuidRootAccessor;
+    private volatile Object cachedRootDeformerGuid;
     private final MethodHandle updateInterpolatedForms;
     private final MethodHandle isExtendedInterpolationEnabled;
     private final MethodHandle getOwner;
@@ -150,14 +154,18 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         // Defer static host reads: Cubism caches translated labels during host class initialization,
         // which runs before Environment Settings applies the UI language during bootstrap binding.
         linearTypeField = HostHandles.field(extTypeClass, LINEAR_ENUM_NAME);
-        HostHandles.HostField rootField = null;
-        try {
-            final Class<?> deformerGuidType = HostHandles.load(loader, DEFORMER_GUID_OWNER);
-            rootField = HostHandles.field(deformerGuidType, ROOT_DEFORMER_FIELD);
-        } catch (ReflectiveOperationException ignored) {
-            // Minimal synthetic test loaders may omit CDeformerGuid and use null for root targets.
-        }
-        rootDeformerGuidField = rootField;
+        final Class<?> deformerGuidType = HostHandles.load(loader, DEFORMER_GUID_OWNER);
+        final Class<?> deformerGuidCompanionType = HostHandles.load(loader, DEFORMER_GUID_COMPANION_OWNER);
+        deformerGuidCompanionGetter = HostHandles.getter(
+                deformerGuidType,
+                COMPANION_FIELD,
+                "L" + DEFORMER_GUID_COMPANION_OWNER + ";",
+                MethodType.methodType(Object.class));
+        deformerGuidRootAccessor = HostHandles.virtual(
+                deformerGuidCompanionType,
+                OptimizationHostNames.GUID_ROOT_ACCESSOR,
+                "()L" + DEFORMER_GUID_OWNER + ";",
+                MethodType.methodType(Object.class, Object.class));
 
         final Method update = extensionType.getMethod("updateInterpolatedForms", boolean.class);
         updateInterpolatedForms =
@@ -404,11 +412,28 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
     }
 
+    private Object resolveRootDeformerGuid() throws Throwable {
+        Object root = cachedRootDeformerGuid;
+        if (root != null) {
+            return root;
+        }
+        final Object companion = (Object) deformerGuidCompanionGetter.invokeExact();
+        if (companion == null) {
+            return null;
+        }
+        root = (Object) deformerGuidRootAccessor.invokeExact(companion);
+        if (root != null) {
+            cachedRootDeformerGuid = root;
+        }
+        return root;
+    }
+
     private boolean isRootDeformerGuid(final Object targetDeformerGuid) throws Throwable {
         if (targetDeformerGuid == null) {
             return true;
         }
-        return rootDeformerGuidField != null && Objects.equals(targetDeformerGuid, rootDeformerGuidField.get(null));
+        final Object root = resolveRootDeformerGuid();
+        return root != null && Objects.equals(targetDeformerGuid, root);
     }
 
     private AncestorFingerprint computeAncestorFingerprint(final Object owner) throws Throwable {

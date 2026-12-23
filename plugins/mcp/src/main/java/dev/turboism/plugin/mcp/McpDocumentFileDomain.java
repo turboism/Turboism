@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.*;
 import java.util.concurrent.CancellationException;
@@ -13,10 +15,30 @@ final class McpDocumentFileDomain {
     static final String OPEN = "turboism.documents.open";
     static final String IMPORT_PSD = "turboism.documents.import_psd";
     static final String RESULT = "turboism.documents.file_result";
+    static final String CSV_IMPORT_MODEL_IDS = "turboism.documents.csv_import_model_ids";
+    static final String CSV_IMPORT_PARAMETERS = "turboism.documents.csv_import_parameters";
+    static final String CSV_EXPORT_MODEL_IDS = "turboism.documents.csv_export_model_ids";
+    static final String CSV_EXPORT_PARAMETERS = "turboism.documents.csv_export_parameters";
+    static final String IMPORT_SCENE_FROM_ANIMATION = "turboism.documents.import_scene_from_animation";
+    static final String EXPORT_AS_TEMPLATE = "turboism.documents.export_as_template";
+    static final String EXPORT_EMBEDDED_MODEL = "turboism.documents.export_embedded_model";
+    static final String EXPORT_MOTION = "turboism.documents.export_motion";
+    static final String EXPORT_PHYSICS_SETTINGS = "turboism.documents.export_physics_settings";
+    static final String APPLY_MODELING_TEMPLATE = "turboism.documents.apply_modeling_template";
+    static final String REPLACE_MODEL = "turboism.documents.replace_model";
+    static final String REPLACE_MODEL_RESOURCE = "turboism.documents.replace_model_resource";
     static final int MAX_OPERATIONS = 128;
-    private static final Set<String> OPEN_EXTENSIONS = Set.of("cmo3", "psd");
+
+    private static final String PROVIDER_CAPABILITY = "cubism.editor-ui.top-menu";
+    private static final Set<String> OPEN_EXTENSIONS = Set.of("cmo3", "psd", "can3");
     private static final Set<String> PSD_EXTENSIONS = Set.of("psd");
-    private static final Set<String> SAVE_AS_EXTENSIONS = Set.of("cmo3");
+    private static final Set<String> SAVE_AS_EXTENSIONS = Set.of("cmo3", "can3");
+    private static final Set<String> CSV_EXTENSIONS = Set.of("csv");
+    private static final Set<String> CAN3_EXTENSIONS = Set.of("can3");
+    private static final Set<String> CMO3_EXTENSIONS = Set.of("cmo3");
+    private static final Set<String> MOC3_EXTENSIONS = Set.of("moc3");
+    private static final Set<String> JSON_EXTENSIONS = Set.of("json");
+
     private final EditorCommandService commands;
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
@@ -46,22 +68,20 @@ final class McpDocumentFileDomain {
     }
 
     McpToolCatalog tools() {
-        var saveAs = McpRegisteredTool.typed(
-                McpDocumentFileSchemas.definition(SAVE_AS),
-                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                execution,
-                this::rawSave);
-        saveAs = saveAs.withPublicHandler(this::save);
+        var saveAs = fileTool(
+                SAVE_AS,
+                EditorFileCommand.SAVE_AS,
+                SAVE_AS_EXTENSIONS,
+                "authorized_save_as",
+                "Typed WRITE grant Save As for modeling (.cmo3) or animation (.can3) documents; no persistence/reopen proof.");
         var saveInPlace = McpRegisteredTool.typed(
-                McpDocumentFileSchemas.definition(SAVE),
-                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                execution,
-                this::rawSaveInPlace);
-        saveInPlace = saveInPlace.withPublicHandler(this::saveInPlace);
+                        McpDocumentFileSchemas.definition(SAVE),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        execution,
+                        this::rawSaveInPlace)
+                .withPublicHandler(this::saveInPlace);
         var result = McpRegisteredTool.typed(
                 McpDocumentFileSchemas.definition(RESULT),
                 McpOperationEffect.READ,
@@ -69,46 +89,146 @@ final class McpDocumentFileDomain {
                 true,
                 execution,
                 this::result);
-        var open = McpRegisteredTool.typed(
-                McpDocumentFileSchemas.definition(OPEN),
-                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                McpVersionSupport.forFileCommand(
-                        "cubism.editor-ui.top-menu",
-                        EditorFileCommand.OPEN,
-                        "authorized_cmo3_open",
-                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        "Typed READ grant dispatch; no close/reopen, fresh document, or file-content identity proof."),
-                execution,
-                args -> rawOpen(args));
-        open = open.withPublicHandler(args -> save(args, EditorFileCommand.OPEN, OPEN_EXTENSIONS));
-        var importPsd = McpRegisteredTool.typed(
-                McpDocumentFileSchemas.definition(IMPORT_PSD),
-                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                McpVersionSupport.forFileCommand(
-                        "cubism.editor-ui.top-menu",
-                        EditorFileCommand.OPEN,
-                        "authorized_psd_import",
-                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        "Typed READ grant PSD-to-model import without blocking modal dialogs."),
-                execution,
-                args -> rawOpen(args, PSD_EXTENSIONS));
-        importPsd = importPsd.withPublicHandler(args -> save(args, EditorFileCommand.OPEN, PSD_EXTENSIONS));
-        return McpToolCatalog.of(List.of(saveAs, saveInPlace, open, importPsd, result));
+        var open = fileTool(
+                OPEN,
+                EditorFileCommand.OPEN,
+                OPEN_EXTENSIONS,
+                "authorized_cmo3_open",
+                "Typed READ grant dispatch for .cmo3, .can3, or .psd; no close/reopen, fresh document, or file-content identity proof.");
+        var importPsd = fileTool(
+                IMPORT_PSD,
+                EditorFileCommand.OPEN,
+                PSD_EXTENSIONS,
+                "authorized_psd_import",
+                "Typed READ grant PSD-to-model import without blocking modal dialogs.");
+        var csvImportModelIds = fileTool(
+                CSV_IMPORT_MODEL_IDS,
+                EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                CSV_EXTENSIONS,
+                "authorized_csv_import_model_ids",
+                "Typed READ grant CSV model ID/name import; no file-content identity proof.");
+        var csvImportParameters = fileTool(
+                CSV_IMPORT_PARAMETERS,
+                EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                CSV_EXTENSIONS,
+                "authorized_csv_import_parameters",
+                "Typed READ grant CSV parameter definition import; no file-content identity proof.");
+        var csvExportModelIds = fileTool(
+                CSV_EXPORT_MODEL_IDS,
+                EditorFileCommand.CSV_EXPORT_MODEL_IDS,
+                CSV_EXTENSIONS,
+                "authorized_csv_export_model_ids",
+                "Typed WRITE grant CSV model ID/name export; no disk persistence proof.");
+        var csvExportParameters = fileTool(
+                CSV_EXPORT_PARAMETERS,
+                EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                CSV_EXTENSIONS,
+                "authorized_csv_export_parameters",
+                "Typed WRITE grant CSV parameter definition export; no disk persistence proof.");
+        var importScene = fileTool(
+                IMPORT_SCENE_FROM_ANIMATION,
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                CAN3_EXTENSIONS,
+                "authorized_import_scene_from_animation",
+                "Typed READ grant scene import from .can3 on Cubism 5.0.03+; no Undo.");
+        var exportAsTemplate = fileTool(
+                EXPORT_AS_TEMPLATE,
+                EditorFileCommand.EXPORT_AS_TEMPLATE,
+                CMO3_EXTENSIONS,
+                "authorized_export_as_template",
+                "Typed WRITE grant modeling template export on Cubism 5.1.00+; no persistence proof.");
+        var exportEmbeddedModel = fileTool(
+                EXPORT_EMBEDDED_MODEL,
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                MOC3_EXTENSIONS,
+                "authorized_export_embedded_model",
+                "Typed bundle-scoped WRITE grant embedded MOC3 export with optional CubismMocExportSettings; no persistence/reopen proof.");
+        var exportMotion = fileTool(
+                EXPORT_MOTION,
+                EditorFileCommand.EXPORT_MOTION,
+                JSON_EXTENSIONS,
+                "authorized_export_motion",
+                "Typed WRITE grant motion3.json export with optional track target and CMotionExporter settings; no persistence proof.");
+        var exportPhysicsSettings = fileTool(
+                EXPORT_PHYSICS_SETTINGS,
+                EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                JSON_EXTENSIONS,
+                "authorized_export_physics_settings",
+                "Typed WRITE grant physics3.json export; no persistence proof.");
+        var applyModelingTemplate = fileTool(
+                APPLY_MODELING_TEMPLATE,
+                EditorFileCommand.MODELING_TEMPLATE,
+                CMO3_EXTENSIONS,
+                "authorized_apply_modeling_template",
+                "Typed READ grant modeling template application; rediscover model state after execution.");
+        var replaceModel = fileTool(
+                REPLACE_MODEL,
+                EditorFileCommand.REPLACE_MODEL,
+                CMO3_EXTENSIONS,
+                "authorized_replace_model",
+                "Typed READ grant linked model replacement on an animation track; no Undo.");
+        var replaceModelResource = fileTool(
+                REPLACE_MODEL_RESOURCE,
+                EditorFileCommand.REPLACE_MODEL_RESOURCE,
+                CMO3_EXTENSIONS,
+                "authorized_replace_model_resource",
+                "Typed READ grant source model resource replacement on an animation track; no Undo.");
+
+        return McpToolCatalog.of(List.of(
+                saveAs,
+                saveInPlace,
+                open,
+                importPsd,
+                csvImportModelIds,
+                csvImportParameters,
+                csvExportModelIds,
+                csvExportParameters,
+                importScene,
+                exportAsTemplate,
+                exportEmbeddedModel,
+                exportMotion,
+                exportPhysicsSettings,
+                applyModelingTemplate,
+                replaceModel,
+                replaceModelResource,
+                result));
     }
 
-    private Map<String, Object> rawSave(Map<String, Object> args) {
-        var job = admit(args, EditorFileCommand.SAVE_AS, SAVE_AS_EXTENSIONS);
+    private McpRegisteredTool fileTool(
+            String toolName,
+            EditorFileCommand command,
+            Set<String> allowedExtensions,
+            String operationName,
+            String reason) {
+        return McpRegisteredTool.typed(
+                        McpDocumentFileSchemas.definition(toolName),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.forFileCommand(
+                                PROVIDER_CAPABILITY,
+                                command,
+                                operationName,
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                reason),
+                        execution,
+                        args -> rawExecute(args, command, allowedExtensions))
+                .withPublicHandler(args -> execute(args, command, allowedExtensions));
+    }
+
+    private Map<String, Object> rawExecute(
+            Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
+        var job = admit(args, command, allowedExtensions);
         if (job == null) return conflictOrError(args);
         run(job);
         return output(job);
     }
 
-    private Map<String, Object> save(Map<String, Object> args) {
-        return save(args, EditorFileCommand.SAVE_AS, SAVE_AS_EXTENSIONS);
+    private Map<String, Object> execute(
+            Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
+        var job = admit(args, command, allowedExtensions);
+        if (job == null) return conflictOrError(args);
+        return dispatchJob(job);
     }
 
     private Map<String, Object> rawSaveInPlace(Map<String, Object> args) {
@@ -120,24 +240,6 @@ final class McpDocumentFileDomain {
 
     private Map<String, Object> saveInPlace(Map<String, Object> args) {
         var job = admitInPlaceSave(args);
-        if (job == null) return conflictOrError(args);
-        return dispatchJob(job);
-    }
-
-    private Map<String, Object> rawOpen(Map<String, Object> args) {
-        return rawOpen(args, OPEN_EXTENSIONS);
-    }
-
-    private Map<String, Object> rawOpen(Map<String, Object> args, Set<String> allowedExtensions) {
-        var job = admit(args, EditorFileCommand.OPEN, allowedExtensions);
-        if (job == null) return conflictOrError(args);
-        run(job);
-        return output(job);
-    }
-
-    private Map<String, Object> save(
-            Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
-        var job = admit(args, command, allowedExtensions);
         if (job == null) return conflictOrError(args);
         return dispatchJob(job);
     }
@@ -174,13 +276,15 @@ final class McpDocumentFileDomain {
             if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_OPERATIONS) return null;
             var snapshot = new LinkedHashMap<String, Object>(args);
             snapshot.put("expectedState", expected(args));
-            var job = new Job(key, fingerprint, Map.copyOf(snapshot), null, Set.of());
+            var job = new Job(key, fingerprint, Map.copyOf(snapshot), null, Set.of(), Optional.empty(), false);
             jobs.put(key, job);
             return job;
         }
     }
 
     private Job admit(Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
+        boolean useDocumentSnapshot = resolveStateMode(command, args);
+        Optional<EditorFileCommandOptions> options = parseOptions(command, args);
         String session = McpRequestRegistry.currentSessionId();
         if (session.isBlank()) return null;
         var key = new Key(session, (String) args.get("operationId"));
@@ -196,11 +300,156 @@ final class McpDocumentFileDomain {
             if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
             if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_OPERATIONS) return null;
             var snapshot = new LinkedHashMap<String, Object>(args);
-            if (command == EditorFileCommand.SAVE_AS) snapshot.put("expectedState", expected(args));
-            var job = new Job(key, fingerprint, Map.copyOf(snapshot), command, allowedExtensions);
+            if (!useDocumentSnapshot) {
+                snapshot.put("expectedState", expected(args));
+            }
+            var job = new Job(
+                    key, fingerprint, Map.copyOf(snapshot), command, allowedExtensions, options, useDocumentSnapshot);
             jobs.put(key, job);
             return job;
         }
+    }
+
+    private static boolean resolveStateMode(EditorFileCommand command, Map<String, Object> args) {
+        if (command == EditorFileCommand.SAVE_AS) {
+            boolean hasExpectedState = args.containsKey("expectedState");
+            boolean hasDocumentSnapshot = args.containsKey("documentSnapshotId");
+            if (hasExpectedState == hasDocumentSnapshot) {
+                throw new IllegalArgumentException(
+                        "SAVE_AS requires exactly one of expectedState or documentSnapshotId");
+            }
+            return hasDocumentSnapshot;
+        }
+        return usesDocumentSnapshot(command);
+    }
+
+    private static boolean usesDocumentSnapshot(EditorFileCommand command) {
+        return switch (command) {
+            case OPEN, IMPORT_SCENE_FROM_ANIMATION, EXPORT_MOTION, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean expectsUnchangedModelState(EditorFileCommand command, boolean useDocumentSnapshot) {
+        if (useDocumentSnapshot) return false;
+        return switch (command) {
+            case SAVE_AS,
+                    CSV_EXPORT_MODEL_IDS,
+                    CSV_EXPORT_MODEL_IDS_PARAMETER,
+                    EXPORT_AS_TEMPLATE,
+                    EXPORT_EMBEDDED_MODEL,
+                    EXPORT_PHYSICS_SETTINGS -> true;
+            default -> false;
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Optional<EditorFileCommandOptions> parseOptions(
+            EditorFileCommand command, Map<String, Object> args) {
+        return switch (command) {
+            case EXPORT_EMBEDDED_MODEL -> {
+                if (!args.containsKey("settings")) {
+                    yield Optional.empty();
+                }
+                var raw = (Map<String, Object>) args.get("settings");
+                yield Optional.of(new EditorEmbeddedModelExportOptions(parseMocExportSettings(raw)));
+            }
+            case EXPORT_MOTION -> {
+                boolean hasAny = args.containsKey("targetTrack")
+                        || args.containsKey("bakeAnimation")
+                        || args.containsKey("startFrame")
+                        || args.containsKey("endFrame")
+                        || args.containsKey("fps")
+                        || args.containsKey("valueDecimalPlaces")
+                        || args.containsKey("timeDecimalPlaces")
+                        || args.containsKey("useBezier")
+                        || args.containsKey("loop")
+                        || args.containsKey("exportUserData");
+                if (!hasAny) {
+                    yield Optional.empty();
+                }
+                var defaults = EditorMotionExportOptions.defaults();
+                var track = args.containsKey("targetTrack")
+                        ? parseTrackTarget((Map<String, Object>) args.get("targetTrack"))
+                        : defaults.targetTrack();
+                yield Optional.of(new EditorMotionExportOptions(
+                        track,
+                        booleanArg(args, "bakeAnimation", defaults.bakeAnimation()),
+                        intArg(args, "startFrame", defaults.startFrame()),
+                        intArg(args, "endFrame", defaults.endFrame()),
+                        intArg(args, "fps", defaults.fps()),
+                        intArg(args, "valueDecimalPlaces", defaults.valueDecimalPlaces()),
+                        intArg(args, "timeDecimalPlaces", defaults.timeDecimalPlaces()),
+                        booleanArg(args, "useBezier", defaults.useBezier()),
+                        booleanArg(args, "loop", defaults.loop()),
+                        booleanArg(args, "exportUserData", defaults.exportUserData())));
+            }
+            case REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> {
+                if (!args.containsKey("targetTrack")) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(new EditorModelTrackSelectionOptions(
+                        parseTrackTarget((Map<String, Object>) args.get("targetTrack"))));
+            }
+            default -> Optional.empty();
+        };
+    }
+
+    private static CubismMocExportSettings parseMocExportSettings(Map<String, Object> raw) {
+        float originX = floatArg(raw, "originX", 0f);
+        float originY = floatArg(raw, "originY", 0f);
+        float pixelsPerUnit = floatArg(raw, "pixelsPerUnit", 100f);
+        boolean includeInvisibleParts = booleanArg(raw, "includeInvisibleParts", false);
+        boolean includeSketchParts = booleanArg(raw, "includeSketchParts", false);
+        boolean includeInvisibleMeshes = booleanArg(raw, "includeInvisibleMeshes", false);
+        boolean includeInvisibleAliases = booleanArg(raw, "includeInvisibleAliases", false);
+        boolean extendEdgeColors = booleanArg(raw, "extendEdgeColors", true);
+        boolean includeArtMeshDisplayInfo = booleanArg(raw, "includeArtMeshDisplayInfo", true);
+        Optional<CubismMocFormat> targetFormat = raw.containsKey("targetFormat")
+                ? Optional.of(CubismMocFormat.valueOf((String) raw.get("targetFormat")))
+                : Optional.empty();
+        boolean includeModelJson = booleanArg(raw, "includeModelJson", true);
+        boolean includePhysicsJson = booleanArg(raw, "includePhysicsJson", true);
+        return new CubismMocExportSettings(
+                originX,
+                originY,
+                pixelsPerUnit,
+                includeInvisibleParts,
+                includeSketchParts,
+                includeInvisibleMeshes,
+                includeInvisibleAliases,
+                extendEdgeColors,
+                includeArtMeshDisplayInfo,
+                targetFormat,
+                includeModelJson,
+                includePhysicsJson);
+    }
+
+    private static EditorModelTrackTarget parseTrackTarget(Map<String, Object> raw) {
+        boolean hasIndex = raw.containsKey("trackIndex");
+        boolean hasId = raw.containsKey("trackId");
+        if (hasIndex && hasId) {
+            throw new IllegalArgumentException("specify at most one of trackIndex or trackId");
+        }
+        if (hasIndex) {
+            return EditorModelTrackTarget.byIndex(((Number) raw.get("trackIndex")).intValue());
+        }
+        if (hasId) {
+            return EditorModelTrackTarget.byId((String) raw.get("trackId"));
+        }
+        return EditorModelTrackTarget.first();
+    }
+
+    private static boolean booleanArg(Map<String, Object> map, String key, boolean defaultValue) {
+        return map.containsKey(key) ? (Boolean) map.get(key) : defaultValue;
+    }
+
+    private static int intArg(Map<String, Object> map, String key, int defaultValue) {
+        return map.containsKey(key) ? ((Number) map.get(key)).intValue() : defaultValue;
+    }
+
+    private static float floatArg(Map<String, Object> map, String key, float defaultValue) {
+        return map.containsKey(key) ? ((Number) map.get(key)).floatValue() : defaultValue;
     }
 
     private Map<String, Object> conflictOrError(Map<String, Object> args) {
@@ -226,38 +475,36 @@ final class McpDocumentFileDomain {
                 runInPlaceSave(job);
                 return;
             }
-            boolean open = job.command == EditorFileCommand.OPEN;
-            if (open && documents == null) {
+            boolean useSnapshot = job.useDocumentSnapshot;
+            if (useSnapshot && documents == null) {
                 finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
                 return;
             }
-            var expected =
-                    open ? documents.expectedSnapshot((String) job.args.get("documentSnapshotId")) : expected(job.args);
-            var before = open ? documents.capture() : state.get();
+            var expected = useSnapshot
+                    ? documents.expectedSnapshot((String) job.args.get("documentSnapshotId"))
+                    : expected(job.args);
+            var before = useSnapshot ? documents.capture() : state.get();
             // Snapshot hostObserved means an observed project/document, not command-service
             // availability. OPEN must also work when the last task document has been closed.
             if (!before.equals(expected)) {
                 finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
                 return;
             }
-            if (open) McpDocumentLifecycleDomain.checkCapacity(before);
+            if (job.command == EditorFileCommand.OPEN) McpDocumentLifecycleDomain.checkCapacity(before);
             if (!commands.isAvailable()) {
                 finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
                 return;
             }
+            boolean requireBundle = job.command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+            UserFileMode mode = job.command.mode();
             try (var grant = grants.consume(
-                    job.key.session,
-                    (String) job.args.get("grantId"),
-                    open ? UserFileMode.READ : UserFileMode.WRITE,
-                    job.allowedExtensions)) {
-                var request = new EditorFileCommandRequest(
-                        job.command,
-                        grant.handle(),
-                        open
-                                ? EditorOverwritePolicy.REJECT_EXISTING
-                                : EditorOverwritePolicy.valueOf((String) job.args.get("overwritePolicy")));
-                if (open) documents.expectedSnapshot((String) job.args.get("documentSnapshotId"));
-                if (!(open ? documents.capture() : state.get()).equals(expected)) {
+                    job.key.session, (String) job.args.get("grantId"), mode, job.allowedExtensions, requireBundle)) {
+                EditorOverwritePolicy policy = mode == UserFileMode.READ
+                        ? EditorOverwritePolicy.REJECT_EXISTING
+                        : EditorOverwritePolicy.valueOf((String) job.args.get("overwritePolicy"));
+                var request = new EditorFileCommandRequest(job.command, grant.handle(), policy, job.options);
+                if (useSnapshot) documents.expectedSnapshot((String) job.args.get("documentSnapshotId"));
+                if (!(useSnapshot ? documents.capture() : state.get()).equals(expected)) {
                     finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
                     return;
                 }
@@ -273,31 +520,36 @@ final class McpDocumentFileDomain {
                     after = Map.copyOf(state.get());
                 } catch (RuntimeException ignored) {
                 }
-                if (result.executed())
-                    finish(
-                            job,
-                            "EXECUTED",
-                            open
-                                    ? "NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS"
-                                    : after == null || !after.equals(expected)
-                                            ? "STATE_READBACK_WARNING"
-                                            : "NATIVE_SAVE_REPORTED",
-                            result.status().name(),
-                            after);
-                else if (result.status() == EditorCommandResult.Status.FAILED)
+                if (result.executed()) {
+                    String successCode;
+                    if (job.command == EditorFileCommand.OPEN) {
+                        successCode = "NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS";
+                    } else if (job.command == EditorFileCommand.SAVE_AS) {
+                        successCode = (!useSnapshot && (after == null || !after.equals(expected)))
+                                ? "STATE_READBACK_WARNING"
+                                : "NATIVE_SAVE_REPORTED";
+                    } else if (expectsUnchangedModelState(job.command, useSnapshot)
+                            && (after == null || !after.equals(expected))) {
+                        successCode = "STATE_READBACK_WARNING";
+                    } else {
+                        successCode = "NATIVE_FILE_COMMAND_REPORTED";
+                    }
+                    finish(job, "EXECUTED", successCode, result.status().name(), after);
+                } else if (result.status() == EditorCommandResult.Status.FAILED) {
                     finish(
                             job,
                             "OUTCOME_UNKNOWN",
                             "NATIVE_FAILED",
                             result.status().name(),
                             after);
-                else
+                } else {
                     finish(
                             job,
                             "NOT_APPLIED",
                             result.status().name(),
                             result.status().name(),
                             after);
+                }
             }
         } catch (CancellationException canceled) {
             finish(job, nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED", "CANCELED", null, null);
@@ -428,6 +680,8 @@ final class McpDocumentFileDomain {
         final Map<String, Object> args;
         final EditorFileCommand command;
         final Set<String> allowedExtensions;
+        final Optional<EditorFileCommandOptions> options;
+        final boolean useDocumentSnapshot;
         boolean claimed;
         String outcome = "QUEUED", code = "QUEUED", nativeStatus;
         Map<String, Object> after;
@@ -437,12 +691,16 @@ final class McpDocumentFileDomain {
                 String fingerprint,
                 Map<String, Object> args,
                 EditorFileCommand command,
-                Set<String> allowedExtensions) {
+                Set<String> allowedExtensions,
+                Optional<EditorFileCommandOptions> options,
+                boolean useDocumentSnapshot) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.args = args;
             this.command = command;
             this.allowedExtensions = allowedExtensions;
+            this.options = options;
+            this.useDocumentSnapshot = useDocumentSnapshot;
         }
     }
 }

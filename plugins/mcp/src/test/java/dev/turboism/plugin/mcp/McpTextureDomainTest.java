@@ -97,7 +97,7 @@ final class McpTextureDomainTest {
                         .map(McpVersionSupport.OperationSupport::operation)
                         .collect(java.util.stream.Collectors.toSet()));
         for (McpVersionSupport.OperationSupport operation : writes.operations()) {
-            assertFalse(operation.transactionEligible());
+            assertTrue(operation.transactionEligible());
             assertEquals(McpGlueDomain.SUPPORTED_VERSIONS, operation.supportedVersions());
         }
     }
