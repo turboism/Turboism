@@ -11,6 +11,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 PATTERNS = (
     "test_host_validation_*.py",
+    "test_campaign_wave_runner.py",
+    "test_cubism_validation_inventory.py",
     "test_external_psd_*.py",
     "test_cubism_version_matrix_*.py",
     "test_cubism_host_validation_*.py",
