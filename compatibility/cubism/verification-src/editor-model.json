@@ -53248,6 +53248,120 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.glue-source.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.glue_source_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.glue_source_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.glue_source_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-form.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueForm",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/affecter/glue/CGlueSource;Lcom/live2d/cubism/doc/model/affecter/glue/CGlue;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.glue_form_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.glue_form_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.glue_form_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.glue-source.keyforms",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
+        "memberName": "getKeyforms",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.glue_source_keyforms"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.glue_source_keyforms"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.glue_source_keyforms"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.model-source.all-art-paths",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
@@ -54803,7 +54917,10 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338
       ]
     },
     {
@@ -55945,7 +56062,10 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338
       ]
     },
     {
@@ -57088,7 +57208,10 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338
       ]
     },
     {
@@ -58231,7 +58354,10 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338
       ]
     },
     {
@@ -59415,7 +59541,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -60606,7 +60735,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -61802,7 +61934,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -62998,7 +63133,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -64221,7 +64359,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -65453,7 +65594,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -66685,7 +66829,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -67917,7 +68064,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     },
     {
@@ -69152,7 +69302,10 @@
         1343,
         1344,
         1345,
-        1346
+        1346,
+        1347,
+        1348,
+        1349
       ]
     }
   ],

@@ -1109,6 +1109,20 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public dev.turboism.sdk.cubism.model.Glue create(
+                    final String name,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId drawableA,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId drawableB) {
+                facade.requireModelWrite("model.glues.create");
+                return new PermissionCheckedGlue(
+                        facade,
+                        values.create(
+                                Objects.requireNonNull(name, "name"),
+                                Objects.requireNonNull(drawableA, "drawableA"),
+                                Objects.requireNonNull(drawableB, "drawableB")));
+            }
+
+            @Override
             public void remove(final dev.turboism.sdk.cubism.model.Glue glue) {
                 facade.requireModelWrite("model.glues.remove");
                 final dev.turboism.sdk.cubism.model.Glue target =
