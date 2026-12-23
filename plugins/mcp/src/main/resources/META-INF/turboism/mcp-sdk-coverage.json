@@ -5512,7 +5512,27 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads native Eye Blink and Lip Sync effect parameter groups on Cubism 5.0.00–5.3.05 with a fresh state token."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#exportExpressionJson(DDLjava/util/List;)Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#exportMoc(Ldev/turboism/sdk/cubism/model/CubismMocExportSettings;)Ldev/turboism/sdk/cubism/model/CubismMocExport;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#exportPoseJson(DLjava/util/List;)Ljava/lang/String;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",

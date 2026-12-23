@@ -18081,6 +18081,25 @@
                   }
                 ],
                 "return_annotation": "str"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "RuntimeAnimationExportSettings",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "str"
               }
             ],
             "export_fade_json": [
@@ -30156,37 +30175,42 @@
             "MAX_DISPLAY_INFO_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 10
+              "order": 11
             },
             "MAX_MOC_BYTES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 7
+              "order": 8
             },
             "MAX_MODEL_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 11
+              "order": 12
             },
             "MAX_MOTION_SYNC_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 13
+              "order": 14
             },
             "MAX_PHYSICS_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 12
+              "order": 13
             },
             "MAX_TEXTURES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 8
+              "order": 9
             },
             "MAX_TOTAL_TEXTURE_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 9
+              "order": 10
+            },
+            "MAX_USER_DATA_JSON_CHARS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15
             },
             "display_info_json": {
               "annotation": "str | None",
@@ -30222,6 +30246,11 @@
               "annotation": "list[CubismExportTexture]",
               "has_default": true,
               "order": 1
+            },
+            "user_data_json": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 7
             }
           },
           "is_dataclass": true,
@@ -30241,6 +30270,11 @@
               "annotation": "bool",
               "has_default": true,
               "order": 8
+            },
+            "include_hit_areas": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 14
             },
             "include_invisible_aliases": {
               "annotation": "bool",
@@ -30276,6 +30310,11 @@
               "annotation": "bool",
               "has_default": true,
               "order": 4
+            },
+            "include_user_data_json": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 13
             },
             "origin_x": {
               "annotation": "float",
@@ -30442,6 +30481,33 @@
                 "return_annotation": "EffectParameterGroups"
               }
             ],
+            "export_expression_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_export.RuntimeAnimationExportSettings.ExpressionParameter]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ],
             "export_moc": [
               {
                 "is_async": false,
@@ -30455,6 +30521,27 @@
                   }
                 ],
                 "return_annotation": "CubismMocExport"
+              }
+            ],
+            "export_pose_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "list[list[_sdk_cubism_export.RuntimeAnimationExportSettings.PosePart]]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "str"
               }
             ],
             "glues": [
