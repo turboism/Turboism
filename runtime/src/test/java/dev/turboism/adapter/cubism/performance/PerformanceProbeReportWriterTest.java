@@ -265,5 +265,96 @@ class PerformanceProbeReportWriterTest {
         assertTrue(memory.path("edtFreeze").path("detected").asBoolean());
         assertEquals(1L, memory.path("edtFreeze").path("count").asLong());
         assertEquals(820L, memory.path("edtFreeze").path("maxStallMs").asLong());
+        assertTrue(root.path("startupTimeline").isMissingNode());
+    }
+
+    @Test
+    void startupScenarioEmitsStructuredStartupTimelineInSchemaV3() throws Exception {
+        final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
+        final PerformanceProbeStartupTimeline.Snapshot timeline =
+                new PerformanceProbeStartupTimeline.Snapshot(45L, 320L, 1450L);
+
+        final Path output = temporary.resolve("logs/startup-probe.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        output,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "startup",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(null, timeline));
+
+        final JsonNode root = JSON.readTree(Files.readAllBytes(output));
+        assertEquals("turboism.cubism.performance-probe", root.path("format").asText());
+        assertEquals(3, root.path("schemaVersion").asInt());
+        assertEquals("startup", root.path("scenario").asText());
+        assertTrue(root.path("runtimePeakMemory").isMissingNode());
+        assertTrue(root.path("coreWorkflowLatency").isMissingNode());
+
+        final JsonNode startup = root.path("startupTimeline");
+        assertEquals("host-startup-time", startup.path("metricId").asText());
+        assertEquals(45L, startup.path("preRuntimeMs").asLong());
+        assertEquals(320L, startup.path("hostObservedMs").asLong());
+        assertEquals(1450L, startup.path("loadingWindowClosedMs").asLong());
+        assertTrue(startup.path("complete").asBoolean());
+    }
+
+    @Test
+    void startupTimelineIsEmittedInWorkflowsAndOmittedInLegacyV1AndV2Scenarios() throws Exception {
+        final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
+        final PerformanceProbeStartupTimeline.Snapshot partialTimeline =
+                new PerformanceProbeStartupTimeline.Snapshot(30L, 210L, null);
+
+        final Path workflowsOutput = temporary.resolve("logs/workflows-with-startup.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        workflowsOutput,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "workflows",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(null, partialTimeline));
+        final JsonNode workflowsRoot = JSON.readTree(Files.readAllBytes(workflowsOutput));
+        assertEquals(3, workflowsRoot.path("schemaVersion").asInt());
+        assertEquals(
+                30L, workflowsRoot.path("startupTimeline").path("preRuntimeMs").asLong());
+        assertEquals(
+                210L,
+                workflowsRoot.path("startupTimeline").path("hostObservedMs").asLong());
+        assertTrue(workflowsRoot
+                .path("startupTimeline")
+                .path("loadingWindowClosedMs")
+                .isNull());
+        assertFalse(workflowsRoot.path("startupTimeline").path("complete").asBoolean());
+
+        final Path cameraOutput = temporary.resolve("logs/camera-v1.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        cameraOutput,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "camera",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(null, partialTimeline));
+        final JsonNode cameraRoot = JSON.readTree(Files.readAllBytes(cameraOutput));
+        assertEquals(1, cameraRoot.path("schemaVersion").asInt());
+        assertTrue(cameraRoot.path("startupTimeline").isMissingNode());
+
+        final Path imagesOutput = temporary.resolve("logs/images-v2.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        imagesOutput,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "images",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(null, partialTimeline));
+        final JsonNode imagesRoot = JSON.readTree(Files.readAllBytes(imagesOutput));
+        assertEquals(2, imagesRoot.path("schemaVersion").asInt());
+        assertTrue(imagesRoot.path("startupTimeline").isMissingNode());
     }
 }

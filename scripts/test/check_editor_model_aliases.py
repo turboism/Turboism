@@ -82,7 +82,6 @@ OPTIMIZATION_CATALOG_PATH = "/config/optimization/"
 # invoked by production. They stay admitted because runtime admission pins the record
 # roster exactly; any further unconsumed alias widens admission silently and must fail.
 REVIEWED_UNCONSUMED_ALIASES = frozenset({
-    "cubism.editor-model.morph-target-set.remove",
     "cubism.editor-model.morph-target.set-parameter",
     "cubism.editor-model.morph-target.set-parameter-and-key-value",
     "cubism.editor-model.parameter-controllable-source.internal-set-parent",

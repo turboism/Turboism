@@ -115,5 +115,10 @@ class AgentOptionsPerformanceProbeTest {
                 "performanceProbeInstall=true;performanceProbeCapture=true;performanceProbeScenario=workflows",
                 Path.of("home"));
         assertTrue(workflows.performanceProbeScenario().equals("workflows"));
+
+        final AgentOptions startup = AgentOptions.parse(
+                "performanceProbeInstall=true;performanceProbeCapture=true;performanceProbeScenario=startup",
+                Path.of("home"));
+        assertTrue(startup.performanceProbeScenario().equals("startup"));
     }
 }
