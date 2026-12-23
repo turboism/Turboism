@@ -45,15 +45,12 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final int BYTES_PER_PIXEL = 4;
     private static final long MAX_CACHE_BYTES = 64L * 1024L * 1024L;
     private static final int MAX_CACHED_SPRITES = 256;
-    private static final double MIN_ZOOM_REUSE_RATIO = 0.40d;
-    private static final double MAX_ZOOM_REUSE_RATIO = 2.50d;
     private static final float STROKE_DIRECT_LINE_MAX_WIDTH = 1.25f;
     private static final int OPAQUE_ALPHA = 255;
     private static final int INITIAL_SLICE_PATH_CAPACITY = 16;
     private static final int COORDS_BUFFER_SIZE = 6;
     private static final int DEFAULT_STROKE_WIDTH_BITS = Float.floatToRawIntBits(1.0f);
     private static final double MIN_VISIBLE_SPAN_PX = 2.0d;
-    private static final double MATRIX_DETERMINANT_EPSILON = 1.0e-10d;
     private static final long EDGE_HASH_PRIME = 0x9E3779B97F4A7C15L;
     private static final long FINGERPRINT_SEED_LO = 0x9E3779B97F4A7C15L;
     private static final long FINGERPRINT_SEED_HI = 0xBF58476D1CE4E5B9L;
@@ -84,13 +81,12 @@ final class AtlasInteractiveRenderSpriteCache {
 
     private final WeakIdentityMap<ArrayList<?>, CompiledEntry> compiledByList = new WeakIdentityMap<>();
     private final Map<SpriteKey, SoftReference<CachedSprite>> spritesByKey = new LinkedHashMap<>(64, 0.75f, true);
-    private final WeakIdentityMap<CompiledOverlay, CachedSprite> latestSpriteByOverlay = new WeakIdentityMap<>();
 
     private long totalEstimatedBytes;
 
     /**
-     * Renders interactive shape overlays using cached raster sprites when linear scale/rotation holds,
-     * scaled fallback sprites during rapid wheel zoom, or frustum-culled direct drawing at high zoom.
+     * Renders interactive shape overlays using cached exact raster sprites when linear scale/rotation holds,
+     * or frustum-culled direct drawing at high zoom.
      */
     boolean renderOverlay(
             final Graphics2D g2d,
@@ -99,7 +95,6 @@ final class AtlasInteractiveRenderSpriteCache {
             final Color fillColor,
             final Color strokeColor,
             final boolean isIconPass,
-            final boolean activeWheelZoom,
             final RenderMetrics metrics) {
         if (shapes == null || g2d == null || currentTx == null) {
             return false;
@@ -108,7 +103,7 @@ final class AtlasInteractiveRenderSpriteCache {
             evictListEntry(shapes);
             return false;
         }
-        final CompiledOverlay compiled = compiledOverlay(shapes, activeWheelZoom);
+        final CompiledOverlay compiled = compiledOverlay(shapes);
         if (compiled == null) {
             return false;
         }
@@ -159,18 +154,6 @@ final class AtlasInteractiveRenderSpriteCache {
             return true;
         }
 
-        if (activeWheelZoom) {
-            final CachedSprite recent = latestSpriteByOverlay.get(compiled);
-            if (canReuseScaledSprite(recent, currentTx, fillArgb, strokeArgb, aaOn)) {
-                blitScaledSprite(g2d, recent, currentTx);
-                g2d.setTransform(currentTx);
-                if (metrics != null) {
-                    metrics.zoomScaledHits++;
-                }
-                return true;
-            }
-        }
-
         final AffineTransform linearTx = new AffineTransform(
                 currentTx.getScaleX(), currentTx.getShearY(), currentTx.getShearX(), currentTx.getScaleY(), 0.0d, 0.0d);
         final Rectangle2D linearBounds = transformBounds(linearTx, compiled.bounds);
@@ -209,23 +192,19 @@ final class AtlasInteractiveRenderSpriteCache {
     /** Clears all compiled shape and raster sprite caches. */
     void clear() {
         compiledByList.clear();
-        latestSpriteByOverlay.clear();
         synchronized (spritesByKey) {
             spritesByKey.clear();
             totalEstimatedBytes = 0L;
         }
     }
 
-    private CompiledOverlay compiledOverlay(final ArrayList<?> shapes, final boolean activeWheelZoom) {
+    private CompiledOverlay compiledOverlay(final ArrayList<?> shapes) {
         if (shapes.isEmpty()) {
             evictListEntry(shapes);
             return null;
         }
         final CompiledEntry existing = compiledByList.get(shapes);
         if (existing != null && referencesMatch(existing.elements, shapes)) {
-            if (activeWheelZoom) {
-                return existing.overlay;
-            }
             final GeometryFingerprint fingerprint = computeFingerprint(shapes);
             if (existing.fingerprint.equals(fingerprint)) {
                 return existing.overlay;
@@ -261,7 +240,6 @@ final class AtlasInteractiveRenderSpriteCache {
     }
 
     private void evictOverlaySprites(final CompiledOverlay overlay) {
-        latestSpriteByOverlay.remove(overlay);
         synchronized (spritesByKey) {
             boolean sawClearedRef = false;
             final Iterator<Map.Entry<SpriteKey, SoftReference<CachedSprite>>> it =
@@ -624,18 +602,7 @@ final class AtlasInteractiveRenderSpriteCache {
         }
 
         final long byteCost = (long) spriteW * spriteH * BYTES_PER_PIXEL;
-        final CachedSprite cached = new CachedSprite(
-                image,
-                originX,
-                originY,
-                linearTx.getScaleX(),
-                linearTx.getShearY(),
-                linearTx.getShearX(),
-                linearTx.getScaleY(),
-                key.fillArgb,
-                key.strokeArgb,
-                aaOn,
-                byteCost);
+        final CachedSprite cached = new CachedSprite(image, originX, originY, byteCost);
         synchronized (spritesByKey) {
             final SoftReference<CachedSprite> prev = spritesByKey.put(key, new SoftReference<>(cached));
             if (prev != null) {
@@ -645,7 +612,6 @@ final class AtlasInteractiveRenderSpriteCache {
             }
             evictIfNeeded();
         }
-        latestSpriteByOverlay.put(key.overlay, cached);
         return cached;
     }
 
@@ -689,51 +655,6 @@ final class AtlasInteractiveRenderSpriteCache {
         } else {
             g2d.setTransform(AffineTransform.getTranslateInstance(drawX, drawY));
             g2d.drawImage(sprite.image, 0, 0, null);
-        }
-    }
-
-    private static boolean canReuseScaledSprite(
-            final CachedSprite cached,
-            final AffineTransform currentTx,
-            final int fillArgb,
-            final int strokeArgb,
-            final boolean aaOn) {
-        if (cached == null || cached.fillArgb != fillArgb || cached.strokeArgb != strokeArgb || cached.aaOn != aaOn) {
-            return false;
-        }
-        final double cachedDet = cached.m00 * cached.m11 - cached.m10 * cached.m01;
-        final double curDet =
-                currentTx.getScaleX() * currentTx.getScaleY() - currentTx.getShearY() * currentTx.getShearX();
-        if (Math.abs(cachedDet) < MATRIX_DETERMINANT_EPSILON || Math.abs(curDet) < MATRIX_DETERMINANT_EPSILON) {
-            return false;
-        }
-        final double cachedNorm = Math.hypot(cached.m00, cached.m10);
-        final double curNorm = Math.hypot(currentTx.getScaleX(), currentTx.getShearY());
-        if (cachedNorm < MATRIX_DETERMINANT_EPSILON) {
-            return false;
-        }
-        final double ratio = curNorm / cachedNorm;
-        return ratio >= MIN_ZOOM_REUSE_RATIO && ratio <= MAX_ZOOM_REUSE_RATIO;
-    }
-
-    private static void blitScaledSprite(
-            final Graphics2D g2d, final CachedSprite cached, final AffineTransform currentTx) {
-        final AffineTransform cachedLinear =
-                new AffineTransform(cached.m00, cached.m10, cached.m01, cached.m11, 0.0d, 0.0d);
-        final Object prevInterp = g2d.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
-        try {
-            final AffineTransform delta = new AffineTransform(currentTx);
-            delta.concatenate(cachedLinear.createInverse());
-            delta.translate(cached.originX, cached.originY);
-            g2d.setTransform(IDENTITY);
-            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2d.drawImage(cached.image, delta, null);
-        } catch (final NoninvertibleTransformException impossible) {
-            g2d.setTransform(currentTx);
-        } finally {
-            if (prevInterp != null) {
-                g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevInterp);
-            }
         }
     }
 
@@ -1008,13 +929,6 @@ final class AtlasInteractiveRenderSpriteCache {
         return keys.size();
     }
 
-    int latestSpriteCountForTest() {
-        final List<CompiledOverlay> keys = new ArrayList<>();
-        final List<CachedSprite> values = new ArrayList<>();
-        latestSpriteByOverlay.collectEntries(keys, values);
-        return keys.size();
-    }
-
     int cachedSpriteCountForTest() {
         synchronized (spritesByKey) {
             return spritesByKey.size();
@@ -1031,7 +945,6 @@ final class AtlasInteractiveRenderSpriteCache {
     static final class RenderMetrics {
         long spriteHits;
         long spriteBuilds;
-        long zoomScaledHits;
         long directDrawn;
         long frustumCulled;
     }
@@ -1103,18 +1016,7 @@ final class AtlasInteractiveRenderSpriteCache {
             long m01Bits,
             long m11Bits) {}
 
-    private record CachedSprite(
-            BufferedImage image,
-            double originX,
-            double originY,
-            double m00,
-            double m10,
-            double m01,
-            double m11,
-            int fillArgb,
-            int strokeArgb,
-            boolean aaOn,
-            long byteCost) {}
+    private record CachedSprite(BufferedImage image, double originX, double originY, long byteCost) {}
 
     private record EdgeKey(int ax, int ay, int bx, int by) {
         static EdgeKey of(final float x0, final float y0, final float x1, final float y1) {
