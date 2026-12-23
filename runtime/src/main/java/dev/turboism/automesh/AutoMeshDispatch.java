@@ -33,6 +33,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * in both directions: one rejected or missing result writes nothing, and a refused write leaves
  * every target untouched.</p>
  *
+ * <p>The request build copies at most one raster per authored texture: a selection whose ArtMeshes
+ * share a model image or an atlas region reads that raster once, because the UI-thread copy of a
+ * full texture is the one read the targets of a run have in common.</p>
+ *
  * <p>The write owns the whole Editor contract: canvas coordinates, the target's own editable mesh,
  * the Undo envelope of the funnel, and the topology notifications. The plugin therefore returns one
  * layout and never touches source geometry, stored keyforms or the Undo history itself, because the
@@ -153,9 +157,10 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
     private List<AutoMeshRequestBuilder.CheckedRequest> buildRequests(
             final AutoMeshSelectionState selection, final AutoMeshAlgorithm algorithm, final List<T> targets) {
         final Map<String, String> parameterValues = selection.parameterValues(algorithm);
+        final AutoMeshTextureBatch textures = new AutoMeshTextureBatch();
         final List<AutoMeshRequestBuilder.CheckedRequest> requests = new ArrayList<>(targets.size());
         for (final T target : targets) {
-            requests.add(requestBuilder.buildChecked(target.drawable(), parameterValues));
+            requests.add(requestBuilder.buildChecked(target, parameterValues, textures));
         }
         return List.copyOf(requests);
     }

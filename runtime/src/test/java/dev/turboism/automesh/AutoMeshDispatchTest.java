@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.automesh.host.AutoMeshFunnel;
 import dev.turboism.automesh.host.AutoMeshResolvedTarget;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
@@ -17,11 +19,14 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.test.fake.FakeDrawable;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -94,6 +99,37 @@ class AutoMeshDispatchTest {
         assertEquals(1, write.calls(), "one selection is one Editor operation");
         assertEquals(2, received.size());
         assertEquals(Map.of("scale", "1.2"), received.get(0).parameterValues());
+    }
+
+    @Test
+    void twoTargetsOfOneTextureReadThatRasterOnce() throws Exception {
+        final List<AutoMeshRequest> received = new CopyOnWriteArrayList<>();
+        select(algorithm((request, cancellation) -> {
+            received.add(request);
+            return new AutoMeshResult.Success(triangle(), "one");
+        }));
+        final StubDrawable first = new StubDrawable("ArtMesh1");
+        final StubDrawable second = new StubDrawable("ArtMesh2");
+
+        final DispatchResult result = await(dispatch()
+                .dispatch(
+                        selection,
+                        List.of(
+                                FakeAutoMeshWrite.target(
+                                        AutoMeshFunnel.MESH_EDITOR_MODE, first, textureInput("ArtMesh1")),
+                                FakeAutoMeshWrite.target(
+                                        AutoMeshFunnel.MESH_EDITOR_MODE, second, textureInput("ArtMesh2")))));
+
+        assertEquals(DispatchResult.Status.APPLIED, result.status());
+        assertEquals(2, received.size());
+        assertEquals(
+                1,
+                first.textureReads() + second.textureReads(),
+                "one texture of one selection is copied once per dispatch");
+        assertSame(
+                received.get(0).texture().orElseThrow(),
+                received.get(1).texture().orElseThrow(),
+                "both requests carry the one raster of their shared texture");
     }
 
     @Test
@@ -460,6 +496,17 @@ class AutoMeshDispatchTest {
                 new AutoMeshRequestBuilder(), new AutoMeshExecutor(computeLane, timeout), write, probe, uiThread);
     }
 
+    /** Observation of the one model image two meshes are cut from; the ArtMesh differs, the rest not. */
+    private static Optional<ArtMeshTextureInput> textureInput(final String artMeshId) {
+        return Optional.of(new ArtMeshTextureInput(
+                new ArtMeshId(artMeshId),
+                new ModelId("model-1"),
+                1L,
+                ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                Optional.of(new ModelImageId("image-1")),
+                Optional.empty()));
+    }
+
     private static List<AutoMeshResolvedTarget> targetsOf(final StubDrawable... drawables) {
         return java.util.Arrays.stream(drawables)
                 .map(drawable -> FakeAutoMeshWrite.target(AutoMeshFunnel.MESH_EDITOR_MODE, drawable))
@@ -513,6 +560,7 @@ class AutoMeshDispatchTest {
         private ArtMeshGeometry currentGeometry = triangle();
         private ArtMeshGeometry sourceGeometry = currentGeometry;
         private boolean authoringSnapshotUnavailable;
+        private final AtomicInteger textureReads = new AtomicInteger();
 
         private StubDrawable(final String id) {
             super(id);
@@ -521,6 +569,16 @@ class AutoMeshDispatchTest {
         @Override
         public ArtMeshGeometry geometry() {
             return currentGeometry;
+        }
+
+        @Override
+        public Optional<TexturePixels> texturePixels() {
+            textureReads.incrementAndGet();
+            return Optional.of(new TexturePixels(1, 1, new int[] {0}, null));
+        }
+
+        private int textureReads() {
+            return textureReads.get();
         }
 
         @Override
