@@ -69,7 +69,7 @@ class EditorWritePostconditionAllowlistTest {
     private static final Set<String> READBACK_SITES = Set.of(
             "EditorDefaultKeyformLockAccess#cubism.model.set-default-keyform-locked",
             "EditorParameterBindingAccess#operationId",
-            "EditorParameterInterpolationAccess#cubism.art-mesh.parameter-interpolation",
+            "EditorParameterInterpolationAccess#operationId",
             "EditorModelProfileAccess#cubism.model.set-name",
             "EditorMorphTargetAccess#cubism.morph-target.set-parameter",
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
@@ -89,7 +89,8 @@ class EditorWritePostconditionAllowlistTest {
      * {@code cubism.<family>.parameter-binding} identities). Each is keyed by its local variable
      * name; any other non-constant first argument still fails the scan.
      */
-    private static final Set<String> COMPUTED_OPERATION_ID_SITES = Set.of("EditorParameterBindingAccess#operationId");
+    private static final Set<String> COMPUTED_OPERATION_ID_SITES =
+            Set.of("EditorParameterBindingAccess#operationId", "EditorParameterInterpolationAccess#operationId");
 
     @Test
     void everyAuthoringWriteDeclaresExactlyOnePostcondition() throws IOException {

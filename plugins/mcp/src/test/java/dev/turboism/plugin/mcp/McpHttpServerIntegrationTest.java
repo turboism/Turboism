@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(94, toolDefinitions.size());
+            assertEquals(96, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(94, toolDefinitions.size());
+            assertEquals(96, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -306,6 +306,8 @@ final class McpHttpServerIntegrationTest {
                     McpKeyformWriteDomain.MANAGE,
                     McpBlendShapeDomain.READ,
                     McpBlendShapeDomain.APPLY,
+                    McpParameterInterpolationDomain.READ,
+                    McpParameterInterpolationDomain.APPLY,
                     McpSkinningDomain.INSPECT,
                     McpSkinningDomain.APPLY,
                     McpDeformPathDomain.INSPECT,
@@ -346,6 +348,7 @@ final class McpHttpServerIntegrationTest {
                     McpParameterDomain.PARAMETERS_APPLY,
                     McpParameterDomain.BINDINGS_APPLY,
                     McpBlendShapeDomain.APPLY,
+                    McpParameterInterpolationDomain.APPLY,
                     McpKeyformWriteDomain.MANAGE)) {
                 final var tool = toolDefinitions.stream()
                         .map(McpHttpServerIntegrationTest::object)
@@ -1216,8 +1219,9 @@ final class McpHttpServerIntegrationTest {
                     Map.entry(
                             McpValidationDomain.CHECK,
                             Map.<String, Object>of("targets", List.of(Map.of("kind", "art_mesh", "objectId", "mesh")))),
+                    Map.entry(McpBlendShapeDomain.READ, Map.<String, Object>of("kind", "art_mesh", "objectId", "mesh")),
                     Map.entry(
-                            McpBlendShapeDomain.READ,
+                            McpParameterInterpolationDomain.READ,
                             Map.<String, Object>of("kind", "art_mesh", "objectId", "mesh")))) {
                 var response = request(
                         server.endpoint(),
@@ -1251,6 +1255,7 @@ final class McpHttpServerIntegrationTest {
             for (String name : List.of(
                     McpKeyformWriteDomain.MANAGE,
                     McpBlendShapeDomain.APPLY,
+                    McpParameterInterpolationDomain.APPLY,
                     McpPhysicsDomain.APPLY,
                     McpPhysicsSimulatorTools.PRESETS,
                     McpPhysicsSimulatorTools.SIMULATE,

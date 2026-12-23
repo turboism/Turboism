@@ -3,7 +3,7 @@ package dev.turboism.mapping.verification.selector;
 import dev.turboism.internal.ReviewedVersions;
 import java.util.Set;
 
-/** Additive ArtMesh interpolation authoring contract, reviewed on the exact 5.3.02 artifact. */
+/** Additive parameter interpolation authoring contract across ArtMesh, WarpDeformer, and RotationDeformer. */
 public final class EditorParameterInterpolationSelectorContract {
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.write";
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
@@ -53,5 +53,42 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.texture-atlas.group-undo.add",
         "cubism.texture-atlas.undo.force-redo"
     );
+
+    public static final Set<String> MORPH_CACHE_ALIASES = Set.of(
+        "cubism.editor-model.parameter-controllable-source.extended-morph-set",
+        "cubism.editor-model.parameter-controllable.morph-target-set",
+        "cubism.editor-model.morph-target-set.morph-targets",
+        "cubism.editor-model.morph-target.parameter-guid",
+        "cubism.editor-model.morph-target.keyform-guid",
+        "cubism.editor-model.morph-target.key-value"
+    );
+
+    public static final Set<String> ART_MESH_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.art-mesh-source.keyforms",
+        "cubism.editor-model.art-mesh-form.positions",
+        "cubism.editor-model.drawable-form.draw-order",
+        "cubism.editor-model.drawable-form.opacity",
+        "cubism.editor-model.complete-pack.update-part-palette"
+    );
+
+    public static final Set<String> WARP_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.warp-source.keyforms",
+        "cubism.editor-model.warp-form.positions",
+        "cubism.editor-model.deformer-form.opacity",
+        "cubism.editor-model.complete-pack.update-deformer-palette"
+    );
+
+    public static final Set<String> ROTATION_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.rotation-source.keyforms",
+        "cubism.editor-model.rotation-form.angle",
+        "cubism.editor-model.rotation-form.origin-x",
+        "cubism.editor-model.rotation-form.origin-y",
+        "cubism.editor-model.rotation-form.scale",
+        "cubism.editor-model.rotation-form.reflect-x",
+        "cubism.editor-model.rotation-form.reflect-y",
+        "cubism.editor-model.deformer-form.opacity",
+        "cubism.editor-model.complete-pack.update-deformer-palette"
+    );
+
     private EditorParameterInterpolationSelectorContract() { }
 }

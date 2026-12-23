@@ -99,40 +99,40 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
 
     @Override
     public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation(final ParameterBindingTarget target) {
-        interpolationTarget(target);
-        final Object source = targetLookup.find(identity, modelSource, model, target);
-        return new EditorParameterInterpolationAccess(resolver, writer).read(source, parameterGuid());
+        Objects.requireNonNull(target, "target");
+        return EditorHostThread.dispatch("Cubism parameter interpolation read", () -> {
+            currentGuard.requireCurrent(identity, model);
+            final Object source = targetLookup.find(identity, modelSource, model, target);
+            return new EditorParameterInterpolationAccess(resolver, writer).read(target, source, parameterGuid());
+        });
     }
 
     @Override
     public void setInterpolation(
             final ParameterBindingTarget target, final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
-        interpolationTarget(target);
-        requireAuthorized(target.type());
-        final Object source = targetLookup.find(identity, modelSource, model, target);
-        new EditorParameterInterpolationAccess(resolver, writer)
-                .write(
-                        source,
-                        modelSource,
-                        new ArtMeshId(target.id()),
-                        parameterGuid(),
-                        settings,
-                        () -> {
-                            currentGuard.requireCurrent(identity, model);
-                            if (targetLookup.find(identity, modelSource, model, target) != source) {
-                                throw new IllegalStateException("Interpolation source identity changed.");
-                            }
-                        },
-                        coordinator,
-                        Objects.requireNonNull(authoringBinding.get(), "authoring binding"));
-    }
-
-    private void interpolationTarget(final ParameterBindingTarget target) {
         Objects.requireNonNull(target, "target");
-        currentGuard.requireCurrent(identity, model);
-        if (target.type() != ParameterBindingTargetType.ART_MESH) {
-            throw new UnsupportedOperationException("Extended interpolation authoring currently requires an ArtMesh.");
-        }
+        Objects.requireNonNull(settings, "settings");
+        EditorHostThread.dispatch("Cubism parameter interpolation write", () -> {
+            currentGuard.requireCurrent(identity, model);
+            requireAuthorized(target.type());
+            final Object source = targetLookup.find(identity, modelSource, model, target);
+            new EditorParameterInterpolationAccess(resolver, writer)
+                    .write(
+                            source,
+                            modelSource,
+                            target,
+                            parameterGuid(),
+                            settings,
+                            () -> {
+                                currentGuard.requireCurrent(identity, model);
+                                if (targetLookup.find(identity, modelSource, model, target) != source) {
+                                    throw new IllegalStateException("Interpolation source identity changed.");
+                                }
+                            },
+                            coordinator,
+                            Objects.requireNonNull(authoringBinding.get(), "authoring binding"));
+            return null;
+        });
     }
 
     @Override
