@@ -24,7 +24,8 @@ public record CubismMocExportSettings(
         boolean includeArtMeshDisplayInfo,
         Optional<CubismMocFormat> targetFormat,
         boolean includeModelJson,
-        boolean includePhysicsJson) {
+        boolean includePhysicsJson,
+        boolean includeMotionSyncJson) {
     /** Creates export settings with the original MOC3 and texture output using the host's highest format. */
     public CubismMocExportSettings(
             final float originX,
@@ -46,6 +47,7 @@ public record CubismMocExportSettings(
                 extendEdgeColors,
                 false,
                 Optional.empty(),
+                false,
                 false,
                 false);
     }
@@ -73,6 +75,52 @@ public record CubismMocExportSettings(
                 includeArtMeshDisplayInfo,
                 Optional.empty(),
                 false,
+                false,
+                false);
+    }
+
+    /**
+     * Creates export settings with optional model and physics JSON payloads without MotionSync JSON.
+     *
+     * @param originX canvas X origin
+     * @param originY canvas Y origin
+     * @param pixelsPerUnit pixels per unit scaling factor
+     * @param includeInvisibleParts whether to include hidden parts
+     * @param includeSketchParts whether to include sketch/guide parts
+     * @param includeInvisibleMeshes whether to include hidden meshes
+     * @param includeInvisibleAliases whether to include invisible aliases
+     * @param extendEdgeColors whether to extend texture edge colors
+     * @param includeArtMeshDisplayInfo whether to export {@code .cdi3.json}
+     * @param targetFormat optional explicit MOC3 format version
+     * @param includeModelJson whether to export {@code .model3.json}
+     * @param includePhysicsJson whether to export {@code .physics3.json}
+     */
+    public CubismMocExportSettings(
+            final float originX,
+            final float originY,
+            final float pixelsPerUnit,
+            final boolean includeInvisibleParts,
+            final boolean includeSketchParts,
+            final boolean includeInvisibleMeshes,
+            final boolean includeInvisibleAliases,
+            final boolean extendEdgeColors,
+            final boolean includeArtMeshDisplayInfo,
+            final Optional<CubismMocFormat> targetFormat,
+            final boolean includeModelJson,
+            final boolean includePhysicsJson) {
+        this(
+                originX,
+                originY,
+                pixelsPerUnit,
+                includeInvisibleParts,
+                includeSketchParts,
+                includeInvisibleMeshes,
+                includeInvisibleAliases,
+                extendEdgeColors,
+                includeArtMeshDisplayInfo,
+                targetFormat,
+                includeModelJson,
+                includePhysicsJson,
                 false);
     }
 

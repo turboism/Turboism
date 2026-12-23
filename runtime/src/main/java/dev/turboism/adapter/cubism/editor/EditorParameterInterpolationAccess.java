@@ -302,6 +302,9 @@ final class EditorParameterInterpolationAccess {
             case ART_MESH -> captureArtMesh(new ArtMeshId(target.id()), source);
             case WARP_DEFORMER -> captureWarp(new DeformerId(target.id()), source);
             case ROTATION_DEFORMER -> captureRotation(new DeformerId(target.id()), source);
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for Glue targets.");
         };
     }
 
@@ -513,6 +516,9 @@ final class EditorParameterInterpolationAccess {
             case ART_MESH -> fingerprintArtMeshForm(form, expectedSamples, fingerprint);
             case WARP_DEFORMER -> fingerprintWarpForm(form, expectedSamples, fingerprint);
             case ROTATION_DEFORMER -> fingerprintRotationForm(form, fingerprint);
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for Glue targets.");
         };
     }
 
@@ -708,6 +714,9 @@ final class EditorParameterInterpolationAccess {
                     case ART_MESH -> EditorParameterInterpolationSelectorContract.ART_MESH_REQUIRED_ALIASES;
                     case WARP_DEFORMER -> EditorParameterInterpolationSelectorContract.WARP_REQUIRED_ALIASES;
                     case ROTATION_DEFORMER -> EditorParameterInterpolationSelectorContract.ROTATION_REQUIRED_ALIASES;
+                    case GLUE ->
+                        throw new UnsupportedOperationException(
+                                "Native extended interpolation is not supported for GLUE targets.");
                 });
         if (EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream()
                         .noneMatch(resolver::isExactCubismVersion)
@@ -725,6 +734,7 @@ final class EditorParameterInterpolationAccess {
             case ART_MESH -> "art-mesh";
             case WARP_DEFORMER -> "warp-deformer";
             case ROTATION_DEFORMER -> "rotation-deformer";
+            case GLUE -> "glue";
         };
     }
 

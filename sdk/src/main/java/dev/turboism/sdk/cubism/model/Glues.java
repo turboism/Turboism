@@ -34,6 +34,29 @@ public interface Glues {
     }
 
     /**
+     * Creates a new Glue relation binding {@code drawableA} and {@code drawableB} with initial
+     * vertex-pair bindings and per-vertex A/B weights inside the native Undo envelope.
+     *
+     * @param name display name of the new Glue relation
+     * @param drawableA first target ArtMesh identifier
+     * @param drawableB second target ArtMesh identifier
+     * @param vertexBindings initial bound vertex pairs and per-vertex A/B weights
+     * @return handle to the newly created Glue relation
+     * @throws IllegalArgumentException when {@code name} is blank, {@code drawableA} equals
+     *     {@code drawableB}, or any vertex binding is out of bounds or duplicated
+     * @throws NoSuchElementException when either target ArtMesh is absent
+     * @throws UnsupportedOperationException when Glue creation or vertex-binding authoring is
+     *     unavailable on this host
+     */
+    default Glue create(
+            final String name,
+            final ArtMeshId drawableA,
+            final ArtMeshId drawableB,
+            final List<GlueVertexBinding> vertexBindings) {
+        throw new UnsupportedOperationException("Glue creation is unavailable.");
+    }
+
+    /**
      * Deletes {@code glue} from the model inside the native Undo envelope.
      *
      * @throws UnsupportedOperationException when Glue deletion is unavailable on this host

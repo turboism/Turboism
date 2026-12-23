@@ -405,6 +405,62 @@ final class McpParameterDomainTest {
     }
 
     @Test
+    void bindsAndUnbindsGlueParameterTarget() {
+        final FakeModel model = new FakeModel();
+        model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
+        final McpParameterDomain domain = domain(model);
+        final Map<String, Object> target = Map.of("type", "glue", "id", "GlueSeam1");
+
+        final Map<String, Object> bound = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target,
+                        "points",
+                        List.of(Map.of("id", "point-1", "value", 0), Map.of("id", "point-2", "value", 10))));
+        assertEquals(Boolean.TRUE, bound.get("ok"), bound.toString());
+        assertEquals(Boolean.TRUE, bound.get("bound"));
+        assertEquals(1, model.values.get("ParamA").getParameterBindings().size());
+        assertEquals(
+                dev.turboism.sdk.cubism.model.ParameterBindingTargetType.GLUE,
+                model.values
+                        .get("ParamA")
+                        .getParameterBindings()
+                        .get(0)
+                        .target()
+                        .type());
+        assertEquals(
+                "GlueSeam1",
+                model.values
+                        .get("ParamA")
+                        .getParameterBindings()
+                        .get(0)
+                        .target()
+                        .id());
+
+        final Map<String, Object> unbound = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target));
+        assertEquals(Boolean.TRUE, unbound.get("ok"), unbound.toString());
+        assertEquals(Boolean.FALSE, unbound.get("bound"));
+        assertEquals(List.of(), model.values.get("ParamA").getParameterBindings());
+    }
+
+    @Test
     void repeatedUnbindIsAppliedAndExplicitlyNotRetryable() {
         final FakeModel model = new FakeModel();
         model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);

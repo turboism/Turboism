@@ -7,5 +7,7 @@ import dev.turboism.sdk.CubismEditor;
 public enum ParameterBindingTargetType {
     ART_MESH,
     WARP_DEFORMER,
-    ROTATION_DEFORMER
+    ROTATION_DEFORMER,
+    /** Glue seam relation target. */
+    GLUE
 }
