@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ColorComposition;
@@ -69,6 +70,7 @@ final class EditorObjectReadAccess {
     private final EditorObjectClipMaskAccess clipMasks;
     private final EditorObjectBindingReadAccess bindingReads;
     private final EditorDeformerAndGlueReadViews views;
+    private final EditorArtPathReadViews artPathViews;
 
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
@@ -157,6 +159,7 @@ final class EditorObjectReadAccess {
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding);
+        this.artPathViews = new EditorArtPathReadViews(resolver, currentGuard, core, inspector, hierarchyEditAccess);
     }
 
     Drawables drawables(final String identity, final Object source, final Object model) {
@@ -362,6 +365,10 @@ final class EditorObjectReadAccess {
 
     Glues glues(final String identity, final Object source, final Object model) {
         return views.glues(identity, source, model);
+    }
+
+    ArtPaths artPaths(final String identity, final Object source, final Object model) {
+        return artPathViews.artPaths(identity, source, model);
     }
 
     void replaceArtMeshClipMasks(

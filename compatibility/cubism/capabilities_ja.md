@@ -25,7 +25,7 @@
 | 統合ブリッジ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールセッション | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールバー贡献 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| その他のモデルサーフェス | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| その他のモデルサーフェス | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデルインスタンス読み取り | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデリングカスタムツール | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | オブジェクト階層 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -58,6 +58,7 @@
 - `cubism.integration.edit-api-bridge.dispatch`: 検証済みレコードなし 5.0.00–5.1.01
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.editor-model.art-path-inspector.write`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (モデリング選択ブラシ): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (パーツインスペクタ書き込み): 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (パーツ不透明度書き込み): 検証済みレコードなし 5.0.00–5.2.03
@@ -84,6 +85,7 @@
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.02–5.3.05 |
@@ -127,7 +129,10 @@
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
@@ -135,6 +140,7 @@
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |

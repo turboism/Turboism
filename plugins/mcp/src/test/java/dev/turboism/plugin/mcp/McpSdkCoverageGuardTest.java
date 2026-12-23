@@ -68,6 +68,8 @@ final class McpSdkCoverageGuardTest {
             dev.turboism.sdk.cubism.model.ParameterGroup.class,
             dev.turboism.sdk.cubism.model.ParameterGroups.class,
             dev.turboism.sdk.cubism.model.Drawables.class,
+            dev.turboism.sdk.cubism.model.ArtPath.class,
+            dev.turboism.sdk.cubism.model.ArtPaths.class,
             dev.turboism.sdk.cubism.model.AutoYure.class);
 
     @Test
@@ -117,6 +119,8 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedUndoable = Map.of(
+                        McpArtPathDomain.ART_PATHS_WRITE,
+                        Set.of("rename", "set_id", "edit", "delete"),
                         McpGlueDomain.GLUES_WRITE,
                         Set.of(
                                 "set_name",

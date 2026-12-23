@@ -1164,6 +1164,51 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+        facade.requireModelRead("model.artPaths");
+        final dev.turboism.sdk.cubism.model.ArtPaths values = delegate.artPaths();
+        return new dev.turboism.sdk.cubism.model.ArtPaths() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPath> all() {
+                facade.requireModelRead("model.artPaths.all");
+                return values.all().stream()
+                        .map(value -> (dev.turboism.sdk.cubism.model.ArtPath)
+                                new PermissionCheckedArtPath(facade, wrapperOwner, value))
+                        .toList();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPath find(final dev.turboism.sdk.cubism.id.ArtPathId id) {
+                facade.requireModelRead("model.artPaths.find");
+                return new PermissionCheckedArtPath(
+                        facade, wrapperOwner, values.find(Objects.requireNonNull(id, "id")));
+            }
+
+            @Override
+            public java.util.Optional<String> providerVersion() {
+                facade.requireModelRead("model.artPaths.providerVersion");
+                return values.providerVersion();
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.ArtPath artPath) {
+                facade.requireModelWrite("model.artPaths.remove");
+                final dev.turboism.sdk.cubism.model.ArtPath target =
+                        Objects.requireNonNull(artPath, "artPath") instanceof PermissionCheckedArtPath wrapped
+                                ? wrapped.delegate
+                                : artPath;
+                values.remove(target);
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.id.ArtPathId id) {
+                facade.requireModelWrite("model.artPaths.remove");
+                values.remove(Objects.requireNonNull(id, "id"));
+            }
+        };
+    }
+
+    @Override
     public void update() {
         facade.requireModelWrite("model.update");
         facade.runSemanticConfirmed(CubismOperation.UPDATE_MODEL, id().value(), delegate::update);

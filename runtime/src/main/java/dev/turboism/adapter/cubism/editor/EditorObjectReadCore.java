@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -123,6 +124,16 @@ final class EditorObjectReadCore {
                         EditorClipMaskReadSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Editor ArtMesh clip-mask reads require independent exact verified host evidence.");
+        }
+    }
+
+    void requireArtPathReadAuthorized() {
+        if (!resolver.authorizesFeature(
+                EditorArtPathSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathSelectorContract.CAPABILITY_ID,
+                EditorArtPathSelectorContract.READ_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath reads require exact verified Cubism 5.1+ host evidence.");
         }
     }
 
@@ -383,6 +394,18 @@ final class EditorObjectReadCore {
         return List.copyOf(values);
     }
 
+    List<ArtPathRef> artPathRefs(final String identity, final Object source, final Object model) {
+        final List<?> sources = artPathSources(identity, source, model);
+        final ArrayList<ArtPathRef> values = new ArrayList<>(sources.size());
+        final java.util.HashSet<String> ids = new java.util.HashSet<>();
+        for (Object artPathSource : sources) {
+            final String id = objectId(artPathSource);
+            if (!ids.add(id)) throw unavailable("Editor ArtPath identifiers are not unique.");
+            values.add(new ArtPathRef(id, artPathSource));
+        }
+        return List.copyOf(values);
+    }
+
     ObjectRef currentArtMesh(
             final String identity, final Object modelSource, final Object model, final ObjectRef expected) {
         // Liveness needs the complete source/instance bijection, but not the IDs of
@@ -433,6 +456,18 @@ final class EditorObjectReadCore {
             }
         }
         throw stale("Glue", expected.id());
+    }
+
+    ArtPathRef currentArtPath(
+            final String identity, final Object modelSource, final Object model, final ArtPathRef expected) {
+        final List<?> sources = artPathSources(identity, modelSource, model);
+        for (Object artPathSource : sources) {
+            if (artPathSource == expected.source()) {
+                if (!objectId(artPathSource).equals(expected.id())) throw stale("ArtPath", expected.id());
+                return expected;
+            }
+        }
+        throw stale("ArtPath", expected.id());
     }
 
     private ArtMeshSnapshot artMeshSnapshot(final String identity, final Object source, final Object model) {
@@ -523,6 +558,77 @@ final class EditorObjectReadCore {
             }
         }
         return sources;
+    }
+
+    private List<?> artPathSources(final String identity, final Object source, final Object model) {
+        currentGuard.requireCurrent(identity, model);
+        final List<?> sources = list(
+                resolver.invoke("cubism.editor-model.model-source.all-art-paths", source),
+                "Editor ArtPath source collection");
+        final java.util.IdentityHashMap<Object, Boolean> seenSources = new java.util.IdentityHashMap<>();
+        for (Object artPathSource : sources) {
+            if (!resolver.isInstance("cubism.editor-model.art-path-source.class", artPathSource)) {
+                throw unavailable("Editor ArtPath source type is invalid.");
+            }
+            if (seenSources.put(artPathSource, Boolean.TRUE) != null) {
+                throw unavailable("Editor ArtPath identifiers are not unique.");
+            }
+        }
+        return sources;
+    }
+
+    int artPathIndex(final String identity, final Object modelSource, final Object model, final Object artPathSource) {
+        final List<ArtPathRef> values = artPathRefs(identity, modelSource, model);
+        for (int index = 0; index < values.size(); index++) {
+            if (values.get(index).source() == artPathSource) return index;
+        }
+        throw unavailable("Editor ArtPath is outside the active model.");
+    }
+
+    Object artPathForm(final Object model, final Object artPathSource) {
+        final Object idObject = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", artPathSource);
+        final Object instance = resolver.invoke("cubism.editor-model.model.get-object", model, idObject);
+        Object form = null;
+        if (instance != null) {
+            if (!resolver.isInstance("cubism.editor-model.art-path.class", instance)) {
+                throw unavailable("Editor ArtPath instance type is invalid.");
+            }
+            form = resolver.invoke("cubism.editor-model.art-path.current-keyform", instance);
+        }
+        if (form == null) {
+            form = resolver.invoke("cubism.editor-model.art-path-source.default-key-form", artPathSource);
+        }
+        if (form == null || !resolver.isInstance("cubism.editor-model.art-path-form.class", form)) {
+            throw unavailable("Editor ArtPath form is unavailable.");
+        }
+        return form;
+    }
+
+    Optional<String> artPathBrushGuid(final Object artPathSource) {
+        final Object guid = resolver.invoke("cubism.editor-model.art-path-source.brush-guid", artPathSource);
+        if (guid == null) return Optional.empty();
+        final Object raw = resolver.invoke("cubism.editor-model.guid.value", guid);
+        if (!(raw instanceof String value) || value.isBlank()) return Optional.empty();
+        return Optional.of(value);
+    }
+
+    Optional<String> artPathCurveType(final Object artPathSource) {
+        final Object algorithm = resolver.invoke("cubism.editor-model.art-path-source.line-algorithm", artPathSource);
+        if (algorithm == null) return Optional.empty();
+        final String name = algorithm instanceof Enum<?> enumValue ? enumValue.name() : algorithm.toString();
+        return name == null || name.isBlank() ? Optional.empty() : Optional.of(name);
+    }
+
+    int artPathControlPointCount(final Object model, final Object artPathSource) {
+        final Object form = artPathForm(model, artPathSource);
+        final List<?> points = list(
+                resolver.invoke("cubism.editor-model.art-path-form.positions", form), "Editor ArtPath control points");
+        for (Object point : points) {
+            if (!resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
+                throw unavailable("Editor ArtPath control point type is invalid.");
+            }
+        }
+        return points.size();
     }
 
     private Kind deformerKind(final Object instance, final Object objectSource) {
@@ -990,6 +1096,8 @@ final class EditorObjectReadCore {
     record DeformerRef(String id, Object source, Object instance, Kind kind) {}
 
     record GlueRef(String id, Object source) {}
+
+    record ArtPathRef(String id, Object source) {}
 
     private record ArtMeshSnapshot(List<?> sources, java.util.IdentityHashMap<Object, Object> instancesBySource) {
         boolean contains(final Object source) {

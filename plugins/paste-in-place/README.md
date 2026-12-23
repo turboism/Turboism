@@ -117,6 +117,7 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 ### 0.1.3
 
 - Replace global AWT copy/paste listeners with typed `EditorClipboardLifecycleEvent` subscriptions and raise the SDK API floor to `[0.70.19,)`.
+- Add Cubism 5 ArtPath object resolution for in-place paste and custom ID assignment.
 
 ### 0.1.2
 

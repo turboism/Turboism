@@ -527,6 +527,7 @@ final class McpHttpServer implements AutoCloseable {
         final McpParameterDomain parameters = new McpParameterDomain(checked.cubism(), execution, labelStyles);
         final McpResourceCatalog parameterResources = parameters.resourceCatalog();
         final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
+        final McpArtPathDomain artPaths = new McpArtPathDomain(checked.cubism(), execution);
         final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
         final McpPsdRoundTripDomain psdRoundTrip = new McpPsdRoundTripDomain(checked.cubism(), execution);
         final McpDrawableDomain drawables = new McpDrawableDomain(checked.cubism(), execution);
@@ -603,6 +604,7 @@ final class McpHttpServer implements AutoCloseable {
                         documents.tools(),
                         historyCommands.tools(),
                         glues.tools(),
+                        artPaths.tools(),
                         textures.tools(execution),
                         psdRoundTrip.tools(),
                         drawables.tools(),
