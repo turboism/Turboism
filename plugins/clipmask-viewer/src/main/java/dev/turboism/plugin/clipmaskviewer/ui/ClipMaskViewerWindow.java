@@ -10,6 +10,8 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiHostColorMode;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -124,7 +126,7 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         final JPanel rightInfoPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         orderConflictLabel = new JLabel();
         orderConflictLabel.setFont(orderConflictLabel.getFont().deriveFont(Font.PLAIN, 11f));
-        orderConflictLabel.setForeground(new Color(150, 80, 20));
+        orderConflictLabel.setForeground(orderConflictColor(TurboismThemeTokens.currentColorMode()));
         countLabel = new JLabel();
         countLabel.setFont(countLabel.getFont().deriveFont(Font.BOLD, 12f));
         rightInfoPanel.add(orderConflictLabel);
@@ -250,6 +252,8 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
 
     @Override
     public void showAndFront() {
+        orderConflictLabel.setForeground(orderConflictColor(TurboismThemeTokens.currentColorMode()));
+        graphPanel.repaint();
         setVisible(true);
         toFront();
     }
@@ -309,7 +313,20 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         countLabel.setText(localization.format(
                 "stats.summary", state.countUniqueMasks(), state.records().size(), state.countWithMasks()));
         final int conflicts = state.countOrderConflicts();
+        orderConflictLabel.setForeground(orderConflictColor(TurboismThemeTokens.currentColorMode()));
         orderConflictLabel.setText(conflicts > 0 ? localization.format("stats.order.conflicts", conflicts) : "");
+    }
+
+    /** Resolves the theme-aware warning color for {@code orderConflictLabel}. */
+    static Color orderConflictColor(final UiHostColorMode mode) {
+        return TurboismThemeTokens.warningForeground(mode);
+    }
+
+    /** Applies both background and contrasting foreground colors to a highlighted table cell. */
+    static void applyHighlightedRowColors(final Component component, final UiHostColorMode mode) {
+        final TurboismThemeTokens.HighlightColors highlight = TurboismThemeTokens.tableHighlight(mode);
+        component.setBackground(highlight.background());
+        component.setForeground(highlight.foreground());
     }
 
     // ── Selection bridge, read-only ──────────────────────────────────
@@ -381,11 +398,11 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
                 if (!isSelected
                         && model instanceof ClipMaskTableModels.MaskPrimaryTableModel mask
                         && mask.isRowHighlighted(table.convertRowIndexToModel(row))) {
-                    component.setBackground(new Color(255, 244, 200));
+                    applyHighlightedRowColors(component, TurboismThemeTokens.colorMode(table));
                 } else if (!isSelected
                         && model instanceof ClipMaskTableModels.UserPrimaryTableModel user
                         && user.isRowHighlighted(table.convertRowIndexToModel(row))) {
-                    component.setBackground(new Color(255, 244, 200));
+                    applyHighlightedRowColors(component, TurboismThemeTokens.colorMode(table));
                 }
                 return component;
             }

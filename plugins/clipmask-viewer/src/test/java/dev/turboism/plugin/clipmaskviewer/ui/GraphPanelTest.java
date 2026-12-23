@@ -624,6 +624,60 @@ class GraphPanelTest {
         return new ClipMaskRecord(guid, id, displayName, inverted, List.of(masks));
     }
 
+    @Test
+    void graphPaletteAndPaintedCanvasAdaptToLightAndDarkModes() {
+        final GraphPanel.GraphPalette light = GraphPanel.paletteFor(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        final GraphPanel.GraphPalette dark = GraphPanel.paletteFor(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.canvasBackground()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.nodeText()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.legendText()));
+
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.canvasBackground()));
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.nodeText()));
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.legendText()));
+
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.userFill()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.pureMaskFill()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.bothFill()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.invertedUserFill()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.unrelatedFill()));
+
+        final Object previousPanelBg = javax.swing.UIManager.get("Panel.background");
+        try {
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(0x1B1B1C));
+            final GraphPanel panel = new GraphPanel(stateWith(2), localization(), clicked -> {});
+            final Dimension size = panel.getPreferredSize();
+            panel.setSize(size);
+            final BufferedImage darkImage = new BufferedImage(size.width, size.height, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D darkG = darkImage.createGraphics();
+            try {
+                panel.paint(darkG);
+            } finally {
+                darkG.dispose();
+            }
+            assertEquals(
+                    dark.canvasBackground().getRGB(),
+                    darkImage.getRGB(size.width - 5, size.height - 5),
+                    "dark mode canvas background must match dark surface token");
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(0xF5F5F5));
+            final BufferedImage lightImage = new BufferedImage(size.width, size.height, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D lightG = lightImage.createGraphics();
+            try {
+                panel.paint(lightG);
+            } finally {
+                lightG.dispose();
+            }
+            assertEquals(
+                    light.canvasBackground().getRGB(),
+                    lightImage.getRGB(size.width - 5, size.height - 5),
+                    "light mode canvas background must match light surface token");
+        } finally {
+            javax.swing.UIManager.put("Panel.background", previousPanelBg);
+        }
+    }
+
     private static PluginLocalization localization() {
         return FakePluginContext.passThroughLocalization(Locale.ENGLISH);
     }
