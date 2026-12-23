@@ -366,7 +366,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
         final String member = dispatcher.memberName(methodId);
-        checkReceiverPermissions(receiver, member, args.length);
+        checkReceiverPermissions(receiver, member, args.length, dispatcher.isReadOnly(methodId));
         final Callable<Object> call = () -> dispatcher.invoke(methodId, receiver, args, this);
         final Object raw;
         final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
@@ -416,8 +416,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         Objects.requireNonNull(memberName, "memberName");
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
-        checkReceiverPermissions(receiver, memberName, args.length);
         if (receiver instanceof EventBus bus && "subscribe".equals(memberName) && args.length == 3) {
+            checkReceiverPermissions(receiver, memberName, args.length, false);
             final Class<?> rawEventType = fromWire(args[0], Class.class);
             if (!EventBus.TurboismEvent.class.isAssignableFrom(rawEventType)) {
                 throw new IllegalArgumentException(
@@ -431,6 +431,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return toWire(reg);
         }
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
+        final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
+        checkReceiverPermissions(receiver, memberName, args.length, readOnly);
         if (methodId >= 0) {
             return handleInvoke(methodId, handleId, wireArgs);
         }
@@ -520,13 +522,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Object[] arr = resolveBatchArgs(args, results);
             if ("id".equals(kind)) {
                 final int methodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
-                checkReceiverPermissions(receiver, dispatcher.memberName(methodId), arr.length);
+                checkReceiverPermissions(
+                        receiver, dispatcher.memberName(methodId), arr.length, dispatcher.isReadOnly(methodId));
                 results.add(dispatcher.invoke(methodId, receiver, arr, this));
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
                 final String member = String.valueOf(op.get("n"));
-                checkReceiverPermissions(receiver, member, arr.length);
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
+                final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
+                checkReceiverPermissions(receiver, member, arr.length, readOnly);
                 if (methodId < 0) {
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
@@ -609,9 +613,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return -1;
     }
 
-    private void checkReceiverPermissions(final Object receiver, final String memberName, final int argCount) {
+    private void checkReceiverPermissions(
+            final Object receiver, final String memberName, final int argCount, final boolean readOnly) {
         GatewayPermissionPolicy.checkReceiverPermissions(
-                receiver, memberName, argCount, grantedPermissionIds, narrowed);
+                receiver, memberName, argCount, readOnly, grantedPermissionIds, narrowed);
     }
 
     private void requirePermission(final String permissionId) {

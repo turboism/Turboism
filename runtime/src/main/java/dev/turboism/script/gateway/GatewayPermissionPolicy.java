@@ -105,6 +105,7 @@ final class GatewayPermissionPolicy {
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
 
     private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
+    private static final Set<String> OBJECT_ZERO_ARG_READ_METHODS = Set.of("hashCode", "toString");
 
     private static final Set<Class<?>> UNPRIVILEGED_INFRASTRUCTURE_TYPES = Set.of(
             PluginContext.class,
@@ -132,74 +133,6 @@ final class GatewayPermissionPolicy {
             RuntimeSettingsService.class,
             UiResourceService.class);
 
-    private static final Set<String> CUBISM_READ_EXACT_NAMES = Set.of(
-            "active",
-            "all",
-            "artMeshes",
-            "authoringTransactions",
-            "bounds",
-            "capabilities",
-            "children",
-            "clipMasks",
-            "coreRuntime",
-            "count",
-            "current",
-            "defaultValue",
-            "deformers",
-            "drawables",
-            "editSessions",
-            "equals",
-            "hashCode",
-            "hierarchy",
-            "history",
-            "id",
-            "indices",
-            "max",
-            "maximum",
-            "mesh",
-            "meshes",
-            "min",
-            "minimum",
-            "model",
-            "models",
-            "name",
-            "parameters",
-            "parent",
-            "parts",
-            "project",
-            "runtime",
-            "selection",
-            "size",
-            "snapshot",
-            "texturePixels",
-            "toString",
-            "triangles",
-            "uvs",
-            "value",
-            "version",
-            "vertices",
-            "warpMirror");
-
-    private static final List<String> CUBISM_READ_PREFIXES = List.of(
-            "is",
-            "has",
-            "get",
-            "find",
-            "list",
-            "all",
-            "count",
-            "active",
-            "current",
-            "snapshot",
-            "query",
-            "read",
-            "inspect",
-            "describe",
-            "selected",
-            "default",
-            "min",
-            "max");
-
     private static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
 
     private GatewayPermissionPolicy() {}
@@ -220,6 +153,7 @@ final class GatewayPermissionPolicy {
             final Object receiver,
             final String memberName,
             final int argCount,
+            final boolean readOnly,
             final Set<String> grantedPermissionIds,
             final boolean narrowed) {
         if (receiver == null) {
@@ -269,7 +203,7 @@ final class GatewayPermissionPolicy {
                     && declaresZeroArgTerminalOnPublicSdkType(publicSdkTypes, memberName)) {
                 return;
             }
-            enforceCubismDomain(memberName, grantedPermissionIds);
+            enforceCubismDomain(memberName, argCount, readOnly, grantedPermissionIds);
             return;
         }
 
@@ -632,12 +566,16 @@ final class GatewayPermissionPolicy {
         }
     }
 
-    private static void enforceCubismDomain(final String memberName, final Set<String> grantedPermissionIds) {
+    private static void enforceCubismDomain(
+            final String memberName,
+            final int argCount,
+            final boolean readOnly,
+            final Set<String> grantedPermissionIds) {
         if (!hasAnyCubismReadPermission(grantedPermissionIds)) {
             throw new CubismPermissionException(
                     "Missing required permission: " + PermissionIds.TURBOISM_CUBISM_MODEL_READ);
         }
-        if (!isCubismReadOnlyMethod(memberName)) {
+        if (!readOnly && !isObjectReadMethod(memberName, argCount)) {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
     }
@@ -649,22 +587,14 @@ final class GatewayPermissionPolicy {
                 || grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
     }
 
-    private static boolean isCubismReadOnlyMethod(final String memberName) {
+    private static boolean isObjectReadMethod(final String memberName, final int argCount) {
         if (memberName == null || memberName.isEmpty()) {
             return false;
         }
-        if (CUBISM_READ_EXACT_NAMES.contains(memberName)) {
+        if ("equals".equals(memberName) && argCount == 1) {
             return true;
         }
-        for (final String prefix : CUBISM_READ_PREFIXES) {
-            if (memberName.startsWith(prefix) && memberName.length() > prefix.length()) {
-                final char next = memberName.charAt(prefix.length());
-                if (Character.isUpperCase(next)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return argCount == 0 && OBJECT_ZERO_ARG_READ_METHODS.contains(memberName);
     }
 
     private static boolean isReadQueryMethod(final String memberName) {

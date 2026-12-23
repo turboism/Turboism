@@ -297,6 +297,7 @@ _MUTATING_VERBS = (
     "apply",
     "assign",
     "attach",
+    "autoGenerate",
     "backup",
     "bake",
     "begin",
@@ -345,6 +346,7 @@ _MUTATING_VERBS = (
     "move",
     "mutate",
     "notify",
+    "offset",
     "open",
     "paint",
     "participate",
@@ -356,6 +358,7 @@ _MUTATING_VERBS = (
     "publish",
     "push",
     "put",
+    "quantize",
     "rebuild",
     "record",
     "redo",
@@ -428,6 +431,24 @@ _PURE_STATIC_FACTORIES = frozenset({
 })
 
 
+_READ_ONLY_OVERRIDES = frozenset({
+    ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
+    ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
+    ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),
+    ("dev/turboism/sdk/cubism/model/CubismModel", "editLevel"),
+    ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
+    ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
+    ("dev/turboism/sdk/cubism/model/Part", "editColor"),
+    ("dev/turboism/sdk/cubism/model/Part", "enableDrawOrderGroup"),
+    ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX"),
+    ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentY"),
+})
+
+_MUTATING_OVERRIDES = frozenset({
+    ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+})
+
+
 def _starts_with_camel_verb(method_name: str, verb: str) -> bool:
     if method_name == verb:
         return True
@@ -449,6 +470,10 @@ def method_is_read_only(
         return not method_requires_ui_thread(owner_internal, method_name, is_static, is_ctor)
     if return_type.base_kind == "V" and return_type.array_dims == 0:
         return False
+    if (owner_internal, method_name) in _MUTATING_OVERRIDES:
+        return False
+    if (owner_internal, method_name) in _READ_ONLY_OVERRIDES:
+        return True
     if owner_is_value_type:
         return True
     if is_static and method_name in _PURE_STATIC_FACTORIES:
@@ -742,6 +767,26 @@ def render_java_dispatcher(
     lines.append("            return false;")
     lines.append("        }")
     lines.append("        return (UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
+    lines.append("    }")
+    lines.append("")
+
+    # isReadOnly bitset
+    ro_words = [0] * ((len(members) + 63) // 64 or 1)
+    for m in members:
+        if m.is_read_only:
+            ro_words[m.method_id // 64] |= 1 << (m.method_id % 64)
+    ro_word_literals = ", ".join(
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L" if w < (1 << 63) else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        for w in ro_words
+    )
+    lines.append(f"    private static final long[] READ_ONLY_BITS = new long[] {{{ro_word_literals}}};")
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public boolean isReadOnly(final int methodId) {")
+    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
+    lines.append("            return false;")
+    lines.append("        }")
+    lines.append("        return (READ_ONLY_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
     lines.append("    }")
     lines.append("")
     NAME_CHUNK = 500
