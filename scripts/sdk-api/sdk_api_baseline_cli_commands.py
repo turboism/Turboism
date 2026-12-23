@@ -78,7 +78,13 @@ def _plugin_identifiers(plugins: Path) -> set[str]:
     that no first-party plugin consumes.
     """
     identifiers: set[str] = set()
-    for source in sorted(plugins.glob(f"*/{PLUGIN_SOURCE_SUFFIX}/**/*.java")):
+    sources = sorted(
+        itertools.chain(
+            plugins.glob(f"*/{PLUGIN_SOURCE_SUFFIX}/**/*.java"),
+            plugins.glob(f"shared/*/{PLUGIN_SOURCE_SUFFIX}/**/*.java"),
+        )
+    )
+    for source in sources:
         identifiers.update(SOURCE_IDENTIFIER.findall(strip_java_noise(source.read_text(encoding="utf-8"))))
     return identifiers
 

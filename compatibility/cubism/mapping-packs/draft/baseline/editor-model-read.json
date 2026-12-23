@@ -22061,8 +22061,8 @@
       "main": "b8c09b5a",
       "entryUnionCount": 1149
     },
-    "selectorCount": 1189,
-    "capabilityCount": 121,
+    "selectorCount": "${selectorCount}",
+    "capabilityCount": "${capabilityCount}",
     "capabilityIds": [
       "cubism.editor-history.move",
       "cubism.editor-history.read",

@@ -1408,6 +1408,9 @@
         "cubism.editor-model.auto-yure.read": [
           "structure"
         ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"
         ],
@@ -1761,6 +1764,9 @@
         ],
         "cubism.editor-model.auto-yure.read": [
           "structure"
+        ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"
@@ -2124,6 +2130,9 @@
         ],
         "cubism.editor-model.auto-yure.read": [
           "structure"
+        ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"
@@ -2504,6 +2513,9 @@
         "cubism.editor-model.auto-yure.read": [
           "structure"
         ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"
         ],
@@ -2858,6 +2870,9 @@
         ],
         "cubism.editor-model.auto-yure.read": [
           "structure"
+        ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"
@@ -3244,6 +3259,9 @@
         "cubism.editor-model.auto-yure.read": [
           "structure"
         ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"
         ],
@@ -3619,6 +3637,9 @@
         ],
         "cubism.editor-model.auto-yure.read": [
           "structure"
+        ],
+        "cubism.editor-model.auto-yure.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.clip-mask.write": [
           "declaredGeneration"

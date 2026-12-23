@@ -352,7 +352,7 @@ final class McpAutoYureDomain {
         if (failure instanceof McpStoredAuthoringDomain.NoModel) {
             return error("NO_ACTIVE_MODEL", "No active model document");
         }
-        if (failure instanceof McpStoredAuthoringDomain.Stale) {
+        if (failure instanceof McpDomainSupport.Stale) {
             return error("STALE_STATE", "Document, model, or history state changed; rediscover.");
         }
         if (failure instanceof NoSuchElementException) {
