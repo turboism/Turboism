@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -160,10 +159,14 @@ final class McpParameterDomainTest {
                 domain.call(
                                 McpParameterDomain.PARAMETERS_WRITE,
                                 Map.of(
-                                        "operation", "set_value",
-                                        "expectedState", expectedState(),
-                                        "parameterId", "ParamA",
-                                        "value", 4.5))
+                                        "operation",
+                                        "set_value",
+                                        "expectedState",
+                                        expectedState(),
+                                        "parameterId",
+                                        "ParamA",
+                                        "value",
+                                        4.5))
                         .get("ok"));
         assertEquals(
                 Boolean.TRUE,
@@ -193,10 +196,14 @@ final class McpParameterDomainTest {
                 domain.call(
                                 McpParameterDomain.PARAMETERS_WRITE,
                                 Map.of(
-                                        "operation", "remove_many",
-                                        "expectedState", expectedState(),
-                                        "parameterIds", List.of("ParamB", "ParamC"),
-                                        "confirmDelete", true))
+                                        "operation",
+                                        "remove_many",
+                                        "expectedState",
+                                        expectedState(),
+                                        "parameterIds",
+                                        List.of("ParamB", "ParamC"),
+                                        "confirmDelete",
+                                        true))
                         .get("ok"));
 
         assertEquals(1, model.createManyCalls);
@@ -300,10 +307,14 @@ final class McpParameterDomainTest {
         final Map<String, Object> deniedOutput = denied.call(
                 McpParameterDomain.PARAMETERS_WRITE,
                 Map.of(
-                        "operation", "set_value",
-                        "expectedState", expectedState(),
-                        "parameterId", "ParamA",
-                        "value", 1));
+                        "operation",
+                        "set_value",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "value",
+                        1));
         assertFalse((Boolean) deniedOutput.get("ok"));
         assertEquals("PERMISSION_DENIED", object(deniedOutput.get("error")).get("code"));
 
@@ -313,10 +324,14 @@ final class McpParameterDomainTest {
         final Map<String, Object> unavailableOutput = unavailable.call(
                 McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operation", "unbind",
-                        "expectedState", expectedState(),
-                        "parameterId", "ParamA",
-                        "target", Map.of("type", "art_mesh", "id", "ArtMesh1")));
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        Map.of("type", "art_mesh", "id", "ArtMesh1")));
         assertFalse((Boolean) unavailableOutput.get("ok"));
         assertEquals("UNAVAILABLE", object(unavailableOutput.get("error")).get("code"));
 
@@ -328,10 +343,14 @@ final class McpParameterDomainTest {
             cancelled.call(
                     McpParameterDomain.PARAMETERS_WRITE,
                     Map.of(
-                            "operation", "set_value",
-                            "expectedState", expectedState(),
-                            "parameterId", "ParamA",
-                            "value", 2));
+                            "operation",
+                            "set_value",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "ParamA",
+                            "value",
+                            2));
             throw new AssertionError("CancellationException expected");
         } catch (java.util.concurrent.CancellationException expected) {
             // Cancellation is handled by the protocol, not collapsed into a write failure.
@@ -361,10 +380,14 @@ final class McpParameterDomainTest {
         final Map<String, Object> output = domain.call(
                 McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operation", "unbind",
-                        "expectedState", expectedState(),
-                        "parameterId", "ParamA",
-                        "target", target));
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target));
 
         assertEquals(Boolean.TRUE, output.get("ok"));
         assertEquals(Boolean.FALSE, output.get("bound"));
@@ -396,10 +419,14 @@ final class McpParameterDomainTest {
             final Map<String, Object> output = domain.call(
                     McpParameterDomain.BINDINGS_WRITE,
                     Map.of(
-                            "operation", "unbind",
-                            "expectedState", expectedState(),
-                            "parameterId", "ParamA",
-                            "target", target));
+                            "operation",
+                            "unbind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "ParamA",
+                            "target",
+                            target));
             assertEquals(Boolean.TRUE, output.get("ok"));
             assertEquals("APPLIED", output.get("outcome"));
             assertEquals(Boolean.FALSE, output.get("retryable"));
@@ -434,10 +461,14 @@ final class McpParameterDomainTest {
         final Map<String, Object> output = domain.call(
                 McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operation", "unbind",
-                        "expectedState", expectedState(),
-                        "parameterId", "ParamA",
-                        "target", target));
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target));
 
         assertEquals(Boolean.TRUE, output.get("ok"));
         assertEquals("APPLIED_WITH_READBACK_WARNING", output.get("outcome"));
@@ -591,10 +622,14 @@ final class McpParameterDomainTest {
                 unbindDomain.call(
                         McpParameterDomain.BINDINGS_WRITE,
                         Map.of(
-                                "operation", "unbind",
-                                "expectedState", expectedState(),
-                                "parameterId", "ParamA",
-                                "target", target)),
+                                "operation",
+                                "unbind",
+                                "expectedState",
+                                expectedState(),
+                                "parameterId",
+                                "ParamA",
+                                "target",
+                                target)),
                 "unbind completion unknown");
         unbindModel.unbindFailureAfterWrite = null;
         assertEquals(List.of(), unbindModel.values.get("ParamA").getParameterBindings());
@@ -804,10 +839,14 @@ final class McpParameterDomainTest {
         final Map<String, Object> created = domain.call(
                 McpParameterDomain.PARAMETERS_WRITE,
                 Map.of(
-                        "operation", "create",
-                        "expectedState", expectedState(),
-                        "definition", definition("ParamPendant", "Pendant", "normal"),
-                        "groupId", groupId));
+                        "operation",
+                        "create",
+                        "expectedState",
+                        expectedState(),
+                        "definition",
+                        definition("ParamPendant", "Pendant", "normal"),
+                        "groupId",
+                        groupId));
         assertEquals(Boolean.TRUE, created.get("ok"), created.toString());
         assertEquals(List.of("Group1"), model.creationGroups);
 
@@ -819,10 +858,14 @@ final class McpParameterDomainTest {
                         "set_value",
                         "expectedState",
                         Map.of(
-                                "documentId", "doc-1",
-                                "modelId", "model-1",
-                                "historyGeneration", 1,
-                                "historyRevision", 99),
+                                "documentId",
+                                "doc-1",
+                                "modelId",
+                                "model-1",
+                                "historyGeneration",
+                                1,
+                                "historyRevision",
+                                99),
                         "parameterId",
                         "ParamPendant",
                         "value",
@@ -844,10 +887,14 @@ final class McpParameterDomainTest {
         final Map<String, Object> confirmed = domain.call(
                 McpParameterDomain.PARAMETERS_WRITE,
                 Map.of(
-                        "operation", "remove",
-                        "expectedState", expectedState(),
-                        "parameterId", "ParamPendant",
-                        "confirmDelete", true));
+                        "operation",
+                        "remove",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamPendant",
+                        "confirmDelete",
+                        true));
         assertEquals(Boolean.TRUE, confirmed.get("ok"));
         assertFalse(model.values.containsKey("ParamPendant"));
     }
@@ -952,11 +999,7 @@ final class McpParameterDomainTest {
     }
 
     private static Map<String, Object> expectedState() {
-        return Map.of(
-                "documentId", "doc-1",
-                "modelId", "model-1",
-                "historyGeneration", 1,
-                "historyRevision", 0);
+        return Map.of("documentId", "doc-1", "modelId", "model-1", "historyGeneration", 1, "historyRevision", 0);
     }
 
     private static Map<String, Object> inputSchema(final McpParameterDomain domain, final String toolName) {

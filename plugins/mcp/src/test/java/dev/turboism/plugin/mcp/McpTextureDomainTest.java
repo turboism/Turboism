@@ -127,42 +127,56 @@ final class McpTextureDomainTest {
                 "height", 256));
 
         // Default stub does not support appendTextureAtlasPages.
-        final Map<String, Object> readUnsupported = object(tools.call(
-                        McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
-                .get("structuredContent"));
+        final Map<String, Object> readUnsupported =
+                object(tools.call(McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
+                        .get("structuredContent"));
         assertEquals(Boolean.FALSE, object(readUnsupported.get("capabilities")).get("appendTextureAtlasPages"));
 
         final Map<String, Object> rejectedUnsupported = invokeWriteExpectingFailure(
                 harness,
                 Map.of(
-                        "operation", "append_texture_atlas_pages",
-                        "expectedState", harness.state(),
-                        "pageWidth", 2048,
-                        "pageHeight", 2048,
-                        "pageCount", 2,
-                        "pageNames", List.of("ExtraAtlas-0", "ExtraAtlas-1"),
-                        "placements", placement));
+                        "operation",
+                        "append_texture_atlas_pages",
+                        "expectedState",
+                        harness.state(),
+                        "pageWidth",
+                        2048,
+                        "pageHeight",
+                        2048,
+                        "pageCount",
+                        2,
+                        "pageNames",
+                        List.of("ExtraAtlas-0", "ExtraAtlas-1"),
+                        "placements",
+                        placement));
         assertEquals("NOT_APPLIED", rejectedUnsupported.get("outcome"));
         assertEquals("CAPABILITY_UNAVAILABLE", codeOf(rejectedUnsupported));
 
         // Enable capability and verify happy path.
         final ModelStub stub = (ModelStub) harness.activeModel.get();
         stub.supportsAppendPages = true;
-        final Map<String, Object> readSupported = object(tools.call(
-                        McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
-                .get("structuredContent"));
+        final Map<String, Object> readSupported =
+                object(tools.call(McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
+                        .get("structuredContent"));
         assertEquals(Boolean.TRUE, object(readSupported.get("capabilities")).get("appendTextureAtlasPages"));
 
         final Map<String, Object> appended = invokeWrite(
                 harness,
                 Map.of(
-                        "operation", "append_texture_atlas_pages",
-                        "expectedState", harness.state(),
-                        "pageWidth", 2048,
-                        "pageHeight", 2048,
-                        "pageCount", 2,
-                        "pageNames", List.of("ExtraAtlas-0", "ExtraAtlas-1"),
-                        "placements", placement));
+                        "operation",
+                        "append_texture_atlas_pages",
+                        "expectedState",
+                        harness.state(),
+                        "pageWidth",
+                        2048,
+                        "pageHeight",
+                        2048,
+                        "pageCount",
+                        2,
+                        "pageNames",
+                        List.of("ExtraAtlas-0", "ExtraAtlas-1"),
+                        "placements",
+                        placement));
         assertEquals("APPLIED", appended.get("outcome"), appended.toString());
         assertEquals(List.of("ExtraAtlas-0", "ExtraAtlas-1"), appended.get("appendedAtlasIds"));
         assertEquals(2, stub.lastAppendPlan.pageCount());
@@ -171,12 +185,18 @@ final class McpTextureDomainTest {
         final Map<String, Object> overPixelBudget = invokeWriteExpectingFailure(
                 harness,
                 Map.of(
-                        "operation", "append_texture_atlas_pages",
-                        "expectedState", harness.state(),
-                        "pageWidth", 8192,
-                        "pageHeight", 8192,
-                        "pageCount", 9,
-                        "placements", placement));
+                        "operation",
+                        "append_texture_atlas_pages",
+                        "expectedState",
+                        harness.state(),
+                        "pageWidth",
+                        8192,
+                        "pageHeight",
+                        8192,
+                        "pageCount",
+                        9,
+                        "placements",
+                        placement));
         assertEquals("NOT_APPLIED", overPixelBudget.get("outcome"));
         assertEquals("INVALID_ARGUMENT", codeOf(overPixelBudget));
 
@@ -184,24 +204,36 @@ final class McpTextureDomainTest {
         final Map<String, Object> overPageCount = invokeWriteExpectingFailure(
                 harness,
                 Map.of(
-                        "operation", "append_texture_atlas_pages",
-                        "expectedState", harness.state(),
-                        "pageWidth", 512,
-                        "pageHeight", 512,
-                        "pageCount", 33,
-                        "placements", placement));
+                        "operation",
+                        "append_texture_atlas_pages",
+                        "expectedState",
+                        harness.state(),
+                        "pageWidth",
+                        512,
+                        "pageHeight",
+                        512,
+                        "pageCount",
+                        33,
+                        "placements",
+                        placement));
         assertEquals("NOT_APPLIED", overPageCount.get("outcome"));
         assertEquals("INVALID_ARGUMENT", codeOf(overPageCount));
 
         final Map<String, Object> overDimension = invokeWriteExpectingFailure(
                 harness,
                 Map.of(
-                        "operation", "append_texture_atlas_pages",
-                        "expectedState", harness.state(),
-                        "pageWidth", 16384,
-                        "pageHeight", 512,
-                        "pageCount", 1,
-                        "placements", placement));
+                        "operation",
+                        "append_texture_atlas_pages",
+                        "expectedState",
+                        harness.state(),
+                        "pageWidth",
+                        16384,
+                        "pageHeight",
+                        512,
+                        "pageCount",
+                        1,
+                        "placements",
+                        placement));
         assertEquals("NOT_APPLIED", overDimension.get("outcome"));
         assertEquals("INVALID_ARGUMENT", codeOf(overDimension));
     }
@@ -1357,7 +1389,9 @@ final class McpTextureDomainTest {
             this.lastAppendPlan = plan;
             final List<TextureAtlasId> created = new ArrayList<>();
             for (int i = 0; i < plan.pageCount(); i++) {
-                final String id = plan.pageNames().isEmpty() ? "Atlas-" + i : plan.pageNames().get(i);
+                final String id = plan.pageNames().isEmpty()
+                        ? "Atlas-" + i
+                        : plan.pageNames().get(i);
                 created.add(new TextureAtlasId(id));
             }
             return List.copyOf(created);

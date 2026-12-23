@@ -388,7 +388,13 @@ final class McpMultiDomainTransactionTest {
                         List.of(
                                 Map.of("id", "s1", "tool", McpProductionDomainCatalog.WRITE, "arguments", Map.of()),
                                 Map.of("id", "s2", "tool", McpParameterDomain.PARAMETERS_WRITE, "arguments", Map.of()),
-                                Map.of("id", "s3", "tool", McpParameterDomain.BINDINGS_WRITE, "arguments", Map.of())))));
+                                Map.of(
+                                        "id",
+                                        "s3",
+                                        "tool",
+                                        McpParameterDomain.BINDINGS_WRITE,
+                                        "arguments",
+                                        Map.of())))));
         assertEquals(true, committed.get("ok"), committed.toString());
         assertEquals(1, modelObjectWrites.get());
         assertEquals(1, parameterWrites.get());

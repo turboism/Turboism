@@ -202,8 +202,7 @@ final class McpTextureDomain {
                         entry("textureAtlases", atlases.size()),
                         entry("modelImages", totalModelImages)));
         output.put(
-                "capabilities",
-                linked(entry("appendTextureAtlasPages", textures.supportsAppendTextureAtlasPages())));
+                "capabilities", linked(entry("appendTextureAtlasPages", textures.supportsAppendTextureAtlasPages())));
         return output;
     }
 
@@ -552,8 +551,7 @@ final class McpTextureDomain {
                 throw new TextureWriteException("INVALID_ARGUMENT", "modelImageId must not be blank");
             }
             if (locateModelImage(current, modelImageId).isEmpty()) {
-                throw new TextureWriteException(
-                        "UNKNOWN_TARGET", "No model image with id '" + modelImageId + "'");
+                throw new TextureWriteException("UNKNOWN_TARGET", "No model image with id '" + modelImageId + "'");
             }
             final int pageIndex = Math.toIntExact(exactNonNegativeLong(fields.get("pageIndex"), "pageIndex"));
             final int x = Math.toIntExact(exactNonNegativeLong(fields.get("x"), "x"));
@@ -984,13 +982,7 @@ final class McpTextureDomain {
                 entry("required", List.of("expectedState", "operation")),
                 entry(
                         "oneOf",
-                        List.of(
-                                addGroup,
-                                removeModelImage,
-                                addAtlas,
-                                appendAtlasPages,
-                                removeAtlas,
-                                removeRaw)));
+                        List.of(addGroup, removeModelImage, addAtlas, appendAtlasPages, removeAtlas, removeRaw)));
     }
 
     private static Map<String, Object> readOutputSchema() {
@@ -1061,8 +1053,7 @@ final class McpTextureDomain {
                                         "capabilities",
                                         object(
                                                 linked(entry(
-                                                        "appendTextureAtlasPages",
-                                                        linked(entry("type", "boolean")))),
+                                                        "appendTextureAtlasPages", linked(entry("type", "boolean")))),
                                                 List.of("appendTextureAtlasPages"))))),
                 entry(
                         "required",
@@ -1116,9 +1107,7 @@ final class McpTextureDomain {
                         entry("name", stringField),
                         entry("widthPixels", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("heightPixels", linked(entry("type", "integer"), entry("minimum", 1))),
-                        entry(
-                                "appendedAtlasIds",
-                                linked(entry("type", "array"), entry("items", idField))),
+                        entry("appendedAtlasIds", linked(entry("type", "array"), entry("items", idField))),
                         entry("pageCount", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageWidth", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),
@@ -1143,9 +1132,7 @@ final class McpTextureDomain {
                         entry("name", stringField),
                         entry("widthPixels", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("heightPixels", linked(entry("type", "integer"), entry("minimum", 1))),
-                        entry(
-                                "appendedAtlasIds",
-                                linked(entry("type", "array"), entry("items", idField))),
+                        entry("appendedAtlasIds", linked(entry("type", "array"), entry("items", idField))),
                         entry("pageCount", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageWidth", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),

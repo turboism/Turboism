@@ -136,7 +136,8 @@ final class McpReferenceTransfers {
                             || McpProductionDomainCatalog.WRITE.equals(writer)) {
                         request.put(
                                 "expectedState",
-                                execution.ui(() -> McpExpectedState.capture(references.cubism()).toMap()));
+                                execution.ui(() -> McpExpectedState.capture(references.cubism())
+                                        .toMap()));
                     }
                     return McpWriteAdmission.scoped(
                             () -> {

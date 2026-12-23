@@ -437,12 +437,18 @@ final class McpHttpServerIntegrationTest {
                             helpId++,
                             McpProductionDomainCatalog.WRITE,
                             Map.of(
-                                    "operation", "create",
-                                    "expectedState", expectedState(),
-                                    "kind", "warp_deformer",
-                                    "name", "Body XY Conflict",
-                                    "originX", 0,
-                                    "bounds", Map.of("x", 0, "y", 0, "width", 10, "height", 20))))
+                                    "operation",
+                                    "create",
+                                    "expectedState",
+                                    expectedState(),
+                                    "kind",
+                                    "warp_deformer",
+                                    "name",
+                                    "Body XY Conflict",
+                                    "originX",
+                                    0,
+                                    "bounds",
+                                    Map.of("x", 0, "y", 0, "width", 10, "height", 20))))
                     .get("structuredContent"));
             assertEquals(false, warpConflict.get("ok"));
 
@@ -2348,11 +2354,7 @@ final class McpHttpServerIntegrationTest {
     }
 
     private static Map<String, Object> expectedState() {
-        return Map.of(
-                "documentId", "doc-1",
-                "modelId", "model-1",
-                "historyGeneration", 1,
-                "historyRevision", 0);
+        return Map.of("documentId", "doc-1", "modelId", "model-1", "historyGeneration", 1, "historyRevision", 0);
     }
 
     /** Line-delimited JSON-RPC conversation with one bridge subprocess on a background reader. */

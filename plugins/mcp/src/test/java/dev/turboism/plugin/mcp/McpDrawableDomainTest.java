@@ -39,7 +39,9 @@ final class McpDrawableDomainTest {
 
         // Metadata: read/write are UI_THREAD & transactionEligible=true; select is EXTERNAL_SIDE_EFFECT & false.
         assertTrue(tools.registration(McpDrawableDomain.READ).transactionEligible());
-        assertEquals(McpOperationEffect.READ, tools.registration(McpDrawableDomain.READ).effect());
+        assertEquals(
+                McpOperationEffect.READ,
+                tools.registration(McpDrawableDomain.READ).effect());
         assertFalse(tools.registration(McpDrawableDomain.SELECT).transactionEligible());
         assertEquals(
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -50,14 +52,14 @@ final class McpDrawableDomainTest {
                 tools.registration(McpDrawableDomain.WRITE).effect());
 
         // 1. Read list and find.
-        final Map<String, Object> listed =
-                object(tools.call(McpDrawableDomain.READ, Map.of("operation", "list")).get("structuredContent"));
+        final Map<String, Object> listed = object(
+                tools.call(McpDrawableDomain.READ, Map.of("operation", "list")).get("structuredContent"));
         assertEquals(Boolean.TRUE, listed.get("ok"), listed.toString());
         assertEquals(1, listed.get("count"));
 
-        final Map<String, Object> found = object(tools.call(
-                        McpDrawableDomain.READ, Map.of("operation", "find", "id", "ArtMesh0"))
-                .get("structuredContent"));
+        final Map<String, Object> found =
+                object(tools.call(McpDrawableDomain.READ, Map.of("operation", "find", "id", "ArtMesh0"))
+                        .get("structuredContent"));
         assertEquals(Boolean.TRUE, found.get("ok"), found.toString());
         assertEquals("ArtMesh0", object(found.get("drawable")).get("id"));
 
@@ -82,10 +84,14 @@ final class McpDrawableDomainTest {
         final Map<String, Object> created = object(tools.call(
                         McpDrawableDomain.WRITE,
                         Map.of(
-                                "operation", "create",
-                                "expectedState", harness.expectedState(),
-                                "name", "CreatedMesh",
-                                "geometry", geometry))
+                                "operation",
+                                "create",
+                                "expectedState",
+                                harness.expectedState(),
+                                "name",
+                                "CreatedMesh",
+                                "geometry",
+                                geometry))
                 .get("structuredContent"));
         assertEquals(Boolean.TRUE, created.get("ok"), created.toString());
         assertEquals("ArtMesh1", created.get("id"));
@@ -96,10 +102,14 @@ final class McpDrawableDomainTest {
         final Map<String, Object> createdSource = object(tools.call(
                         McpDrawableDomain.WRITE,
                         Map.of(
-                                "operation", "create_with_source_geometry",
-                                "expectedState", harness.expectedState(),
-                                "name", "SourceMesh",
-                                "sourceGeometry", geometry,
+                                "operation",
+                                "create_with_source_geometry",
+                                "expectedState",
+                                harness.expectedState(),
+                                "name",
+                                "SourceMesh",
+                                "sourceGeometry",
+                                geometry,
                                 "defaultPositions",
                                 List.of(
                                         Map.of("x", 1.0, "y", 1.0),
@@ -125,15 +135,22 @@ final class McpDrawableDomainTest {
         final Map<String, Object> staleRemove = object(tools.call(
                         McpDrawableDomain.WRITE,
                         Map.of(
-                                "operation", "remove",
+                                "operation",
+                                "remove",
                                 "expectedState",
                                 Map.of(
-                                        "documentId", "doc-1",
-                                        "modelId", "model-1",
-                                        "historyGeneration", 1,
-                                        "historyRevision", 999),
-                                "id", "ArtMesh1",
-                                "confirmDelete", true))
+                                        "documentId",
+                                        "doc-1",
+                                        "modelId",
+                                        "model-1",
+                                        "historyGeneration",
+                                        1,
+                                        "historyRevision",
+                                        999),
+                                "id",
+                                "ArtMesh1",
+                                "confirmDelete",
+                                true))
                 .get("structuredContent"));
         assertEquals(Boolean.FALSE, staleRemove.get("ok"));
         assertEquals("STALE_STATE", staleRemove.get("code"));
@@ -143,10 +160,14 @@ final class McpDrawableDomainTest {
         final Map<String, Object> removed = object(tools.call(
                         McpDrawableDomain.WRITE,
                         Map.of(
-                                "operation", "remove",
-                                "expectedState", harness.expectedState(),
-                                "id", "ArtMesh1",
-                                "confirmDelete", true))
+                                "operation",
+                                "remove",
+                                "expectedState",
+                                harness.expectedState(),
+                                "id",
+                                "ArtMesh1",
+                                "confirmDelete",
+                                true))
                 .get("structuredContent"));
         assertEquals(Boolean.TRUE, removed.get("ok"), removed.toString());
         assertEquals("remove", removed.get("operation"));
@@ -173,11 +194,7 @@ final class McpDrawableDomainTest {
         }
 
         Map<String, Object> expectedState() {
-            return Map.of(
-                    "documentId", "doc-1",
-                    "modelId", "model-1",
-                    "historyGeneration", 1,
-                    "historyRevision", 0);
+            return Map.of("documentId", "doc-1", "modelId", "model-1", "historyGeneration", 1, "historyRevision", 0);
         }
 
         CubismFacade facade() {
@@ -277,32 +294,34 @@ final class McpDrawableDomainTest {
                         case "blendMode" -> dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
                         case "parentPartId" -> Optional.empty();
                         case "parentDeformerId" -> Optional.empty();
-                        case "vertexPositions" -> new dev.turboism.sdk.cubism.model.FloatSequence() {
-                            private final float[] values = {0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f};
+                        case "vertexPositions" ->
+                            new dev.turboism.sdk.cubism.model.FloatSequence() {
+                                private final float[] values = {0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f};
 
-                            @Override
-                            public int size() {
-                                return values.length;
-                            }
+                                @Override
+                                public int size() {
+                                    return values.length;
+                                }
 
-                            @Override
-                            public float get(final int index) {
-                                return values[index];
-                            }
-                        };
-                        case "indices" -> new dev.turboism.sdk.cubism.model.IntSequence() {
-                            private final int[] values = {0, 1, 2};
+                                @Override
+                                public float get(final int index) {
+                                    return values[index];
+                                }
+                            };
+                        case "indices" ->
+                            new dev.turboism.sdk.cubism.model.IntSequence() {
+                                private final int[] values = {0, 1, 2};
 
-                            @Override
-                            public int size() {
-                                return values.length;
-                            }
+                                @Override
+                                public int size() {
+                                    return values.length;
+                                }
 
-                            @Override
-                            public int get(final int index) {
-                                return values[index];
-                            }
-                        };
+                                @Override
+                                public int get(final int index) {
+                                    return values[index];
+                                }
+                            };
                         case "toString" -> "Drawable[" + id + "]";
                         case "hashCode" -> id.hashCode();
                         case "equals" -> proxy == args[0];

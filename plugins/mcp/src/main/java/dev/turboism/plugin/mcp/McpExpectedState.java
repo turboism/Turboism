@@ -54,8 +54,8 @@ final class McpExpectedState {
             throw new ValidationException("NO_ACTIVE_MODEL", "Active document is not a MODEL document");
         }
         final ModelSnapshot model = document.model()
-                .orElseThrow(() -> new ValidationException(
-                        "NO_ACTIVE_MODEL", "Active document does not expose a model snapshot"));
+                .orElseThrow(() ->
+                        new ValidationException("NO_ACTIVE_MODEL", "Active document does not expose a model snapshot"));
         final HistorySnapshot history;
         try {
             history = Objects.requireNonNull(cubism.history().snapshot(), "history snapshot");
@@ -148,8 +148,7 @@ final class McpExpectedState {
         try {
             final long value = new BigDecimal(number.toString()).longValueExact();
             if (value < 0) {
-                throw new ValidationException(
-                        "INVALID_ARGUMENT", "expectedState." + field + " must not be negative");
+                throw new ValidationException("INVALID_ARGUMENT", "expectedState." + field + " must not be negative");
             }
             return value;
         } catch (NumberFormatException | ArithmeticException invalid) {

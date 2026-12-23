@@ -318,16 +318,19 @@ final class McpProductionDomainCatalog {
                 payload.put(
                         "readbackWarning",
                         String.valueOf(raw.getOrDefault(
-                                "readbackWarning", "The operation applied but post-commit readback reported a warning")));
+                                "readbackWarning",
+                                "The operation applied but post-commit readback reported a warning")));
                 payload.put(
                         "diagnosticId",
-                        String.valueOf(raw.getOrDefault("diagnosticId", UUID.randomUUID().toString())));
+                        String.valueOf(raw.getOrDefault(
+                                "diagnosticId", UUID.randomUUID().toString())));
                 return toolResult(payload, false);
             }
 
             try {
                 final McpExpectedState.Snapshot after = McpExpectedState.capture(cubism);
-                if (!after.documentId().equals(before.documentId()) || !after.modelId().equals(before.modelId())) {
+                if (!after.documentId().equals(before.documentId())
+                        || !after.modelId().equals(before.modelId())) {
                     throw new IllegalStateException("Active model changed during readback");
                 }
                 payload.put("outcome", "APPLIED");
@@ -342,8 +345,7 @@ final class McpProductionDomainCatalog {
             }
             return toolResult(payload, false);
         } catch (McpExpectedState.ValidationException failure) {
-            return toolResult(
-                    writeFailure(operation, "NOT_APPLIED", failure.code(), failure.getMessage()), true);
+            return toolResult(writeFailure(operation, "NOT_APPLIED", failure.code(), failure.getMessage()), true);
         } catch (IllegalArgumentException failure) {
             return toolResult(
                     writeFailure(operation, "NOT_APPLIED", "INVALID_ARGUMENT", McpJsonSupport.safeMessage(failure)),
@@ -503,21 +505,20 @@ final class McpProductionDomainCatalog {
     }
 
     private static Map<String, Object> readInputSchema() {
-        return linked(
-                entry(
-                        "oneOf",
-                        List.of(
-                                McpSchemas.object(
-                                        linked(
-                                                entry("operation", enumSchema(List.of("list"))),
-                                                entry("kind", readKindSchema())),
-                                        List.of("operation")),
-                                McpSchemas.object(
-                                        linked(
-                                                entry("operation", enumSchema(List.of("get"))),
-                                                entry("kind", readKindSchema()),
-                                                entry("id", stringSchema())),
-                                        List.of("operation", "kind", "id")))));
+        return linked(entry(
+                "oneOf",
+                List.of(
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("list"))),
+                                        entry("kind", readKindSchema())),
+                                List.of("operation")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("get"))),
+                                        entry("kind", readKindSchema()),
+                                        entry("id", stringSchema())),
+                                List.of("operation", "kind", "id")))));
     }
 
     private static Map<String, Object> readOutputSchema() {
@@ -549,50 +550,49 @@ final class McpProductionDomainCatalog {
 
     private static Map<String, Object> writeInputSchema() {
         final Map<String, Object> state = McpExpectedState.schema();
-        return linked(
-                entry(
-                        "oneOf",
-                        List.of(
-                                createPartSchema(state),
-                                createArtMeshSchema(state, false),
-                                createArtMeshSchema(state, true),
-                                createWarpDeformerSchema(state),
-                                createRotationDeformerSchema(state),
-                                McpSchemas.object(
-                                        linked(
-                                                entry("operation", enumSchema(List.of("rename"))),
-                                                entry("expectedState", state),
-                                                entry("kind", modelObjectKindSchema()),
-                                                entry("id", stringSchema()),
-                                                entry("name", stringSchema())),
-                                        List.of("operation", "expectedState", "kind", "id", "name")),
-                                McpSchemas.object(
-                                        linked(
-                                                entry("operation", enumSchema(List.of("reparent"))),
-                                                entry("expectedState", state),
-                                                entry("kind", modelObjectKindSchema()),
-                                                entry("id", stringSchema()),
-                                                entry("parent", parentSchema(modelObjectKindSchema())),
-                                                entry("index", Map.of("type", "integer", "minimum", -1))),
-                                        List.of("operation", "expectedState", "kind", "id", "parent")),
-                                McpSchemas.object(
-                                        linked(
-                                                entry("operation", enumSchema(List.of("reparent_part_meshes"))),
-                                                entry("expectedState", state),
-                                                entry("partIds", nonEmptyBoundedArray(stringSchema(), 128)),
-                                                entry("parent", parentSchema(parentKindSchema())),
-                                                entry("includeDescendantParts", booleanSchema()),
-                                                entry("index", Map.of("type", "integer", "minimum", -1))),
-                                        List.of("operation", "expectedState", "partIds", "parent")),
-                                McpSchemas.object(
-                                        linked(
-                                                entry("operation", enumSchema(List.of("delete"))),
-                                                entry("expectedState", state),
-                                                entry("kind", modelObjectKindSchema()),
-                                                entry("id", stringSchema()),
-                                                entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
-                                                entry("confirmDelete", booleanSchema())),
-                                        List.of("operation", "expectedState", "kind", "id")))));
+        return linked(entry(
+                "oneOf",
+                List.of(
+                        createPartSchema(state),
+                        createArtMeshSchema(state, false),
+                        createArtMeshSchema(state, true),
+                        createWarpDeformerSchema(state),
+                        createRotationDeformerSchema(state),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("rename"))),
+                                        entry("expectedState", state),
+                                        entry("kind", modelObjectKindSchema()),
+                                        entry("id", stringSchema()),
+                                        entry("name", stringSchema())),
+                                List.of("operation", "expectedState", "kind", "id", "name")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("reparent"))),
+                                        entry("expectedState", state),
+                                        entry("kind", modelObjectKindSchema()),
+                                        entry("id", stringSchema()),
+                                        entry("parent", parentSchema(modelObjectKindSchema())),
+                                        entry("index", Map.of("type", "integer", "minimum", -1))),
+                                List.of("operation", "expectedState", "kind", "id", "parent")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("reparent_part_meshes"))),
+                                        entry("expectedState", state),
+                                        entry("partIds", nonEmptyBoundedArray(stringSchema(), 128)),
+                                        entry("parent", parentSchema(parentKindSchema())),
+                                        entry("includeDescendantParts", booleanSchema()),
+                                        entry("index", Map.of("type", "integer", "minimum", -1))),
+                                List.of("operation", "expectedState", "partIds", "parent")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("delete"))),
+                                        entry("expectedState", state),
+                                        entry("kind", modelObjectKindSchema()),
+                                        entry("id", stringSchema()),
+                                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                                        entry("confirmDelete", booleanSchema())),
+                                List.of("operation", "expectedState", "kind", "id")))));
     }
 
     private static Map<String, Object> writeOutputSchema() {

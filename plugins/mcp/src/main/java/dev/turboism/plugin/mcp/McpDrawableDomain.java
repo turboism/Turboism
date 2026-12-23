@@ -102,8 +102,9 @@ final class McpDrawableDomain {
                     if (arguments.containsKey("id")) {
                         throw new DrawableDomainException("INVALID_ARGUMENT", "id is not allowed for operation=list");
                     }
-                    final List<Map<String, Object>> projected =
-                            drawables.all().stream().map(McpDrawableDomain::projectDrawable).toList();
+                    final List<Map<String, Object>> projected = drawables.all().stream()
+                            .map(McpDrawableDomain::projectDrawable)
+                            .toList();
                     yield successEnvelope(linked(
                             entry("ok", true),
                             entry("operation", OP_LIST),
@@ -166,16 +167,17 @@ final class McpDrawableDomain {
             verifyState(arguments.get("expectedState"));
             final String operation = requireNonBlank(arguments, "operation", MAX_ID_LENGTH);
             final CubismModel model = activeModel();
-            final Map<String, Object> payload = switch (operation) {
-                case OP_CREATE -> executeCreate(arguments, model);
-                case OP_CREATE_WITH_SOURCE_GEOMETRY -> executeCreateWithSourceGeometry(arguments, model);
-                case OP_REMOVE -> executeRemove(arguments, model);
-                default ->
-                    throw new DrawableDomainException(
-                            "INVALID_ARGUMENT",
-                            "operation must be one of: " + OP_CREATE + ", " + OP_CREATE_WITH_SOURCE_GEOMETRY + ", "
-                                    + OP_REMOVE);
-            };
+            final Map<String, Object> payload =
+                    switch (operation) {
+                        case OP_CREATE -> executeCreate(arguments, model);
+                        case OP_CREATE_WITH_SOURCE_GEOMETRY -> executeCreateWithSourceGeometry(arguments, model);
+                        case OP_REMOVE -> executeRemove(arguments, model);
+                        default ->
+                            throw new DrawableDomainException(
+                                    "INVALID_ARGUMENT",
+                                    "operation must be one of: " + OP_CREATE + ", " + OP_CREATE_WITH_SOURCE_GEOMETRY
+                                            + ", " + OP_REMOVE);
+                    };
             payload.put("postState", captureState().toMap());
             return successEnvelope(payload);
         } catch (DrawableDomainException rejected) {
@@ -307,14 +309,12 @@ final class McpDrawableDomain {
             throw new DrawableDomainException("INVALID_ARGUMENT", "artMeshIds must be an array");
         }
         if (list.size() > MAX_SELECT_IDS) {
-            throw new DrawableDomainException(
-                    "INVALID_ARGUMENT", "artMeshIds exceeds maximum of " + MAX_SELECT_IDS);
+            throw new DrawableDomainException("INVALID_ARGUMENT", "artMeshIds exceeds maximum of " + MAX_SELECT_IDS);
         }
         final List<ArtMeshId> ids = new ArrayList<>(list.size());
         for (Object item : list) {
             if (!(item instanceof String text) || text.isBlank() || text.length() > MAX_ID_LENGTH) {
-                throw new DrawableDomainException(
-                        "INVALID_ARGUMENT", "artMeshIds entries must be non-blank strings");
+                throw new DrawableDomainException("INVALID_ARGUMENT", "artMeshIds entries must be non-blank strings");
             }
             ids.add(new ArtMeshId(text));
         }
@@ -510,18 +510,24 @@ final class McpDrawableDomain {
     private static Map<String, Object> successEnvelope(final Map<String, Object> output) {
         final Map<String, Object> safe = McpJsonSupport.encodable(output);
         return Map.of(
-                "content", List.of(Map.of("type", "text", "text", Json.stringify(safe))),
-                "structuredContent", safe,
-                "isError", false);
+                "content",
+                List.of(Map.of("type", "text", "text", Json.stringify(safe))),
+                "structuredContent",
+                safe,
+                "isError",
+                false);
     }
 
     private static Map<String, Object> failureEnvelope(final String code, final String message) {
         final Map<String, Object> output = linked(entry("ok", false), entry("code", code), entry("message", message));
         final Map<String, Object> safe = McpJsonSupport.encodable(output);
         return Map.of(
-                "content", List.of(Map.of("type", "text", "text", Json.stringify(safe))),
-                "structuredContent", safe,
-                "isError", true);
+                "content",
+                List.of(Map.of("type", "text", "text", Json.stringify(safe))),
+                "structuredContent",
+                safe,
+                "isError",
+                true);
     }
 
     private static final class DrawableDomainException extends RuntimeException {
@@ -608,8 +614,16 @@ final class McpDrawableDomain {
                         entry("parentDeformerId", idSchema()),
                         entry("vertexCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("triangleCount", linked(entry("type", "integer"), entry("minimum", 0)))),
-                List.of("id", "name", "textureIndex", "drawOrder", "renderOrder", "opacity", "blendMode",
-                        "vertexCount", "triangleCount"));
+                List.of(
+                        "id",
+                        "name",
+                        "textureIndex",
+                        "drawOrder",
+                        "renderOrder",
+                        "opacity",
+                        "blendMode",
+                        "vertexCount",
+                        "triangleCount"));
     }
 
     private static Map<String, Object> failureOutputSchema() {
@@ -622,11 +636,10 @@ final class McpDrawableDomain {
     }
 
     private static Map<String, Object> readDefinition() {
-        final Map<String, Object> listInput = object(
-                linked(entry("operation", constant(OP_LIST))), List.of("operation"));
+        final Map<String, Object> listInput =
+                object(linked(entry("operation", constant(OP_LIST))), List.of("operation"));
         final Map<String, Object> findInput = object(
-                linked(entry("operation", constant(OP_FIND)), entry("id", idSchema())),
-                List.of("operation", "id"));
+                linked(entry("operation", constant(OP_FIND)), entry("id", idSchema())), List.of("operation", "id"));
         final Map<String, Object> listOk = object(
                 linked(
                         entry("ok", constant(true)),

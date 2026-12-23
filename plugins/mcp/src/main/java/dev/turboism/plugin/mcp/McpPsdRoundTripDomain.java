@@ -16,8 +16,8 @@ import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdExportResult;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
 import dev.turboism.sdk.cubism.psd.PsdReplaceResult;
-import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -535,18 +535,24 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
     private static Map<String, Object> successEnvelope(final Map<String, Object> output) {
         final Map<String, Object> safe = McpJsonSupport.encodable(output);
         return Map.of(
-                "content", List.of(Map.of("type", "text", "text", Json.stringify(safe))),
-                "structuredContent", safe,
-                "isError", false);
+                "content",
+                List.of(Map.of("type", "text", "text", Json.stringify(safe))),
+                "structuredContent",
+                safe,
+                "isError",
+                false);
     }
 
     private static Map<String, Object> failureEnvelope(final String code, final String message) {
         final Map<String, Object> output = linked(entry("ok", false), entry("code", code), entry("message", message));
         final Map<String, Object> safe = McpJsonSupport.encodable(output);
         return Map.of(
-                "content", List.of(Map.of("type", "text", "text", Json.stringify(safe))),
-                "structuredContent", safe,
-                "isError", true);
+                "content",
+                List.of(Map.of("type", "text", "text", Json.stringify(safe))),
+                "structuredContent",
+                safe,
+                "isError",
+                true);
     }
 
     // ---- records ------------------------------------------------------------
@@ -706,26 +712,28 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
         return McpVersionSupport.exact(
                 "cubism.editor-model.texture.psd",
                 SUPPORTED_VERSIONS,
-                List.of(McpVersionSupport.OperationSupport.available(
-                        "export_raw_image_psd_job",
-                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        false,
-                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                        SUPPORTED_VERSIONS,
-                        "Session-scoped async PSD export job returning opaque handleId and revisionId tokens without exposing filesystem paths.")));
+                List.of(
+                        McpVersionSupport.OperationSupport.available(
+                                "export_raw_image_psd_job",
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                false,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Session-scoped async PSD export job returning opaque handleId and revisionId tokens without exposing filesystem paths.")));
     }
 
     private static McpVersionSupport replaceVersionSupport() {
         return McpVersionSupport.exact(
                 "cubism.editor-model.texture.psd",
                 SUPPORTED_VERSIONS,
-                List.of(McpVersionSupport.OperationSupport.available(
-                        "replace_raw_image_psd_job",
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        false,
-                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                        SUPPORTED_VERSIONS,
-                        "Session-scoped async PSD replace job consuming an opaque session-owned handleId and revisionId under native Undo.")));
+                List.of(
+                        McpVersionSupport.OperationSupport.available(
+                                "replace_raw_image_psd_job",
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                false,
+                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                SUPPORTED_VERSIONS,
+                                "Session-scoped async PSD replace job consuming an opaque session-owned handleId and revisionId under native Undo.")));
     }
 
     private static Map<String, Object> idSchema() {
@@ -758,8 +766,8 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("rawImageId", idSchema()),
                         entry(
                                 "status",
-                                enumSchema(
-                                        List.of("RUNNING", "EXPORTED", "UNAVAILABLE", "STALE_TARGET", "REJECTED", "FAILED"))),
+                                enumSchema(List.of(
+                                        "RUNNING", "EXPORTED", "UNAVAILABLE", "STALE_TARGET", "REJECTED", "FAILED"))),
                         entry("handleId", idSchema()),
                         entry("revisionId", idSchema()),
                         entry("diagnostic", linked(entry("type", "string")))),
@@ -830,7 +838,15 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("active", linked(entry("type", "boolean"))),
                         entry("latestRevisionId", idSchema()),
                         entry("revisions", array(revisionSummarySchema()))),
-                List.of("ok", "operation", "kind", "handleId", "rawImageId", "active", "latestRevisionId", "revisions"));
+                List.of(
+                        "ok",
+                        "operation",
+                        "kind",
+                        "handleId",
+                        "rawImageId",
+                        "active",
+                        "latestRevisionId",
+                        "revisions"));
         return linked(
                 entry("name", STATUS),
                 entry("title", "Read PSD round-trip job or handle status"),
@@ -840,9 +856,7 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                                 + "observed save revisions by handleId. Never returns filesystem paths."),
                 entry(
                         "inputSchema",
-                        object(
-                                linked(entry("jobId", idSchema()), entry("handleId", idSchema())),
-                                List.of())),
+                        object(linked(entry("jobId", idSchema()), entry("handleId", idSchema())), List.of())),
                 entry(
                         "outputSchema",
                         linked(

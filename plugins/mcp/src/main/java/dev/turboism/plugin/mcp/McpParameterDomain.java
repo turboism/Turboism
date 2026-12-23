@@ -212,7 +212,9 @@ final class McpParameterDomain {
             case PARAMETERS_WRITE -> execution.ui(() -> writeParameterOnUi(checked));
             case PARAMETERS_UPDATE_DEFINITION -> execution.ui(() -> updateDefinitionOnUi(checked));
             case BINDINGS_WRITE -> execution.ui(() -> writeBindingOnUi(checked));
-            default -> writeFailure("unknown", "NOT_APPLIED", "INVALID_ARGUMENT", "Unknown MCP parameter-domain tool: " + toolName);
+            default ->
+                writeFailure(
+                        "unknown", "NOT_APPLIED", "INVALID_ARGUMENT", "Unknown MCP parameter-domain tool: " + toolName);
         };
     }
 
@@ -336,7 +338,8 @@ final class McpParameterDomain {
                         },
                         identity -> linked(
                                 entry(PARAMETER, identity.get(PARAMETER)),
-                                entry("parameter", parameter(model, new ParameterId((String) identity.get(PARAMETER))))));
+                                entry("parameter", parameter(model, new ParameterId((String)
+                                        identity.get(PARAMETER))))));
             }
             case MANY -> {
                 only(operation, OP, DEFINITIONS, GROUP);
@@ -376,7 +379,8 @@ final class McpParameterDomain {
                         },
                         identity -> linked(
                                 entry(PARAMETER, identity.get(PARAMETER)),
-                                entry("parameter", parameter(model, new ParameterId((String) identity.get(PARAMETER))))));
+                                entry("parameter", parameter(model, new ParameterId((String)
+                                        identity.get(PARAMETER))))));
             }
             case "remove" -> {
                 only(operation, OP, PARAMETER, CONFIRM_DELETE);
@@ -467,8 +471,7 @@ final class McpParameterDomain {
                 if (!hasLabelColor && !hasLabelTextColor) {
                     throw new InputException("set_group_label_color requires labelColor or labelTextColor");
                 }
-                final ParameterGroupId groupId =
-                        new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
+                final ParameterGroupId groupId = new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
                 final NativeLabelColor parsedLabelColor = hasLabelColor
                         ? McpLabelStyleSupport.parseNativeLabelColor(
                                 operation.get(McpLabelStyleSupport.FIELD_LABEL_COLOR))
@@ -530,8 +533,7 @@ final class McpParameterDomain {
             }
             case "rename_group" -> {
                 only(operation, OP, GROUP, "name");
-                final ParameterGroupId groupId =
-                        new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
+                final ParameterGroupId groupId = new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
                 final String groupName = requireText(operation.get("name"), "name", 256);
                 model.parameterGroups().find(groupId).rename(groupName);
                 yield linked(
@@ -543,8 +545,7 @@ final class McpParameterDomain {
             case "delete_group" -> {
                 only(operation, OP, GROUP, CONFIRM_DELETE);
                 requireConfirmDelete(operation);
-                final ParameterGroupId groupId =
-                        new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
+                final ParameterGroupId groupId = new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
                 model.parameterGroups().removeGroup(groupId);
                 yield linked(
                         entry(GROUP, groupId.value()),
@@ -555,8 +556,7 @@ final class McpParameterDomain {
             case "move_to_group" -> {
                 only(operation, OP, PARAMETER, GROUP);
                 final ParameterId paramId = parameterId(operation);
-                final ParameterGroupId groupId =
-                        new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
+                final ParameterGroupId groupId = new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
                 model.parameterGroups().moveParameter(paramId, groupId);
                 yield linked(
                         entry(PARAMETER, paramId.value()),
@@ -602,8 +602,7 @@ final class McpParameterDomain {
                         opName,
                         "NOT_APPLIED",
                         "INVALID_ARGUMENT",
-                        "update_definition arguments must match inputSchema"
-                                + (reason == null ? "" : ": " + reason));
+                        "update_definition arguments must match inputSchema" + (reason == null ? "" : ": " + reason));
             }
             only(checked, EXPECTED_STATE, PARAMETER, DEFINITION);
             final McpExpectedState.Snapshot before = McpExpectedState.verify(cubism, checked.get(EXPECTED_STATE));
@@ -668,8 +667,7 @@ final class McpParameterDomain {
         }
     }
 
-    private Map<String, Object> executeBindingOperation(
-            final CubismModel model, final Map<String, Object> operation) {
+    private Map<String, Object> executeBindingOperation(final CubismModel model, final Map<String, Object> operation) {
         final String name = operationName(operation);
         return switch (name) {
             case "bind" -> {
@@ -806,9 +804,7 @@ final class McpParameterDomain {
     // ---- postState & write envelope helpers ---------------------------------
 
     private Map<String, Object> attachPostState(
-            final String operation,
-            final McpExpectedState.Snapshot before,
-            final Map<String, Object> result) {
+            final String operation, final McpExpectedState.Snapshot before, final Map<String, Object> result) {
         final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
         payload.put("ok", true);
         payload.put(OP, operation);
@@ -820,7 +816,8 @@ final class McpParameterDomain {
         }
         try {
             final McpExpectedState.Snapshot after = McpExpectedState.capture(cubism);
-            if (!after.documentId().equals(before.documentId()) || !after.modelId().equals(before.modelId())) {
+            if (!after.documentId().equals(before.documentId())
+                    || !after.modelId().equals(before.modelId())) {
                 throw new IllegalStateException("Active model changed during readback");
             }
             payload.put("outcome", WriteOutcome.APPLIED.name());
@@ -1110,7 +1107,8 @@ final class McpParameterDomain {
         for (Object item : array(value, DEFINITIONS)) {
             final ParameterDefinition def = definition(normalizeDefinitionFields(copyObject(item, DEFINITION)));
             if (!seen.add(def.id().value())) {
-                throw new InputException("Duplicate parameter ID in create_many: " + def.id().value());
+                throw new InputException(
+                        "Duplicate parameter ID in create_many: " + def.id().value());
             }
             result.add(def);
         }
@@ -1202,13 +1200,14 @@ final class McpParameterDomain {
         return McpVersionSupport.exact(
                 UPDATE_DEFINITION_CAPABILITY_ID,
                 SUPPORTED_VERSIONS,
-                List.of(McpVersionSupport.OperationSupport.available(
-                        "update_definition",
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        false,
-                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                        SUPPORTED_VERSIONS,
-                        "Standalone undoable Parameter#updateDefinition write; rejected inside ambient authoring transactions.")));
+                List.of(
+                        McpVersionSupport.OperationSupport.available(
+                                "update_definition",
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                false,
+                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                SUPPORTED_VERSIONS,
+                                "Standalone undoable Parameter#updateDefinition write; rejected inside ambient authoring transactions.")));
     }
 
     private static McpVersionSupport bindingWriteVersionSupport() {
@@ -1446,13 +1445,13 @@ final class McpParameterDomain {
                 object(appliedProps, List.of("ok", OP, "outcome", "retryable", "postState"));
 
         final LinkedHashMap<String, Object> warningProps = new LinkedHashMap<>(commonFields);
-        warningProps.put(
-                "outcome", linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING")));
+        warningProps.put("outcome", linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING")));
         warningProps.put("postState", linked(entry("type", "null")));
         warningProps.put("readbackWarning", errorObjectSchema());
         warningProps.put("diagnosticId", stringSchema());
         final Map<String, Object> appliedWarning = object(
-                warningProps, List.of("ok", OP, "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
+                warningProps,
+                List.of("ok", OP, "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
 
         return linked(
                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
@@ -1486,13 +1485,13 @@ final class McpParameterDomain {
                 object(appliedProps, List.of("ok", OP, "outcome", "retryable", "postState"));
 
         final LinkedHashMap<String, Object> warningProps = new LinkedHashMap<>(commonFields);
-        warningProps.put(
-                "outcome", linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING")));
+        warningProps.put("outcome", linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING")));
         warningProps.put("postState", linked(entry("type", "null")));
         warningProps.put("readbackWarning", errorObjectSchema());
         warningProps.put("diagnosticId", stringSchema());
         final Map<String, Object> appliedWarning = object(
-                warningProps, List.of("ok", OP, "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
+                warningProps,
+                List.of("ok", OP, "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
 
         return linked(
                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
@@ -1535,8 +1534,7 @@ final class McpParameterDomain {
 
     private static Map<String, Object> bindingPointOutputSchema() {
         return object(
-                linked(entry(ID, stringSchema()), entry("value", Map.of("type", "number"))),
-                List.of(ID, "value"));
+                linked(entry(ID, stringSchema()), entry("value", Map.of("type", "number"))), List.of(ID, "value"));
     }
 
     private static Map<String, Object> bindingObjectSchema() {
@@ -1561,17 +1559,14 @@ final class McpParameterDomain {
 
     private static Map<String, Object> bindingResultsSchema() {
         return object(
-                linked(
-                        entry(PARAMETER, stringSchema()),
-                        entry("bindings", arraySchema(bindingResultEntrySchema()))),
+                linked(entry(PARAMETER, stringSchema()), entry("bindings", arraySchema(bindingResultEntrySchema()))),
                 List.of(PARAMETER, "bindings"));
     }
 
     private static Map<String, Object> typedOperation(
             final String operation, final Map<String, Object> operationProperties, final List<String> required) {
-        final LinkedHashMap<String, Object> properties = new LinkedHashMap<>(linked(
-                entry(OP, enumSchema(List.of(operation))),
-                entry(EXPECTED_STATE, McpExpectedState.schema())));
+        final LinkedHashMap<String, Object> properties = new LinkedHashMap<>(
+                linked(entry(OP, enumSchema(List.of(operation))), entry(EXPECTED_STATE, McpExpectedState.schema())));
         properties.putAll(operationProperties);
         final ArrayList<String> requiredFields = new ArrayList<>();
         requiredFields.add(OP);

@@ -823,8 +823,7 @@ final class McpTools {
         final CubismModel model = activeModel()
                 .orElseThrow(() -> new ModelObjectOperationException(
                         ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
-        final List<dev.turboism.sdk.cubism.model.Part> allParts =
-                model.parts().all();
+        final List<dev.turboism.sdk.cubism.model.Part> allParts = model.parts().all();
         final java.util.Set<String> knownParts = new java.util.HashSet<>();
         final Map<String, List<String>> childParts = new java.util.HashMap<>();
         for (dev.turboism.sdk.cubism.model.Part part : allParts) {
@@ -854,10 +853,8 @@ final class McpTools {
             }
         }
         final List<ModelObjectReference> targets = new ArrayList<>();
-        for (dev.turboism.sdk.cubism.model.Drawable drawable :
-                model.drawables().all()) {
-            final String partId =
-                    drawable.parentPartId().map(id -> id.value()).orElse(null);
+        for (dev.turboism.sdk.cubism.model.Drawable drawable : model.drawables().all()) {
+            final String partId = drawable.parentPartId().map(id -> id.value()).orElse(null);
             if (partId == null || !resolvedParts.contains(partId)) {
                 continue;
             }
@@ -882,16 +879,14 @@ final class McpTools {
                 final List<ModelObjectReference> chunk =
                         targets.subList(start, Math.min(start + batchSize, targets.size()));
                 final var txResult = transactions.execute(
-                        dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of(
-                                "MCP reparent part meshes"),
+                        dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of("MCP reparent part meshes"),
                         () -> {
                             for (ModelObjectReference target : chunk) {
                                 service.reparent(target, parent, index);
                             }
                             return chunk.size();
                         });
-                if (txResult.outcome()
-                        != dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.COMMITTED) {
+                if (txResult.outcome() != dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.COMMITTED) {
                     throw new ModelObjectOperationException(
                             ModelObjectOperationException.Code.FAILED,
                             "Batched reparent transaction failed: " + txResult.outcome());
@@ -948,14 +943,12 @@ final class McpTools {
         final ModelObjectCreateRequest request =
                 switch (kind) {
                     case PART -> new ModelObjectCreateRequest.Part(name, parent);
-                    case ART_MESH ->
-                        new ModelObjectCreateRequest.ArtMesh(name, parent, artMeshGeometry(resolvedArgs));
+                    case ART_MESH -> new ModelObjectCreateRequest.ArtMesh(name, parent, artMeshGeometry(resolvedArgs));
                     case WARP_DEFORMER ->
                         new ModelObjectCreateRequest.WarpDeformer(name, parent, warpGrid(resolvedArgs));
                     case ROTATION_DEFORMER ->
                         new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(resolvedArgs));
-                    case GLUE ->
-                        throw new ToolInputException("Creating glue objects is not supported by this tool");
+                    case GLUE -> throw new ToolInputException("Creating glue objects is not supported by this tool");
                 };
         return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
     }

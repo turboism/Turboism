@@ -136,10 +136,14 @@ final class McpPsdRoundTripDomainTest {
                 "session-A",
                 McpPsdRoundTripDomain.REPLACE,
                 Map.of(
-                        "expectedState", harness.expectedState(),
-                        "rawImageId", "raw-1",
-                        "handleId", handleId,
-                        "revisionId", "non-existent-rev"));
+                        "expectedState",
+                        harness.expectedState(),
+                        "rawImageId",
+                        "raw-1",
+                        "handleId",
+                        handleId,
+                        "revisionId",
+                        "non-existent-rev"));
         assertEquals(Boolean.FALSE, badRevision.get("ok"));
         assertEquals("UNKNOWN_REVISION", badRevision.get("code"));
         assertEquals(0, harness.replaceCalls.get());
@@ -150,10 +154,14 @@ final class McpPsdRoundTripDomainTest {
                 "session-A",
                 McpPsdRoundTripDomain.REPLACE,
                 Map.of(
-                        "expectedState", harness.expectedState(),
-                        "rawImageId", "raw-1",
-                        "handleId", handleId,
-                        "revisionId", latestRevId));
+                        "expectedState",
+                        harness.expectedState(),
+                        "rawImageId",
+                        "raw-1",
+                        "handleId",
+                        handleId,
+                        "revisionId",
+                        latestRevId));
         assertEquals(Boolean.TRUE, replaceStart.get("ok"), replaceStart.toString());
         final String replaceJobId = (String) replaceStart.get("jobId");
         assertEquals(1, harness.replaceCalls.get());
@@ -225,7 +233,8 @@ final class McpPsdRoundTripDomainTest {
             final String sessionId,
             final String tool,
             final Map<String, Object> arguments) {
-        return McpRequestRegistry.inSession(sessionId, () -> object(tools.call(tool, arguments).get("structuredContent")));
+        return McpRequestRegistry.inSession(
+                sessionId, () -> object(tools.call(tool, arguments).get("structuredContent")));
     }
 
     @SuppressWarnings("unchecked")
@@ -274,11 +283,7 @@ final class McpPsdRoundTripDomainTest {
         }
 
         Map<String, Object> expectedState() {
-            return Map.of(
-                    "documentId", "doc-1",
-                    "modelId", "model-1",
-                    "historyGeneration", 1,
-                    "historyRevision", 0);
+            return Map.of("documentId", "doc-1", "modelId", "model-1", "historyGeneration", 1, "historyRevision", 0);
         }
 
         CubismFacade facade() {

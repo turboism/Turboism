@@ -139,7 +139,8 @@ final class McpSdkCoverageGuardTest {
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(
                         ops.contains(row.get("operation")),
-                        "Unexpected MCP_WRITE_UNDOABLE operation " + row.get("operation") + " on " + row.get("endpoint"));
+                        "Unexpected MCP_WRITE_UNDOABLE operation " + row.get("operation") + " on "
+                                + row.get("endpoint"));
             }
             if ("MCP_WRITE_STANDALONE_UNDO".equals(classification)) {
                 assertEquals("UNDOABLE_WRITE", effect);
