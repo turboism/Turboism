@@ -2,15 +2,26 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.export.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.export.EdgeCleanFastOp;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,9 +32,33 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 final class PsdOptimizationParityTest {
+
+    private static final String PSD_DOC_INTERNAL = "com/live2d/graphics/psd/CPsdDocument";
+    private static final String LAYERED_IMAGE_CTOR_DESC =
+            "(Lcom/live2d/graphics/psd/CPsdDocument;Ljava/io/File;Ljava/lang/String;)V";
+    private static final long VERIFY_TIMEOUT_SECONDS = 60L;
+
+    private static final int MODE_NORMAL = 0;
+    private static final int MODE_EXPLICIT_ATHROW = 1;
+    private static final int MODE_UNCAUGHT_CALLEE_RUNTIME = 2;
+    private static final int MODE_UNCAUGHT_CALLEE_CHECKED = 3;
+    private static final int MODE_INNER_TRY_CATCH = 4;
+
+    @AfterEach
+    void cleanupPreparedIcons() {
+        SyntheticLayeredImageHooks.clear();
+        PsdLayerDecodeBridge.clearPreparedLayerIcons();
+    }
 
     @Test
     void decodesPackBitsRleBitIdenticallyIncludingZeroAndMinus128AndConcurrentStress() throws Exception {
@@ -325,5 +360,396 @@ final class PsdOptimizationParityTest {
             }
         }
         return out;
+    }
+
+    @Test
+    void layeredImageCtorPatchClearsPreparedIconsAcrossAllExitPathsAndVerifies(@TempDir final Path tempDir)
+            throws Exception {
+        final byte[] raw = buildSyntheticLayeredImageClass(false);
+        final byte[] patched = PsdLayerDecodePatcher.tryPatch(
+                PsdLayerDecodePatcher.LAYERED_IMAGE, PsdOptimizationParityTest.class.getClassLoader(), raw);
+        assertNotNull(patched, "CLayeredImage stub must be patched");
+        assertNull(
+                PsdLayerDecodePatcher.tryPatch(
+                        PsdLayerDecodePatcher.LAYERED_IMAGE, PsdOptimizationParityTest.class.getClassLoader(), patched),
+                "CLayeredImage patch must be idempotent");
+
+        verifySyntheticLayeredImageUnderStrictVerifyAll(tempDir, patched);
+
+        final SyntheticLayeredImageLoader loader =
+                new SyntheticLayeredImageLoader(patched, PsdOptimizationParityTest.class.getClassLoader());
+        final Class<?> psdDocClass = loader.loadClass(PSD_DOC_INTERNAL.replace('/', '.'));
+        final Class<?> layeredImageClass = loader.loadClass(PsdLayerDecodePatcher.LAYERED_IMAGE.replace('/', '.'));
+        final Object psdDoc = psdDocClass.getDeclaredConstructor().newInstance();
+        final Constructor<?> ctor = layeredImageClass.getDeclaredConstructor(psdDocClass, File.class, String.class);
+
+        // 1. Normal return runs prepareLayerIcons and clears PREPARED_ICONS before returning.
+        SyntheticLayeredImageHooks.configure(MODE_NORMAL, null, null);
+        PsdLayerDecodeBridge.seedPreparedLayerIconsForTest(
+                new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), new Object(), new Object());
+        ctor.newInstance(psdDoc, null, "normal");
+        assertTrue(SyntheticLayeredImageHooks.sawPreExistingBeforeH());
+        assertFalse(
+                SyntheticLayeredImageHooks.sawPreparedImmediatelyAfterH(),
+                "Injected prepareLayerIcons must run immediately after CPsdDocument.h()");
+        assertFalse(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest(), "Normal return must clear PREPARED_ICONS");
+
+        // 2. Explicit uncaught ATHROW clears PREPARED_ICONS and preserves exact exception instance.
+        final IllegalStateException explicitFailure = new IllegalStateException("explicit ctor failure");
+        SyntheticLayeredImageHooks.configure(MODE_EXPLICIT_ATHROW, explicitFailure, null);
+        final InvocationTargetException explicitThrown =
+                assertThrows(InvocationTargetException.class, () -> ctor.newInstance(psdDoc, null, "explicit-athrow"));
+        assertSame(explicitFailure, explicitThrown.getCause());
+        assertFalse(
+                PsdLayerDecodeBridge.hasPreparedLayerIconsForTest(),
+                "Explicit uncaught ATHROW must clear PREPARED_ICONS");
+
+        // 3. Uncaught callee runtime exception clears PREPARED_ICONS and preserves exact exception instance.
+        final IllegalArgumentException calleeRuntime = new IllegalArgumentException("callee runtime failure");
+        SyntheticLayeredImageHooks.configure(MODE_UNCAUGHT_CALLEE_RUNTIME, calleeRuntime, null);
+        final InvocationTargetException runtimeThrown =
+                assertThrows(InvocationTargetException.class, () -> ctor.newInstance(psdDoc, null, "callee-runtime"));
+        assertSame(calleeRuntime, runtimeThrown.getCause());
+        assertFalse(
+                PsdLayerDecodeBridge.hasPreparedLayerIconsForTest(),
+                "Uncaught callee runtime exception must clear PREPARED_ICONS");
+
+        // 4. Uncaught callee checked exception clears PREPARED_ICONS and preserves exact exception instance.
+        final IOException calleeChecked = new IOException("callee checked failure");
+        SyntheticLayeredImageHooks.configure(MODE_UNCAUGHT_CALLEE_CHECKED, null, calleeChecked);
+        final InvocationTargetException checkedThrown =
+                assertThrows(InvocationTargetException.class, () -> ctor.newInstance(psdDoc, null, "callee-checked"));
+        assertSame(calleeChecked, checkedThrown.getCause());
+        assertFalse(
+                PsdLayerDecodeBridge.hasPreparedLayerIconsForTest(),
+                "Uncaught callee checked exception must clear PREPARED_ICONS");
+
+        // 5. Inner try/catch matches before catch-all, keeps PREPARED_ICONS alive inside catch, then clears on return.
+        SyntheticLayeredImageHooks.configure(MODE_INNER_TRY_CATCH, null, null);
+        ctor.newInstance(psdDoc, null, "inner-catch");
+        assertEquals(1, SyntheticLayeredImageHooks.innerCatchCount(), "Inner catch block must not be shadowed");
+        assertTrue(
+                SyntheticLayeredImageHooks.sawPreparedInsideInnerCatch(),
+                "Caught inner ATHROW must not prematurely clear PREPARED_ICONS");
+        assertFalse(
+                PsdLayerDecodeBridge.hasPreparedLayerIconsForTest(),
+                "Constructor return after inner catch must clear PREPARED_ICONS");
+
+        // 6. Duplicate CPsdDocument.h() calls do not duplicate tryStart label and still clean up on callee exception.
+        final byte[] multiHPatched = PsdLayerDecodePatcher.tryPatch(
+                PsdLayerDecodePatcher.LAYERED_IMAGE,
+                PsdOptimizationParityTest.class.getClassLoader(),
+                buildSyntheticLayeredImageClass(true));
+        assertNotNull(multiHPatched, "CLayeredImage with repeated CPsdDocument.h() must patch cleanly");
+        verifySyntheticLayeredImageUnderStrictVerifyAll(tempDir.resolve("multi-h"), multiHPatched);
+        final SyntheticLayeredImageLoader multiHLoader =
+                new SyntheticLayeredImageLoader(multiHPatched, PsdOptimizationParityTest.class.getClassLoader());
+        final Class<?> multiHDocClass = multiHLoader.loadClass(PSD_DOC_INTERNAL.replace('/', '.'));
+        final Class<?> multiHClass = multiHLoader.loadClass(PsdLayerDecodePatcher.LAYERED_IMAGE.replace('/', '.'));
+        final Constructor<?> multiHCtor = multiHClass.getDeclaredConstructor(multiHDocClass, File.class, String.class);
+        final IllegalStateException multiHFailure = new IllegalStateException("multi-h callee failure");
+        SyntheticLayeredImageHooks.configure(MODE_UNCAUGHT_CALLEE_RUNTIME, multiHFailure, null);
+        final InvocationTargetException multiHThrown = assertThrows(
+                InvocationTargetException.class,
+                () -> multiHCtor.newInstance(
+                        multiHDocClass.getDeclaredConstructor().newInstance(), null, "multi-h"));
+        assertSame(multiHFailure, multiHThrown.getCause());
+        assertFalse(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest());
+    }
+
+    private static byte[] buildSyntheticLayeredImageClass(final boolean duplicateDocHCall) {
+        final String hooksInternal = Type.getInternalName(SyntheticLayeredImageHooks.class);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                PsdLayerDecodePatcher.LAYERED_IMAGE,
+                null,
+                "java/lang/Object",
+                null);
+
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "<init>", LAYERED_IMAGE_CTOR_DESC, null, new String[] {"java/io/IOException"});
+        mv.visitCode();
+        final Label innerTryStart = new Label();
+        final Label innerTryEnd = new Label();
+        final Label innerCatch = new Label();
+        final Label afterExplicitAthrow = new Label();
+        final Label afterCalleeRuntime = new Label();
+        final Label afterCalleeChecked = new Label();
+        final Label afterInnerCatch = new Label();
+        mv.visitTryCatchBlock(innerTryStart, innerTryEnd, innerCatch, "java/lang/IllegalArgumentException");
+
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                PSD_DOC_INTERNAL,
+                OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H,
+                "()[Ljava/lang/Object;",
+                false);
+        mv.visitVarInsn(Opcodes.ASTORE, 4);
+
+        if (duplicateDocHCall) {
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    PSD_DOC_INTERNAL,
+                    OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H,
+                    "()[Ljava/lang/Object;",
+                    false);
+            mv.visitVarInsn(Opcodes.ASTORE, 4);
+        }
+
+        mv.visitVarInsn(Opcodes.ALOAD, 4);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "onAfterPrepare", "([Ljava/lang/Object;)I", false);
+        mv.visitVarInsn(Opcodes.ISTORE, 5);
+
+        mv.visitVarInsn(Opcodes.ILOAD, 5);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitJumpInsn(Opcodes.IF_ICMPNE, afterExplicitAthrow);
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC, hooksInternal, "explicitException", "()Ljava/lang/RuntimeException;", false);
+        mv.visitInsn(Opcodes.ATHROW);
+
+        mv.visitLabel(afterExplicitAthrow);
+        mv.visitVarInsn(Opcodes.ILOAD, 5);
+        mv.visitInsn(Opcodes.ICONST_2);
+        mv.visitJumpInsn(Opcodes.IF_ICMPNE, afterCalleeRuntime);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "throwCalleeRuntime", "()V", false);
+
+        mv.visitLabel(afterCalleeRuntime);
+        mv.visitVarInsn(Opcodes.ILOAD, 5);
+        mv.visitInsn(Opcodes.ICONST_3);
+        mv.visitJumpInsn(Opcodes.IF_ICMPNE, afterCalleeChecked);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "throwCalleeChecked", "()V", false);
+
+        mv.visitLabel(afterCalleeChecked);
+        mv.visitVarInsn(Opcodes.ILOAD, 5);
+        mv.visitInsn(Opcodes.ICONST_4);
+        mv.visitJumpInsn(Opcodes.IF_ICMPNE, afterInnerCatch);
+
+        mv.visitLabel(innerTryStart);
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitLdcInsn("inner caught");
+        mv.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", false);
+        mv.visitInsn(Opcodes.ATHROW);
+        mv.visitLabel(innerTryEnd);
+
+        mv.visitLabel(innerCatch);
+        mv.visitVarInsn(Opcodes.ASTORE, 6);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, hooksInternal, "onInnerCatch", "()V", false);
+
+        mv.visitLabel(afterInnerCatch);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] buildSyntheticPsdDocumentClass() {
+        final String hooksInternal = Type.getInternalName(SyntheticLayeredImageHooks.class);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, PSD_DOC_INTERNAL, null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getLayers = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H,
+                "()[Ljava/lang/Object;",
+                null,
+                null);
+        getLayers.visitCode();
+        getLayers.visitMethodInsn(
+                Opcodes.INVOKESTATIC, hooksInternal, "fetchRawLayers", "()[Ljava/lang/Object;", false);
+        getLayers.visitInsn(Opcodes.ARETURN);
+        getLayers.visitMaxs(0, 0);
+        getLayers.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static void verifySyntheticLayeredImageUnderStrictVerifyAll(final Path tempDir, final byte[] patched)
+            throws Exception {
+        final Path classFile =
+                tempDir.resolve("synthetic-verify").resolve(PsdLayerDecodePatcher.LAYERED_IMAGE + ".class");
+        Files.createDirectories(classFile.getParent());
+        Files.write(classFile, patched);
+
+        final String javaExe =
+                Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        final String classpath = System.getProperty("java.class.path");
+        final Process process = new ProcessBuilder(
+                        javaExe,
+                        "-Xverify:all",
+                        "-cp",
+                        classpath,
+                        SyntheticLayeredImageVerifier.class.getName(),
+                        classFile.toString())
+                .redirectErrorStream(true)
+                .start();
+
+        final String output;
+        try (InputStream stream = process.getInputStream()) {
+            output = new String(stream.readAllBytes());
+        }
+        assertTrue(process.waitFor(VERIFY_TIMEOUT_SECONDS, TimeUnit.SECONDS), "Synthetic verifier timed out");
+        assertEquals(0, process.exitValue(), "Synthetic bytecode verification failed:\n" + output);
+    }
+
+    /** Loads a patched synthetic {@code CLayeredImage} class under {@code -Xverify:all}. */
+    public static final class SyntheticLayeredImageVerifier {
+        private SyntheticLayeredImageVerifier() {}
+
+        /**
+         * Loads and links the patched synthetic {@code CLayeredImage} class under strict JVM verification.
+         *
+         * @param args path to the patched class file
+         * @throws Exception if verification fails
+         */
+        public static void main(final String[] args) throws Exception {
+            final byte[] patched = Files.readAllBytes(Path.of(args[0]));
+            final SyntheticLayeredImageLoader loader =
+                    new SyntheticLayeredImageLoader(patched, SyntheticLayeredImageVerifier.class.getClassLoader());
+            final Class<?> defined = Class.forName(PsdLayerDecodePatcher.LAYERED_IMAGE.replace('/', '.'), true, loader);
+            defined.getDeclaredConstructors();
+        }
+    }
+
+    private static final class SyntheticLayeredImageLoader extends ClassLoader {
+        private final byte[] layeredImageBytes;
+
+        SyntheticLayeredImageLoader(final byte[] layeredImageBytes, final ClassLoader parent) {
+            super(parent);
+            this.layeredImageBytes = layeredImageBytes;
+        }
+
+        @Override
+        protected Class<?> findClass(final String name) throws ClassNotFoundException {
+            if (PsdLayerDecodePatcher.LAYERED_IMAGE.replace('/', '.').equals(name)) {
+                return defineClass(name, layeredImageBytes, 0, layeredImageBytes.length);
+            }
+            if (PSD_DOC_INTERNAL.replace('/', '.').equals(name)) {
+                final byte[] psdDocBytes = buildSyntheticPsdDocumentClass();
+                return defineClass(name, psdDocBytes, 0, psdDocBytes.length);
+            }
+            return super.findClass(name);
+        }
+    }
+
+    /** Thread-local hooks invoked by the synthetic {@code CLayeredImage} constructor during tests. */
+    public static final class SyntheticLayeredImageHooks {
+        private static final ThreadLocal<Integer> MODE = ThreadLocal.withInitial(() -> MODE_NORMAL);
+        private static final ThreadLocal<RuntimeException> RUNTIME_FAILURE = new ThreadLocal<>();
+        private static final ThreadLocal<IOException> CHECKED_FAILURE = new ThreadLocal<>();
+        private static final ThreadLocal<Boolean> SAW_PRE_EXISTING_BEFORE_H = ThreadLocal.withInitial(() -> false);
+        private static final ThreadLocal<Boolean> SAW_PREPARED_AFTER_H = ThreadLocal.withInitial(() -> false);
+        private static final ThreadLocal<Integer> INNER_CATCH_COUNT = ThreadLocal.withInitial(() -> 0);
+        private static final ThreadLocal<Boolean> SAW_PREPARED_IN_INNER_CATCH = ThreadLocal.withInitial(() -> false);
+
+        private SyntheticLayeredImageHooks() {}
+
+        static void configure(final int mode, final RuntimeException runtimeFailure, final IOException checkedFailure) {
+            MODE.set(mode);
+            RUNTIME_FAILURE.set(runtimeFailure);
+            CHECKED_FAILURE.set(checkedFailure);
+            SAW_PRE_EXISTING_BEFORE_H.set(false);
+            SAW_PREPARED_AFTER_H.set(false);
+            INNER_CATCH_COUNT.set(0);
+            SAW_PREPARED_IN_INNER_CATCH.set(false);
+        }
+
+        static void clear() {
+            MODE.remove();
+            RUNTIME_FAILURE.remove();
+            CHECKED_FAILURE.remove();
+            SAW_PRE_EXISTING_BEFORE_H.remove();
+            SAW_PREPARED_AFTER_H.remove();
+            INNER_CATCH_COUNT.remove();
+            SAW_PREPARED_IN_INNER_CATCH.remove();
+        }
+
+        static boolean sawPreExistingBeforeH() {
+            return SAW_PRE_EXISTING_BEFORE_H.get();
+        }
+
+        static boolean sawPreparedImmediatelyAfterH() {
+            return SAW_PREPARED_AFTER_H.get();
+        }
+
+        static int innerCatchCount() {
+            return INNER_CATCH_COUNT.get();
+        }
+
+        static boolean sawPreparedInsideInnerCatch() {
+            return SAW_PREPARED_IN_INNER_CATCH.get();
+        }
+
+        /**
+         * Returns synthetic raw layer entries from {@code CPsdDocument.h()}.
+         *
+         * @return empty array of raw layer entries
+         */
+        public static Object[] fetchRawLayers() {
+            SAW_PRE_EXISTING_BEFORE_H.set(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest());
+            return new Object[0];
+        }
+
+        /**
+         * Verifies post-{@code prepareLayerIcons} state, seeds {@code PREPARED_ICONS}, and returns the test mode.
+         *
+         * @param rawLayers raw layers returned by {@code CPsdDocument.h()}
+         * @return configured test mode
+         */
+        public static int onAfterPrepare(final Object[] rawLayers) {
+            assertNotNull(rawLayers);
+            SAW_PREPARED_AFTER_H.set(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest());
+            PsdLayerDecodeBridge.seedPreparedLayerIconsForTest(
+                    new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), new Object(), new Object());
+            assertTrue(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest());
+            return MODE.get();
+        }
+
+        /**
+         * Returns the configured runtime exception for explicit {@code ATHROW} testing.
+         *
+         * @return runtime exception instance to throw directly
+         */
+        public static RuntimeException explicitException() {
+            return RUNTIME_FAILURE.get();
+        }
+
+        /** Throws the configured runtime exception from a callee frame. */
+        public static void throwCalleeRuntime() {
+            throw RUNTIME_FAILURE.get();
+        }
+
+        /**
+         * Throws the configured checked {@link IOException} from a callee frame.
+         *
+         * @throws IOException always thrown when configured for checked exception testing
+         */
+        public static void throwCalleeChecked() throws IOException {
+            throw CHECKED_FAILURE.get();
+        }
+
+        /** Records that the constructor's inner {@code catch} block ran and captures {@code PREPARED_ICONS} state. */
+        public static void onInnerCatch() {
+            INNER_CATCH_COUNT.set(INNER_CATCH_COUNT.get() + 1);
+            SAW_PREPARED_IN_INNER_CATCH.set(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest());
+        }
     }
 }
