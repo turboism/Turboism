@@ -960,7 +960,7 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "SAVE_AS requires active model expected state and one-use WRITE grant with REJECT_EXISTING. documents.open additionally dispatches CMO3 OPEN only on exact 5.3.03 with documents.read session snapshot and one-use READ grant; Runtime selector/use-point and model read/write/file read permissions remain authoritative. Other file commands excluded. Native EXECUTED is not target identity, freshness, persistence/reopen proof. No Undo."
+    "reason": "Covers all 14 EditorFileCommand workflows across dedicated turboism.documents.* tools: open (.cmo3/.can3), import_psd, save_as (.cmo3/.can3), export/import_parameter_csv, export/import_parts_csv, export/import_warp_deformer_csv, export/import_rotation_deformer_csv, import_template, export_as_template (5.1.00+), export_physics_settings, export_embedded_model (bundle-scoped WRITE grant + typed CubismMocExportSettings), import_scene_from_animation (5.0.03+), export_motion (typed targetTrack + 9 motion settings), replace_model, and replace_model_resource. Requires one-use session file grant, expectedState or documentSnapshotId validation as applicable, and runtime selector/use-point/permission authorization. Native EXECUTED is not target identity, freshness, persistence/reopen proof. No Undo."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorParameterizedRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;",
     "classification": "MCP_COMMAND_NON_UNDOABLE",
@@ -1323,14 +1323,14 @@
     "reason": "Asynchronous SDK chooser; session-bound opaque grant, five-minute TTL, bounded exact replay and late-result cleanup. No file content or document command."
   }, {
     "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#requestBundleWrite(Ldev/turboism/sdk/ui/UserFileRequest;)Ljava/util/concurrent/CompletionStage;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "bundle_write_grant",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.files.request_grant",
+    "operation": "request_bundle_write_grant",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "Not exposed by grant bridge. Bundle-scoped directory write authorization for multi-file embedded model export requires a separate MCP bundle-grant contract and consumer; no raw paths or serialized native handles."
+    "reason": "Asynchronous SDK bundle-scoped write chooser when bundleScoped=true with WRITE mode; session-bound opaque grant, five-minute TTL, bounded exact replay, late-result cleanup, and bundleScoped match enforced at completion and consumption. No raw paths or serialized native handles."
   }, {
     "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#isAvailable()Z",
     "classification": "MCP_READ",
