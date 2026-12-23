@@ -46,7 +46,7 @@ jobs:
           cache: gradle
 
       - name: Restore Gradle build and SDK reference caches
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/build-cache-1
@@ -73,6 +73,9 @@ jobs:
 
       - name: Verify the CI coverage contract
         run: python3 scripts/test/test_ci_coverage.py
+
+      - name: Audit GitHub Actions workflows
+        run: python3 scripts/check-workflows.py
 
       - name: Run fast development gate on pull requests
         if: github.event_name == 'pull_request'

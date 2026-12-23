@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 
 /**
@@ -103,5 +104,39 @@ final class McpDomainSupport {
                                 McpSchemas.entry("type", "text"), McpSchemas.entry("text", Json.stringify(safe))))),
                 McpSchemas.entry("structuredContent", safe),
                 McpSchemas.entry("isError", !Boolean.TRUE.equals(safe.get("ok"))));
+    }
+
+    /**
+     * Maps standard MCP domain runtime exceptions to wire error codes, evaluating shared stale and
+     * budget exceptions before {@link IllegalArgumentException} and {@link IllegalStateException}.
+     */
+    static String errorCode(final RuntimeException failure, final String fallback) {
+        if (failure instanceof Stale) return "STALE_STATE";
+        if (failure instanceof Budget) return "BUDGET_EXCEEDED";
+        if (failure instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
+        if (failure instanceof NoSuchElementException) return "NOT_FOUND";
+        if (failure instanceof SecurityException
+                || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) return "PERMISSION_DENIED";
+        if (failure instanceof UnsupportedOperationException) return "UNAVAILABLE";
+        if (failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
+        return fallback;
+    }
+
+    /** Signals that a document, model, history revision, or retained snapshot changed. */
+    static final class Stale extends IllegalStateException {
+        Stale() {}
+
+        Stale(final String message) {
+            super(message);
+        }
+    }
+
+    /** Signals that an MCP payload, entry, or work budget was exceeded. */
+    static final class Budget extends IllegalArgumentException {
+        Budget() {}
+
+        Budget(final String message) {
+            super(message);
+        }
     }
 }

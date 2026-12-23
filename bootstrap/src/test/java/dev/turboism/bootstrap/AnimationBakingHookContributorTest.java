@@ -40,6 +40,7 @@ final class AnimationBakingHookContributorTest {
         assertEquals(VerifiedAnimationBakingInstaller.HOOK_ID, contributor.policyId());
         assertEquals("cubism.animation.baking", contributor.policyId());
         assertEquals(HookContributor.Phase.HOST_RESOLVED, contributor.phase());
+        assertEquals(5, VerifiedAnimationBakingInstaller.EXPECTED_OWNERS);
     }
 
     @Test

@@ -89,19 +89,16 @@ final class McpImageBindingDomain {
             var expected = snapshots.get(McpDomainSupport.text(args.get("authoringSnapshotId"), 128), session);
             if (!expected.kind().equals("art_mesh")
                     || !expected.objectId().equals(McpDomainSupport.text(args.get("objectId"), 4096))
-                    || !expected.binding().equals(current.binding())) throw new Stale();
+                    || !expected.binding().equals(current.binding())) throw new McpDomainSupport.Stale();
             McpDomainSupport.text(expected.sourceGuid(), 4096);
             verifyNative(current, expected);
             var state = observe(current, expected.objectId());
             verify(current, expected, state, true);
             var row = new LinkedHashMap<>(state);
             row.put("kind", "image_binding_state");
-            var parent = expected.rows().stream()
-                    .filter(r -> "parent_space".equals(r.get("kind")))
-                    .findFirst()
-                    .orElseThrow(Stale::new);
+            var parent = McpStoredSnapshotVerification.parentSpace(expected);
             int budget = Math.addExact(expected.encodedBytes(), McpDomainSupport.bytes(row));
-            if (budget > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new Budget();
+            if (budget > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new McpDomainSupport.Budget();
             var output = new LinkedHashMap<String, Object>();
             output.put("ok", true);
             output.put("objectId", expected.objectId());
@@ -110,7 +107,7 @@ final class McpImageBindingDomain {
             output.put("binding", state);
             // Reserve space for the issued UUID before retaining a snapshot; over-budget reads retain nothing.
             output.put("snapshotId", "00000000-0000-0000-0000-000000000000");
-            if (McpDomainSupport.bytes(output) > MAX_BYTES) throw new Budget();
+            if (McpDomainSupport.bytes(output) > MAX_BYTES) throw new McpDomainSupport.Budget();
             var issued = snapshots.put(
                     session,
                     current.binding(),
@@ -160,11 +157,12 @@ final class McpImageBindingDomain {
             var expected = snapshots.get(McpDomainSupport.text(args.get("snapshotId"), 128), key.session);
             if (!expected.kind().equals("art_mesh_image_binding")
                     || !expected.objectId().equals(McpDomainSupport.text(args.get("objectId"), 4096))
-                    || !expected.binding().equals(current.binding())) throw new Stale();
+                    || !expected.binding().equals(current.binding())) throw new McpDomainSupport.Stale();
             String image = McpDomainSupport.text(args.get("modelImageId"), 4096);
             var before = state(expected);
             if (images(before).stream().noneMatch(r -> image.equals(r.get("id")))) throw new IllegalArgumentException();
-            if (Boolean.TRUE.equals(before.get("locked")) || parent(expected).get("parentDeformerId") != null)
+            if (Boolean.TRUE.equals(before.get("locked"))
+                    || McpStoredSnapshotVerification.parentSpace(expected).get("parentDeformerId") != null)
                 throw new UnsupportedOperationException();
             var beforeInput = input(before.get("textureInput"));
             if (beforeInput != null
@@ -199,7 +197,7 @@ final class McpImageBindingDomain {
                                     .equals(current.binding().get("modelId"))
                             || !handle.modelImageId().value().equals(image)
                             || !handle.artMeshId().equals(Optional.of(new ArtMeshId(expected.objectId()))))
-                        throw new Stale();
+                        throw new McpDomainSupport.Stale();
                     var actual = new ArtMeshTextureInput(
                             new ArtMeshId(expected.objectId()),
                             handle.modelId(),
@@ -224,7 +222,7 @@ final class McpImageBindingDomain {
             Map<String, Object> finalInput = null;
             if (result.successful())
                 try {
-                    var after = result.value().orElseThrow(Stale::new);
+                    var after = result.value().orElseThrow(McpDomainSupport.Stale::new);
                     verify(current, expected, after, false);
                     finalInput = input(after.get("textureInput"));
                     verified = true;
@@ -268,18 +266,19 @@ final class McpImageBindingDomain {
                 McpDomainSupport.text(args.get("snapshotId"), 128), McpRequestRegistry.currentSessionId());
         if (!expected.kind().equals("art_mesh_image_binding")
                 || !expected.objectId().equals(McpDomainSupport.text(args.get("objectId"), 4096))
-                || !expected.binding().equals(current.binding())) throw new Stale();
+                || !expected.binding().equals(current.binding())) throw new McpDomainSupport.Stale();
         var before = state(expected);
         if (before.get("textureInput") != null
                 || Boolean.TRUE.equals(before.get("locked"))
-                || parent(expected).get("parentDeformerId") != null) throw new UnsupportedOperationException();
+                || McpStoredSnapshotVerification.parentSpace(expected).get("parentDeformerId") != null)
+            throw new UnsupportedOperationException();
         if (images(before).size() >= MAX_IMAGES || ((Number) before.get("groupCount")).intValue() >= MAX_IMAGES)
-            throw new Budget();
+            throw new McpDomainSupport.Budget();
         verify(current, expected, before, true);
         var raw = rawImages(current.model());
-        if (raw.size() >= MAX_IMAGES) throw new Budget();
+        if (raw.size() >= MAX_IMAGES) throw new McpDomainSupport.Budget();
         verify(current, expected, before, true);
-        if (!raw.equals(rawImages(current.model()))) throw new Stale();
+        if (!raw.equals(rawImages(current.model()))) throw new McpDomainSupport.Stale();
         return new RegistrationTarget(current, expected, before, raw);
     }
 
@@ -294,7 +293,7 @@ final class McpImageBindingDomain {
             var expected = target.expected();
             if (!snapshots
                     .get(expected.snapshotId(), McpRequestRegistry.currentSessionId())
-                    .equals(expected)) throw new Stale();
+                    .equals(expected)) throw new McpDomainSupport.Stale();
             verifyRegistration(target, target.before(), target.rawImages(), true);
             beforeHash = digest(Map.of(
                     "sourceGuid", expected.sourceGuid(), "binding", target.before(), "rawImages", target.rawImages()));
@@ -312,7 +311,7 @@ final class McpImageBindingDomain {
                                         .value()
                                         .equals(current.binding().get("modelId"))
                                 || !handle.artMeshId().equals(Optional.of(new ArtMeshId(expected.objectId()))))
-                            throw new Stale();
+                            throw new McpDomainSupport.Stale();
                         String
                                 modelImage =
                                         McpDomainSupport.text(
@@ -322,7 +321,7 @@ final class McpImageBindingDomain {
                                                 handle.rawImageId().value(), 4096);
                         if (images(target.before()).stream().anyMatch(r -> modelImage.equals(r.get("id")))
                                 || target.rawImages().stream().anyMatch(r -> rawImage.equals(r.get("id"))))
-                            throw new Stale();
+                            throw new McpDomainSupport.Stale();
                         var after = new LinkedHashMap<>(target.before());
                         var expectedImages = new ArrayList<>(images(target.before()));
                         expectedImages.add(Map.of(
@@ -374,7 +373,7 @@ final class McpImageBindingDomain {
             Map<String, Object> finalInput = null;
             if (result.successful())
                 try {
-                    var actual = result.value().orElseThrow(Stale::new);
+                    var actual = result.value().orElseThrow(McpDomainSupport.Stale::new);
                     rawId = actual.rawImageId();
                     afterHash = digest(Map.of(
                             "sourceGuid",
@@ -424,13 +423,13 @@ final class McpImageBindingDomain {
             List<Map<String, Object>> raw,
             boolean exactHistory) {
         verify(target.context(), target.expected(), binding, exactHistory);
-        if (!raw.equals(rawImages(target.context().model()))) throw new Stale();
+        if (!raw.equals(rawImages(target.context().model()))) throw new McpDomainSupport.Stale();
         verify(target.context(), target.expected(), binding, exactHistory);
     }
 
     private static List<Map<String, Object>> rawImages(CubismModel model) {
         var values = model.textures().rawImages();
-        if (values.size() > MAX_IMAGES) throw new Budget();
+        if (values.size() > MAX_IMAGES) throw new McpDomainSupport.Budget();
         var result = new ArrayList<Map<String, Object>>();
         var seen = new HashSet<String>();
         for (var raw : values) {
@@ -439,7 +438,7 @@ final class McpImageBindingDomain {
                 throw new IllegalArgumentException();
             result.add(Map.of("id", id, "name", name, "width", raw.width(), "height", raw.height()));
         }
-        if (McpDomainSupport.bytes(Map.of("rawImages", result)) > MAX_BYTES) throw new Budget();
+        if (McpDomainSupport.bytes(Map.of("rawImages", result)) > MAX_BYTES) throw new McpDomainSupport.Budget();
         return List.copyOf(result);
     }
 
@@ -489,24 +488,21 @@ final class McpImageBindingDomain {
         var now = context.get();
         if (exactHistory
                 ? !initial.binding().equals(now.binding())
-                : !McpDomainSupport.sameScope(initial.binding(), now.binding())) throw new Stale();
+                : !McpDomainSupport.sameScope(initial.binding(), now.binding())) throw new McpDomainSupport.Stale();
         verifyNative(now, expected);
-        if (!state.equals(observe(now, expected.objectId()))) throw new Stale();
+        if (!state.equals(observe(now, expected.objectId()))) throw new McpDomainSupport.Stale();
         verifyNative(now, expected);
-        if (!now.binding().equals(context.get().binding())) throw new Stale();
+        if (!now.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }
 
     private void verifyNative(McpStoredAuthoringDomain.Context current, McpAuthoringSnapshotStore.Entry expected) {
         var mesh = current.model().drawables().find(new ArtMeshId(expected.objectId()));
-        if (!expected.nativeSnapshot().equals(mesh.authoringSnapshot())) throw new Stale();
-        var parent = parent(expected);
-        if (!Objects.equals(
-                        parent.get("parentPartId"),
-                        mesh.parentPartId().map(PartId::value).orElse(null))
-                || !Objects.equals(
-                        parent.get("parentDeformerId"),
-                        mesh.parentDeformerId().map(DeformerId::value).orElse(null))) throw new Stale();
-        if (!current.binding().equals(context.get().binding())) throw new Stale();
+        if (!expected.nativeSnapshot().equals(mesh.authoringSnapshot())) throw new McpDomainSupport.Stale();
+        McpStoredSnapshotVerification.verifyParentSpace(
+                expected,
+                mesh.parentPartId().map(PartId::value).orElse(null),
+                mesh.parentDeformerId().map(DeformerId::value).orElse(null));
+        if (!current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }
 
     private static Map<String, Object> observe(McpStoredAuthoringDomain.Context current, String id) {
@@ -514,10 +510,10 @@ final class McpImageBindingDomain {
         var rows = new ArrayList<Map<String, Object>>();
         var seen = new HashSet<String>();
         var groups = textures.modelImageGroups();
-        if (groups.size() > MAX_IMAGES) throw new Budget();
+        if (groups.size() > MAX_IMAGES) throw new McpDomainSupport.Budget();
         for (int g = 0; g < groups.size(); g++) {
             var images = groups.get(g).modelImages();
-            if ((long) rows.size() + images.size() > MAX_IMAGES) throw new Budget();
+            if ((long) rows.size() + images.size() > MAX_IMAGES) throw new McpDomainSupport.Budget();
             for (var entry : images) {
                 String image = McpDomainSupport.text(entry.id().value(), 4096), name = entry.name();
                 if (name == null
@@ -534,7 +530,8 @@ final class McpImageBindingDomain {
         if (bound.isPresent()) {
             var value = bound.get();
             if (!value.artMeshId().value().equals(id)
-                    || !value.modelId().value().equals(current.binding().get("modelId"))) throw new Stale();
+                    || !value.modelId().value().equals(current.binding().get("modelId")))
+                throw new McpDomainSupport.Stale();
             projected = project(value);
         }
         var result = new LinkedHashMap<String, Object>();
@@ -542,7 +539,7 @@ final class McpImageBindingDomain {
         result.put("locked", current.model().drawables().find(new ArtMeshId(id)).locked());
         result.put("textureInput", projected);
         result.put("images", List.copyOf(rows));
-        if (McpDomainSupport.bytes(result) > MAX_BYTES) throw new Budget();
+        if (McpDomainSupport.bytes(result) > MAX_BYTES) throw new McpDomainSupport.Budget();
         return Collections.unmodifiableMap(result);
     }
 
@@ -602,23 +599,16 @@ final class McpImageBindingDomain {
         var result = new LinkedHashMap<>(expected.rows().stream()
                 .filter(r -> "image_binding_state".equals(r.get("kind")))
                 .findFirst()
-                .orElseThrow(Stale::new));
+                .orElseThrow(McpDomainSupport.Stale::new));
         result.remove("kind");
         return Collections.unmodifiableMap(result);
-    }
-
-    private static Map<String, Object> parent(McpAuthoringSnapshotStore.Entry expected) {
-        return expected.rows().stream()
-                .filter(r -> "parent_space".equals(r.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
     }
 
     private static void scope(Map<String, Object> args, McpStoredAuthoringDomain.Context current) {
         if (!McpDomainSupport.text(args.get("documentId"), 4096)
                         .equals(current.binding().get("documentId"))
                 || !McpDomainSupport.text(args.get("modelId"), 4096)
-                        .equals(current.binding().get("modelId"))) throw new Stale();
+                        .equals(current.binding().get("modelId"))) throw new McpDomainSupport.Stale();
     }
 
     private static Map<String, Object> output(
@@ -641,23 +631,11 @@ final class McpImageBindingDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException
-                || e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_FAILED";
+        if (e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
+        return McpDomainSupport.errorCode(e, "READ_FAILED");
     }
 
     private record Key(String session, String id) {}
 
     private record Operation(String fingerprint, Map<String, Object> output) {}
-
-    private static final class Stale extends RuntimeException {}
-
-    private static final class Budget extends RuntimeException {}
 }

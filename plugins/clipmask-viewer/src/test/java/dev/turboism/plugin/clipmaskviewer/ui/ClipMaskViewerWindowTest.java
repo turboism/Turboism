@@ -73,6 +73,26 @@ class ClipMaskViewerWindowTest {
         });
     }
 
+    @Test
+    void highlightedRowColorsAndOrderConflictLabelContrastInLightAndDarkModes() {
+        final javax.swing.JLabel lightCell = new javax.swing.JLabel();
+        ClipMaskViewerWindow.applyHighlightedRowColors(lightCell, dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(lightCell.getBackground()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(lightCell.getForeground()));
+
+        final javax.swing.JLabel darkCell = new javax.swing.JLabel();
+        ClipMaskViewerWindow.applyHighlightedRowColors(darkCell, dev.turboism.sdk.ui.UiHostColorMode.DARK);
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(darkCell.getBackground()));
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(darkCell.getForeground()));
+
+        final java.awt.Color lightWarning =
+                ClipMaskViewerWindow.orderConflictColor(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        final java.awt.Color darkWarning =
+                ClipMaskViewerWindow.orderConflictColor(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(lightWarning));
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(darkWarning));
+    }
+
     private static ClipMaskRecord record(String guid, String name, String... masks) {
         return new ClipMaskRecord(guid, guid, name, false, List.of(masks));
     }
