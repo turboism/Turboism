@@ -36,7 +36,10 @@ import java.util.Set;
 public final class PythonPluginManifestReader {
 
     public static final String MANIFEST_FILE = "plugin.json";
+
+    /** Maximum allowed size in bytes of a Python plugin {@code plugin.json} manifest file. */
     public static final int MAX_MANIFEST_BYTES = 64 * 1024;
+
     private static final int MAX_PERMISSIONS = 64;
     private static final String CANONICAL_FORMAT = "turboism.plugin.meta";
     private static final String DEFAULT_TURBOISM_API = "[0.70.0,1.0.0)";
