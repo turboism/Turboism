@@ -34,6 +34,11 @@ final class McpTransactionDomain {
     private static final Pattern STEP_ID = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,63}$");
     private static final Set<McpOperationEffect> ALLOWED_EFFECTS =
             Set.of(McpOperationEffect.READ, McpOperationEffect.UNDOABLE_WRITE);
+    private static final ThreadLocal<Boolean> IN_TRANSACTION = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    static boolean isInTransaction() {
+        return Boolean.TRUE.equals(IN_TRANSACTION.get());
+    }
 
     private final ToolSource tools;
     private final AuthoringTransactionService transactions;
@@ -166,6 +171,17 @@ final class McpTransactionDomain {
 
     private List<Map<String, Object>> runSteps(final List<StepPlan> plans, final List<Map<String, Object>> executed)
             throws Exception {
+        final Boolean previous = IN_TRANSACTION.get();
+        IN_TRANSACTION.set(Boolean.TRUE);
+        try {
+            return runStepsInternal(plans, executed);
+        } finally {
+            IN_TRANSACTION.set(previous);
+        }
+    }
+
+    private List<Map<String, Object>> runStepsInternal(
+            final List<StepPlan> plans, final List<Map<String, Object>> executed) throws Exception {
         final Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
         for (StepPlan plan : plans) {
             final Map<String, Object> resolved = stringKeyedMap(requiredMap(resolveValue(plan.arguments(), outputs)));

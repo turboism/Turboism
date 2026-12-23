@@ -207,6 +207,221 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     }
 
     @Override
+    public int addPage(final String name, final int widthPixels, final int heightPixels) {
+        if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
+            throw new IllegalArgumentException("Atlas page dimensions must be between 1 and 16384");
+        }
+        final GenerationBinding current = binding.get();
+        if (current == null) return -1;
+        final List<LivePage> existing = collectLivePages(current);
+        if (existing.size() >= 32) {
+            throw new IllegalArgumentException("Atlas page count exceeds maximum of 32");
+        }
+        final String pageName = (name != null && !name.isBlank()) ? name.strip() : "Texture " + existing.size();
+        final Object view = current.view();
+        final Object dataModel = safeInvoke(current.resolver(), STATISTICS_VIEW_DATA_MODEL, view);
+        final Integer direct = invokeAddPage(view, pageName, widthPixels, heightPixels, existing.size());
+        if (direct != null) {
+            repaintView(view);
+            return direct;
+        }
+        final Integer modelDirect = invokeAddPage(dataModel, pageName, widthPixels, heightPixels, existing.size());
+        if (modelDirect != null) {
+            repaintView(view);
+            return modelDirect;
+        }
+        final Optional<Object> managerOpt = textureManager(current.resolver(), view);
+        if (managerOpt.isEmpty() || dataModel == null) return -1;
+        final Object modelSource =
+                safeInvoke(current.resolver(), "cubism.texture-atlas.data-model.model-source", dataModel);
+        if (modelSource == null) return -1;
+        final Object newAtlas = constructAtlas(current.resolver(), modelSource, pageName, widthPixels, heightPixels);
+        if (newAtlas == null) return -1;
+        final Object rawAtlases =
+                safeInvoke(current.resolver(), "cubism.texture-atlas.texture-manager.atlases", managerOpt.get());
+        if (!(rawAtlases instanceof List<?> list)) return -1;
+        try {
+            @SuppressWarnings("unchecked")
+            final List<Object> mutable = (List<Object>) list;
+            mutable.add(newAtlas);
+            repaintView(view);
+            return mutable.size() - 1;
+        } catch (UnsupportedOperationException immutable) {
+            return -1;
+        }
+    }
+
+    @Override
+    public boolean deletePage(final int pageIndex) {
+        final GenerationBinding current = binding.get();
+        if (current == null || pageIndex < 0) return false;
+        final List<LivePage> existing = collectLivePages(current);
+        if (pageIndex >= existing.size()) return false;
+        final Object view = current.view();
+        final Object dataModel = safeInvoke(current.resolver(), STATISTICS_VIEW_DATA_MODEL, view);
+        final Boolean direct = invokeDeletePage(view, pageIndex);
+        if (direct != null) {
+            repaintView(view);
+            return direct;
+        }
+        final Boolean modelDirect = invokeDeletePage(dataModel, pageIndex);
+        if (modelDirect != null) {
+            repaintView(view);
+            return modelDirect;
+        }
+        boolean mutated = false;
+        final JTabbedPane tabs = findTabbedPane(view);
+        if (tabs != null && pageIndex < tabs.getTabCount()) {
+            tabs.removeTabAt(pageIndex);
+            mutated = true;
+        }
+        final Object targetAtlas = existing.get(pageIndex).atlas();
+        final Optional<Object> managerOpt = textureManager(current.resolver(), view);
+        if (managerOpt.isPresent() && targetAtlas != null) {
+            final Object rawAtlases =
+                    safeInvoke(current.resolver(), "cubism.texture-atlas.texture-manager.atlases", managerOpt.get());
+            if (rawAtlases instanceof List<?> list) {
+                try {
+                    if (list.remove(targetAtlas)) {
+                        mutated = true;
+                    }
+                } catch (UnsupportedOperationException ignored) {
+                    // Tab removal alone succeeded if tabs were present.
+                }
+            }
+        }
+        if (mutated) {
+            repaintView(view);
+        }
+        return mutated;
+    }
+
+    @Override
+    public boolean resizePage(final int pageIndex, final int widthPixels, final int heightPixels) {
+        if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
+            throw new IllegalArgumentException("Atlas page dimensions must be between 1 and 16384");
+        }
+        final GenerationBinding current = binding.get();
+        if (current == null || pageIndex < 0) return false;
+        final List<LivePage> existing = collectLivePages(current);
+        if (pageIndex >= existing.size()) return false;
+        final Object view = current.view();
+        final Object dataModel = safeInvoke(current.resolver(), STATISTICS_VIEW_DATA_MODEL, view);
+        final Boolean direct = invokeResizePage(view, pageIndex, widthPixels, heightPixels);
+        if (direct != null) {
+            repaintView(view);
+            return direct;
+        }
+        final Boolean modelDirect = invokeResizePage(dataModel, pageIndex, widthPixels, heightPixels);
+        if (modelDirect != null) {
+            repaintView(view);
+            return modelDirect;
+        }
+        final LivePage target = existing.get(pageIndex);
+        if (resizeAtlasObject(target.atlas(), widthPixels, heightPixels)
+                || resizeAtlasObject(target.pageState(), widthPixels, heightPixels)) {
+            if (target.container() != null) {
+                invokeIfPresent(target.container(), "setDirty");
+            }
+            repaintView(view);
+            return true;
+        }
+        return false;
+    }
+
+    private static Integer invokeAddPage(
+            final Object target, final String name, final int width, final int height, final int previousCount) {
+        if (target == null) return null;
+        for (String methodName : List.of("addPage", "addTextureAtlas")) {
+            try {
+                final Method method = target.getClass().getMethod(methodName, String.class, int.class, int.class);
+                final Object result = method.invoke(target, name, width, height);
+                if (result instanceof Integer index) return index;
+                if (result instanceof Boolean ok) return ok ? previousCount : -1;
+                return previousCount;
+            } catch (NoSuchMethodException ignored) {
+                // Try next method name.
+            } catch (Exception failure) {
+                throw new IllegalStateException("Failed to invoke " + methodName + ": " + failure, failure);
+            }
+        }
+        return null;
+    }
+
+    private static Boolean invokeDeletePage(final Object target, final int pageIndex) {
+        if (target == null) return null;
+        for (String methodName : List.of("deletePage", "removePage")) {
+            try {
+                final Method method = target.getClass().getMethod(methodName, int.class);
+                final Object result = method.invoke(target, pageIndex);
+                return result instanceof Boolean ok ? ok : Boolean.TRUE;
+            } catch (NoSuchMethodException ignored) {
+                // Try next method name.
+            } catch (Exception failure) {
+                throw new IllegalStateException("Failed to invoke " + methodName + ": " + failure, failure);
+            }
+        }
+        return null;
+    }
+
+    private static Boolean invokeResizePage(
+            final Object target, final int pageIndex, final int width, final int height) {
+        if (target == null) return null;
+        for (String methodName : List.of("resizePage", "setPageSize")) {
+            try {
+                final Method method = target.getClass().getMethod(methodName, int.class, int.class, int.class);
+                final Object result = method.invoke(target, pageIndex, width, height);
+                return result instanceof Boolean ok ? ok : Boolean.TRUE;
+            } catch (NoSuchMethodException ignored) {
+                // Try next method name.
+            } catch (Exception failure) {
+                throw new IllegalStateException("Failed to invoke " + methodName + ": " + failure, failure);
+            }
+        }
+        return null;
+    }
+
+    private static Object constructAtlas(
+            final VerifiedMemberResolver resolver,
+            final Object modelSource,
+            final String name,
+            final int width,
+            final int height) {
+        for (String alias : List.of("cubism.texture-atlas.atlas.create", "cubism.editor-model.texture-atlas.create")) {
+            try {
+                return resolver.construct(alias, modelSource, name, width, height);
+            } catch (RuntimeException ignored) {
+                // Try next alias.
+            }
+        }
+        return null;
+    }
+
+    private static boolean resizeAtlasObject(final Object target, final int width, final int height) {
+        if (target == null) return false;
+        try {
+            final Method setSize = target.getClass().getMethod("setSize", int.class, int.class);
+            setSize.invoke(target, width, height);
+            return true;
+        } catch (NoSuchMethodException ignored) {
+            // Try separate width/height setters.
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to resize texture atlas page: " + failure, failure);
+        }
+        try {
+            final Method setWidth = target.getClass().getMethod("setWidth", int.class);
+            final Method setHeight = target.getClass().getMethod("setHeight", int.class);
+            setWidth.invoke(target, width);
+            setHeight.invoke(target, height);
+            return true;
+        } catch (NoSuchMethodException ignored) {
+            return false;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to resize texture atlas page: " + failure, failure);
+        }
+    }
+
+    @Override
     public boolean runAutoLayout(final TextureAtlasAutoLayoutOptions options) {
         Objects.requireNonNull(options, "options");
         final GenerationBinding current = binding.get();
@@ -372,7 +587,22 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
         final Object currentAtlas =
                 currentPageState == null ? null : resolver.invoke(STATISTICS_PAGE_STATE_ATLAS, currentPageState);
         final Optional<Object> manager = textureManager(resolver, view);
-        if (manager.isEmpty()) return List.of();
+        if (manager.isEmpty()) {
+            if (currentAtlas == null) return List.of();
+            final Object container = safeInvoke(resolver, IMPL_CONTAINER, currentPageState);
+            final String name = atlasName(resolver, currentAtlas, null, 0);
+            final Object rawW = safeInvoke(resolver, ATLAS_WIDTH, currentAtlas);
+            final Object rawH = safeInvoke(resolver, ATLAS_HEIGHT, currentAtlas);
+            return List.of(new LivePage(
+                    0,
+                    name,
+                    rawW != null ? intValue(rawW) : 0,
+                    rawH != null ? intValue(rawH) : 0,
+                    true,
+                    currentPageState,
+                    currentAtlas,
+                    container));
+        }
         final List<?> atlases =
                 listOrEmpty(resolver.invoke("cubism.texture-atlas.texture-manager.atlases", manager.get()));
         final List<LivePage> pages = new ArrayList<>(atlases.size());
@@ -701,11 +931,12 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     }
 
     private Optional<Object> textureManager(final VerifiedMemberResolver selected, final Object viewValue) {
-        final Object dataModel = selected.invoke(STATISTICS_VIEW_DATA_MODEL, viewValue);
+        final Object dataModel = safeInvoke(selected, STATISTICS_VIEW_DATA_MODEL, viewValue);
         if (dataModel == null) return Optional.empty();
-        final Object modelSource = selected.invoke("cubism.texture-atlas.data-model.model-source", dataModel);
+        final Object modelSource = safeInvoke(selected, "cubism.texture-atlas.data-model.model-source", dataModel);
         if (modelSource == null) return Optional.empty();
-        final Object textureManager = selected.invoke("cubism.texture-atlas.model-source.texture-manager", modelSource);
+        final Object textureManager =
+                safeInvoke(selected, "cubism.texture-atlas.model-source.texture-manager", modelSource);
         return Optional.ofNullable(textureManager);
     }
 

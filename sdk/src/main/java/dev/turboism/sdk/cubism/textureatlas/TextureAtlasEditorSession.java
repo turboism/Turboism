@@ -43,6 +43,40 @@ public interface TextureAtlasEditorSession {
         return false;
     }
 
+    /**
+     * Adds a new texture atlas page in the open Texture Atlas editor window.
+     *
+     * @param name optional page name (when {@code null} or blank, a default name is generated)
+     * @param widthPixels page width in pixels (positive)
+     * @param heightPixels page height in pixels (positive)
+     * @return zero-based index of the added page, or {@code -1} if unavailable or failed
+     */
+    default int addPage(final String name, final int widthPixels, final int heightPixels) {
+        return -1;
+    }
+
+    /**
+     * Deletes a texture atlas page from the open Texture Atlas editor window.
+     *
+     * @param pageIndex zero-based index of the page to delete
+     * @return {@code true} if the page was deleted
+     */
+    default boolean deletePage(final int pageIndex) {
+        return false;
+    }
+
+    /**
+     * Resizes an existing texture atlas page in the open Texture Atlas editor window.
+     *
+     * @param pageIndex zero-based index of the page to resize
+     * @param widthPixels new page width in pixels (positive)
+     * @param heightPixels new page height in pixels (positive)
+     * @return {@code true} if the page was resized
+     */
+    default boolean resizePage(final int pageIndex, final int widthPixels, final int heightPixels) {
+        return false;
+    }
+
     /** Runs automatic layout on the currently selected texture page using the active algorithm. */
     default boolean runAutoLayout(final TextureAtlasAutoLayoutOptions options) {
         Objects.requireNonNull(options, "options");

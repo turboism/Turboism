@@ -89,6 +89,31 @@ class RuntimeTextureAtlasEditorSessionTest {
                 "the permanently detached session reports unavailable");
     }
 
+    @Test
+    void supportsAddDeleteAndResizePageControls() {
+        final Fixture fixture = new Fixture();
+        final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
+                () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), fixture.view));
+
+        final int addedIndex = session.addPage("Extra Page", 512, 1024);
+        assertEquals(1, addedIndex);
+        assertEquals(1, fixture.dataModel.addedPages.size());
+        assertEquals("Extra Page:512x1024", fixture.dataModel.addedPages.get(0));
+
+        assertTrue(session.resizePage(0, 1024, 2048));
+        assertEquals("0:1024x2048", fixture.dataModel.lastResized);
+
+        assertTrue(session.deletePage(0));
+        assertEquals(0, fixture.dataModel.lastDeletedIndex);
+
+        assertFalse(session.deletePage(99));
+        assertFalse(session.resizePage(99, 512, 512));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> session.addPage("Bad", 0, 512));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> session.resizePage(0, 16385, 512));
+    }
+
     private static VerifiedMemberResolver resolver() {
         return TestVerifiedResolvers.create(
                 "5.3.02",
@@ -141,6 +166,9 @@ class RuntimeTextureAtlasEditorSessionTest {
 
     public static final class DataModel {
         private PageState currentPage;
+        final java.util.List<String> addedPages = new java.util.ArrayList<>();
+        String lastResized;
+        int lastDeletedIndex = -1;
 
         DataModel(final PageState currentPage) {
             this.currentPage = currentPage;
@@ -148,6 +176,21 @@ class RuntimeTextureAtlasEditorSessionTest {
 
         public PageState currentPage() {
             return currentPage;
+        }
+
+        public int addPage(final String name, final int width, final int height) {
+            addedPages.add(name + ":" + width + "x" + height);
+            return addedPages.size();
+        }
+
+        public boolean deletePage(final int pageIndex) {
+            lastDeletedIndex = pageIndex;
+            return true;
+        }
+
+        public boolean resizePage(final int pageIndex, final int width, final int height) {
+            lastResized = pageIndex + ":" + width + "x" + height;
+            return true;
         }
     }
 

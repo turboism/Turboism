@@ -89,7 +89,8 @@ final class McpSdkCoverageGuardTest {
             assertEquals(versions.size(), new HashSet<>(versions).size());
 
             if (transactionEligible) {
-                assertTrue(Set.of("MCP_READ", "MCP_WRITE_UNDOABLE").contains(classification));
+                assertTrue(Set.of("MCP_READ", "MCP_WRITE_UNDOABLE", "MCP_NATIVE_UNDO_JOB")
+                        .contains(classification));
                 assertTrue(Set.of("READ", "UNDOABLE_WRITE").contains(effect));
             }
             if ("MCP_WRITE_UNDOABLE".equals(classification)) {
@@ -144,6 +145,7 @@ final class McpSdkCoverageGuardTest {
                                 "remove_model_image",
                                 "add_texture_atlas",
                                 "append_texture_atlas_pages",
+                                "resize_texture_atlas",
                                 "remove_texture_atlas",
                                 "remove_raw_image"),
                         McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
@@ -216,7 +218,11 @@ final class McpSdkCoverageGuardTest {
             }
             if ("MCP_NATIVE_UNDO_JOB".equals(classification)) {
                 assertEquals("UNDOABLE_WRITE", effect);
-                assertFalse(transactionEligible);
+                if (McpAtlasDomain.APPLY.equals(row.get("endpoint"))) {
+                    assertTrue(transactionEligible);
+                } else {
+                    assertFalse(transactionEligible);
+                }
                 assertEquals("RUNTIME_VERIFIED", undoVerification);
                 assertEquals(
                         Map.of(

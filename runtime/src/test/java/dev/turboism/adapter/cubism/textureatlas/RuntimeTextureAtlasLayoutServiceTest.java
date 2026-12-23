@@ -75,6 +75,73 @@ class RuntimeTextureAtlasLayoutServiceTest {
         assertEquals(1, provider.applyCount.get());
     }
 
+    @Test
+    void completePolygonPlansHonorAllowRotationAndAllowScalingConstraints() {
+        var inputs = List.of(
+                new TextureAtlasLayoutItem("a", 64, 64, TextureAtlasOutline.rect(10, 10)),
+                new TextureAtlasLayoutItem("b", 64, 64, TextureAtlasOutline.rect(10, 10)));
+
+        // Both rotation and scaling allowed: arbitrary rotation and non-unit scale succeed.
+        var bothAllowed = new TextureAtlasAuthoringState(
+                "doc",
+                "model",
+                "atlas",
+                1,
+                new TextureAtlasLayoutConstraints(64, 64, 2, 4, 2, true, true),
+                inputs,
+                new TextureAtlasLayoutPlan(64, 64, 1, List.of()));
+        var providerBoth = new RecordingProvider(bothAllowed);
+        var coordBoth = new TextureAtlasLayoutCoordinator();
+        coordBoth.connect(providerBoth);
+        var svcBoth = service(coordBoth, permissions(), new ArrayList<>());
+        var snapBoth = svcBoth.current().orElseThrow();
+        assertEquals(
+                Optional.of(TextureAtlasLayoutApplyStatus.APPLIED),
+                svcBoth.apply(snapBoth.target(), polygonPlan(24, 45, 0.75)).status());
+
+        // Rotation allowed, scaling disallowed: rotation succeeds, scaling fails.
+        var rotationOnly = new TextureAtlasAuthoringState(
+                "doc",
+                "model",
+                "atlas",
+                1,
+                new TextureAtlasLayoutConstraints(64, 64, 2, 4, 2, true, false),
+                inputs,
+                new TextureAtlasLayoutPlan(64, 64, 1, List.of()));
+        var providerRot = new RecordingProvider(rotationOnly);
+        var coordRot = new TextureAtlasLayoutCoordinator();
+        coordRot.connect(providerRot);
+        var svcRot = service(coordRot, permissions(), new ArrayList<>());
+        var snapRot = svcRot.current().orElseThrow();
+        assertEquals(
+                Optional.of(TextureAtlasLayoutApplyStatus.APPLIED),
+                svcRot.apply(snapRot.target(), polygonPlan(24, 45, 1.0)).status());
+        assertEquals(
+                Optional.of(TextureAtlasLayoutFailureCode.PLAN_INVALID),
+                svcRot.apply(snapRot.target(), polygonPlan(24, 45, 0.75)).failureCode());
+
+        // Scaling allowed, rotation disallowed: scaling succeeds, rotation fails.
+        var scaleOnly = new TextureAtlasAuthoringState(
+                "doc",
+                "model",
+                "atlas",
+                1,
+                new TextureAtlasLayoutConstraints(64, 64, 2, 4, 2, false, true),
+                inputs,
+                new TextureAtlasLayoutPlan(64, 64, 1, List.of()));
+        var providerScale = new RecordingProvider(scaleOnly);
+        var coordScale = new TextureAtlasLayoutCoordinator();
+        coordScale.connect(providerScale);
+        var svcScale = service(coordScale, permissions(), new ArrayList<>());
+        var snapScale = svcScale.current().orElseThrow();
+        assertEquals(
+                Optional.of(TextureAtlasLayoutApplyStatus.APPLIED),
+                svcScale.apply(snapScale.target(), polygonPlan(24, 0, 0.75)).status());
+        assertEquals(
+                Optional.of(TextureAtlasLayoutFailureCode.PLAN_INVALID),
+                svcScale.apply(snapScale.target(), polygonPlan(24, 45, 0.75)).failureCode());
+    }
+
     private static TextureAtlasLayoutPlan polygonPlan(double secondX, double angle, double scale) {
         var page = new TextureAtlasPolygonPlan(
                 64,

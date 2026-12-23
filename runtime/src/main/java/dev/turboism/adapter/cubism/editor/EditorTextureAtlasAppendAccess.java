@@ -15,6 +15,9 @@ import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.AtlasPageAppendPlan;
 import dev.turboism.sdk.cubism.model.ModelImagePlacement;
+import java.awt.geom.AffineTransform;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -32,6 +35,7 @@ final class EditorTextureAtlasAppendAccess {
 
     private static final String OPERATION_ID = "cubism.texture.write";
     private static final String APPEND_LABEL = "Turboism: Append Texture Atlas Pages";
+    private static final String RESIZE_LABEL = "Turboism: Resize Texture Atlas";
     private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
@@ -299,6 +303,342 @@ final class EditorTextureAtlasAppendAccess {
                         EditorRefreshRequirement.MARK_DIRTY))
                 .build());
         return createdPageIds;
+    }
+
+    void resizeTextureAtlas(
+            final String identity,
+            final Object source,
+            final Object model,
+            final TextureAtlasId id,
+            final int widthPixels,
+            final int heightPixels) {
+        Objects.requireNonNull(id, "id");
+        EditorHostThread.dispatch("Cubism texture write", () -> {
+            resizeTextureAtlasOnEdt(identity, source, model, id, widthPixels, heightPixels);
+            return null;
+        });
+    }
+
+    private void resizeTextureAtlasOnEdt(
+            final String identity,
+            final Object source,
+            final Object model,
+            final TextureAtlasId id,
+            final int widthPixels,
+            final int heightPixels) {
+        if (widthPixels < 1 || widthPixels > 16384 || heightPixels < 1 || heightPixels > 16384) {
+            throw new IllegalArgumentException(
+                    "Texture atlas dimensions must be between 1 and 16384: " + widthPixels + "x" + heightPixels);
+        }
+        if (!supportsAppendTextureAtlasPages(identity, model)) {
+            throw new UnsupportedOperationException(
+                    "Resize texture atlas is unavailable without verified layout write capability.");
+        }
+        modelGuard.requireCurrent(identity, model);
+
+        final Object manager = textureManager(source);
+        final List<Object> oldAtlases = new ArrayList<>(list(TEXTURE_ATLASES, manager, "texture atlas"));
+        int targetIndex = -1;
+        final List<String> oldGuids = new ArrayList<>(oldAtlases.size());
+        for (int i = 0; i < oldAtlases.size(); i++) {
+            final Object atlas = oldAtlases.get(i);
+            final String guidVal =
+                    guidValue(resolver.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
+            oldGuids.add(guidVal);
+            if (guidVal.equals(id.value())) {
+                targetIndex = i;
+            }
+        }
+        if (targetIndex < 0) {
+            throw new NoSuchElementException("Cubism texture atlas is absent: " + id.value());
+        }
+
+        long totalPixels = (long) widthPixels * (long) heightPixels;
+        for (int i = 0; i < oldAtlases.size(); i++) {
+            if (i == targetIndex) continue;
+            final Object oldAtlas = oldAtlases.get(i);
+            final int w = dimension(oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
+            final int h = dimension(oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
+            totalPixels += (long) w * (long) h;
+        }
+        if (totalPixels > AtlasPageAppendPlan.MAX_TOTAL_PIXELS) {
+            throw new IllegalArgumentException(
+                    "Total atlas pixel budget exceeded: " + totalPixels + " > " + AtlasPageAppendPlan.MAX_TOTAL_PIXELS);
+        }
+
+        final Object oldAtlas = oldAtlases.get(targetIndex);
+        final int oldWidth = dimension(oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
+        final int oldHeight = dimension(oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
+        if (oldWidth == widthPixels && oldHeight == heightPixels) {
+            return;
+        }
+
+        final Object oldGuidObj = resolver.invoke("cubism.editor-model.texture-atlas.guid", oldAtlas);
+        final Object rawOldName = resolver.invoke("cubism.editor-model.texture-atlas.name", oldAtlas);
+        final String oldName =
+                (rawOldName instanceof String s && !s.isBlank()) ? s : ("Atlas Page " + (targetIndex + 1));
+
+        final List<CopiedEntry> copiedEntries = new ArrayList<>();
+        final Object entriesObj = resolver.invoke(ATLAS_ENTRIES, oldAtlas);
+        if (entriesObj instanceof List<?> entries) {
+            for (final Object entry : entries) {
+                if (!resolver.isInstance(ENTRY_CLASS, entry)) continue;
+                final Object image = resolver.invoke(ENTRY_IMAGE, entry);
+                if (image == null) continue;
+                final Object imageGuid = resolver.invoke(IMAGE_GUID, image);
+                final String imageGuidVal = guidValue(imageGuid, "model image");
+                final int imgW = dimension(image, "cubism.editor-model.model-image.width", "model image");
+                final int imgH = dimension(image, "cubism.editor-model.model-image.height", "model image");
+                final AffineTransform transform = safeEntryTransform(entry);
+                validateEntryBounds(id, imageGuidVal, imgW, imgH, transform, widthPixels, heightPixels);
+                copiedEntries.add(new CopiedEntry(imageGuid, transform));
+            }
+        }
+
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
+        for (final Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
+            if (resolver.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
+                final Object idObj = resolver.invoke(SOURCE_ID, meshSource);
+                final Object text = resolver.invoke(ID_VALUE, idObj);
+                if (text instanceof String meshId && !meshId.isBlank()) {
+                    final ArtMeshId targetId = new ArtMeshId(meshId);
+                    beforeMeshInputs.put(targetId, inputObserver.observe(identity, source, model, targetId));
+                }
+            }
+        }
+
+        final Object resizedAtlas = resolver.construct(ATLAS_CREATE, source, oldName, widthPixels, heightPixels);
+        copyAtlasGuid(oldGuidObj, resizedAtlas);
+
+        for (final CopiedEntry copied : copiedEntries) {
+            final Object affine = cloneAffine(copied.transform());
+            final Object entry = resolver.construct(ENTRY_CREATE, resizedAtlas, copied.imageGuid(), affine);
+            append(resolver.invoke(ATLAS_ENTRIES, resizedAtlas), entry);
+        }
+
+        final List<Object> newAtlases = new ArrayList<>(oldAtlases);
+        newAtlases.set(targetIndex, resizedAtlas);
+
+        final Object undo = resolver.construct(ATLAS_UNDO_CREATE, RESIZE_LABEL, source, oldAtlases, newAtlases);
+        final Object app = resolver.invokeStatic(APP_INSTANCE);
+        final Object completePack = app == null ? null : resolver.invoke(COMPLETE_PACK, app);
+        final int finalTargetIndex = targetIndex;
+
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, RESIZE_LABEL)
+                .subject("texture:" + RESIZE_LABEL + ":" + id.value())
+                .refusalLabel(RESIZE_LABEL)
+                .admit((edit, transactionLabel) ->
+                        applyResizeUndoAndRegisterListener(edit, undo, source, manager, completePack))
+                .mutate(() -> {
+                    relinkTextureInputs(source, manager, !newAtlases.isEmpty());
+                    refreshAtlas(source, completePack);
+                })
+                .verifyApplied(() -> verifyResizeApplied(
+                        identity,
+                        model,
+                        manager,
+                        oldAtlases,
+                        oldGuids,
+                        finalTargetIndex,
+                        resizedAtlas,
+                        id,
+                        widthPixels,
+                        heightPixels,
+                        source,
+                        beforeMeshInputs))
+                .compensate(() -> {
+                    resolver.invoke(UNDO_REVERT, undo);
+                    relinkTextureInputs(source, manager, !oldAtlases.isEmpty());
+                    refreshAtlas(source, completePack);
+                })
+                .restored(() ->
+                        verifyAtlasRestored(identity, model, manager, oldAtlases, oldGuids, source, beforeMeshInputs))
+                .refresh(EnumSet.of(
+                        EditorRefreshRequirement.MODEL_INSTANCES,
+                        EditorRefreshRequirement.PART_PALETTE,
+                        EditorRefreshRequirement.PROJECT_PALETTE,
+                        EditorRefreshRequirement.CANVAS,
+                        EditorRefreshRequirement.MARK_DIRTY))
+                .build());
+    }
+
+    private record CopiedEntry(Object imageGuid, AffineTransform transform) {}
+
+    private AffineTransform safeEntryTransform(final Object entry) {
+        try {
+            final Object raw = resolver.invoke("cubism.texture-atlas.entry.transform", entry);
+            if (raw instanceof AffineTransform at) {
+                return new AffineTransform(at);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to reflective lookup when entry.transform alias is not registered.
+        }
+        for (Class<?> type = entry.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (final Field field : type.getDeclaredFields()) {
+                if (AffineTransform.class.isAssignableFrom(field.getType())) {
+                    try {
+                        field.setAccessible(true);
+                        final Object value = field.get(entry);
+                        if (value instanceof AffineTransform at) {
+                            return new AffineTransform(at);
+                        }
+                    } catch (ReflectiveOperationException ignored) {
+                        // Continue searching.
+                    }
+                }
+            }
+        }
+        return new AffineTransform();
+    }
+
+    private static void validateEntryBounds(
+            final TextureAtlasId atlasId,
+            final String imageGuidVal,
+            final int imgW,
+            final int imgH,
+            final AffineTransform transform,
+            final int widthPixels,
+            final int heightPixels) {
+        final double[] src = {0.0, 0.0, imgW, 0.0, imgW, imgH, 0.0, imgH};
+        final double[] dst = new double[8];
+        transform.transform(src, 0, dst, 0, 4);
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < 8; i += 2) {
+            minX = Math.min(minX, dst[i]);
+            maxX = Math.max(maxX, dst[i]);
+            minY = Math.min(minY, dst[i + 1]);
+            maxY = Math.max(maxY, dst[i + 1]);
+        }
+        final double eps = 1e-4;
+        if (minX < -eps || minY < -eps || maxX > widthPixels + eps || maxY > heightPixels + eps) {
+            throw new IllegalArgumentException("Cannot resize texture atlas " + atlasId.value() + " to " + widthPixels
+                    + "x" + heightPixels + ": existing placement for image " + imageGuidVal + " exceeds new bounds.");
+        }
+    }
+
+    private Object cloneAffine(final AffineTransform transform) {
+        final Object affine = resolver.construct(AFFINE_CREATE);
+        if (affine instanceof AffineTransform target) {
+            target.setTransform(transform);
+        } else {
+            resolver.invoke(
+                    AFFINE_TRANSLATE, affine, (float) transform.getTranslateX(), (float) transform.getTranslateY());
+        }
+        return affine;
+    }
+
+    private static void copyAtlasGuid(final Object oldGuid, final Object resizedAtlas) {
+        if (oldGuid == null) return;
+        for (final Method m : resizedAtlas.getClass().getMethods()) {
+            if ("setGuid".equals(m.getName())
+                    && m.getParameterCount() == 1
+                    && m.getParameterTypes()[0].isInstance(oldGuid)) {
+                try {
+                    m.invoke(resizedAtlas, oldGuid);
+                    return;
+                } catch (ReflectiveOperationException ignored) {
+                    // Fall through to field copy.
+                }
+            }
+        }
+        Field fallback = null;
+        for (Class<?> type = resizedAtlas.getClass();
+                type != null && type != Object.class;
+                type = type.getSuperclass()) {
+            for (final Field field : type.getDeclaredFields()) {
+                if (field.getType().isInstance(oldGuid)) {
+                    final String lower = field.getName().toLowerCase(java.util.Locale.ROOT);
+                    if (lower.contains("guid") || lower.equals("id")) {
+                        try {
+                            field.setAccessible(true);
+                            field.set(resizedAtlas, oldGuid);
+                            return;
+                        } catch (ReflectiveOperationException ignored) {
+                            // Continue searching.
+                        }
+                    } else if (fallback == null) {
+                        fallback = field;
+                    }
+                }
+            }
+        }
+        if (fallback != null) {
+            try {
+                fallback.setAccessible(true);
+                fallback.set(resizedAtlas, oldGuid);
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException("Could not preserve texture atlas identity during resize.", failure);
+            }
+        }
+    }
+
+    private void applyResizeUndoAndRegisterListener(
+            final Object edit,
+            final Object undo,
+            final Object source,
+            final Object manager,
+            final Object completePack) {
+        resolver.invoke(ATLAS_UNDO_FORCE_REDO, undo);
+        registerAppliedUndo(edit, undo);
+        final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+            final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+            relinkTextureInputs(source, manager, !current.isEmpty());
+            refreshAtlas(source, completePack);
+            return null;
+        });
+        final Object listenerAccepted = resolver.invoke(UNDO_ADD_LISTENER, undo, listener);
+        if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
+            throw new IllegalStateException("Cubism rejected the texture-atlas Undo/Redo refresh listener.");
+        }
+    }
+
+    private boolean verifyResizeApplied(
+            final String identity,
+            final Object model,
+            final Object manager,
+            final List<Object> oldAtlases,
+            final List<String> oldGuids,
+            final int targetIndex,
+            final Object resizedAtlas,
+            final TextureAtlasId expectedId,
+            final int expectedWidth,
+            final int expectedHeight,
+            final Object source,
+            final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs) {
+        final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+        if (current.size() != oldAtlases.size()) {
+            return false;
+        }
+        for (int i = 0; i < oldAtlases.size(); i++) {
+            final Object guid = resolver.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
+            if (i == targetIndex) {
+                if (current.get(i) != resizedAtlas) return false;
+                if (!expectedId.value().equals(guidValue(guid, "texture atlas"))) return false;
+                final int w = dimension(current.get(i), "cubism.editor-model.texture-atlas.width", "texture atlas");
+                final int h = dimension(current.get(i), "cubism.editor-model.texture-atlas.height", "texture atlas");
+                if (w != expectedWidth || h != expectedHeight) return false;
+            } else {
+                if (current.get(i) != oldAtlases.get(i)) return false;
+                if (!oldGuids.get(i).equals(guidValue(guid, "texture atlas"))) return false;
+            }
+        }
+        for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
+            final ArtMeshId meshId = entry.getKey();
+            final Optional<ArtMeshTextureInput> before = entry.getValue();
+            final Optional<ArtMeshTextureInput> now;
+            try {
+                now = inputObserver.observe(identity, source, model, meshId);
+            } catch (NoSuchElementException deleted) {
+                return false;
+            }
+            if (!sameSemanticInput(before, now)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private Object createRelinkListener(

@@ -168,6 +168,25 @@ public interface ModelTextures {
     void removeTextureAtlas(TextureAtlasId id);
 
     /**
+     * Resizes an existing texture atlas page in place while preserving its identity and existing
+     * placements.
+     *
+     * <p>When called inside an active authoring transaction, this mutation joins the ambient
+     * transaction scope and rolls back atomically on failure. Outside a transaction, it executes in
+     * a standalone native Undo envelope. Existing placements that would fall outside the new page
+     * dimensions are rejected before mutating native state.</p>
+     *
+     * @param id the stable ID of the texture atlas page to resize
+     * @param widthPixels the new page width in pixels (positive)
+     * @param heightPixels the new page height in pixels (positive)
+     */
+    @CubismEditor(from = "5.0.00")
+    default void resizeTextureAtlas(final TextureAtlasId id, final int widthPixels, final int heightPixels) {
+        Objects.requireNonNull(id, "id");
+        throw unavailable("Resize texture atlas");
+    }
+
+    /**
      * Removes one raw layered image and its layer inputs by id, retaining the model images,
      * ArtMeshes and texture atlases. The 5.0–5.2 routes compose exact native Undo factories;
      * the 5.3 routes use the native non-cascading handler. No confirmation dialog is opened.

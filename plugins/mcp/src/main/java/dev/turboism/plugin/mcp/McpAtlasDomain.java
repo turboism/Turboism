@@ -26,6 +26,9 @@ final class McpAtlasDomain implements AutoCloseable {
     private static final String ACTION_OPEN = "open";
     private static final String ACTION_SELECT_ALGORITHM = "select_algorithm";
     private static final String ACTION_SELECT_PAGE = "select_page";
+    private static final String ACTION_ADD_PAGE = "add_page";
+    private static final String ACTION_DELETE_PAGE = "delete_page";
+    private static final String ACTION_RESIZE_PAGE = "resize_page";
     private static final String ACTION_RUN_LAYOUT = "run_layout";
     private static final String ACTION_TRANSFORM_ITEMS = "transform_items";
     private static final String ACTION_CONFIRM = "confirm";
@@ -107,7 +110,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpAtlasSchemas.definition(APPLY),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.texture-atlas.layout",
                                 versions,
@@ -115,10 +118,10 @@ final class McpAtlasDomain implements AutoCloseable {
                                         McpVersionSupport.OperationSupport.available(
                                                 "complete_rectangle_apply_job",
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Retained standalone native atlas Undo job; not an SDK authoring transaction participant. Exact-host Runtime admission and unknown-result semantics remain authoritative."))),
+                                                "Complete-atlas apply supporting synchronous execution inside authoring transactions and retained standalone native Undo jobs outside transactions."))),
                         execution,
                         this::apply),
                 McpRegisteredTool.typed(
@@ -157,6 +160,10 @@ final class McpAtlasDomain implements AutoCloseable {
             verify(current.binding(), nativeState);
             var hash = McpWriteResults.digest(wire);
             String id = UUID.randomUUID().toString();
+            boolean polygonMode = !nativeState.currentPlan().polygonPages().isEmpty()
+                    || nativeState.constraints().allowRotation()
+                    || nativeState.constraints().allowScaling();
+            boolean outlinesUsed = polygonMode && nativeState.items().stream().anyMatch(item -> item.outline() != null);
             var output = Map.<String, Object>of(
                     "ok",
                     true,
@@ -171,9 +178,9 @@ final class McpAtlasDomain implements AutoCloseable {
                     "maxTotalPixels",
                     pixels,
                     "mode",
-                    "COMPLETE_RECTANGLES",
+                    polygonMode ? "COMPLETE_POLYGONS" : "COMPLETE_RECTANGLES",
                     "outlinesUsedForPacking",
-                    false);
+                    outlinesUsed);
             McpAtlasLayout.budget(output);
             synchronized (this) {
                 if (closed) throw new UnsupportedOperationException();
@@ -213,6 +220,7 @@ final class McpAtlasDomain implements AutoCloseable {
             } else {
                 throw new IllegalArgumentException();
             }
+            var itemsById = McpAtlasLayout.itemsById(snapshot.nativeState);
             var request = Map.<String, Object>of(
                     "documentId",
                     snapshot.binding.get("documentId"),
@@ -223,7 +231,7 @@ final class McpAtlasDomain implements AutoCloseable {
                     "snapshotId",
                     args.get("snapshotId"),
                     "layout",
-                    McpAtlasLayout.project(layout));
+                    McpAtlasLayout.project(layout, itemsById));
             var output = Map.<String, Object>of(
                     "ok",
                     true,
@@ -234,7 +242,7 @@ final class McpAtlasDomain implements AutoCloseable {
                     "pageCount",
                     layout.pageCount(),
                     "placementCount",
-                    layout.placements().size(),
+                    McpAtlasLayout.placementCount(layout),
                     "totalPixels",
                     McpAtlasLayout.pixels(layout),
                     "writeAdmission",
@@ -256,11 +264,17 @@ final class McpAtlasDomain implements AutoCloseable {
         int edgeMargin = optionalInt(args, "edgeMargin", base.edgeMargin());
         int itemPadding = optionalInt(args, "itemPadding", base.itemPadding());
         int maxPages = optionalInt(args, "maxPages", base.maxPages());
-        if (edgeMargin < base.edgeMargin() || itemPadding < base.itemPadding() || maxPages > base.maxPages()) {
+        boolean allowRotation = optionalBoolean(args, "allowRotation", base.allowRotation());
+        boolean allowScaling = optionalBoolean(args, "allowScaling", base.allowScaling());
+        if (edgeMargin < base.edgeMargin()
+                || itemPadding < base.itemPadding()
+                || maxPages > base.maxPages()
+                || (allowRotation && !base.allowRotation())
+                || (allowScaling && !base.allowScaling())) {
             throw new IllegalArgumentException();
         }
         return new TextureAtlasLayoutConstraints(
-                pageWidth, pageHeight, edgeMargin, itemPadding, maxPages, false, false);
+                pageWidth, pageHeight, edgeMargin, itemPadding, maxPages, allowRotation, allowScaling);
     }
 
     private TextureAtlasLayoutPlan planWithRegisteredAlgorithm(
@@ -331,6 +345,40 @@ final class McpAtlasDomain implements AutoCloseable {
             int targetIndex = resolveTargetPageIndex(editor, args);
             if (targetIndex < 0) return error("NOT_FOUND");
             if (!editor.selectPage(targetIndex)) return error("INVALID_ARGUMENT");
+            filterPageIndex = targetIndex;
+        } else if (ACTION_ADD_PAGE.equals(action)) {
+            if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
+            int widthPixels = McpAtlasLayout.integer(args.get("widthPixels"));
+            int heightPixels = McpAtlasLayout.integer(args.get("heightPixels"));
+            if (widthPixels < 1
+                    || widthPixels > McpAtlasLayout.MAX_DIMENSION
+                    || heightPixels < 1
+                    || heightPixels > McpAtlasLayout.MAX_DIMENSION) {
+                return error("INVALID_ARGUMENT");
+            }
+            String pageName = args.get("pageName") == null ? null : McpDomainSupport.text(args.get("pageName"), 256);
+            int addedIndex = editor.addPage(pageName, widthPixels, heightPixels);
+            if (addedIndex < 0) return error("UNAVAILABLE");
+            filterPageIndex = addedIndex;
+        } else if (ACTION_DELETE_PAGE.equals(action)) {
+            if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
+            int targetIndex = resolveTargetPageIndex(editor, args);
+            if (targetIndex < 0) return error("NOT_FOUND");
+            if (!editor.deletePage(targetIndex)) return error("INVALID_ARGUMENT");
+            filterPageIndex = null;
+        } else if (ACTION_RESIZE_PAGE.equals(action)) {
+            if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
+            int targetIndex = resolveTargetPageIndex(editor, args);
+            if (targetIndex < 0) return error("NOT_FOUND");
+            int widthPixels = McpAtlasLayout.integer(args.get("widthPixels"));
+            int heightPixels = McpAtlasLayout.integer(args.get("heightPixels"));
+            if (widthPixels < 1
+                    || widthPixels > McpAtlasLayout.MAX_DIMENSION
+                    || heightPixels < 1
+                    || heightPixels > McpAtlasLayout.MAX_DIMENSION) {
+                return error("INVALID_ARGUMENT");
+            }
+            if (!editor.resizePage(targetIndex, widthPixels, heightPixels)) return error("INVALID_ARGUMENT");
             filterPageIndex = targetIndex;
         } else if (ACTION_RUN_LAYOUT.equals(action)) {
             if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
@@ -573,30 +621,45 @@ final class McpAtlasDomain implements AutoCloseable {
         return value == null ? fallback : McpAtlasLayout.integer(value);
     }
 
-    private synchronized Map<String, Object> apply(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
-        String session = McpRequestRegistry.currentSessionId();
-        if (session.isBlank()) return error("SESSION_REQUIRED");
-        String id;
-        try {
-            id = McpDomainSupport.text(args.get("operationId"), 128);
-        } catch (RuntimeException failure) {
-            return error(code(failure));
+    private static boolean optionalBoolean(Map<String, Object> args, String key, boolean fallback) {
+        Object value = args.get(key);
+        if (value == null) return fallback;
+        if (!(value instanceof Boolean b)) throw new IllegalArgumentException();
+        return b;
+    }
+
+    private Map<String, Object> apply(Map<String, Object> args) {
+        final Job job;
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            String session = McpRequestRegistry.currentSessionId();
+            if (session.isBlank()) return error("SESSION_REQUIRED");
+            String id;
+            try {
+                id = McpDomainSupport.text(args.get("operationId"), 128);
+            } catch (RuntimeException failure) {
+                return error(code(failure));
+            }
+            var key = new Key(session, id);
+            String fingerprint = McpWriteResults.digest(args);
+            var old = jobs.get(key);
+            if (old != null) return old.fingerprint.equals(fingerprint) ? output(old) : error("OPERATION_ID_CONFLICT");
+            if (active != null) return error("ATLAS_BUSY");
+            if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 256)
+                return error("RESULT_STORE_FULL");
+            try {
+                McpAtlasLayout.budget(args);
+            } catch (RuntimeException failure) {
+                return error(code(failure));
+            }
+            job = new Job(key, fingerprint, Map.copyOf(args));
+            jobs.put(key, job);
+            active = job;
         }
-        var key = new Key(session, id);
-        String fingerprint = McpWriteResults.digest(args);
-        var old = jobs.get(key);
-        if (old != null) return old.fingerprint.equals(fingerprint) ? output(old) : error("OPERATION_ID_CONFLICT");
-        if (active != null) return error("ATLAS_BUSY");
-        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 256) return error("RESULT_STORE_FULL");
-        try {
-            McpAtlasLayout.budget(args);
-        } catch (RuntimeException failure) {
-            return error(code(failure));
+        if (McpTransactionDomain.isInTransaction()) {
+            perform(job);
+            return output(job);
         }
-        var job = new Job(key, fingerprint, Map.copyOf(args));
-        jobs.put(key, job);
-        active = job;
         try {
             worker.execute(() -> perform(job));
         } catch (RejectedExecutionException unavailable) {
@@ -630,7 +693,8 @@ final class McpAtlasDomain implements AutoCloseable {
                             job.hostAdmitted = true;
                             job.phase = "HOST_RUNNING";
                             job.beforeHash = snapshot.hash;
-                            job.expectedHash = McpWriteResults.digest(McpAtlasLayout.project(layout));
+                            job.expectedHash = McpWriteResults.digest(
+                                    McpAtlasLayout.project(layout, McpAtlasLayout.itemsById(snapshot.nativeState)));
                             snapshots.remove((String) job.request.get("snapshotId"));
                         }
                         var result = Objects.requireNonNull(service.apply(snapshot.nativeState.target(), layout));
@@ -658,7 +722,8 @@ final class McpAtlasDomain implements AutoCloseable {
                             if (!McpDomainSupport.sameScope(snapshot.binding, afterContext.binding()))
                                 throw new McpDomainSupport.Stale();
                             var after = capture(afterContext.binding());
-                            String actual = McpWriteResults.digest(McpAtlasLayout.project(after.currentPlan()));
+                            String actual = McpWriteResults.digest(
+                                    McpAtlasLayout.project(after.currentPlan(), McpAtlasLayout.itemsById(after)));
                             synchronized (this) {
                                 job.actualHash = actual;
                             }
@@ -709,7 +774,8 @@ final class McpAtlasDomain implements AutoCloseable {
                 || !expected.atlasId().equals(actual.atlasId())
                 || !expected.constraints().equals(actual.constraints())
                 || !expected.items().equals(actual.items())
-                || !McpAtlasLayout.project(expected.currentPlan()).equals(McpAtlasLayout.project(actual.currentPlan())))
+                || !McpAtlasLayout.project(expected.currentPlan(), McpAtlasLayout.itemsById(expected))
+                        .equals(McpAtlasLayout.project(actual.currentPlan(), McpAtlasLayout.itemsById(actual))))
             throw new McpDomainSupport.Stale();
         if (!binding.equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }
