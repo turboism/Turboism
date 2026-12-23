@@ -18,6 +18,17 @@ public interface SdkValueBridge {
     <T> T fromWire(Object wireValue, Class<T> targetType) throws Exception;
 
     /**
+     * Converts a decoded MessagePack wire value into the target Java parameter type using a
+     * build-time generic type descriptor to coerce parameterized container elements.
+     *
+     * @param wireValue decoded wire payload
+     * @param targetType static generic type descriptor describing the expected Java type
+     * @return coerced Java argument
+     * @throws Exception if coercion fails or a handle/type is unauthorized
+     */
+    Object fromWire(Object wireValue, SdkTypeDescriptor targetType) throws Exception;
+
+    /**
      * Encodes a Java return value into its three-tier MessagePack wire representation (value
      * snapshot, remote object handle, or shared-memory buffer slice).
      *

@@ -737,6 +737,83 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
+    public Object fromWire(final Object wireValue, final SdkTypeDescriptor targetType) throws Exception {
+        Objects.requireNonNull(targetType, "targetType");
+        final Class<?> rawType = targetType.rawType();
+        if (!targetType.isParameterized()) {
+            return fromWire(wireValue, rawType);
+        }
+        if (wireValue == null) {
+            if (rawType == Optional.class) {
+                return Optional.empty();
+            }
+            return null;
+        }
+        if (rawType == Optional.class) {
+            if (targetType.typeArgumentCount() != 1) {
+                throw new IllegalArgumentException(
+                        "Optional type descriptor requires 1 type argument, got " + targetType.typeArgumentCount());
+            }
+            return Optional.ofNullable(fromWire(wireValue, targetType.typeArgument(0)));
+        }
+        if (Map.class.isAssignableFrom(rawType)) {
+            if (targetType.typeArgumentCount() != 2) {
+                throw new IllegalArgumentException(
+                        "Map type descriptor requires 2 type arguments, got " + targetType.typeArgumentCount());
+            }
+            if (wireValue instanceof Map<?, ?> map) {
+                if (map.get("$h") instanceof Number hid) {
+                    return rawType.cast(handles.resolve(ownerId, hid.longValue()));
+                }
+                final SdkTypeDescriptor keyType = targetType.typeArgument(0);
+                final SdkTypeDescriptor valueType = targetType.typeArgument(1);
+                if (map.get("$map") instanceof List<?> entries) {
+                    return decodeTypedMap(entries, keyType, valueType);
+                }
+                final Map<Object, Object> out = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : map.entrySet()) {
+                    out.put(fromWire(e.getKey(), keyType), fromWire(e.getValue(), valueType));
+                }
+                return unmodifiableMapSafe(out);
+            }
+            if (rawType.isInstance(wireValue)) {
+                return rawType.cast(wireValue);
+            }
+            throw new IllegalArgumentException(
+                    "Cannot coerce wire value " + wireValue.getClass().getName() + " to " + targetType);
+        }
+        if (Set.class.isAssignableFrom(rawType)
+                || Collection.class.isAssignableFrom(rawType)
+                || Iterable.class.isAssignableFrom(rawType)) {
+            if (targetType.typeArgumentCount() != 1) {
+                throw new IllegalArgumentException(
+                        "Collection type descriptor requires 1 type argument, got " + targetType.typeArgumentCount());
+            }
+            if (wireValue instanceof Map<?, ?> map && map.get("$h") instanceof Number hid) {
+                return rawType.cast(handles.resolve(ownerId, hid.longValue()));
+            }
+            if (wireValue instanceof Collection<?> coll) {
+                final SdkTypeDescriptor elementType = targetType.typeArgument(0);
+                final List<Object> decoded = new ArrayList<>(coll.size());
+                for (Object item : coll) {
+                    decoded.add(fromWire(item, elementType));
+                }
+                if (Set.class.isAssignableFrom(rawType)) {
+                    return Set.copyOf(decoded);
+                }
+                return List.copyOf(decoded);
+            }
+            if (rawType.isInstance(wireValue)) {
+                return rawType.cast(wireValue);
+            }
+            throw new IllegalArgumentException(
+                    "Cannot coerce wire value " + wireValue.getClass().getName() + " to " + targetType);
+        }
+        return fromWire(wireValue, rawType);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public <T> T fromWire(final Object wireValue, final Class<T> targetType) throws Exception {
         if (wireValue == null) {
             if (targetType == Optional.class) {
@@ -995,6 +1072,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 throw new IllegalArgumentException("Malformed $map entry pair");
             }
             out.put(decodeDynamicWire(pair.get(0)), decodeDynamicWire(pair.get(1)));
+        }
+        return unmodifiableMapSafe(out);
+    }
+
+    private Map<Object, Object> decodeTypedMap(
+            final List<?> entries, final SdkTypeDescriptor keyType, final SdkTypeDescriptor valueType)
+            throws Exception {
+        final Map<Object, Object> out = new LinkedHashMap<>(entries.size() * 2);
+        for (Object rawPair : entries) {
+            if (!(rawPair instanceof List<?> pair) || pair.size() != 2) {
+                throw new IllegalArgumentException("Malformed $map entry pair");
+            }
+            out.put(fromWire(pair.get(0), keyType), fromWire(pair.get(1), valueType));
         }
         return unmodifiableMapSafe(out);
     }

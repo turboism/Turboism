@@ -21,7 +21,7 @@ import struct
 import sys
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,6 +156,377 @@ def parse_method_descriptor(desc: str) -> tuple[list[JvmType], JvmType]:
     return params, ret
 
 
+GENERIC_CONTAINER_ARITY: dict[str, int] = {
+    "java/util/Optional": 1,
+    "java/util/List": 1,
+    "java/util/Set": 1,
+    "java/util/Collection": 1,
+    "java/lang/Iterable": 1,
+    "java/util/Map": 2,
+}
+
+_OBJECT_JVM_TYPE = JvmType("Ljava/lang/Object;", 0, "L", "java/lang/Object")
+
+
+@dataclass(frozen=True)
+class SigPrimitive:
+    kind: str  # 'V','Z','B','S','C','I','J','F','D'
+
+
+@dataclass(frozen=True)
+class SigTypeVar:
+    name: str
+
+
+@dataclass(frozen=True)
+class SigArray:
+    component: SigType
+
+
+@dataclass(frozen=True)
+class SigWildcard:
+    indicator: str  # '*', '+', '-'
+    bound: SigType | None = None
+
+
+@dataclass(frozen=True)
+class SigClass:
+    internal_name: str
+    type_args: tuple[SigType, ...] = ()
+    outer_type_args: tuple[SigType, ...] = ()
+
+
+SigType = SigPrimitive | SigTypeVar | SigArray | SigWildcard | SigClass
+
+
+@dataclass(frozen=True)
+class SigTypeParam:
+    name: str
+    class_bound: SigType | None
+    interface_bounds: tuple[SigType, ...]
+
+
+@dataclass(frozen=True)
+class ResolvedTypeDescriptor:
+    raw_type: JvmType
+    type_args: tuple[ResolvedTypeDescriptor, ...] = ()
+
+    @property
+    def is_parameterized(self) -> bool:
+        return bool(self.type_args)
+
+
+_OBJECT_DESCRIPTOR = ResolvedTypeDescriptor(_OBJECT_JVM_TYPE)
+_SIG_IDENT_STOP = frozenset(".;[/<>:")
+
+
+class _SignatureParser:
+    """Strict recursive-descent parser for JVMS §4.7.9.1 generic signatures."""
+
+    def __init__(self, sig: str) -> None:
+        if not sig:
+            raise ValueError("Malformed JVM signature: empty string")
+        self.sig = sig
+        self.pos = 0
+        self.length = len(sig)
+
+    def _peek(self) -> str | None:
+        return self.sig[self.pos] if self.pos < self.length else None
+
+    def _expect(self, ch: str) -> None:
+        if self._peek() != ch:
+            raise ValueError(
+                f"Malformed JVM signature '{self.sig}': expected '{ch}' at offset {self.pos}"
+            )
+        self.pos += 1
+
+    def _read_identifier(self) -> str:
+        start = self.pos
+        while self.pos < self.length and self.sig[self.pos] not in _SIG_IDENT_STOP:
+            self.pos += 1
+        if self.pos == start:
+            raise ValueError(
+                f"Malformed JVM signature '{self.sig}': expected identifier at offset {self.pos}"
+            )
+        return self.sig[start:self.pos]
+
+    def parse_type_parameters(self) -> dict[str, SigTypeParam]:
+        params: dict[str, SigTypeParam] = {}
+        if self._peek() != "<":
+            return params
+        self.pos += 1
+        if self._peek() == ">":
+            raise ValueError(f"Malformed JVM signature '{self.sig}': empty type parameters '<>'")
+        while self._peek() != ">":
+            if self._peek() is None:
+                raise ValueError(f"Malformed JVM signature '{self.sig}': unclosed '<' in type parameters")
+            name = self._read_identifier()
+            self._expect(":")
+            class_bound: SigType | None = None
+            nxt = self._peek()
+            if nxt in ("L", "T", "["):
+                class_bound = self.parse_reference_type()
+            interface_bounds: list[SigType] = []
+            while self._peek() == ":":
+                self.pos += 1
+                interface_bounds.append(self.parse_reference_type())
+            params[name] = SigTypeParam(name, class_bound, tuple(interface_bounds))
+        self.pos += 1  # consume '>'
+        return params
+
+    def parse_reference_type(self) -> SigType:
+        ch = self._peek()
+        if ch == "L":
+            return self.parse_class_type()
+        if ch == "T":
+            return self.parse_type_variable()
+        if ch == "[":
+            self.pos += 1
+            return SigArray(self.parse_java_type())
+        raise ValueError(
+            f"Malformed JVM signature '{self.sig}': expected reference type at offset {self.pos}"
+        )
+
+    def parse_java_type(self) -> SigType:
+        ch = self._peek()
+        if ch is None:
+            raise ValueError(f"Malformed JVM signature '{self.sig}': unexpected end of signature")
+        if ch in "ZBSCIJFD":
+            self.pos += 1
+            return SigPrimitive(ch)
+        if ch in ("L", "T", "["):
+            return self.parse_reference_type()
+        raise ValueError(
+            f"Malformed JVM signature '{self.sig}': unexpected type token '{ch}' at offset {self.pos}"
+        )
+
+    def parse_type_variable(self) -> SigTypeVar:
+        self._expect("T")
+        name = self._read_identifier()
+        self._expect(";")
+        return SigTypeVar(name)
+
+    def parse_type_arguments(self) -> tuple[SigType, ...]:
+        self._expect("<")
+        if self._peek() == ">":
+            raise ValueError(f"Malformed JVM signature '{self.sig}': empty type arguments '<>'")
+        args: list[SigType] = []
+        while self._peek() != ">":
+            ch = self._peek()
+            if ch is None:
+                raise ValueError(f"Malformed JVM signature '{self.sig}': unclosed '<' in type arguments")
+            if ch == "*":
+                self.pos += 1
+                args.append(SigWildcard("*"))
+            elif ch in ("+", "-"):
+                self.pos += 1
+                args.append(SigWildcard(ch, self.parse_reference_type()))
+            else:
+                args.append(self.parse_reference_type())
+        self.pos += 1  # consume '>'
+        return tuple(args)
+
+    def parse_class_type(self) -> SigClass:
+        self._expect("L")
+        parts = [self._read_identifier()]
+        while self._peek() == "/":
+            self.pos += 1
+            parts.append(self._read_identifier())
+        internal_name = "/".join(parts)
+        current_args: tuple[SigType, ...] = ()
+        outer_args: list[SigType] = []
+        if self._peek() == "<":
+            current_args = self.parse_type_arguments()
+        while self._peek() == ".":
+            self.pos += 1
+            outer_args.extend(current_args)
+            inner_ident = self._read_identifier()
+            internal_name = f"{internal_name}${inner_ident}"
+            current_args = self.parse_type_arguments() if self._peek() == "<" else ()
+        self._expect(";")
+        return SigClass(internal_name, current_args, tuple(outer_args))
+
+    def ensure_eof(self) -> None:
+        if self.pos != self.length:
+            raise ValueError(
+                f"Malformed JVM signature '{self.sig}': trailing characters at offset {self.pos}"
+            )
+
+
+def parse_class_signature(sig: str) -> dict[str, SigTypeParam]:
+    parser = _SignatureParser(sig)
+    type_params = parser.parse_type_parameters()
+    parser.parse_class_type()  # superclass signature
+    while parser._peek() == "L":
+        parser.parse_class_type()  # superinterface signatures
+    parser.ensure_eof()
+    return type_params
+
+
+def parse_method_signature(
+    sig: str,
+) -> tuple[dict[str, SigTypeParam], list[SigType], SigType, list[SigType]]:
+    parser = _SignatureParser(sig)
+    type_params = parser.parse_type_parameters()
+    parser._expect("(")
+    params: list[SigType] = []
+    while parser._peek() != ")":
+        if parser._peek() is None:
+            raise ValueError(f"Malformed JVM method signature '{sig}': unclosed '('")
+        params.append(parser.parse_java_type())
+    parser._expect(")")
+    if parser._peek() == "V":
+        parser.pos += 1
+        ret: SigType = SigPrimitive("V")
+    else:
+        ret = parser.parse_java_type()
+    throws: list[SigType] = []
+    while parser._peek() == "^":
+        parser.pos += 1
+        ch = parser._peek()
+        if ch == "L":
+            throws.append(parser.parse_class_type())
+        elif ch == "T":
+            throws.append(parser.parse_type_variable())
+        else:
+            raise ValueError(
+                f"Malformed JVM method signature '{sig}': invalid throws signature at offset {parser.pos}"
+            )
+    parser.ensure_eof()
+    return type_params, params, ret, throws
+
+
+def parse_field_signature(sig: str) -> SigType:
+    parser = _SignatureParser(sig)
+    result = parser.parse_java_type()
+    parser.ensure_eof()
+    return result
+
+
+def _iter_sig_class_names(sig_type: SigType) -> list[str]:
+    names: list[str] = []
+    stack: list[SigType] = [sig_type]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, SigClass):
+            names.append(cur.internal_name)
+            stack.extend(cur.outer_type_args)
+            stack.extend(cur.type_args)
+        elif isinstance(cur, SigArray):
+            stack.append(cur.component)
+        elif isinstance(cur, SigWildcard) and cur.bound is not None:
+            stack.append(cur.bound)
+    return names
+
+
+def signature_types_allowed(
+    sig_types: list[SigType],
+    type_params: dict[str, SigTypeParam],
+    by_name: dict[str, ClassInfo],
+    admitted_set: set[str] | None = None,
+) -> bool:
+    to_check: list[SigType] = list(sig_types)
+    for tp in type_params.values():
+        if tp.class_bound is not None:
+            to_check.append(tp.class_bound)
+        to_check.extend(tp.interface_bounds)
+    for st in to_check:
+        for internal_name in _iter_sig_class_names(st):
+            token = f"L{internal_name};"
+            if any(forbidden in token for forbidden in FORBIDDEN_DESCRIPTOR_TOKENS):
+                return False
+            if internal_name.startswith(SDK_PREFIX):
+                if admitted_set is not None:
+                    if internal_name not in admitted_set:
+                        return False
+                else:
+                    target = by_name.get(internal_name)
+                    if target is None or not is_admitted_class(target, by_name):
+                        return False
+    return True
+
+
+def _jvm_type_for_class(internal_name: str, array_dims: int = 0) -> JvmType:
+    prefix = "[" * array_dims
+    return JvmType(f"{prefix}L{internal_name};", array_dims, "L", internal_name)
+
+
+def _jvm_type_for_primitive(kind: str, array_dims: int = 0) -> JvmType:
+    prefix = "[" * array_dims
+    return JvmType(f"{prefix}{kind}", array_dims, kind, None)
+
+
+def resolve_sig_type(
+    sig_type: SigType,
+    type_env: dict[str, SigTypeParam],
+    resolving: frozenset[str] = frozenset(),
+) -> ResolvedTypeDescriptor:
+    if isinstance(sig_type, SigPrimitive):
+        return ResolvedTypeDescriptor(_jvm_type_for_primitive(sig_type.kind))
+    if isinstance(sig_type, SigWildcard):
+        if sig_type.indicator == "+" and sig_type.bound is not None:
+            return resolve_sig_type(sig_type.bound, type_env, resolving)
+        return _OBJECT_DESCRIPTOR
+    if isinstance(sig_type, SigTypeVar):
+        if sig_type.name not in type_env:
+            raise ValueError(f"Unknown type variable '{sig_type.name}' in JVM signature")
+        if sig_type.name in resolving:
+            return _OBJECT_DESCRIPTOR
+        tp = type_env[sig_type.name]
+        bound = tp.class_bound if tp.class_bound is not None else (
+            tp.interface_bounds[0] if tp.interface_bounds else None
+        )
+        if bound is None:
+            return _OBJECT_DESCRIPTOR
+        return resolve_sig_type(bound, type_env, resolving | {sig_type.name})
+    if isinstance(sig_type, SigArray):
+        dims = 0
+        cur: SigType = sig_type
+        while isinstance(cur, SigArray):
+            dims += 1
+            cur = cur.component
+        base = resolve_sig_type(cur, type_env, resolving).raw_type
+        total_dims = dims + base.array_dims
+        if base.base_kind == "L":
+            assert base.internal_name is not None
+            return ResolvedTypeDescriptor(_jvm_type_for_class(base.internal_name, total_dims))
+        return ResolvedTypeDescriptor(_jvm_type_for_primitive(base.base_kind, total_dims))
+    assert isinstance(sig_type, SigClass)
+    raw_jvm = _jvm_type_for_class(sig_type.internal_name)
+    expected_arity = GENERIC_CONTAINER_ARITY.get(sig_type.internal_name)
+    if expected_arity is not None and sig_type.type_args:
+        if len(sig_type.type_args) != expected_arity:
+            raise ValueError(
+                f"Generic container {sig_type.internal_name} expected {expected_arity} "
+                f"type argument(s), got {len(sig_type.type_args)}"
+            )
+        resolved_args = tuple(resolve_sig_type(arg, type_env, resolving) for arg in sig_type.type_args)
+        return ResolvedTypeDescriptor(raw_jvm, resolved_args)
+    return ResolvedTypeDescriptor(raw_jvm)
+
+
+def resolve_class_type_env(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> dict[str, SigTypeParam]:
+    chain: list[ClassInfo] = []
+    cur_name: str | None = cls.name
+    while cur_name is not None:
+        info = by_name.get(cur_name)
+        if info is not None:
+            chain.append(info)
+        cur_name = cur_name.rsplit("$", 1)[0] if "$" in cur_name else None
+    env: dict[str, SigTypeParam] = {}
+    for info in reversed(chain):
+        if info.attributes.signature:
+            env.update(parse_class_signature(info.attributes.signature))
+    return env
+
+
+def render_type_descriptor_expr(desc: ResolvedTypeDescriptor) -> str:
+    if not desc.is_parameterized:
+        return f"SdkTypeDescriptor.of({desc.raw_type.java_class_literal})"
+    args = ", ".join(render_type_descriptor_expr(a) for a in desc.type_args)
+    return f"SdkTypeDescriptor.of({desc.raw_type.java_class_literal}, {args})"
+
+
 @dataclass
 class AdmittedMember:
     method_id: int
@@ -174,6 +545,11 @@ class AdmittedMember:
     requires_ui_thread: bool
     is_field_getter: bool = False
     is_read_only: bool = False
+    param_type_descriptors: list[ResolvedTypeDescriptor] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.param_type_descriptors and self.params:
+            self.param_type_descriptors = [ResolvedTypeDescriptor(p) for p in self.params]
 
 
 @dataclass(frozen=True)
@@ -500,6 +876,7 @@ def collect_sdk_model(
         owner_java = owner_binary.replace("$", ".")
         is_iface = bool(cls.access & ACC_INTERFACE)
         is_abstract_cls = bool(cls.access & ACC_ABSTRACT) and not is_iface
+        class_type_env = resolve_class_type_env(cls, by_name)
 
         for m in sorted(cls.methods, key=lambda item: (item.name, item.descriptor)):
             if not (m.access & ACC_PUBLIC):
@@ -516,6 +893,25 @@ def collect_sdk_model(
             if not descriptor_allowed(m.descriptor, by_name):
                 continue
             params, ret = parse_method_descriptor(m.descriptor)
+            if m.attributes.signature:
+                m_tparams, sig_params, sig_ret, sig_throws = parse_method_signature(m.attributes.signature)
+                if len(sig_params) != len(params):
+                    raise ValueError(
+                        f"Signature parameter count mismatch on {cls.name}.{m.name}{m.descriptor}: "
+                        f"signature '{m.attributes.signature}' has {len(sig_params)} params"
+                    )
+                if not signature_types_allowed(
+                    [*sig_params, sig_ret, *sig_throws],
+                    m_tparams,
+                    by_name,
+                ):
+                    continue
+                method_type_env = {**class_type_env, **m_tparams}
+                param_type_descriptors = [
+                    resolve_sig_type(sp, method_type_env) for sp in sig_params
+                ]
+            else:
+                param_type_descriptors = [ResolvedTypeDescriptor(p) for p in params]
             is_static = bool(m.access & ACC_STATIC)
             p_names = sanitize_param_names(m, len(params))
             snake = "__init__" if is_ctor else to_snake_case(m.name)
@@ -541,6 +937,7 @@ def collect_sdk_model(
                     return_type=ret,
                     requires_ui_thread=ui_thread,
                     is_read_only=read_only,
+                    param_type_descriptors=param_type_descriptors,
                 )
             )
             next_id += 1
@@ -634,11 +1031,66 @@ def render_java_dispatcher(
     lines.append("")
     lines.append("    private record Candidate(int methodId, Class<?>[] paramTypes) {}")
     lines.append("")
+    admitted_by_name = {c.name: c for c in admitted_classes}
+    record_classes = [c for c in admitted_classes if c.is_record and descriptor_allowed_for_record(c, admitted_classes)]
+
+    # Pre-resolve record component descriptors and deduplicate all parameterized SdkTypeDescriptors
+    record_comp_descriptors: dict[str, list[ResolvedTypeDescriptor]] = {}
+    descriptor_index: dict[ResolvedTypeDescriptor, int] = {}
+    ordered_descriptors: list[ResolvedTypeDescriptor] = []
+
+    def register_descriptor(desc: ResolvedTypeDescriptor) -> int:
+        existing = descriptor_index.get(desc)
+        if existing is not None:
+            return existing
+        idx = len(ordered_descriptors)
+        descriptor_index[desc] = idx
+        ordered_descriptors.append(desc)
+        return idx
+
+    for m in members:
+        for p_desc in m.param_type_descriptors:
+            if p_desc.is_parameterized:
+                register_descriptor(p_desc)
+
+    for rc in record_classes:
+        rc_type_env = resolve_class_type_env(rc, admitted_by_name)
+        resolved_comps: list[ResolvedTypeDescriptor] = []
+        for comp in rc.attributes.record_components:
+            if comp.attributes.signature:
+                comp_desc = resolve_sig_type(parse_field_signature(comp.attributes.signature), rc_type_env)
+            else:
+                t, _ = parse_type(comp.descriptor)
+                comp_desc = ResolvedTypeDescriptor(t)
+            if comp_desc.is_parameterized:
+                register_descriptor(comp_desc)
+            resolved_comps.append(comp_desc)
+        record_comp_descriptors[rc.name] = resolved_comps
+
     lines.append("    private static final Map<String, Candidate[]> OVERLOAD_INDEX = buildOverloadIndex();")
     lines.append("    private static final Map<String, Class<?>> SDK_CLASSES = buildClassIndex();")
+    lines.append("    private static final SdkTypeDescriptor[] TYPE_DESCRIPTORS = buildTypeDescriptors();")
     lines.append("")
     lines.append("    private GeneratedSdkDispatcher() {}")
     lines.append("")
+
+    DESC_CHUNK = 200
+    num_desc_chunks = (len(ordered_descriptors) + DESC_CHUNK - 1) // DESC_CHUNK
+    lines.append("    private static SdkTypeDescriptor[] buildTypeDescriptors() {")
+    lines.append(f"        final SdkTypeDescriptor[] descriptors = new SdkTypeDescriptor[{len(ordered_descriptors)}];")
+    for idx in range(num_desc_chunks):
+        lines.append(f"        populateTypeDescriptors{idx}(descriptors);")
+    lines.append("        return descriptors;")
+    lines.append("    }")
+    lines.append("")
+    for idx in range(num_desc_chunks):
+        sub = ordered_descriptors[idx * DESC_CHUNK:(idx + 1) * DESC_CHUNK]
+        lines.append(f"    private static void populateTypeDescriptors{idx}(final SdkTypeDescriptor[] descriptors) {{")
+        for offset, desc in enumerate(sub):
+            tid = idx * DESC_CHUNK + offset
+            lines.append(f"        descriptors[{tid}] = {render_type_descriptor_expr(desc)};")
+        lines.append("    }")
+        lines.append("")
 
     # invoke(...) router
     lines.append("    @Override")
@@ -678,7 +1130,13 @@ def render_java_dispatcher(
             lines.append(f"            case {m.method_id} -> {{")
             arg_exprs: list[str] = []
             for p_idx, p_type in enumerate(m.params):
-                if p_type.array_dims == 0 and p_type.base_kind in "ZBSCIJFD":
+                p_desc = m.param_type_descriptors[p_idx]
+                if p_desc.is_parameterized:
+                    tid = descriptor_index[p_desc]
+                    arg_exprs.append(
+                        f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], TYPE_DESCRIPTORS[{tid}])"
+                    )
+                elif p_type.array_dims == 0 and p_type.base_kind in "ZBSCIJFD":
                     arg_exprs.append(
                         f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_boxed_name}.class)"
                     )
@@ -868,8 +1326,6 @@ def render_java_dispatcher(
     lines.append("")
 
     # Record & Enum static value codecs (zero reflection!)
-    record_classes = [c for c in admitted_classes if c.is_record and descriptor_allowed_for_record(c, admitted_classes)]
-
     REC_CHUNK = 120
     num_rec_chunks = (len(record_classes) + REC_CHUNK - 1) // REC_CHUNK
     lines.append("    @Override")
@@ -945,11 +1401,18 @@ def render_java_dispatcher(
             comps = rc.attributes.record_components
             lines.append(f"            case \"{bname}\" -> {{")
             ctor_args: list[str] = []
-            for comp in comps:
+            comp_descs = record_comp_descriptors[rc.name]
+            for c_idx, comp in enumerate(comps):
                 snake_comp = to_snake_case(comp.name)
                 t, _ = parse_type(comp.descriptor)
+                comp_desc = comp_descs[c_idx]
                 raw_expr = f"fields.containsKey(\"{snake_comp}\") ? fields.get(\"{snake_comp}\") : fields.get(\"{comp.name}\")"
-                if t.array_dims == 0 and t.base_kind in "ZBSCIJFD":
+                if comp_desc.is_parameterized:
+                    tid = descriptor_index[comp_desc]
+                    ctor_args.append(
+                        f"({t.java_source_name}) bridge.fromWire({raw_expr}, TYPE_DESCRIPTORS[{tid}])"
+                    )
+                elif t.array_dims == 0 and t.base_kind in "ZBSCIJFD":
                     ctor_args.append(
                         f"({t.java_source_name}) bridge.fromWire({raw_expr}, {t.java_boxed_name}.class)"
                     )
@@ -972,7 +1435,8 @@ def render_java_dispatcher(
 
 
 def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInfo]) -> bool:
-    admitted_set = {c.name for c in admitted_classes}
+    admitted_by_name = {c.name: c for c in admitted_classes}
+    admitted_set = set(admitted_by_name)
     # Check canonical constructor exists and is public
     comp_desc = "(" + "".join(c.descriptor for c in rc.attributes.record_components) + ")V"
     has_public_canonical = any(
@@ -981,11 +1445,18 @@ def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInf
     )
     if not has_public_canonical:
         return False
+    rc_tparams = parse_class_signature(rc.attributes.signature) if rc.attributes.signature else {}
+    if rc_tparams and not signature_types_allowed([], rc_tparams, admitted_by_name, admitted_set):
+        return False
     for c in rc.attributes.record_components:
         if any(tok in c.descriptor for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
             return False
         t, _ = parse_type(c.descriptor)
         if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX) and t.internal_name not in admitted_set:
+            return False
+        if c.attributes.signature:
+            sig_type = parse_field_signature(c.attributes.signature)
+            if not signature_types_allowed([sig_type], {}, admitted_by_name, admitted_set):
                 return False
     return True
 
