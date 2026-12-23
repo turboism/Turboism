@@ -201,6 +201,32 @@ public final class EditorObjectHierarchyEditSelectorContract {
     );
 
 
+    /** Additional exact members needed to create a complete Glue source and default form. */
+    public static final Set<String> GLUE_CREATE_REQUIRED_ALIASES = unionAll(
+        COMMON_ALIASES,
+        Set.of(
+            "cubism.editor-model.model-source.all-objects",
+            "cubism.editor-model.model-source.all-art-meshes",
+            "cubism.editor-model.model-source.all-glues",
+            "cubism.editor-model.model-source.handler",
+            "cubism.editor-model.model-handler.add-source-undo",
+            "cubism.editor-model.art-mesh-source.class",
+            "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.glue-source.create",
+            "cubism.editor-model.glue-source.set-id",
+            "cubism.editor-model.glue-source.set-local-name",
+            "cubism.editor-model.glue-source.keyforms",
+            "cubism.editor-model.glue-id.create",
+            "cubism.editor-model.glue-form.create",
+            "cubism.editor-model.form-guid.create",
+            "cubism.editor-model.form.set-guid",
+            "cubism.editor-model.c-array-list.add",
+            "cubism.editor-model.keyform-grid-source.create",
+            "cubism.editor-model.keyform-grid-source.import-cubism21",
+            "cubism.editor-model.parameter-controllable-source.set-keyform-grid-source"
+        )
+    );
+
     /** Exact aliases required by the apply-to-children command on every reviewed 5.2/5.3 artifact. */
     public static final Set<String> APPLY_TO_CHILDREN_REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.app-controller.instance",

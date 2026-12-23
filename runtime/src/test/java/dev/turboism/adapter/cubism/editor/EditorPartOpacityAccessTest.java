@@ -112,12 +112,115 @@ class EditorPartOpacityAccessTest {
     }
 
     @Test
+    void writes5302ExtendedPartCompositingBooleansWithUndoNoOpAndStaleGuards() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final EditorBackedCubismModelAccess access =
+                new EditorBackedCubismModelAccess(extendedPartResolver("5.3.02", true), "session-a");
+        final var part = access.active().parts().find(new PartId("PartClip"));
+
+        assertFalse(part.useOffscreen());
+        assertFalse(part.invertClippingMask());
+        assertFalse(part.enableDrawOrderGroup());
+
+        part.setUseOffscreen(true);
+        assertTrue(part.useOffscreen());
+        assertTrue(fixture.partSource.useOffscreen);
+        assertEquals(1, fixture.editMode.edits.size());
+        assertTrue(fixture.document.dirty);
+
+        // No-op write skips Undo.
+        part.setUseOffscreen(true);
+        assertEquals(1, fixture.editMode.edits.size());
+
+        part.setInvertClippingMask(true);
+        assertTrue(part.invertClippingMask());
+        assertTrue(fixture.partSource.invertClippingMask);
+        assertEquals(2, fixture.editMode.edits.size());
+
+        part.setEnableDrawOrderGroup(true);
+        assertTrue(part.enableDrawOrderGroup());
+        assertTrue(fixture.partSource.enableDrawOrderGroup);
+        assertEquals(3, fixture.editMode.edits.size());
+
+        // Undo / Redo on the last edit restores and reapplies enableDrawOrderGroup.
+        fixture.editMode.edits.get(2).undo();
+        assertFalse(fixture.partSource.enableDrawOrderGroup);
+        fixture.editMode.edits.get(2).redo();
+        assertTrue(fixture.partSource.enableDrawOrderGroup);
+
+        // Stale Part handle is rejected before any write.
+        fixture.replacePartWithSameId();
+        assertThrows(IllegalStateException.class, () -> part.setUseOffscreen(false));
+        assertThrows(IllegalStateException.class, () -> part.setInvertClippingMask(false));
+        assertThrows(IllegalStateException.class, () -> part.setEnableDrawOrderGroup(false));
+        assertEquals(3, fixture.editMode.edits.size());
+    }
+
+    @Test
+    void rejectsExtendedPartCompositingSettersOn5203WithoutExtendedContract() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final EditorBackedCubismModelAccess access =
+                new EditorBackedCubismModelAccess(extendedPartResolver("5.2.03", false), "session-a");
+        final var part = access.active().parts().find(new PartId("PartClip"));
+
+        assertThrows(UnsupportedOperationException.class, () -> part.setUseOffscreen(true));
+        assertThrows(UnsupportedOperationException.class, () -> part.setInvertClippingMask(true));
+        assertThrows(UnsupportedOperationException.class, () -> part.setEnableDrawOrderGroup(true));
+        assertFalse(fixture.partSource.useOffscreen);
+        assertFalse(fixture.partSource.invertClippingMask);
+        assertFalse(fixture.partSource.enableDrawOrderGroup);
+        assertEquals(0, fixture.editMode.edits.size());
+        assertFalse(fixture.document.dirty);
+    }
+
+    @Test
     void exactResolverWithoutPartCapabilityFailsClosedBeforeSelectorUse() {
         final Fixture fixture = new Fixture();
         Host.install(fixture);
         final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(false), "session-a");
 
         assertThrows(UnsupportedOperationException.class, () -> access.active().parts());
+    }
+
+    private static VerifiedMemberResolver extendedPartResolver(
+            final String cubismVersion, final boolean includeExtendedContract) {
+        final var selectors = new java.util.ArrayList<>(hierarchySelectors());
+        final var existingAliases = selectors.stream()
+                .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                .collect(java.util.stream.Collectors.toSet());
+        if (includeExtendedContract) {
+            final var required = new java.util.HashSet<String>();
+            required.addAll(
+                    dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract
+                            .EDIT_PART_EXTENDED_ALIASES);
+            required.addAll(
+                    dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract.REQUIRED_ALIASES);
+            for (final String alias : required) {
+                if (!existingAliases.contains(alias)) {
+                    selectors.add(
+                            dev.turboism.mapping.verification.StaticSelector.classSelector(alias, "java/lang/Object"));
+                }
+            }
+        }
+        final var capabilities = new java.util.HashSet<String>();
+        capabilities.add("cubism.editor-model.read");
+        capabilities.add("cubism.editor-history.read");
+        capabilities.add(opacityCapability(cubismVersion));
+        capabilities.add(EditorPartTreeSelectorContract.CAPABILITY_ID);
+        if (includeExtendedContract) {
+            capabilities.add(
+                    dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract.CAPABILITY_ID);
+            capabilities.add(
+                    dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract
+                            .GET_OBJECT_CAPABILITY_ID);
+            capabilities.add(
+                    dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract
+                            .EDIT_PART_CAPABILITY_ID);
+        }
+        return TestVerifiedResolvers.create(
+                cubismVersion, "adapter.editor-model.readwrite", capabilities, selectors, Host.class.getClassLoader());
     }
 
     private static VerifiedMemberResolver resolver(final boolean includePartCapability) {
