@@ -27,6 +27,32 @@ public interface ArtPaths {
     ArtPath find(ArtPathId id);
 
     /**
+     * Creates a new ArtPath at the model root inside the native Undo envelope.
+     *
+     * @param name non-empty display name for the new ArtPath
+     * @param geometry initial control points and curve/brush settings
+     * @return newly created ArtPath
+     * @throws UnsupportedOperationException when ArtPath creation is unavailable on this host
+     */
+    default ArtPath create(final String name, final ArtPathGeometry geometry) {
+        return create(name, Optional.empty(), geometry);
+    }
+
+    /**
+     * Creates a new ArtPath under an optional Part or Deformer parent inside the native Undo envelope.
+     *
+     * @param name non-empty display name for the new ArtPath
+     * @param parent destination Part or Deformer parent, or empty for the model root
+     * @param geometry initial control points and curve/brush settings
+     * @return newly created ArtPath
+     * @throws UnsupportedOperationException when ArtPath creation is unavailable on this host
+     */
+    default ArtPath create(
+            final String name, final Optional<ModelObjectReference> parent, final ArtPathGeometry geometry) {
+        throw new UnsupportedOperationException("ArtPath creation is unavailable.");
+    }
+
+    /**
      * Deletes {@code artPath} from the model inside the native Undo envelope.
      *
      * @param artPath ArtPath to delete

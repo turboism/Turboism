@@ -168,8 +168,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.reference.transfer_deformers` | Fit a warp grid or rotation pivot to one target part. |
 | `turboism.reference.transfer_rigging` | Apply explicit mesh pairs from a matching native template in ADD mode. |
 | `turboism.parameter_bindings.write` | Applies typed parameter-binding operations and native atomic transfers with `expectedState` CAS validation (`transactionEligible: true`). |
-| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, WarpDeformers, and RotationDeformers. |
-| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across targets and morphs. |
+| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers. |
+| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across ArtMeshes, ArtPaths, deformers, and morphs. |
+| `turboism.art_paths.read` | Reads Cubism 5.1–5.3 ArtPath metadata, control points, curve/brush settings, clipping masks, and parameter bindings. |
+| `turboism.art_paths.write` | Creates, renames, edits, updates geometry/brush, or deletes Cubism 5.1–5.3 ArtPaths with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.drawables.read` | Reads typed drawable metadata and CAS `state` for active ArtMeshes. |
 | `turboism.drawables.select` | Selects explicit drawable IDs on the active model. |
 | `turboism.drawables.write` | Applies typed drawable writes with `expectedState` CAS validation (`transactionEligible: true`). |
@@ -271,6 +273,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
 | `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.1.00–5.3.05. |
 | `turboism.motion_sync.apply` | Replaces MotionSync settings or runs non-dialog WAV MotionSync baking from an authorized audio grant. |
+| `turboism.rotate_3d.read` | Reads native Apply 3D Rotation Expression (`CRotate3DExtension`) bindings across Cubism 5.1.00–5.3.05 with a fresh CAS state token. |
+| `turboism.rotate_3d.apply` | Applies or removes 3D Rotation bindings on deformers, ArtMeshes, or ArtPaths with `expectedState` CAS validation and standalone native Undo (`5.1.00–5.3.05`). |
+| `turboism.parameter_controller.read` | Reads Cubism 5.2.00–5.3.05 Animation Parameter Controllers on the active model track and optionally exports `.paramctrl3.json`. |
+| `turboism.parameter_controller.apply` | Creates, updates, removes, or imports `.paramctrl3.json` Parameter Controllers with `expectedState` CAS validation and standalone native Undo (`5.2.00–5.3.05`). |
+| `turboism.auto_face.status` | Checks local Auto Facial Motion ONNX model readiness without network downloads across Cubism 5.0.00–5.3.05 and returns a fresh CAS state token. |
+| `turboism.auto_face.apply` | Generates facial deformers or XY/4-corner facial motion keyforms headlessly inside standalone native Undo after verifying local ONNX models (`5.0.00–5.3.05`). |
 | `turboism.export.animation.plan` | Plans bounded `.motion3.json` and `.userdata3.json` exports with full `RuntimeAnimationExporter` parity across Cubism 5.0.00–5.3.05. |
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |

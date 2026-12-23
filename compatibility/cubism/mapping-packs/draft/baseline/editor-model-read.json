@@ -23334,1554 +23334,6 @@
       "descriptor": "()J"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-extension_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.class",
-      "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.rotate-3d-extension_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_camera-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.camera-x",
-      "runtime": "getCameraX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-camera-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-camera-x",
-      "runtime": "setCameraX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_camera-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.camera-y",
-      "runtime": "getCameraY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-camera-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-camera-y",
-      "runtime": "setCameraY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_center-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.center-x",
-      "runtime": "getCenterX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-center-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-center-x",
-      "runtime": "setCenterX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_center-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.center-y",
-      "runtime": "getCenterY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-center-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-center-y",
-      "runtime": "setCenterY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_rotation-range-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.rotation-range-x",
-      "runtime": "getRotationRangeX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-rotation-range-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-rotation-range-x",
-      "runtime": "setRotationRangeX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_rotation-range-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.rotation-range-y",
-      "runtime": "getRotationRangeY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-rotation-range-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-rotation-range-y",
-      "runtime": "setRotationRangeY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_symmetry-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.symmetry-x",
-      "runtime": "isSymmetryX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Z"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-symmetry-x",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-symmetry-x",
-      "runtime": "setSymmetryX",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Z)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_symmetry-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.symmetry-y",
-      "runtime": "isSymmetryY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Z"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-symmetry-y",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-symmetry-y",
-      "runtime": "setSymmetryY",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Z)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_z-offset",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.z-offset",
-      "runtime": "getZOffset",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-z-offset",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-z-offset",
-      "runtime": "setZOffset",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_perspective",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.perspective",
-      "runtime": "getPerspective",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()F"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-perspective",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-perspective",
-      "runtime": "setPerspective",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(F)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_rotation-method",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.rotation-method",
-      "runtime": "getRotationMethod",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-rotation-method",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-rotation-method",
-      "runtime": "setRotationMethod",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_mapped-parameter-guid-0",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-0",
-      "runtime": "getMappedParameterGuid0",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-mapped-parameter-guid-0",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-0",
-      "runtime": "setMappedParameterGuid0",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_mapped-parameter-guid-1",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-1",
-      "runtime": "getMappedParameterGuid1",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-mapped-parameter-guid-1",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-1",
-      "runtime": "setMappedParameterGuid1",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_depth-estimation-enabled",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.depth-estimation-enabled",
-      "runtime": "isDepthEstimationEnabled",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Z"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-depth-estimation-enabled",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-depth-estimation-enabled",
-      "runtime": "setDepthEstimationEnabled",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Z)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_keyform-filter-kind",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.keyform-filter-kind",
-      "runtime": "getKeyformFilterKind",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-keyform-filter-kind",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.set-keyform-filter-kind",
-      "runtime": "setKeyformFilterKind",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_update-keyforms",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.update-keyforms",
-      "runtime": "updateKeyforms",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_reset-depth-buffer",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-extension.reset-depth-buffer",
-      "runtime": "resetDepthBuffer",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
-      },
-      "intermediary": "",
-      "descriptor": "()V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-method-class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-method.class",
-      "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-xy-order",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-method.xy-order",
-      "runtime": "XY_ORDER",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-yx-order",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-method.yx-order",
-      "runtime": "YX_ORDER",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-arbitrary-axis",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-method.arbitrary-axis",
-      "runtime": "ARBITRARY_AXIS",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-keyform-filter_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-keyform-filter.class",
-      "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_all-keyforms",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-keyform-filter.all-keyforms",
-      "runtime": "ALL_KEYFORMS",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_x-direction",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-keyform-filter.x-direction",
-      "runtime": "X_DIRECTION",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_y-direction",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-keyform-filter.y-direction",
-      "runtime": "Y_DIRECTION",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_corners",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.rotate-3d-keyform-filter.corners",
-      "runtime": "CORNERS",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-track-source_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-track-source.class",
-      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-track-source_group-set",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-track-source.group-set",
-      "runtime": "getParamCtrlGrpSet",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-track-source_group-effect",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-track-source.group-effect",
-      "runtime": "getParamCtrlGrpEffect",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-track-source_or-add-group-effect",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
-      "runtime": "getOrAddParamCtrlGrpEffect",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-group-set_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-group-set.class",
-      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_markers",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-group-set.markers",
-      "runtime": "getParamCtrlMarkerList",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/type/CArrayList;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_add-marker",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-group-set.add-marker",
-      "runtime": "addParamCtrlMarker",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/ACUndoable;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_remove-marker",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-group-set.remove-marker",
-      "runtime": "removeParamCtrlMarker",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/ACUndoable;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-marker_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.class",
-      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_guid",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.guid",
-      "runtime": "getGuid",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/type/ParamCtrlMarkerGuid;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_name",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.name",
-      "runtime": "getName",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Ljava/lang/String;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_set-name",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.set-name",
-      "runtime": "setName",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "(Ljava/lang/String;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_stand-alone",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.stand-alone",
-      "runtime": "isStandAlone",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Z"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_set-stand-alone",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.set-stand-alone",
-      "runtime": "setParamCtrlChangeIsStandAlone",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "(Z)Lcom/live2d/undo/SimpleUndo;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_control-param-ids",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.control-param-ids",
-      "runtime": "getControlParamIds",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/type/CArrayList;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_add-or-remove-control-param",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param",
-      "runtime": "addOrRemoveControlParamId",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterId;Z)Lcom/live2d/undo/SimpleUndo;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_point-guids",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.point-guids",
-      "runtime": "getAllParamCtrlPointGuids",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Ljava/util/List;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_target-assessor",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.target-assessor",
-      "runtime": "getParamCtrlTargetAssessor",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/AParamCtrlTargetAssessor;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_set-target-assessor",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-marker.set-target-assessor",
-      "runtime": "setParamCtrlTargetAssessor",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/AParamCtrlTargetAssessor;)Lcom/live2d/undo/SimpleUndo;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-single-marker_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-single-marker.class",
-      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-single-marker_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-single-marker.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-line-marker_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-line-marker.class",
-      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-line-marker_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-line-marker.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
-      },
-      "intermediary": "",
-      "descriptor": "()V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-target-assessor_target-marker-guid",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
-      "runtime": "getTargetParamCtrlMarkerGuid",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/AParamCtrlTargetAssessor"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/type/ParamCtrlMarkerGuid;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-single-assessor_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-single-assessor.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/SinglePointPositionParamCtrlTargetAssessor"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-direction-assessor_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-direction-assessor.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/DirectionParamCtrlTargetAssessor"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-json-serializer_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-json-serializer.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a"
-      },
-      "intermediary": "",
-      "descriptor": "()V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-json-serializer_export",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-json-serializer.export",
-      "runtime": "a",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet;)Ljava/lang/String;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.param-ctrl-json-serializer_companion",
-      "kind": "field",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-json-serializer.companion",
-      "runtime": "a",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a"
-      },
-      "intermediary": "",
-      "descriptor": "Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a$b;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-json-serializer_import",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.param-ctrl-json-serializer.import",
-      "runtime": "a",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a$b"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet;Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.auto-face-deformer-slot_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-deformer-slot.class",
-      "runtime": "com/live2d/cubism/doc/model/deformer/autoface/U",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/U"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-slot_value-of",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-deformer-slot.value-of",
-      "runtime": "valueOf",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/U"
-      },
-      "intermediary": "",
-      "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoface/U;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-deformer-creator_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-deformer-creator.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/d"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Ljava/util/Map;Ljava/util/Map;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-creator_run",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-deformer-creator.run",
-      "runtime": "a",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/d"
-      },
-      "intermediary": "",
-      "descriptor": "()V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.auto-face-motion-slot_class",
-      "kind": "class",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-motion-slot.class",
-      "runtime": "com/live2d/cubism/doc/model/deformer/autoface/V",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/V"
-      },
-      "intermediary": ""
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slot_value-of",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-motion-slot.value-of",
-      "runtime": "valueOf",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/V"
-      },
-      "intermediary": "",
-      "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoface/V;"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-motion-context_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-motion-context.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/T"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/Map;Lcom/live2d/cubism/doc/model/param/CParameter;Lcom/live2d/cubism/doc/model/param/CParameter;)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-motion-generator_create",
-      "kind": "constructor",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-motion-generator.create",
-      "runtime": "<init>",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G"
-      },
-      "intermediary": "",
-      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Lcom/live2d/cubism/doc/model/deformer/autoface/T;Z)V"
-    },
-    {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-generator_apply",
-      "kind": "method",
-      "owner": "editor-model-read",
-      "name": "cubism.editor-model.auto-face-motion-generator.apply",
-      "runtime": "a",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G"
-      },
-      "intermediary": "",
-      "descriptor": "([Lcom/live2d/cubism/doc/model/deformer/autoface/V;Lcom/live2d/undo/GroupUndo;)V"
-    },
-    {
       "semanticName": "cubism.mapping.v5_2_03.editor_model.method.model_info_effect_parameter_groups",
       "kind": "method",
       "owner": "editor-model-read",
@@ -26603,6 +25055,1972 @@
         "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cy"
       },
       "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.art_path_source_create",
+      "kind": "constructor",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-source.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_keyforms",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-source.keyforms",
+      "runtime": "getKeyforms",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_set_brush_guid",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-source.set-brush-guid",
+      "runtime": "setBrushGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CArtPathBrushGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_set_line_algorithm",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-source.set-line-algorithm",
+      "runtime": "setLineAlgorithm",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_closed",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-source.closed",
+      "runtime": "isClosed",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_set_closed",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-source.set-closed",
+      "runtime": "setClosed",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.art_path_brush_guid_create",
+      "kind": "constructor",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-brush-guid.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/type/CArtPathBrushGuid"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_line_algorithm_value_of",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-line-algorithm.value-of",
+      "runtime": "valueOf",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.art_path_form_create",
+      "kind": "constructor",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-form.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathSource;Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPath;Lcom/live2d/doc/CoordType;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_form_set_positions",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-form.set-positions",
+      "runtime": "setPositions",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CArrayList;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.art_path_point_create",
+      "kind": "constructor",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CDrawableGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_id",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.id",
+      "runtime": "getCtrlPtId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArtPathPointGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_curve_position",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.curve-position",
+      "runtime": "getCurvePointPosition",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/graphics/splineCurve/CSplineCurvePoint;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_width",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.width",
+      "runtime": "getWidth",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_set_width",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.set-width",
+      "runtime": "setWidth",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_opacity",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.opacity",
+      "runtime": "getOpacity",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_set_opacity",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.set-opacity",
+      "runtime": "setOpacity",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_color",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.color",
+      "runtime": "getColor",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CFloatColor;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_corner",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.corner",
+      "runtime": "isCorner",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_point_set_corner",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.art-path-point.set-corner",
+      "runtime": "setCorner",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.spline_curve_point_point",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.spline-curve-point.point",
+      "runtime": "getPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/graphics/splineCurve/CSplineCurvePoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.spline_curve_point_set_point",
+      "kind": "method",
+      "owner": "editor-model-readwrite",
+      "name": "cubism.editor-model.spline-curve-point.set-point",
+      "runtime": "setPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/graphics/splineCurve/CSplineCurvePoint"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-extension_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.class",
+      "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.rotate-3d-extension_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_camera-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.camera-x",
+      "runtime": "getCameraX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-camera-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-camera-x",
+      "runtime": "setCameraX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_camera-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.camera-y",
+      "runtime": "getCameraY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-camera-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-camera-y",
+      "runtime": "setCameraY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_center-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.center-x",
+      "runtime": "getCenterX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-center-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-center-x",
+      "runtime": "setCenterX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_center-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.center-y",
+      "runtime": "getCenterY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-center-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-center-y",
+      "runtime": "setCenterY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_rotation-range-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.rotation-range-x",
+      "runtime": "getRotationRangeX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-rotation-range-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-rotation-range-x",
+      "runtime": "setRotationRangeX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_rotation-range-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.rotation-range-y",
+      "runtime": "getRotationRangeY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-rotation-range-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-rotation-range-y",
+      "runtime": "setRotationRangeY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_symmetry-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.symmetry-x",
+      "runtime": "isSymmetryX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-symmetry-x",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-symmetry-x",
+      "runtime": "setSymmetryX",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_symmetry-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.symmetry-y",
+      "runtime": "isSymmetryY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-symmetry-y",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-symmetry-y",
+      "runtime": "setSymmetryY",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_z-offset",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.z-offset",
+      "runtime": "getZOffset",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-z-offset",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-z-offset",
+      "runtime": "setZOffset",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_perspective",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.perspective",
+      "runtime": "getPerspective",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-perspective",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-perspective",
+      "runtime": "setPerspective",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_rotation-method",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.rotation-method",
+      "runtime": "getRotationMethod",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-rotation-method",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-rotation-method",
+      "runtime": "setRotationMethod",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_mapped-parameter-guid-0",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-0",
+      "runtime": "getMappedParameterGuid0",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-mapped-parameter-guid-0",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-0",
+      "runtime": "setMappedParameterGuid0",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_mapped-parameter-guid-1",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-1",
+      "runtime": "getMappedParameterGuid1",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-mapped-parameter-guid-1",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-1",
+      "runtime": "setMappedParameterGuid1",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_depth-estimation-enabled",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.depth-estimation-enabled",
+      "runtime": "isDepthEstimationEnabled",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-depth-estimation-enabled",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-depth-estimation-enabled",
+      "runtime": "setDepthEstimationEnabled",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_keyform-filter-kind",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.keyform-filter-kind",
+      "runtime": "getKeyformFilterKind",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_set-keyform-filter-kind",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.set-keyform-filter-kind",
+      "runtime": "setKeyformFilterKind",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_update-keyforms",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.update-keyforms",
+      "runtime": "updateKeyforms",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.rotate-3d-extension_reset-depth-buffer",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-extension.reset-depth-buffer",
+      "runtime": "resetDepthBuffer",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/CRotate3DExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-method-class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-method.class",
+      "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-xy-order",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-method.xy-order",
+      "runtime": "XY_ORDER",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-yx-order",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-method.yx-order",
+      "runtime": "YX_ORDER",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-method-arbitrary-axis",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-method.arbitrary-axis",
+      "runtime": "ARBITRARY_AXIS",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/RotationMethod"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/RotationMethod;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.rotate-3d-keyform-filter_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-keyform-filter.class",
+      "runtime": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_all-keyforms",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-keyform-filter.all-keyforms",
+      "runtime": "ALL_KEYFORMS",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_x-direction",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-keyform-filter.x-direction",
+      "runtime": "X_DIRECTION",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_y-direction",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-keyform-filter.y-direction",
+      "runtime": "Y_DIRECTION",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.rotate-3d-keyform-filter_corners",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.rotate-3d-keyform-filter.corners",
+      "runtime": "CORNERS",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/rotate3d/KeyformFilterKind;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-track-source_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-track-source.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-track-source_group-set",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-track-source.group-set",
+      "runtime": "getParamCtrlGrpSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-track-source_group-effect",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-track-source.group-effect",
+      "runtime": "getParamCtrlGrpEffect",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-track-source_or-add-group-effect",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
+      "runtime": "getOrAddParamCtrlGrpEffect",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-group-set_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_markers",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.markers",
+      "runtime": "getParamCtrlMarkerList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_add-marker",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.add-marker",
+      "runtime": "addParamCtrlMarker",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/ACUndoable;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_remove-marker",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.remove-marker",
+      "runtime": "removeParamCtrlMarker",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/ACUndoable;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-marker_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.guid",
+      "runtime": "getGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/ParamCtrlMarkerGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_set-name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.set-name",
+      "runtime": "setName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_stand-alone",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.stand-alone",
+      "runtime": "isStandAlone",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_set-stand-alone",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.set-stand-alone",
+      "runtime": "setParamCtrlChangeIsStandAlone",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)Lcom/live2d/undo/SimpleUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_control-param-ids",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.control-param-ids",
+      "runtime": "getControlParamIds",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_add-or-remove-control-param",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param",
+      "runtime": "addOrRemoveControlParamId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterId;Z)Lcom/live2d/undo/SimpleUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_point-guids",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.point-guids",
+      "runtime": "getAllParamCtrlPointGuids",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_target-assessor",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.target-assessor",
+      "runtime": "getParamCtrlTargetAssessor",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/AParamCtrlTargetAssessor;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_set-target-assessor",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.set-target-assessor",
+      "runtime": "setParamCtrlTargetAssessor",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/AParamCtrlTargetAssessor;)Lcom/live2d/undo/SimpleUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-single-marker_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-single-marker.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-single-marker_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-single-marker.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.param-ctrl-line-marker_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-line-marker_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-target-assessor_target-marker-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
+      "runtime": "getTargetParamCtrlMarkerGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/AParamCtrlTargetAssessor"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/ParamCtrlMarkerGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-single-assessor_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-single-assessor.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/SinglePointPositionParamCtrlTargetAssessor"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-direction-assessor_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-direction-assessor.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/DirectionParamCtrlTargetAssessor"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-json-serializer_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-json-serializer.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-json-serializer_export",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-json-serializer.export",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet;)Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.param-ctrl-json-serializer_companion",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-json-serializer.companion",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a$b;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-json-serializer_import",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-json-serializer.import",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/a$b"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet;Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.auto-face-deformer-slot_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-deformer-slot.class",
+      "runtime": "com/live2d/cubism/doc/model/deformer/autoface/U",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/U"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-slot_value-of",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-deformer-slot.value-of",
+      "runtime": "valueOf",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/U"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoface/U;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-deformer-creator_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-deformer-creator.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/d"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Ljava/util/Map;Ljava/util/Map;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-deformer-creator_run",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-deformer-creator.run",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/d"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.auto-face-motion-slot_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-motion-slot.class",
+      "runtime": "com/live2d/cubism/doc/model/deformer/autoface/V",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/V"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-slot_value-of",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-motion-slot.value-of",
+      "runtime": "valueOf",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/V"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoface/V;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-motion-context_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-motion-context.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/T"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/Map;Lcom/live2d/cubism/doc/model/param/CParameter;Lcom/live2d/cubism/doc/model/param/CParameter;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-face-motion-generator_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-motion-generator.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Lcom/live2d/cubism/doc/model/deformer/autoface/T;Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-generator_apply",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-face-motion-generator.apply",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/G"
+      },
+      "intermediary": "",
+      "descriptor": "([Lcom/live2d/cubism/doc/model/deformer/autoface/V;Lcom/live2d/undo/GroupUndo;)V"
     }
   ],
   "metadata": {
@@ -26612,10 +27030,10 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1430
+      "entryUnionCount": 1452
     },
-    "selectorCount": 1430,
-    "capabilityCount": 137,
+    "selectorCount": 1452,
+    "capabilityCount": 140,
     "capabilityIds": [
       "cubism.editor-history.move",
       "cubism.editor-history.read",
@@ -26634,6 +27052,11 @@
       "cubism.editor-model.art-mesh.parameter-interpolation.read",
       "cubism.editor-model.art-mesh.parameter-interpolation.write",
       "cubism.editor-model.art-mesh.write",
+      "cubism.editor-model.art-path-inspector.write",
+      "cubism.editor-model.art-path.authoring.write",
+      "cubism.editor-model.art-path.parameter-bindings.write",
+      "cubism.editor-model.art-path.parameter-interpolation.write",
+      "cubism.editor-model.auto-face.write",
       "cubism.editor-model.auto-yure.read",
       "cubism.editor-model.auto-yure.write",
       "cubism.editor-model.clip-mask.write",
@@ -26678,14 +27101,21 @@
       "cubism.editor-model.edit.session.edit-send-progress",
       "cubism.editor-model.edit.session.get-is-edit-approval",
       "cubism.editor-model.edit.session.notify-undo-cancel",
+      "cubism.editor-model.effect-parameter-groups.read",
+      "cubism.editor-model.effect-parameter-groups.write",
       "cubism.editor-model.glue-inspector.write",
-      "cubism.editor-model.moc-export.read",
+      "cubism.editor-model.glue-weights.write",
+      "cubism.editor-model.glue.parameter-bindings.write",
       "cubism.editor-model.moc-export.display-info",
+      "cubism.editor-model.moc-export.read",
       "cubism.editor-model.model-instance.read",
       "cubism.editor-model.model-name.write",
       "cubism.editor-model.model-profile.read",
       "cubism.editor-model.morph-target.read",
       "cubism.editor-model.morph-target.write",
+      "cubism.editor-model.motion-sync.bake",
+      "cubism.editor-model.motion-sync.read",
+      "cubism.editor-model.motion-sync.write",
       "cubism.editor-model.native-control-appearance.read",
       "cubism.editor-model.native-control-appearance.write",
       "cubism.editor-model.object-hierarchy.apply-deformer-to-children",
@@ -26697,6 +27127,8 @@
       "cubism.editor-model.parameter-bindings.read",
       "cubism.editor-model.parameter-bindings.transfer",
       "cubism.editor-model.parameter-combined.write",
+      "cubism.editor-model.parameter-controller.read",
+      "cubism.editor-model.parameter-controller.write",
       "cubism.editor-model.parameter-definition.write",
       "cubism.editor-model.parameter-groups.read",
       "cubism.editor-model.parameter-structure.write",
@@ -26715,6 +27147,8 @@
       "cubism.editor-model.psd.snapshot.read",
       "cubism.editor-model.read",
       "cubism.editor-model.render.read",
+      "cubism.editor-model.rotate-3d.read",
+      "cubism.editor-model.rotate-3d.write",
       "cubism.editor-model.rotation-deformer.parameter-bindings.write",
       "cubism.editor-model.rotation-deformer.write",
       "cubism.editor-model.selection.read",
@@ -26740,20 +27174,7 @@
       "cubism.texture-atlas.dialog-injection",
       "cubism.texture-atlas.layout.write",
       "cubism.texture-atlas.native-layout-invocation",
-      "ui.object-context-menu.contribute",
-      "cubism.editor-model.art-path-inspector.write",
-      "cubism.editor-model.glue.parameter-bindings.write",
-      "cubism.editor-model.glue-weights.write",
-      "cubism.editor-model.auto-face.write",
-      "cubism.editor-model.parameter-controller.read",
-      "cubism.editor-model.parameter-controller.write",
-      "cubism.editor-model.rotate-3d.read",
-      "cubism.editor-model.rotate-3d.write",
-      "cubism.editor-model.effect-parameter-groups.read",
-      "cubism.editor-model.effect-parameter-groups.write",
-      "cubism.editor-model.motion-sync.bake",
-      "cubism.editor-model.motion-sync.read",
-      "cubism.editor-model.motion-sync.write"
+      "ui.object-context-menu.contribute"
     ],
     "artifactName": "${artifactName}",
     "artifactSize": "${artifactSize}",

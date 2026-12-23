@@ -13,9 +13,10 @@ final class McpParameterInterpolationSchemas {
     private static final int MAX_INSERT_POINTS = 64;
 
     private static final String ART_MESH = "art_mesh";
+    private static final String ART_PATH = "art_path";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
-    private static final List<String> KINDS = List.of(ART_MESH, WARP_DEFORMER, ROTATION_DEFORMER);
+    private static final List<String> KINDS = List.of(ART_MESH, ART_PATH, WARP_DEFORMER, ROTATION_DEFORMER);
     private static final List<String> METHODS = List.of("LINEAR", "ELLIPSE", "SNS_CURVE");
 
     private McpParameterInterpolationSchemas() {}
