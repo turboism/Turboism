@@ -17,8 +17,11 @@ import org.junit.jupiter.api.Test;
 /** Real adapter/decoder/coordinator; native methods are deterministic substitutes. */
 class EditorParameterInterpolationAccessTest {
     static final String M = "cubism.editor-model.";
+    static final ParameterBindingTarget MESH = ParameterBindingTarget.artMesh(new ArtMeshId("Mesh"));
     static final ParameterInterpolation ELLIPSE =
             new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 1, 1);
+    static final ParameterInterpolation SNS =
+            new ParameterInterpolation(ParameterInterpolation.Method.SNS_CURVE, 2, 1.25f);
 
     @Test
     void combinedAxesRejectFinalBudgetBeforeMutationAndRollbackBothAxes() {
@@ -63,7 +66,7 @@ class EditorParameterInterpolationAccessTest {
             f.access.writeMany(
                     f.source,
                     f,
-                    new ArtMeshId("Mesh"),
+                    MESH,
                     Map.of(f.source.axes.get(0).guid, ELLIPSE, f.source.axes.get(1).guid, ELLIPSE),
                     () -> {
                         if (!f.current) throw new IllegalStateException("stale");
@@ -265,6 +268,205 @@ class EditorParameterInterpolationAccessTest {
         });
     }
 
+    @Test
+    void snsCurveRoundTripsUndoRedoAndRequiresThreeSourceKeys() {
+        EditorHostThread.dispatch("sns curve authoring", () -> {
+            var f = new Fixture("5.3.02", "");
+            var before = f.stored();
+            f.write(0, SNS);
+            assertEquals(SNS, f.read(0));
+            assertEquals(21, f.source.extension().grid.rows().size());
+            assertEquals(before, f.stored());
+            f.edit.undo();
+            assertEquals(ParameterInterpolation.Method.LINEAR, f.read(0).method());
+            assertTrue(f.source.extensions.isEmpty());
+            f.edit.redo();
+            assertEquals(SNS, f.read(0));
+            assertEquals(21, f.source.extension().grid.rows().size());
+
+            var twoKey = new Fixture("5.3.02", "");
+            twoKey.source.axes.get(0).keys.remove(2);
+            assertThrows(IllegalArgumentException.class, () -> twoKey.write(0, SNS));
+            assertThrows(IllegalArgumentException.class, () -> twoKey.write(0, ELLIPSE));
+            assertEquals(0, twoKey.begins);
+            return null;
+        });
+    }
+
+    @Test
+    void morphBearingArtMeshPreservesMorphExtendedCacheAndRollsBackOnMorphCorruption() {
+        EditorHostThread.dispatch("morph bearing interpolation", () -> {
+            var f = new Fixture("5.3.02", "");
+            f.source.targets.targets.add(new Target(new Guid("f0"), 1.0f));
+            f.source.extendedMorphSet = new ExtendedMorphSet(true, false);
+            var before = f.stored();
+            assertFalse(before.morphKeys().isEmpty());
+
+            f.write(0, ELLIPSE);
+            assertEquals(ELLIPSE, f.read(0));
+            assertTrue(f.source.extension().enabled());
+            assertEquals(
+                    1, f.source.extension().getMorphTargetExtendedKeyforms().size());
+            assertEquals(before, f.stored());
+
+            // Reverting ordinary axis to LINEAR keeps extension enabled when morph extended interpolation is enabled.
+            var linear = new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, 1.0f);
+            f.write(0, linear);
+            assertEquals(linear, f.read(0));
+            assertTrue(f.source.extension().enabled());
+
+            // Corrupting a morph extended keyform during update triggers rollback.
+            var failing = new Fixture("5.3.02", "");
+            failing.source.targets.targets.add(new Target(new Guid("f0"), 1.0f));
+            failing.source.extendedMorphSet = new ExtendedMorphSet(true, false);
+            failing.failure = "morph-cache";
+            var result = failing.coordinator.execute(
+                    failing.binding, AuthoringTransactionOptions.of("corrupt morph cache"), () -> {
+                        failing.write(0, ELLIPSE);
+                        return null;
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
+            assertEquals(ParameterInterpolation.Method.LINEAR, failing.read(0).method());
+            return null;
+        });
+    }
+
+    @Test
+    void warpAndRotationDeformersSupportInterpolationSnsBudgetAndRollback() {
+        EditorHostThread.dispatch("deformer interpolation", () -> {
+            for (ParameterBindingTarget target : List.of(
+                    ParameterBindingTarget.warpDeformer(new DeformerId("WarpA")),
+                    ParameterBindingTarget.rotationDeformer(new DeformerId("RotA")))) {
+                var f = new DeformerFixture(target, "5.3.02", "");
+                // Single-axis SNS_CURVE
+                f.write(0, SNS);
+                assertEquals(SNS, f.read(0));
+                assertEquals(21, f.source.extension().grid.rows().size());
+                assertTrue(f.deformerPaletteRefreshes > 0);
+                assertEquals(0, f.partPaletteRefreshes);
+
+                // Undo / Redo restores deformer state and refreshes deformer palette
+                f.edit.undo();
+                assertEquals(ParameterInterpolation.Method.LINEAR, f.read(0).method());
+                assertTrue(f.source.extensions.isEmpty());
+                f.edit.redo();
+                assertEquals(SNS, f.read(0));
+
+                // Combined multi-axis write
+                f.writeBoth(ELLIPSE);
+                assertEquals(ELLIPSE, f.read(0));
+                assertEquals(ELLIPSE, f.read(1));
+                assertEquals(25, f.source.extension().grid.rows().size());
+
+                // Oversized budget rejected before opening Undo
+                int beginsBefore = f.begins;
+                var huge = new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 64, 1);
+                assertThrows(IllegalArgumentException.class, () -> f.writeBoth(huge));
+                assertEquals(beginsBefore, f.begins);
+
+                // Rollback on abort restores prior state
+                var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("abort deformer"), () -> {
+                    f.write(0, SNS);
+                    throw new IllegalStateException("abort");
+                });
+                assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
+                assertEquals(ELLIPSE, f.read(0));
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void parameterBindingAccessDispatchesAllTargetTypesOnEditorThread() {
+        var warpTarget = ParameterBindingTarget.warpDeformer(new DeformerId("WarpA"));
+        var rotTarget = ParameterBindingTarget.rotationDeformer(new DeformerId("RotA"));
+        var meshFixture = EditorHostThread.dispatch("init mesh fixture", () -> new Fixture("5.3.02", ""));
+        var warpFixture =
+                EditorHostThread.dispatch("init warp fixture", () -> new DeformerFixture(warpTarget, "5.3.02", ""));
+        var rotFixture =
+                EditorHostThread.dispatch("init rot fixture", () -> new DeformerFixture(rotTarget, "5.3.02", ""));
+
+        assertFalse(javax.swing.SwingUtilities.isEventDispatchThread());
+
+        // Verify ArtMesh via EditorParameterBindingAccess off-EDT
+        var meshParam = new EditorParameterBindingAccess(
+                meshFixture.resolver,
+                "model",
+                meshFixture,
+                meshFixture,
+                new ParameterId("ParamX"),
+                (id, m) -> {},
+                (id, ms, m, p, t) -> List.of(),
+                (id, ms, m, t) -> meshFixture.source,
+                (m, p) -> meshFixture.source.axes.get(0),
+                meshFixture.coordinator,
+                () -> meshFixture.binding,
+                meshFixture.writer);
+        CURRENT = meshFixture;
+        assertEquals(
+                ParameterInterpolation.Method.LINEAR,
+                meshParam.interpolation(MESH).method());
+        meshParam.setInterpolation(MESH, SNS);
+        assertEquals(SNS, meshParam.interpolation(MESH));
+
+        // Verify WarpDeformer via EditorParameterBindingAccess + BatchAccess off-EDT
+        var warpParam = new EditorParameterBindingAccess(
+                warpFixture.resolver,
+                "model",
+                warpFixture,
+                warpFixture,
+                new ParameterId("ParamX"),
+                (id, m) -> {},
+                (id, ms, m, p, t) -> List.of(),
+                (id, ms, m, t) -> warpFixture.source,
+                (m, p) -> warpFixture.source.axes.get(0),
+                warpFixture.coordinator,
+                () -> warpFixture.binding,
+                warpFixture.writer);
+        CURRENT_DEFORMER = warpFixture;
+        assertEquals(
+                ParameterInterpolation.Method.LINEAR,
+                warpParam.interpolation(warpTarget).method());
+        warpParam.setInterpolation(warpTarget, ELLIPSE);
+        assertEquals(ELLIPSE, warpParam.interpolation(warpTarget));
+
+        var warpBatch = new EditorParameterBindingBatchAccess(
+                warpFixture.resolver,
+                "model",
+                warpFixture,
+                warpFixture,
+                (id, m) -> {},
+                (id, ms, m, t) -> warpFixture.source,
+                (m, p) -> p.value().equals("ParamX") ? warpFixture.source.axes.get(0) : warpFixture.source.axes.get(1),
+                warpFixture.writer,
+                warpFixture.coordinator,
+                () -> warpFixture.binding);
+        warpBatch.setInterpolations(
+                warpTarget, Map.of(new ParameterId("ParamX"), SNS, new ParameterId("ParamY"), ELLIPSE));
+        assertEquals(SNS, warpParam.interpolation(warpTarget));
+
+        // Verify RotationDeformer via EditorParameterBindingAccess off-EDT
+        var rotParam = new EditorParameterBindingAccess(
+                rotFixture.resolver,
+                "model",
+                rotFixture,
+                rotFixture,
+                new ParameterId("ParamX"),
+                (id, m) -> {},
+                (id, ms, m, p, t) -> List.of(),
+                (id, ms, m, t) -> rotFixture.source,
+                (m, p) -> rotFixture.source.axes.get(0),
+                rotFixture.coordinator,
+                () -> rotFixture.binding,
+                rotFixture.writer);
+        CURRENT_DEFORMER = rotFixture;
+        assertEquals(
+                ParameterInterpolation.Method.LINEAR,
+                rotParam.interpolation(rotTarget).method());
+        rotParam.setInterpolation(rotTarget, SNS);
+        assertEquals(SNS, rotParam.interpolation(rotTarget));
+    }
+
     public enum NativeType {
         LINEAR,
         ELLIPSE,
@@ -328,10 +530,29 @@ class EditorParameterInterpolationAccessTest {
         }
     }
 
+    public static class ExtendedMorphSet {
+        boolean enabled;
+        boolean needsSetup;
+
+        ExtendedMorphSet(boolean enabled, boolean needsSetup) {
+            this.enabled = enabled;
+            this.needsSetup = needsSetup;
+        }
+
+        public boolean isExtendedInterpolationEnabled() {
+            return enabled;
+        }
+
+        public boolean isNeedSetupFormStructure() {
+            return needsSetup;
+        }
+    }
+
     public static class NativeSource extends Source {
         final List<NativeBinding> axes = new ArrayList<>();
         final List<Object> extensions = new ArrayList<>();
         final NativeGrid nativeGrid = new NativeGrid();
+        ExtendedMorphSet extendedMorphSet;
 
         NativeSource() {
             targets.targets.clear();
@@ -357,6 +578,10 @@ class EditorParameterInterpolationAccessTest {
 
         public List<Object> extensions() {
             return extensions;
+        }
+
+        public ExtendedMorphSet extendedMorphSet() {
+            return extendedMorphSet;
         }
 
         public void add(Object extension, int position) {
@@ -391,6 +616,7 @@ class EditorParameterInterpolationAccessTest {
         final NativeSource owner;
         NativeGrid grid;
         List<StoredForm> forms = new ArrayList<>();
+        List<StoredForm> morphForms = new ArrayList<>();
         boolean enabled;
 
         public Extension(NativeSource owner) {
@@ -411,6 +637,14 @@ class EditorParameterInterpolationAccessTest {
 
         public List<StoredForm> forms() {
             return forms;
+        }
+
+        public List<StoredForm> getMorphTargetExtendedKeyforms() {
+            return morphForms;
+        }
+
+        public ExtendedMorphSet getExtendedKeyformMorphTargetSet() {
+            return owner.extendedMorphSet;
         }
 
         public void setup(boolean reset, boolean ignored) {
@@ -438,9 +672,14 @@ class EditorParameterInterpolationAccessTest {
                                     new Coordinate(grid.bindings.get(0), x), new Coordinate(grid.bindings.get(1), y))),
                             new Guid(index < 9 ? "f0" : "cached" + index)));
                 }
-            enabled = owner.axes.stream().anyMatch(b -> b.type != NativeType.LINEAR && b.inserts > 0);
+            boolean morphEnabled = owner.extendedMorphSet != null && owner.extendedMorphSet.enabled;
+            enabled = owner.axes.stream().anyMatch(b -> b.type != NativeType.LINEAR && b.inserts > 0) || morphEnabled;
             forms = new ArrayList<>();
             for (int i = 9; i < grid.allRows.size(); i++) forms.add(new StoredForm("cached" + i, i));
+            morphForms = new ArrayList<>();
+            if (morphEnabled) {
+                morphForms.add(new StoredForm("morph-cached-0", 0));
+            }
             if (CURRENT.failure.equals("count")) grid.allRows.remove(0);
         }
 
@@ -448,6 +687,10 @@ class EditorParameterInterpolationAccessTest {
             if (CURRENT.failure.equals("cache")) {
                 forms.get(0).positions[0] = 123;
                 throw new IllegalStateException("partial native cache update");
+            }
+            if (CURRENT.failure.equals("morph-cache")) {
+                morphForms.get(0).positions[0] = Float.NaN;
+                return true;
             }
             if (CURRENT.failure.equals("source")) owner.forms.get(0).positions[0] = 123;
             if (CURRENT.failure.equals("other-axis")) owner.axes.get(1).type = NativeType.ELLIPSE;
@@ -651,7 +894,7 @@ class EditorParameterInterpolationAccessTest {
             access.writeMany(
                     source,
                     this,
-                    new ArtMeshId("Mesh"),
+                    MESH,
                     Map.of(source.axes.get(0).guid, settings, source.axes.get(1).guid, settings),
                     () -> {
                         if (!current) throw new IllegalStateException("stale");
@@ -665,7 +908,7 @@ class EditorParameterInterpolationAccessTest {
             access.write(
                     source,
                     this,
-                    new ArtMeshId("Mesh"),
+                    MESH,
                     source.axes.get(axis).guid,
                     s,
                     () -> {
@@ -676,7 +919,7 @@ class EditorParameterInterpolationAccessTest {
         }
 
         ParameterInterpolation read(int axis) {
-            return access.read(source, source.axes.get(axis).guid);
+            return access.read(MESH, source, source.axes.get(axis).guid);
         }
 
         ArtMeshAuthoringSnapshot stored() {
@@ -755,6 +998,8 @@ class EditorParameterInterpolationAccessTest {
         Map<String, StaticSelector> aliases = new LinkedHashMap<>();
         for (var s : selectors()) aliases.put(s.alias(), s);
         for (String alias : EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, Fixture.class, "unexpected"));
+        for (String alias : EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES)
             aliases.putIfAbsent(alias, method(alias, Fixture.class, "unexpected"));
         aliases.put(
                 M + "keyform-binding.legacy-type",
@@ -837,6 +1082,8 @@ class EditorParameterInterpolationAccessTest {
                         boolean.class),
                 method(M + "extended-interpolation.update-forms", Extension.class, "update", boolean.class),
                 method(M + "parameter-controllable-source.extensions", NativeSource.class, "extensions"),
+                method(M + "parameter-controllable-source.extended-morph-set", NativeSource.class, "extendedMorphSet"),
+                method(M + "parameter-source.guid", Binding.class, "guid"),
                 method(
                         M + "parameter-controllable-source.add-extension",
                         NativeSource.class,
@@ -867,6 +1114,8 @@ class EditorParameterInterpolationAccessTest {
                 method(M + "model-source.update-instances", Fixture.class, "update"),
                 method(M + "app-controller.complete-pack", Fixture.class, "pack"),
                 method(M + "complete-pack.update-parameter", Fixture.class, "refresh", boolean.class),
+                method(M + "complete-pack.update-part-palette", Fixture.class, "refresh", boolean.class),
+                method(M + "complete-pack.update-deformer-palette", Fixture.class, "refresh", boolean.class),
                 method(M + "complete-pack.repaint-canvas", Fixture.class, "refresh", boolean.class)))
             aliases.put(s.alias(), s);
         aliases.put(
@@ -883,6 +1132,7 @@ class EditorParameterInterpolationAccessTest {
                         M + "undo-listener.class", Listener.class.getName().replace('.', '/')));
         var caps = new HashSet<>(EditorArtMeshAuthoringReadSelectorContract.CAPABILITY_IDS);
         caps.add(EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
+        caps.add(EditorParameterBindingWriteSelectorContract.ART_MESH_CAPABILITY_ID);
         caps.add(EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID);
         return TestVerifiedResolvers.create(
                 version,
@@ -892,5 +1142,639 @@ class EditorParameterInterpolationAccessTest {
                         .filter(s -> !s.alias().equals(missing))
                         .toList(),
                 Fixture.class.getClassLoader());
+    }
+
+    public static class DeformerForm {
+        final Guid guid;
+        float[] warpPositions = new float[] {0, 0, 1, 0, 0, 1, 1, 1};
+        float angle = 0f, originX = 0f, originY = 0f, scale = 1f, opacity = 1f;
+        boolean reflectX = false, reflectY = false;
+
+        DeformerForm(String id) {
+            this.guid = new Guid(id);
+        }
+
+        public Guid guid() {
+            return guid;
+        }
+
+        public float[] positions() {
+            return warpPositions;
+        }
+
+        public float angle() {
+            return angle;
+        }
+
+        public float originX() {
+            return originX;
+        }
+
+        public float originY() {
+            return originY;
+        }
+
+        public float scale() {
+            return scale;
+        }
+
+        public boolean reflectX() {
+            return reflectX;
+        }
+
+        public boolean reflectY() {
+            return reflectY;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+    }
+
+    public static class DeformerSource {
+        final Guid sourceGuid = new Guid("def-source-0");
+        final List<NativeBinding> axes = new ArrayList<>();
+        final NativeGrid nativeGrid = new NativeGrid();
+        final List<DeformerForm> forms = new ArrayList<>();
+        final List<Object> extensions = new ArrayList<>();
+        final Targets targets = new Targets();
+        ExtendedMorphSet extendedMorphSet;
+
+        DeformerSource() {
+            targets.targets.clear();
+            var ax0 = new NativeBinding("p0");
+            var ax1 = new NativeBinding("p1");
+            axes.add(ax0);
+            axes.add(ax1);
+            nativeGrid.bindings.clear();
+            nativeGrid.bindings.addAll(axes);
+            var f0 = new DeformerForm("df0");
+            forms.add(f0);
+            List<Row> f0Rows = new ArrayList<>();
+            for (float x : ax0.keys) {
+                for (float y : ax1.keys) {
+                    var row = new Row(new AccessKey(List.of(new Coordinate(ax0, x), new Coordinate(ax1, y))), f0.guid);
+                    f0Rows.add(row);
+                    nativeGrid.allRows.add(row);
+                }
+            }
+            nativeGrid.rows.put(f0.guid.text(), f0Rows);
+        }
+
+        public Guid guid() {
+            return sourceGuid;
+        }
+
+        public int rows() {
+            return 1;
+        }
+
+        public int cols() {
+            return 1;
+        }
+
+        public boolean quad() {
+            return true;
+        }
+
+        public float baseAngle() {
+            return 0f;
+        }
+
+        public List<DeformerForm> forms() {
+            return forms;
+        }
+
+        public NativeGrid grid() {
+            return nativeGrid;
+        }
+
+        public List<Object> extensions() {
+            return extensions;
+        }
+
+        public Targets morphs() {
+            return targets;
+        }
+
+        public ExtendedMorphSet extendedMorphSet() {
+            return extendedMorphSet;
+        }
+
+        public DeformerSource handler() {
+            return this;
+        }
+
+        public DeformerUndo snapshot(String label) {
+            return new DeformerUndo(CURRENT_DEFORMER);
+        }
+
+        DeformerExtension extension() {
+            return extensions.stream()
+                    .filter(DeformerExtension.class::isInstance)
+                    .map(DeformerExtension.class::cast)
+                    .findFirst()
+                    .orElse(null);
+        }
+    }
+
+    public static class DeformerExtension {
+        final DeformerSource owner;
+        NativeGrid grid;
+        List<DeformerForm> forms = new ArrayList<>();
+        boolean enabled;
+
+        public DeformerExtension(DeformerSource owner) {
+            this.owner = owner;
+        }
+
+        public DeformerSource owner() {
+            return owner;
+        }
+
+        public boolean enabled() {
+            return enabled;
+        }
+
+        public NativeGrid grid() {
+            return grid;
+        }
+
+        public List<DeformerForm> forms() {
+            return forms;
+        }
+
+        public void setup(boolean reset, boolean ignored) {
+            CURRENT_DEFORMER.cacheBuilds++;
+            grid = new NativeGrid();
+            grid.bindings.clear();
+            for (var b : owner.axes) {
+                var generated = new NativeBinding(b.guid.text());
+                generated.keys.clear();
+                for (int i = 0; i < b.keys.size() - 1; i++) {
+                    generated.keys.add(b.keys.get(i));
+                    if (b.type != NativeType.LINEAR)
+                        for (int j = 1; j <= b.inserts; j++)
+                            generated.keys.add(
+                                    b.keys.get(i) + (b.keys.get(i + 1) - b.keys.get(i)) * j / (b.inserts + 1));
+                }
+                generated.keys.add(b.keys.get(b.keys.size() - 1));
+                grid.bindings.add(generated);
+            }
+            for (float x : grid.bindings.get(0).keys)
+                for (float y : grid.bindings.get(1).keys) {
+                    int index = grid.allRows.size();
+                    grid.allRows.add(new Row(
+                            new AccessKey(List.of(
+                                    new Coordinate(grid.bindings.get(0), x), new Coordinate(grid.bindings.get(1), y))),
+                            new Guid(index < 9 ? "df0" : "dcached" + index)));
+                }
+            enabled = owner.axes.stream().anyMatch(b -> b.type != NativeType.LINEAR && b.inserts > 0);
+            forms = new ArrayList<>();
+            for (int i = 9; i < grid.allRows.size(); i++) forms.add(new DeformerForm("dcached" + i));
+        }
+
+        public boolean update(boolean force) {
+            return true;
+        }
+    }
+
+    record DeformerSaved(List<ParameterInterpolation> settings) {
+        static DeformerSaved capture(DeformerFixture f) {
+            return new DeformerSaved(f.source.axes.stream()
+                    .map(b -> new ParameterInterpolation(
+                            ParameterInterpolation.Method.valueOf(b.type.name()), b.inserts, b.scale))
+                    .toList());
+        }
+
+        void restore(DeformerFixture f) {
+            for (int i = 0; i < settings.size(); i++) {
+                var s = settings.get(i);
+                var b = f.source.axes.get(i);
+                b.type = NativeType.valueOf(s.method().name());
+                b.inserts = s.insertPointCount();
+                b.scale = s.angleScale();
+            }
+        }
+    }
+
+    public static class DeformerUndo {
+        final DeformerFixture f;
+        final DeformerSaved before;
+        DeformerSaved after;
+        final List<Listener> listeners = new ArrayList<>();
+
+        DeformerUndo(DeformerFixture f) {
+            this.f = f;
+            this.before = DeformerSaved.capture(f);
+        }
+
+        public boolean listen(Listener listener) {
+            listeners.add(listener);
+            return true;
+        }
+
+        public void undo() {
+            if (after == null) after = DeformerSaved.capture(f);
+            before.restore(f);
+            listeners.forEach(l -> l.changed(this));
+        }
+
+        public void redo() {
+            after.restore(f);
+            listeners.forEach(l -> l.changed(this));
+        }
+    }
+
+    public static class DeformerStructuralUndo extends DeformerUndo {
+        final DeformerSource source;
+        final DeformerExtension extension;
+
+        public DeformerStructuralUndo(DeformerSource source, DeformerExtension extension, int index, boolean add) {
+            super(CURRENT_DEFORMER);
+            this.source = source;
+            this.extension = extension;
+        }
+
+        public DeformerStructuralUndo forceRedo() {
+            redo();
+            return this;
+        }
+
+        @Override
+        public void undo() {
+            source.extensions.remove(extension);
+        }
+
+        @Override
+        public void redo() {
+            source.extensions.add(extension);
+        }
+    }
+
+    public static class DeformerCompositeUndo extends DeformerUndo {
+        final List<DeformerUndo> children = new ArrayList<>();
+
+        public DeformerCompositeUndo(String label) {
+            super(CURRENT_DEFORMER);
+        }
+
+        public void add(DeformerUndo undo) {
+            children.add(undo);
+        }
+
+        @Override
+        public void undo() {
+            for (int i = children.size() - 1; i >= 0; i--) children.get(i).undo();
+            listeners.forEach(l -> l.changed(this));
+        }
+
+        @Override
+        public void redo() {
+            children.forEach(DeformerUndo::redo);
+            listeners.forEach(l -> l.changed(this));
+        }
+    }
+
+    public static class DeformerEdit extends DeformerUndo {
+        final List<DeformerUndo> undos = new ArrayList<>();
+
+        DeformerEdit() {
+            super(CURRENT_DEFORMER);
+        }
+
+        public boolean add(DeformerUndo undo, boolean significant) {
+            if (!undos.isEmpty()) undos.get(undos.size() - 1).after = DeformerSaved.capture(CURRENT_DEFORMER);
+            undos.add(undo);
+            return true;
+        }
+
+        @Override
+        public void undo() {
+            for (int i = undos.size() - 1; i >= 0; i--) undos.get(i).undo();
+            listeners.forEach(l -> l.changed(this));
+        }
+
+        @Override
+        public void redo() {
+            undos.forEach(DeformerUndo::redo);
+            listeners.forEach(l -> l.changed(this));
+        }
+    }
+
+    static DeformerFixture CURRENT_DEFORMER;
+
+    public static class DeformerFixture implements EditorAuthoringTransactionCoordinator.Host {
+        @Override
+        public void undoEditGroup(final EditorAuthoringTransactionCoordinator.Binding expected, final Object edit) {}
+
+        final ParameterBindingTarget target;
+        final DeformerSource source = new DeformerSource();
+        final List<HistoryEntry> history = new ArrayList<>();
+        final EditorAuthoringTransactionCoordinator coordinator = new EditorAuthoringTransactionCoordinator(this);
+        final EditorAuthoringTransactionCoordinator.Binding binding = new EditorAuthoringTransactionCoordinator.Binding(
+                "deformer-interp-test", "document", 1, "model", 1, Thread.currentThread());
+        final VerifiedMemberResolver resolver;
+        final EditorAuthoringWriter writer;
+        final EditorParameterInterpolationAccess access;
+        DeformerEdit edit;
+        int begins, modelUpdates, cacheBuilds, deformerPaletteRefreshes, partPaletteRefreshes;
+        boolean current = true;
+
+        DeformerFixture(ParameterBindingTarget target, String version, String missing) {
+            this.target = target;
+            CURRENT_DEFORMER = this;
+            resolver = deformerResolver(version, missing);
+            writer = new CoordinatorAuthoringWriter(coordinator, resolver, () -> binding);
+            access = new EditorParameterInterpolationAccess(resolver, writer);
+        }
+
+        void writeBoth(ParameterInterpolation settings) {
+            CURRENT_DEFORMER = this;
+            access.writeMany(
+                    source,
+                    this,
+                    target,
+                    Map.of(source.axes.get(0).guid, settings, source.axes.get(1).guid, settings),
+                    () -> {
+                        if (!current) throw new IllegalStateException("stale");
+                    },
+                    coordinator,
+                    binding);
+        }
+
+        void write(int axis, ParameterInterpolation s) {
+            CURRENT_DEFORMER = this;
+            access.write(
+                    source,
+                    this,
+                    target,
+                    source.axes.get(axis).guid,
+                    s,
+                    () -> {
+                        if (!current) throw new IllegalStateException("stale");
+                    },
+                    coordinator,
+                    binding);
+        }
+
+        ParameterInterpolation read(int axis) {
+            return access.read(target, source, source.axes.get(axis).guid);
+        }
+
+        public static DeformerFixture instance() {
+            return CURRENT_DEFORMER;
+        }
+
+        public DeformerFixture pack() {
+            return this;
+        }
+
+        public void update() {
+            modelUpdates++;
+        }
+
+        public void refresh(boolean immediate) {}
+
+        public void refreshDeformerPalette(boolean immediate) {
+            deformerPaletteRefreshes++;
+        }
+
+        public void refreshPartPalette(boolean immediate) {
+            partPaletteRefreshes++;
+        }
+
+        public Object unexpected() {
+            throw new AssertionError("unused selector");
+        }
+
+        public boolean isCurrent(EditorAuthoringTransactionCoordinator.Binding b) {
+            return current && b.equals(binding);
+        }
+
+        public HistorySnapshot history(EditorAuthoringTransactionCoordinator.Binding b) {
+            return new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    1,
+                    history.size(),
+                    history.size(),
+                    List.copyOf(history),
+                    !history.isEmpty(),
+                    false,
+                    "document",
+                    "manager");
+        }
+
+        public Object beginEdit(EditorAuthoringTransactionCoordinator.Binding b, String label) {
+            begins++;
+            edit = new DeformerEdit();
+            return edit;
+        }
+
+        public void endEdit(EditorAuthoringTransactionCoordinator.Binding b, Object edit, boolean abort) {
+            if (abort) {
+                this.edit.undo();
+            } else {
+                this.edit.undos.get(this.edit.undos.size() - 1).after = DeformerSaved.capture(this);
+                history.add(new HistoryEntry(history.size(), "interpolation", true));
+            }
+        }
+
+        public void refresh(EditorAuthoringTransactionCoordinator.Binding b, Set<EditorRefreshRequirement> r) {
+            if (r.contains(EditorRefreshRequirement.MODEL_INSTANCES)) update();
+            if (r.contains(EditorRefreshRequirement.DEFORMER_PALETTE)) deformerPaletteRefreshes++;
+            if (r.contains(EditorRefreshRequirement.PART_PALETTE)) partPaletteRefreshes++;
+        }
+
+        public Optional<String> committedHistoryEntryId(
+                EditorAuthoringTransactionCoordinator.Binding b,
+                HistorySnapshot before,
+                HistorySnapshot after,
+                String id,
+                String label) {
+            return Optional.of("interpolation");
+        }
+
+        public String diagnosticId(String code, Throwable failure) {
+            return code;
+        }
+    }
+
+    static VerifiedMemberResolver deformerResolver(String version, String missing) {
+        Map<String, StaticSelector> aliases = new LinkedHashMap<>();
+        for (var s : selectors()) aliases.put(s.alias(), s);
+        for (String alias : EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, DeformerFixture.class, "unexpected"));
+        for (String alias : EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, DeformerFixture.class, "unexpected"));
+        for (String alias : EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, DeformerFixture.class, "unexpected"));
+        for (String alias : EditorParameterInterpolationSelectorContract.WARP_REQUIRED_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, DeformerFixture.class, "unexpected"));
+        for (String alias : EditorParameterInterpolationSelectorContract.ROTATION_REQUIRED_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, DeformerFixture.class, "unexpected"));
+
+        aliases.put(
+                M + "keyform-binding.legacy-type",
+                method(M + "keyform-binding.legacy-type", NativeBinding.class, "legacy"));
+        aliases.put(
+                M + "keyform-binding.illegal-extended",
+                method(M + "keyform-binding.illegal-extended", NativeBinding.class, "illegal"));
+        for (String[] spec :
+                List.of(new String[] {"extended-type", "type"}, new String[] {"insert-count", "inserts"}, new String[] {
+                    "extended-scale", "scale"
+                })) {
+            aliases.put(
+                    M + "keyform-binding." + spec[0],
+                    method(M + "keyform-binding." + spec[0], NativeBinding.class, spec[1]));
+            Class<?> arg =
+                    spec[1].equals("type") ? NativeType.class : spec[1].equals("inserts") ? int.class : float.class;
+            aliases.put(
+                    M + "keyform-binding.set-" + spec[0],
+                    method(M + "keyform-binding.set-" + spec[0], NativeBinding.class, spec[1], arg));
+        }
+        for (String[] spec :
+                List.of(new String[] {"linear", "LINEAR"}, new String[] {"ellipse", "ELLIPSE"}, new String[] {
+                    "sns-curve", "SNS_CURVE"
+                }))
+            aliases.put(
+                    M + "extended-type." + spec[0],
+                    StaticSelector.field(
+                            M + "extended-type." + spec[0],
+                            Fields.class.getName().replace('.', '/'),
+                            spec[1],
+                            "L" + NativeType.class.getName().replace('.', '/') + ";",
+                            25));
+        aliases.put(
+                M + "extended-interpolation.class",
+                StaticSelector.classSelector(
+                        M + "extended-interpolation.class",
+                        DeformerExtension.class.getName().replace('.', '/')));
+        aliases.put(
+                M + "group-undo.create",
+                StaticSelector.constructor(
+                        M + "group-undo.create",
+                        DeformerCompositeUndo.class.getName().replace('.', '/'),
+                        "(Ljava/lang/String;)V",
+                        1));
+        aliases.put(
+                "cubism.texture-atlas.group-undo.add",
+                method("cubism.texture-atlas.group-undo.add", DeformerCompositeUndo.class, "add", DeformerUndo.class));
+        aliases.put(
+                "cubism.texture-atlas.undo.force-redo",
+                method("cubism.texture-atlas.undo.force-redo", DeformerStructuralUndo.class, "forceRedo"));
+        aliases.put(
+                M + "undo-add-remove-extension.create",
+                StaticSelector.constructor(
+                        M + "undo-add-remove-extension.create",
+                        DeformerStructuralUndo.class.getName().replace('.', '/'),
+                        "(L" + DeformerSource.class.getName().replace('.', '/') + ";L"
+                                + DeformerExtension.class.getName().replace('.', '/') + ";IZ)V",
+                        1));
+        aliases.put(
+                M + "extended-interpolation.create",
+                StaticSelector.constructor(
+                        M + "extended-interpolation.create",
+                        DeformerExtension.class.getName().replace('.', '/'),
+                        "(L" + DeformerSource.class.getName().replace('.', '/') + ";)V",
+                        1));
+        for (String[] spec : List.of(
+                new String[] {"owner", "owner"},
+                new String[] {"enabled", "enabled"},
+                new String[] {"grid", "grid"},
+                new String[] {"forms", "forms"}))
+            aliases.put(
+                    M + "extended-interpolation." + spec[0],
+                    method(M + "extended-interpolation." + spec[0], DeformerExtension.class, spec[1]));
+
+        for (var s : List.of(
+                method(
+                        M + "extended-interpolation.setup-forms",
+                        DeformerExtension.class,
+                        "setup",
+                        boolean.class,
+                        boolean.class),
+                method(M + "extended-interpolation.update-forms", DeformerExtension.class, "update", boolean.class),
+                method(M + "deformer-source.guid", DeformerSource.class, "guid"),
+                method(M + "warp-source.row", DeformerSource.class, "rows"),
+                method(M + "warp-source.col", DeformerSource.class, "cols"),
+                method(M + "warp-source.quad-transform", DeformerSource.class, "quad"),
+                method(M + "warp-source.keyforms", DeformerSource.class, "forms"),
+                method(M + "rotation-source.base-angle", DeformerSource.class, "baseAngle"),
+                method(M + "rotation-source.keyforms", DeformerSource.class, "forms"),
+                method(M + "parameter-controllable.keyform-grid", DeformerSource.class, "grid"),
+                method(M + "parameter-controllable.morph-target-set", DeformerSource.class, "morphs"),
+                method(M + "parameter-controllable-source.extensions", DeformerSource.class, "extensions"),
+                method(
+                        M + "parameter-controllable-source.extended-morph-set",
+                        DeformerSource.class,
+                        "extendedMorphSet"),
+                method(M + "parameter-controllable-source.handler", DeformerSource.class, "handler"),
+                method(
+                        M + "parameter-controllable-handler.create-undo-for-all-edit",
+                        DeformerSource.class,
+                        "snapshot",
+                        String.class),
+                method(M + "parameter-source.guid", Binding.class, "guid"),
+                method("cubism.editor-history.semantic.form.guid", DeformerForm.class, "guid"),
+                method(M + "warp-form.positions", DeformerForm.class, "positions"),
+                method(M + "rotation-form.angle", DeformerForm.class, "angle"),
+                method(M + "rotation-form.origin-x", DeformerForm.class, "originX"),
+                method(M + "rotation-form.origin-y", DeformerForm.class, "originY"),
+                method(M + "rotation-form.scale", DeformerForm.class, "scale"),
+                method(M + "rotation-form.reflect-x", DeformerForm.class, "reflectX"),
+                method(M + "rotation-form.reflect-y", DeformerForm.class, "reflectY"),
+                method(M + "deformer-form.opacity", DeformerForm.class, "opacity"),
+                method(M + "keyform-grid.find-binding", NativeGrid.class, "find", Guid.class),
+                method(M + "keyform-grid.rows", NativeGrid.class, "rows"),
+                method(M + "keyform-grid-row.guid", Row.class, "formGuid"),
+                method(M + "undo.add", DeformerEdit.class, "add", DeformerUndo.class, boolean.class),
+                method(M + "undo.add-listener", DeformerUndo.class, "listen", Listener.class),
+                method(M + "undo.execute-undo", DeformerUndo.class, "undo"),
+                method(M + "model-source.update-instances", DeformerFixture.class, "update"),
+                method(M + "app-controller.complete-pack", DeformerFixture.class, "pack"),
+                method(M + "complete-pack.update-parameter", DeformerFixture.class, "refresh", boolean.class),
+                method(
+                        M + "complete-pack.update-deformer-palette",
+                        DeformerFixture.class,
+                        "refreshDeformerPalette",
+                        boolean.class),
+                method(
+                        M + "complete-pack.update-part-palette",
+                        DeformerFixture.class,
+                        "refreshPartPalette",
+                        boolean.class),
+                method(M + "complete-pack.repaint-canvas", DeformerFixture.class, "refresh", boolean.class)))
+            aliases.put(s.alias(), s);
+
+        aliases.put(
+                M + "app-controller.instance",
+                StaticSelector.staticMethod(
+                        M + "app-controller.instance",
+                        DeformerFixture.class.getName().replace('.', '/'),
+                        "instance",
+                        "()L" + DeformerFixture.class.getName().replace('.', '/') + ";",
+                        9));
+        aliases.put(
+                M + "undo-listener.class",
+                StaticSelector.classSelector(
+                        M + "undo-listener.class", Listener.class.getName().replace('.', '/')));
+
+        var caps = new HashSet<String>();
+        caps.addAll(EditorWarpAuthoringSelectorContract.CAPABILITY_IDS);
+        caps.addAll(EditorRotationAuthoringSelectorContract.CAPABILITY_IDS);
+        caps.add("cubism.editor-model.read");
+        caps.add(EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
+        caps.add(EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID);
+        caps.add(EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID);
+        caps.add(EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID);
+        return TestVerifiedResolvers.create(
+                version,
+                EditorParameterInterpolationSelectorContract.ADAPTER_SLICE_ID,
+                caps,
+                aliases.values().stream()
+                        .filter(s -> !s.alias().equals(missing))
+                        .toList(),
+                DeformerFixture.class.getClassLoader());
     }
 }

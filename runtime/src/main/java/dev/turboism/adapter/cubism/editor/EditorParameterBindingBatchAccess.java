@@ -108,8 +108,6 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         Objects.requireNonNull(target, "target");
         EditorHostThread.dispatch("Cubism combined interpolation", () -> {
             currentGuard.requireCurrent(identity, model);
-            if (target.type() != ParameterBindingTargetType.ART_MESH)
-                throw new UnsupportedOperationException("Combined interpolation requires an ArtMesh.");
             if (authoringCoordinator == null || interpolationBinding == null)
                 throw new UnsupportedOperationException("Combined interpolation requires authoring participation.");
             Object source = targetLookup.find(identity, modelSource, model, target);
@@ -123,7 +121,7 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                     .writeMany(
                             source,
                             modelSource,
-                            new dev.turboism.sdk.cubism.id.ArtMeshId(target.id()),
+                            target,
                             axes,
                             () -> {
                                 currentGuard.requireCurrent(identity, model);
