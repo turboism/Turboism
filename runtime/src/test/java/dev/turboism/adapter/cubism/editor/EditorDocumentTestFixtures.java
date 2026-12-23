@@ -1002,7 +1002,7 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static class TrackSource {
-        final Id guid;
+        Id guid;
         String name;
         int start = 0;
         int duration = 120;
@@ -1012,7 +1012,7 @@ public final class EditorDocumentTestFixtures {
         boolean repeat = false;
         final int[] keyFrames;
         final EffectManager effectManager;
-        final HashMap<Integer, String> userData = new LinkedHashMap<>();
+        HashMap<Integer, String> userData = new LinkedHashMap<>();
         TrackSource parent;
 
         TrackSource(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
@@ -1037,6 +1037,10 @@ public final class EditorDocumentTestFixtures {
 
         public Id guid() {
             return guid;
+        }
+
+        public void setGuid(final Id value) {
+            this.guid = value;
         }
 
         public int start() {
@@ -1099,14 +1103,19 @@ public final class EditorDocumentTestFixtures {
             return userData;
         }
 
+        public void setUserData(final HashMap<Integer, String> value) {
+            this.userData = value == null ? new LinkedHashMap<>() : new LinkedHashMap<>(value);
+        }
+
         public TrackSource parent() {
             return parent;
         }
 
         Object snapshot() {
-            return new Object[] {name, start, duration, editable, visible, mute, repeat};
+            return new Object[] {name, start, duration, editable, visible, mute, repeat, new LinkedHashMap<>(userData)};
         }
 
+        @SuppressWarnings("unchecked")
         void restore(final Object snap) {
             final Object[] arr = (Object[]) snap;
             this.name = (String) arr[0];
@@ -1116,6 +1125,7 @@ public final class EditorDocumentTestFixtures {
             this.visible = (Boolean) arr[4];
             this.mute = (Boolean) arr[5];
             this.repeat = (Boolean) arr[6];
+            this.userData = new LinkedHashMap<>((Map<Integer, String>) arr[7]);
         }
     }
 
@@ -1156,6 +1166,12 @@ public final class EditorDocumentTestFixtures {
         final ModelSource model;
         final ResourceFile resourceRef;
 
+        public ModelTrack(final SceneSource scene, final String name) {
+            super(new TrackGuid().value(), name, new int[0], new EffectManager());
+            this.model = null;
+            this.resourceRef = null;
+        }
+
         ModelTrack(
                 final String guid,
                 final String name,
@@ -1192,6 +1208,11 @@ public final class EditorDocumentTestFixtures {
     public static final class SceneTrack extends TrackSource {
         final Id resourceGuid;
 
+        public SceneTrack() {
+            super("scene-track", "", new int[0], new EffectManager());
+            this.resourceGuid = null;
+        }
+
         SceneTrack(final String guid, final String name, final String sceneGuid) {
             super(guid, name, new int[0], new EffectManager());
             this.resourceGuid = new Id(sceneGuid);
@@ -1203,18 +1224,30 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static class ImageTrack extends TrackSource {
+        public ImageTrack() {
+            super("image-track", "", new int[0], new EffectManager());
+        }
+
         ImageTrack(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             super(guid, name, keyFrames, effectManager);
         }
     }
 
     public static final class GuideImageTrack extends TrackSource {
+        public GuideImageTrack() {
+            super("guide-image-track", "", new int[0], new EffectManager());
+        }
+
         GuideImageTrack(final String guid, final String name) {
             super(guid, name, new int[0], new EffectManager());
         }
     }
 
     public static final class TextTrack extends TrackSource {
+        public TextTrack() {
+            this("text-track", "", new int[0], new EffectManager());
+        }
+
         TextTrack(final String guid, final String name, final int[] keyFrames) {
             this(guid, name, keyFrames, new EffectManager());
         }
@@ -1225,12 +1258,20 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class Moc3Track extends TrackSource {
+        public Moc3Track(final SceneSource scene, final String name) {
+            super(new TrackGuid().value(), name, new int[0], new EffectManager());
+        }
+
         Moc3Track(final String guid, final String name) {
             super(guid, name, new int[0], new EffectManager());
         }
     }
 
     public static final class SoundTrack extends TrackSource {
+        public SoundTrack() {
+            super("sound-track", "", new int[0], new EffectManager());
+        }
+
         SoundTrack(final String guid, final String name, final int[] keyFrames) {
             super(guid, name, keyFrames, new EffectManager());
         }
@@ -1294,6 +1335,8 @@ public final class EditorDocumentTestFixtures {
         final Id guid;
         final TreeMap<Integer, Object> values;
         TrackSource track;
+        boolean active = true;
+        boolean freezeMode = false;
         boolean failWrites;
 
         Attr(
@@ -1321,11 +1364,19 @@ public final class EditorDocumentTestFixtures {
         }
 
         public boolean active() {
-            return true;
+            return active;
+        }
+
+        public void setActive(final boolean value) {
+            this.active = value;
         }
 
         public boolean editable() {
-            return true;
+            return !freezeMode;
+        }
+
+        public void setFreezeMode(final boolean value) {
+            this.freezeMode = value;
         }
 
         public int[] keyFrames() {
@@ -1356,14 +1407,17 @@ public final class EditorDocumentTestFixtures {
         }
 
         Object snapshot() {
-            return new TreeMap<>(values);
+            return new Object[] {new TreeMap<>(values), active, freezeMode};
         }
 
         void restore(final Object snapshot) {
+            final Object[] state = (Object[]) snapshot;
             values.clear();
             @SuppressWarnings("unchecked")
-            final TreeMap<Integer, Object> state = (TreeMap<Integer, Object>) snapshot;
-            values.putAll(state);
+            final TreeMap<Integer, Object> restored = (TreeMap<Integer, Object>) state[0];
+            values.putAll(restored);
+            this.active = (Boolean) state[1];
+            this.freezeMode = (Boolean) state[2];
         }
     }
 
@@ -1421,7 +1475,7 @@ public final class EditorDocumentTestFixtures {
 
         @Override
         Object snapshot() {
-            return new Object[] {new TreeMap<>(values), valueData.snapshot()};
+            return new Object[] {new TreeMap<>(values), valueData.snapshot(), active, freezeMode};
         }
 
         @Override
@@ -1432,6 +1486,8 @@ public final class EditorDocumentTestFixtures {
             final TreeMap<Integer, Object> restored = (TreeMap<Integer, Object>) state[0];
             values.putAll(restored);
             valueData.restore(state[1]);
+            this.active = (Boolean) state[2];
+            this.freezeMode = (Boolean) state[3];
         }
     }
 

@@ -358,7 +358,7 @@ url = "http://127.0.0.1:43123/mcp"
 - 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call`、`resources/read` 以及发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）同样需要 Bearer 令牌。
 - 未实现 GET SSE、资源订阅、列表变更通知、进度通知和 MCP Tasks。
 - 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
-- 在 MCP 会话无需接受原始路径即可获得真实 `UserFileHandle` 授权之前，`EditorFileCommandRequest`、导入/导出、另存为、备份和其他基于句柄的文件工作流始终不可用。
+- 基于句柄的 `EditorFileCommandRequest` 工作流（打开 `.cmo3`/`.can3`、导入 PSD、另存为、CSV 导入/导出、模板导入/导出、物理设置导出、通过包范围写入授权导出嵌入式 MOC3、导入动画场景、导出动作和替换模型）通过专用的 `turboism.documents.*` 工具公开，使用 `turboism.files.request_grant` 颁发的一次性 `UserFileHandle` 授权而不接受原始文件路径；外部文件副作用不可撤销（Undo），且原生 `EXECUTED` 不构成磁盘持久化或重新打开验证的证明。
 - 不公开通用 SDK 调用、反射、任意原生成员、shell 执行、原始路径、对话框自动化和生命周期注册 API。
 - 性能采样、画布/配置文件、物理/动画、纹理像素导入及通过 MCP 应用图集布局、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。
 - 删除操作具有破坏性。默认会拒绝被引用的对象；必须显式请求级联。

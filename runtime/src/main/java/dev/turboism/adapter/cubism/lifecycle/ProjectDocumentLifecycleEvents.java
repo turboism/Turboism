@@ -133,7 +133,10 @@ public final class ProjectDocumentLifecycleEvents {
     private static Optional<CubismOperation> semanticOperationOf(final ProjectFileOperation operation) {
         return switch (operation.operation()) {
             case CREATE, OPEN -> Optional.of(CubismOperation.OPEN_DOCUMENT);
-            case SAVE -> Optional.of(CubismOperation.SAVE_DOCUMENT);
+            case SAVE ->
+                SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(CubismOperation.SAVE_DOCUMENT_AS)
+                        ? Optional.empty()
+                        : Optional.of(CubismOperation.SAVE_DOCUMENT);
             case CLOSE -> Optional.of(CubismOperation.CLOSE_DOCUMENT);
         };
     }

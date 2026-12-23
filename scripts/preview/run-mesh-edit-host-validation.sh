@@ -41,14 +41,22 @@ runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
 turboism_select_fixture "$version" || exit 2
 fixture="$fixture_src"
 
-[ -f "$bundle/turboism-agent.jar" ] || { echo "bundle missing: $bundle" >&2; exit 1; }
+for required in \
+  "$bundle/turboism-agent.jar" \
+  "$bundle/home-config.json" \
+  "$bundle/plugins/mesh-edit-mirror-axis-enhance.jar" \
+  "$bundle/plugins/mesh-edit-validation-probe.jar"; do
+  [ -f "$required" ] || { echo "bundle artifact missing: $required" >&2; exit 1; }
+done
 
 plugin_args=()
-view_args=()
+fixture_args=()
 if [ "$mode" = selection-brush ]; then
   [ -f "$bundle/plugins/selection-brush.jar" ] || { echo "Selection Brush plugin missing: $bundle" >&2; exit 1; }
   plugin_args=(--plugin "$bundle/plugins/selection-brush.jar:selection-brush.jar")
-  view_args=(--focus-editor-window)
+fi
+if [ "$mode" = matrix ]; then
+  fixture_args=(--require-fixture-unchanged)
 fi
 
 exec bash "$runner" \
@@ -61,9 +69,10 @@ exec bash "$runner" \
   --plugin "$bundle/plugins/mesh-edit-mirror-axis-enhance.jar:mesh-edit-mirror-axis-enhance.jar" \
   --plugin "$bundle/plugins/mesh-edit-validation-probe.jar:mesh-edit-validation-probe.jar" \
   "${plugin_args[@]}" \
-  "${view_args[@]}" \
+  --focus-editor-window \
   --fixture-remote "$fixture" \
   --fixture-sha256 "$fixture_sha256" \
+  "${fixture_args[@]}" \
   --jvm-option "-Dturboism.validation.cubismVersion=$version" \
   --jvm-option "-Dturboism.meshEditValidation.mode=$mode" \
   --jvm-option '-Dturboism.validation.fixture={FIXTURE}' \

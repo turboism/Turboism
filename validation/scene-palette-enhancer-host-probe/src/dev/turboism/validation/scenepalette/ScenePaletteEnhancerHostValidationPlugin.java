@@ -6,15 +6,16 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
+import dev.turboism.validation.SessionGate;
 import dev.turboism.validation.shared.verdict.ProbeAssertions;
 import dev.turboism.validation.shared.verdict.ProbeTerminal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -26,8 +27,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class ScenePaletteEnhancerHostValidationPlugin implements TurboismPlugin {
 
-    private static final String TRIGGER_FILE = "run-probe.flag";
-    private static final String RESULT_FILE = "result.txt";
+    private static final String FLAG_TIMEOUT_MARKER = "SCENE_PALETTE_PROBE_FLAG_TIMEOUT";
+    private static final String SESSION_ENDED_MARKER = "SCENE_PALETTE_PROBE_SESSION_ENDED_WITHOUT_TURN";
+    private static final String RESULT_FILE = "result.properties";
     private static final long SNAPSHOT_WAIT_MILLIS = 60_000L;
 
     private PluginContext context;
@@ -35,7 +37,6 @@ public final class ScenePaletteEnhancerHostValidationPlugin implements TurboismP
     private Path stateDir;
     private final ProbeAssertions assertions = new ProbeAssertions();
     private final AtomicReference<SceneTableService.TableSnapshot> latestSnapshot = new AtomicReference<>();
-    private final AtomicBoolean executed = new AtomicBoolean();
 
     @Override
     public void init(final PluginContext context) {
@@ -56,22 +57,14 @@ public final class ScenePaletteEnhancerHostValidationPlugin implements TurboismP
     }
 
     private void awaitTrigger() {
-        final Path flag = stateDir.resolve(TRIGGER_FILE);
-        final long deadline = System.currentTimeMillis() + 240_000L;
-        while (System.currentTimeMillis() < deadline) {
-            if (Files.exists(flag) && executed.compareAndSet(false, true)) {
-                runValidation();
-                return;
-            }
-            try {
-                Thread.sleep(250L);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-        }
-        assertions.record("trigger_flag", "present", "timeout", ProbeTerminal.BLOCKED);
-        publishResult();
+        SessionGate.trigger(stateDir)
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .sessionEndedMarker(SESSION_ENDED_MARKER)
+                .sessionAware()
+                .log(logger::info)
+                .warn(logger::warn)
+                .onTrigger(this::runValidation)
+                .await();
     }
 
     private void runValidation() {
@@ -90,7 +83,6 @@ public final class ScenePaletteEnhancerHostValidationPlugin implements TurboismP
                         ">=2 scenes",
                         snapshot == null ? "none" : "items=" + snapshot.items().size(),
                         ProbeTerminal.BLOCKED);
-                publishResult();
                 return;
             }
             assertions.record(
@@ -124,17 +116,22 @@ public final class ScenePaletteEnhancerHostValidationPlugin implements TurboismP
     private void publishResult() {
         final StringBuilder out = new StringBuilder();
         out.append("probe=scene-palette-enhancer\n");
-        assertions.appendPublication(out, ProbeAssertions.Records.NAMED, "terminal");
+        assertions.appendPublication(out, ProbeAssertions.Records.NAMED, "status");
+        final ProbeTerminal terminal = assertions.terminal();
         try {
             Files.createDirectories(stateDir);
             Files.writeString(
                     stateDir.resolve(RESULT_FILE),
                     out.toString(),
+                    StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE,
                     StandardOpenOption.TRUNCATE_EXISTING);
         } catch (Exception failure) {
             logger.error("Failed writing scene-palette probe result", failure);
         }
-        logger.info("SCENE_PALETTE_PROBE_DONE " + assertions.counts() + " terminal=" + assertions.terminal());
+        logger.info("SCENE_PALETTE_PROBE_TERMINAL status=" + terminal.name() + " " + assertions.counts());
+        if (SessionGate.enabled()) {
+            SessionGate.complete(stateDir, terminal.name());
+        }
     }
 }

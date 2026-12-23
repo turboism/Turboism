@@ -98,7 +98,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
 
     McpToolCatalog tools() {
         final List<String> versions =
-                ReviewedVersions.since("5.2.00").stream().sorted().toList();
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.definition(PLAN),

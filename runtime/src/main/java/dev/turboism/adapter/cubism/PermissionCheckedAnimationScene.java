@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -206,6 +207,12 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     public AnimationTrack addGroupTrack(final String name) {
         facade.requireModelWrite("model.animationScene.addGroupTrack");
         return new PermissionCheckedAnimationTrack(facade, delegate.addGroupTrack(name));
+    }
+
+    @Override
+    public AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
+        facade.requireModelWrite("model.animationScene.addTrack");
+        return new PermissionCheckedAnimationTrack(facade, delegate.addTrack(kind, name));
     }
 
     @Override

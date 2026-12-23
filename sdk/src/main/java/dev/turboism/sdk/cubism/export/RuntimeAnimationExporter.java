@@ -96,11 +96,13 @@ public final class RuntimeAnimationExporter {
         final int startFrame = scene.startFrame();
         final double duration = Math.max(0.0, scene.durationFrames() / fps);
         final boolean restrictBeziers = settings.areBeziersRestricted();
-        final List<AnimationAttribute> attributes = collectAttributes(scene.tracks());
+        final List<ExportableAttribute> attributes = collectAttributes(scene.tracks());
         final List<Map<String, Object>> curves = new ArrayList<>();
         int totalSegments = 0;
         int totalPoints = 0;
-        for (AnimationAttribute attribute : attributes) {
+        for (ExportableAttribute entry : attributes) {
+            final AnimationAttribute attribute = entry.attribute();
+            final int trackStartFrame = entry.trackStartFrame();
             if (attribute.kind() != AnimationAttributeKind.FLOAT
                     && attribute.kind() != AnimationAttributeKind.INTEGER) {
                 continue;
@@ -114,26 +116,30 @@ public final class RuntimeAnimationExporter {
             }
             final List<Object> segments = new ArrayList<>();
             final AnimationKeyframe first = keys.get(0);
-            segments.add(frameToTime(first.frame(), startFrame, fps));
+            segments.add(frameToTime(first.frame() + trackStartFrame, startFrame, fps));
             segments.add(first.value().orElseThrow());
             totalPoints++;
             for (int i = 0; i < keys.size() - 1; i++) {
                 final AnimationKeyframe current = keys.get(i);
                 final AnimationKeyframe next = keys.get(i + 1);
-                final double t0 = frameToTime(current.frame(), startFrame, fps);
+                final double t0 = frameToTime(current.frame() + trackStartFrame, startFrame, fps);
                 final double v0 = current.value().orElseThrow();
-                final double t1 = frameToTime(next.frame(), startFrame, fps);
+                final double t1 = frameToTime(next.frame() + trackStartFrame, startFrame, fps);
                 final double v1 = next.value().orElseThrow();
                 final AnimationCurveType curveType = current.curveType().orElse(scene.defaultCurveType());
                 switch (curveType) {
                     case BEZIER, SMOOTH -> {
                         final AnimationBezierHandle out = current.outHandle().orElse(null);
                         final AnimationBezierHandle in = next.inHandle().orElse(null);
-                        double c1t = out != null ? frameToTime(out.frame(), startFrame, fps) : t0 + (t1 - t0) / 3.0;
+                        double c1t = out != null
+                                ? frameToTime(out.frame() + trackStartFrame, startFrame, fps)
+                                : t0 + (t1 - t0) / 3.0;
                         final double c1v = out != null
                                 ? out.value()
                                 : (curveType == AnimationCurveType.SMOOTH ? v0 : v0 + (v1 - v0) / 3.0);
-                        double c2t = in != null ? frameToTime(in.frame(), startFrame, fps) : t0 + 2.0 * (t1 - t0) / 3.0;
+                        double c2t = in != null
+                                ? frameToTime(in.frame() + trackStartFrame, startFrame, fps)
+                                : t0 + 2.0 * (t1 - t0) / 3.0;
                         final double c2v = in != null
                                 ? in.value()
                                 : (curveType == AnimationCurveType.SMOOTH ? v1 : v0 + 2.0 * (v1 - v0) / 3.0);
@@ -270,7 +276,8 @@ public final class RuntimeAnimationExporter {
             final AnimationCurveType defaultCurveType = scene.defaultCurveType();
             final boolean restrictBeziers = settings.areBeziersRestricted();
             final Set<String> seen = new LinkedHashSet<>();
-            for (AnimationAttribute attribute : collectAttributes(scene.tracks())) {
+            for (ExportableAttribute entry : collectAttributes(scene.tracks())) {
+                final AnimationAttribute attribute = entry.attribute();
                 if (attribute.parameterId().isEmpty()) {
                     continue;
                 }
@@ -285,7 +292,8 @@ public final class RuntimeAnimationExporter {
                 if (keys.isEmpty()) {
                     continue;
                 }
-                final double value = evaluateCurve(keys, sampleFrame, defaultCurveType, restrictBeziers);
+                final double value =
+                        evaluateCurve(keys, sampleFrame - entry.trackStartFrame(), defaultCurveType, restrictBeziers);
                 final Map<String, Object> item = new LinkedHashMap<>();
                 item.put("Id", paramId);
                 item.put("Value", value);
@@ -346,8 +354,8 @@ public final class RuntimeAnimationExporter {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
         final Set<String> parameterIds = new LinkedHashSet<>();
-        for (AnimationAttribute attribute : collectAttributes(scene.tracks())) {
-            attribute.parameterId().ifPresent(id -> parameterIds.add(id.value()));
+        for (ExportableAttribute entry : collectAttributes(scene.tracks())) {
+            entry.attribute().parameterId().ifPresent(id -> parameterIds.add(id.value()));
         }
         final List<String> ids = List.copyOf(parameterIds);
         final List<Double> fadeIns = new ArrayList<>(ids.size());
@@ -604,16 +612,26 @@ public final class RuntimeAnimationExporter {
         }
     }
 
-    private static List<AnimationAttribute> collectAttributes(final List<AnimationTrack> tracks) {
-        final List<AnimationAttribute> out = new ArrayList<>();
+    private record ExportableAttribute(AnimationAttribute attribute, int trackStartFrame) {}
+
+    private static List<ExportableAttribute> collectAttributes(final List<AnimationTrack> tracks) {
+        final List<ExportableAttribute> out = new ArrayList<>();
         for (AnimationTrack track : tracks) {
             collectTrackAttributes(track, out);
         }
         return out;
     }
 
-    private static void collectTrackAttributes(final AnimationTrack track, final List<AnimationAttribute> out) {
-        out.addAll(track.attributes());
+    private static void collectTrackAttributes(final AnimationTrack track, final List<ExportableAttribute> out) {
+        if (!track.visible() || track.muted()) {
+            return;
+        }
+        final int trackStartFrame = track.startFrame();
+        for (AnimationAttribute attribute : track.attributes()) {
+            if (attribute.active()) {
+                out.add(new ExportableAttribute(attribute, trackStartFrame));
+            }
+        }
         for (AnimationTrack child : track.children()) {
             collectTrackAttributes(child, out);
         }
@@ -630,7 +648,13 @@ public final class RuntimeAnimationExporter {
 
     private static void collectTrackUserDataEvents(
             final AnimationTrack track, final List<Map.Entry<Integer, String>> out) {
-        out.addAll(track.userDataEvents().entrySet());
+        if (!track.visible() || track.muted()) {
+            return;
+        }
+        final int trackStartFrame = track.startFrame();
+        for (Map.Entry<Integer, String> entry : track.userDataEvents().entrySet()) {
+            out.add(Map.entry(entry.getKey() + trackStartFrame, entry.getValue()));
+        }
         for (AnimationTrack child : track.children()) {
             collectTrackUserDataEvents(child, out);
         }

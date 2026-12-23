@@ -653,7 +653,7 @@ final class VerifiedTypedEditorCommandOperations {
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
-    private static final java.util.Set<String> SUPPORTED_OPEN_SUFFIXES = java.util.Set.of(".cmo3", ".psd");
+    private static final java.util.Set<String> SUPPORTED_OPEN_SUFFIXES = java.util.Set.of(".cmo3", ".psd", ".can3");
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {
         // The record, not a version literal, decides admission: a host whose verified plan does

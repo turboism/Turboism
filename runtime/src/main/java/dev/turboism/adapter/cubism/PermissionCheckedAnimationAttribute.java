@@ -78,6 +78,18 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     }
 
     @Override
+    public void setActive(final boolean active) {
+        facade.requireModelWrite("model.animationAttribute.setActive");
+        delegate.setActive(active);
+    }
+
+    @Override
+    public void setEditable(final boolean editable) {
+        facade.requireModelWrite("model.animationAttribute.setEditable");
+        delegate.setEditable(editable);
+    }
+
+    @Override
     public List<AnimationKeyframe> keyframes() {
         facade.requireModelRead("model.animationAttribute.keyframes");
         return delegate.keyframes();

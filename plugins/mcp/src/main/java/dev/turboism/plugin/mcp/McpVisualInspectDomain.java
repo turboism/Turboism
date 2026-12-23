@@ -82,21 +82,21 @@ final class McpVisualInspectDomain {
                         McpVersionSupport.OperationSupport.available(
                                 "art_mesh",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "Read-only ArtMesh texture or deformed-pose software rasterization via Drawable.texturePixels."),
                         McpVersionSupport.OperationSupport.available(
                                 "texture_atlas",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "Read-only texture atlas image projection from admitted drawable texture rasters."),
                         McpVersionSupport.OperationSupport.available(
                                 "deformer",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "Read-only current-keyframe software composite of all ArtMeshes under a Deformer subtree.")));

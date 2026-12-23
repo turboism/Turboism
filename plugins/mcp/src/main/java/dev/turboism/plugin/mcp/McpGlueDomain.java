@@ -65,7 +65,7 @@ final class McpGlueDomain {
 
     private static McpVersionSupport readVersionSupport() {
         return McpVersionSupport.exact(
-                GLUE_CAPABILITY_ID,
+                "cubism.editor-model.objects.read",
                 SUPPORTED_VERSIONS,
                 List.of(
                         McpVersionSupport.OperationSupport.available(

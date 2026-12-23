@@ -37,7 +37,7 @@ final class McpContinuityDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "stored_keyform_slope_diagnostics",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Ordinary native stored metadata only; secant slope proxy, not native interpolation or visual acceptance."))),

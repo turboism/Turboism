@@ -57,13 +57,13 @@ final class McpParameterInterpolationDomain {
                         McpExecutionAffinity.UI_THREAD,
                         true,
                         McpVersionSupport.exact(
-                                "cubism.editor-model.art-mesh.parameter-interpolation.write",
+                                "cubism.editor-model.art-mesh.parameter-interpolation.read",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "parameter_interpolation_read",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Reads native extended interpolation settings on bound ordinary parameters across ArtMeshes, WarpDeformers, and RotationDeformers."))),
