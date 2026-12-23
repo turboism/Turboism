@@ -176,7 +176,7 @@ def build_candidate(
     version = framework_version(repo_root)
     source = git_source(repo_root, require_tag=require_tag)
     assert_version_binding(source, version)
-    changelog = changelog_entry(repo_root, version)
+    changelog = changelog_entry(repo_root, version) if (dist is not None or require_tag) else None
     if require_tag and dist is None:
         raise ReleaseError("--require-tag also requires a verified --dist payload")
     framework: dict[str, Any] = {

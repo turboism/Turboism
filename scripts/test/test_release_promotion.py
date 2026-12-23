@@ -247,6 +247,44 @@ class PromotionTest(unittest.TestCase):
             self.promote()
         self.assertEqual(self.gh.writes, [])
 
+    def test_verify_bundle_rejects_null_or_missing_framework_changelog(self):
+        self.candidate['framework']['changelog'] = None
+        self.save_candidate()
+        with self.assertRaisesRegex(p.ReleaseError, 'candidate changelog binding mismatch'):
+            p.verify_bundle(self.source, self.bundle, self.run, self.sha)
+
+        changelog = self.source / 'docs' / 'en' / 'CHANGELOG.md'
+        changelog.write_text('## [1.2.2] - 2026-09-01\n\nOlder notes\n', encoding='utf-8')
+        self.git('add', str(changelog))
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'remove 1.2.3 notes')
+        new_sha = self.git('rev-parse', 'HEAD')
+        self.candidate['source']['revision'] = new_sha
+        self.candidate['framework']['changelog'] = {
+            'date': '2026-09-06',
+            'sha256': hashlib.sha256(b'Test notes\n').hexdigest(),
+        }
+        self.save_candidate()
+        with self.assertRaisesRegex(p.ReleaseError, 'candidate changelog section must be unique'):
+            p.verify_bundle(self.source, self.bundle, {**self.run, 'head_sha': new_sha}, new_sha)
+
+    def test_plugin_workflow_accepts_null_framework_changelog(self):
+        plugin_run = {
+            **self.run,
+            'name': 'Plugin release candidate',
+            'path': p.PLUGIN_WORKFLOW,
+            'event': 'push',
+            'head_branch': 'main',
+        }
+        self.gh = FakeGitHub(plugin_run)
+        self.candidate['source']['tag'] = None
+        self.candidate['framework']['eligible'] = False
+        self.candidate['framework']['changelog'] = None
+        self.save_candidate()
+        result = p.promote(self.gh, self.source, self.bundle, '123', self.sha, 2,
+                           'publish-github-only:' + self.sha)
+        self.assertEqual(result, 'plugins')
+        self.assertEqual(self.gh.writes, [])
+
     def test_missing_duplicate_and_symlinked_payload_rejected(self):
         file = self.bundle / 'candidate.json'
         original = file.read_bytes()
