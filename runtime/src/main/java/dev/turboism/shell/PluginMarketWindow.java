@@ -26,6 +26,7 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Window;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -38,6 +39,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -93,6 +96,8 @@ final class PluginMarketWindow {
     private final PluginLocalization i18n;
     private final PluginMarketService marketService;
     private final Locale currentLocale;
+    private final Predicate<String> hasPluginSettings;
+    private final BiConsumer<Window, String> openPluginSettings;
     private JDialog dialog;
     private MarketTableModel tableModel;
     private JTable table;
@@ -134,10 +139,22 @@ final class PluginMarketWindow {
             final PluginMarketService marketService,
             final CorePluginManagement plugins,
             final Locale currentLocale) {
+        this(i18n, marketService, plugins, currentLocale, pluginId -> false, (owner, pluginId) -> {});
+    }
+
+    PluginMarketWindow(
+            final PluginLocalization i18n,
+            final PluginMarketService marketService,
+            final CorePluginManagement plugins,
+            final Locale currentLocale,
+            final Predicate<String> hasPluginSettings,
+            final BiConsumer<Window, String> openPluginSettings) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.marketService = Objects.requireNonNull(marketService, "marketService");
         Objects.requireNonNull(plugins, "plugins");
         this.currentLocale = currentLocale != null ? currentLocale : Locale.getDefault();
+        this.hasPluginSettings = hasPluginSettings != null ? hasPluginSettings : pluginId -> false;
+        this.openPluginSettings = openPluginSettings != null ? openPluginSettings : (owner, pluginId) -> {};
     }
 
     void show() {
@@ -713,14 +730,14 @@ final class PluginMarketWindow {
                 BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
                 BorderFactory.createEmptyBorder(12, 14, 12, 14)));
 
-        final JPanel titleAndActions = new JPanel(new BorderLayout(8, 0));
-        titleAndActions.setOpaque(false);
+        final JPanel titleRow = new JPanel(new BorderLayout(8, 0));
+        titleRow.setOpaque(false);
 
         final JLabel nameLabel = new JLabel(loc.name());
         nameLabel.setFont(nameLabel.getFont().deriveFont(Font.BOLD, 17f));
-        titleAndActions.add(nameLabel, BorderLayout.WEST);
+        titleRow.add(nameLabel, BorderLayout.CENTER);
 
-        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, DETAIL_ACTIONS_HGAP, 0));
+        final JPanel actions = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_ACTIONS_HGAP, DETAIL_META_VGAP));
         actions.setOpaque(false);
 
         final JButton installOrUpdateBtn = new JButton();
@@ -790,11 +807,18 @@ final class PluginMarketWindow {
             actions.add(installOrUpdateBtn);
         }
         if (isInstalled) {
+            if (hasPluginSettings.test(plugin.id())) {
+                final JButton settingsBtn = new JButton(i18n.text("market.action.settings"));
+                settingsBtn.setName("market.action.settings");
+                settingsBtn.setEnabled(activeOperations.isEmpty());
+                settingsBtn.addActionListener(e -> openPluginSettings.accept(dialog, plugin.id()));
+                actions.add(settingsBtn);
+            }
             actions.add(toggleBtn);
             actions.add(uninstallBtn);
         }
-        actions.add(likeBtn);
-        titleAndActions.add(actions, BorderLayout.EAST);
+        titleRow.add(likeBtn, BorderLayout.EAST);
+        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
 
         // Semantic Pills Row
         final JPanel metaRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, DETAIL_META_VGAP));
@@ -828,10 +852,14 @@ final class PluginMarketWindow {
         summaryLabel.setForeground(ShellThemeTokens.mutedForeground(dark));
         summaryLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 2, 2));
 
-        for (final JComponent part : new JComponent[] {titleAndActions, metaRow, summaryLabel}) {
+        for (final JComponent part : new JComponent[] {titleRow, actions, metaRow, summaryLabel}) {
             part.setAlignmentX(Component.LEFT_ALIGNMENT);
         }
-        headerCard.add(titleAndActions);
+        headerCard.add(titleRow);
+        if (actions.getComponentCount() > 0) {
+            headerCard.add(Box.createVerticalStrut(6));
+            headerCard.add(actions);
+        }
         headerCard.add(Box.createVerticalStrut(6));
         headerCard.add(metaRow);
         headerCard.add(summaryLabel);
