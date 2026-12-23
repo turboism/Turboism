@@ -67,7 +67,8 @@ final class McpSdkCoverageGuardTest {
             dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService.class,
             dev.turboism.sdk.cubism.model.ParameterGroup.class,
             dev.turboism.sdk.cubism.model.ParameterGroups.class,
-            dev.turboism.sdk.cubism.model.Drawables.class);
+            dev.turboism.sdk.cubism.model.Drawables.class,
+            dev.turboism.sdk.cubism.model.AutoYure.class);
 
     @Test
     void ledgerClassifiesEveryTrackedPublicSdkMethodExactlyOnce() throws Exception {
@@ -123,14 +124,20 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertFalse(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                assertEquals("turboism.textures.write", row.get("endpoint"));
-                assertTrue(Set.of(
-                                "add_model_image_group",
-                                "remove_model_image",
-                                "add_texture_atlas",
-                                "remove_texture_atlas",
-                                "remove_raw_image")
-                        .contains(row.get("operation")));
+                assertTrue(Set.of("turboism.textures.write", McpAutoYureDomain.APPLY)
+                        .contains(row.get("endpoint")));
+                if ("turboism.textures.write".equals(row.get("endpoint"))) {
+                    assertTrue(Set.of(
+                                    "add_model_image_group",
+                                    "remove_model_image",
+                                    "add_texture_atlas",
+                                    "remove_texture_atlas",
+                                    "remove_raw_image")
+                            .contains(row.get("operation")));
+                } else {
+                    assertTrue(Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING)
+                            .contains(row.get("operation")));
+                }
             }
             if ("MCP_TRANSACTION_CONTROL".equals(classification)) {
                 assertEquals("TRANSACTION_CONTROL", effect);

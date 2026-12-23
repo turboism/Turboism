@@ -129,7 +129,8 @@
    "nameEn": "Auto sway (Yure) generation",
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/",
    "relatedCapabilities": [
-    "cubism.editor-model.auto-yure.read"
+    "cubism.editor-model.auto-yure.read",
+    "cubism.editor-model.auto-yure.write"
    ],
    "relatedCommands": [
     "EditorParameterizedCommand.CREATE_YURE"
