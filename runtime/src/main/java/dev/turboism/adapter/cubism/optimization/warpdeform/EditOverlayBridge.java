@@ -242,6 +242,15 @@ public final class EditOverlayBridge implements AutoCloseable {
         this.publishedSlots = buildSlotMap();
     }
 
+    EditOverlayBridge(final EditOverlayElisionCoordinator overlayCoordinator) throws ReflectiveOperationException {
+        this.hostLoader = null;
+        this.dh = null;
+        this.overlayOps = null;
+        this.editOverlayCoordinator = overlayCoordinator;
+        refreshPreferenceEnabled();
+        this.publishedSlots = buildSlotMap();
+    }
+
     /** Atomically publishes overlay callback slots into {@link System#getProperties()}. */
     public synchronized void install() {
         if (active.get()) {
