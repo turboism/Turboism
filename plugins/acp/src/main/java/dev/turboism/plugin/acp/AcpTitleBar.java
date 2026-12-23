@@ -261,7 +261,11 @@ final class AcpTitleBar extends JPanel {
 
         @Override
         public void mouseReleased(final MouseEvent event) {
+            final boolean dragged = offset != null;
             offset = null;
+            if (dragged && frame instanceof JFrame owner && !maximized(owner)) {
+                owner.setMaximizedBounds(AcpWindowBounds.workArea(owner.getGraphicsConfiguration()));
+            }
         }
     }
 

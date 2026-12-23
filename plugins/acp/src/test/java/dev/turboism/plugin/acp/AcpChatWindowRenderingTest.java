@@ -61,9 +61,12 @@ final class AcpChatWindowRenderingTest {
                 final java.awt.Rectangle workArea = AcpWindowBounds.workArea(frame.getGraphicsConfiguration());
                 AcpTitleBar.toggle(frame);
                 assertEquals(workArea, frame.getMaximizedBounds());
-                assertTrue((frame.getExtendedState() & java.awt.Frame.MAXIMIZED_BOTH) == java.awt.Frame.MAXIMIZED_BOTH);
-                AcpTitleBar.toggle(frame);
-                assertEquals(java.awt.Frame.NORMAL, frame.getExtendedState());
+                if (java.awt.Toolkit.getDefaultToolkit().isFrameStateSupported(java.awt.Frame.MAXIMIZED_BOTH)) {
+                    assertTrue((frame.getExtendedState() & java.awt.Frame.MAXIMIZED_BOTH)
+                            == java.awt.Frame.MAXIMIZED_BOTH);
+                    AcpTitleBar.toggle(frame);
+                    assertEquals(java.awt.Frame.NORMAL, frame.getExtendedState());
+                }
             } finally {
                 window.dispose();
             }
