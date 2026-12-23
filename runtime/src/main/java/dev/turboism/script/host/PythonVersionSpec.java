@@ -102,6 +102,9 @@ public final class PythonVersionSpec {
 
     /**
      * Returns {@code true} if the parsed version satisfies every clause in this specifier set.
+     *
+     * @param candidate parsed PEP 440 interpreter version
+     * @return {@code true} when all clauses match
      */
     public boolean matches(final Pep440Version candidate) {
         Objects.requireNonNull(candidate, "candidate");
@@ -355,18 +358,38 @@ public final class PythonVersionSpec {
             this.local = local;
         }
 
+        /**
+         * Returns the raw version string as parsed.
+         *
+         * @return raw version token
+         */
         public String raw() {
             return raw;
         }
 
+        /**
+         * Returns the PEP 440 version epoch (defaults to {@code 0}).
+         *
+         * @return non-negative epoch number
+         */
         public int epoch() {
             return epoch;
         }
 
+        /**
+         * Returns a defensive copy of the numeric release segments.
+         *
+         * @return release segment array (for example, {@code [3, 12, 7]})
+         */
         public int[] release() {
             return release.clone();
         }
 
+        /**
+         * Returns the normalized local version label, or {@code null} if absent.
+         *
+         * @return lowercase local version label, or {@code null}
+         */
         public String local() {
             return local;
         }
@@ -374,6 +397,9 @@ public final class PythonVersionSpec {
         /**
          * Compares the public version components according to PEP 440 ordering (ignoring local
          * version labels).
+         *
+         * @param other version to compare against
+         * @return negative, zero, or positive integer per {@link Comparable#compareTo}
          */
         public int comparePublicTo(final Pep440Version other) {
             int cmp = Integer.compare(this.epoch, other.epoch);
