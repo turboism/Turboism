@@ -253,6 +253,113 @@ final class SaveOptimizationParityTest {
     }
 
     @Test
+    void bufferedRandomAccessWriterTracksNonZeroInitialOffsetAndExternalHandleMutations(@TempDir final Path tempDir)
+            throws IOException {
+        final Path bufferedFile = tempDir.resolve("buffered-desync.dat");
+        final Path stockFile = tempDir.resolve("stock-desync.dat");
+        final byte[] prefix = new byte[48];
+        for (int i = 0; i < prefix.length; i++) {
+            prefix[i] = (byte) (0x20 + i);
+        }
+        Files.write(bufferedFile, prefix);
+        Files.write(stockFile, prefix);
+
+        final byte[] smallChunk = new byte[] {11, 22, 33, 44, 55};
+        final byte[] largeUnmasked = new byte[262_144 + 19];
+        new Random(0x2468ACE0L).nextBytes(largeUnmasked);
+        final int key = 0x5A;
+
+        try (RandomAccessFile bufferedRaf = new RandomAccessFile(bufferedFile.toFile(), "rw");
+                RandomAccessFile stockRaf = new RandomAccessFile(stockFile.toFile(), "rw")) {
+            // Start both handles at a non-zero initial offset.
+            bufferedRaf.seek(16L);
+            stockRaf.seek(16L);
+
+            final BufferedRandomAccessWriter writer = new BufferedRandomAccessWriter(bufferedRaf);
+            assertEquals(16L, writer.getFilePointer());
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            writer.writeInt(0x11223344, key);
+            stockRaf.writeInt(0x11223344 ^ key);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Expose raw handle, mutate externally via seek + write, and verify getFilePointer and zero-length no-ops.
+            final long preMutationOffset = writer.getFilePointer();
+            final RandomAccessFile raw1 = writer.flushAndGetFile();
+            assertSame(bufferedRaf, raw1);
+            raw1.seek(4L);
+            stockRaf.seek(4L);
+            raw1.write(new byte[] {(byte) 0xAA, (byte) 0xBB, (byte) 0xCC});
+            stockRaf.write(new byte[] {(byte) 0xAA, (byte) 0xBB, (byte) 0xCC});
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Zero-length writes while desynced must remain safe no-ops and preserve desync tracking.
+            writer.writeZeros(0);
+            writer.writeBytes(smallChunk, 0, 0, key, false);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Repeated flushAndGetFile() calls must keep desync tracking intact without corrupting offset.
+            final RandomAccessFile raw2 = writer.flushAndGetFile();
+            assertSame(bufferedRaf, raw2);
+            raw2.seek(32L);
+            stockRaf.seek(32L);
+            raw2.writeByte(0x7F);
+            stockRaf.writeByte(0x7F);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Seeking back to the pre-mutation offset must not be skipped due to stale bufferStartOffset.
+            writer.seek(preMutationOffset);
+            stockRaf.seek(preMutationOffset);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+            writer.writeShort((short) 0x5566, key);
+            stockRaf.writeShort((short) (0x5566 ^ key));
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Resync via buffered writeZeros after external seek.
+            final RandomAccessFile raw3 = writer.flushAndGetFile();
+            raw3.seek(40L);
+            stockRaf.seek(40L);
+            writer.writeZeros(4);
+            stockRaf.write(new byte[4]);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Resync via buffered writeByte (ensureSpace) after external write.
+            final RandomAccessFile raw4 = writer.flushAndGetFile();
+            raw4.seek(48L);
+            stockRaf.seek(48L);
+            raw4.writeByte(0x19);
+            stockRaf.writeByte(0x19);
+            writer.writeByte((byte) 0x2A, key);
+            stockRaf.writeByte((byte) (0x2A ^ key));
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Resync via large unmasked writeBytes after external seek.
+            final RandomAccessFile raw5 = writer.flushAndGetFile();
+            raw5.seek(64L);
+            stockRaf.seek(64L);
+            writer.writeBytes(largeUnmasked, 0, largeUnmasked.length, 0, false);
+            stockRaf.write(largeUnmasked);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            // Resync via masked writeBytes after external seek.
+            final RandomAccessFile raw6 = writer.flushAndGetFile();
+            raw6.seek(12L);
+            stockRaf.seek(12L);
+            writer.writeBytes(smallChunk, 0, smallChunk.length, key, false);
+            final byte[] maskedSmall = smallChunk.clone();
+            for (int i = 0; i < maskedSmall.length; i++) {
+                maskedSmall[i] = (byte) (maskedSmall[i] ^ key);
+            }
+            stockRaf.write(maskedSmall);
+            assertEquals(stockRaf.getFilePointer(), writer.getFilePointer());
+
+            writer.close();
+        }
+
+        assertArrayEquals(Files.readAllBytes(stockFile), Files.readAllBytes(bufferedFile));
+    }
+
+    @Test
     void losslessPngEncoderMatchesImageIoAcrossSupportedBufferedImageTypes(@TempDir final Path tempDir)
             throws IOException {
         final Random rng = new Random(0x98765432L);
