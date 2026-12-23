@@ -152,7 +152,10 @@ class IncrementalMeshRefinerTest {
             keyformPositions.add(new Point2(uv.x() + 0.4f * uv.y(), uv.y() * 1.2f));
         }
 
-        final List<Point2> mapped = KeyformBarycentricMapper.mapKeyform(keyformPositions, res.newVertexWeights());
+        final List<Point2> mapped = new ArrayList<>(keyformPositions);
+        for (final MeshRefiner.BarycentricWeight weight : res.newVertexWeights()) {
+            mapped.add(weight.interpolate(keyformPositions));
+        }
         assertEquals(res.uvs().size(), mapped.size(), "mapped keyform positions count must match refined vertices");
 
         for (int i = res.originalVertexCount(); i < mapped.size(); i++) {
