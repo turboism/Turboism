@@ -34,6 +34,7 @@ Usage: check_code_quality.py [repo-root] [--rules RULE[,RULE...]] [--report]
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -186,6 +187,22 @@ ALL_RULES = (
     "edt-dispatch",
     "controlchars",
     "startup-dialogs",
+    "no-timers",
+)
+
+# Production code must be event-driven rather than timer- or polling-loop-driven, because
+# periodic timers and sleep loops can cause time-complexity blowups on large Cubism projects.
+# Any narrow unavoidable exception (animations, single-shot UI debounce, or OS/host boundaries)
+# must be explicitly documented in TIMER_GUARDRAIL_ALLOWLIST_PATH; stale entries fail closed.
+TIMER_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/timer-guardrail-allowlist.json"
+FORBIDDEN_TIMER_PATTERN = re.compile(
+    r"\bjavax\.swing\.Timer\b"
+    r"|\bjava\.util\.Timer\b"
+    r"|\bnew\s+(?:javax\.swing\.|java\.util\.)?Timer\s*\("
+    r"|\.scheduleAtFixedRate\s*\("
+    r"|\.scheduleWithFixedDelay\s*\("
+    r"|\bThread\.sleep\s*\("
+    r"|\bTimeUnit\.[A-Z_]+\.sleep\s*\("
 )
 
 # License/startup/version-warning answering has exactly one audited implementation,
@@ -547,6 +564,76 @@ def check_controlchars(root: Path) -> list[str]:
     return failures
 
 
+def _load_timer_allowlist(root: Path) -> dict[str, dict[str, str]]:
+    allowlist_file = root / TIMER_GUARDRAIL_ALLOWLIST_PATH
+    if not allowlist_file.exists():
+        return {}
+    try:
+        payload = json.loads(allowlist_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise QualityToolError(
+            f"failed to parse {TIMER_GUARDRAIL_ALLOWLIST_PATH}: {error}"
+        ) from error
+    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), dict):
+        raise QualityToolError(
+            f"{TIMER_GUARDRAIL_ALLOWLIST_PATH} must contain an 'entries' object"
+        )
+    entries: dict[str, dict[str, str]] = {}
+    for rel_path, meta in payload["entries"].items():
+        if (
+            not isinstance(rel_path, str)
+            or not rel_path
+            or not isinstance(meta, dict)
+            or not isinstance(meta.get("category"), str)
+            or not meta["category"].strip()
+            or not isinstance(meta.get("rationale"), str)
+            or not meta["rationale"].strip()
+        ):
+            raise QualityToolError(
+                f"invalid allowlist entry in {TIMER_GUARDRAIL_ALLOWLIST_PATH}: {rel_path!r}"
+            )
+        entries[rel_path] = meta
+    return entries
+
+
+def check_no_timers(root: Path) -> list[str]:
+    allowlist = _load_timer_allowlist(root)
+    candidates: list[Path] = []
+    for relative in PRODUCTION_ROOTS:
+        candidates.extend(java_sources(root, relative))
+    plugin_root = root / PLUGIN_ROOT
+    if plugin_root.is_dir():
+        for plugin_dir in sorted(plugin_root.iterdir()):
+            src_main = plugin_dir / "src" / "main" / "java"
+            if src_main.is_dir():
+                candidates.extend(sorted(src_main.rglob("*.java")))
+
+    matched_allowlisted: set[str] = set()
+    failures: list[str] = []
+    for source in sorted(set(candidates)):
+        relative_path = source.relative_to(root).as_posix()
+        stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
+        match = FORBIDDEN_TIMER_PATTERN.search(stripped)
+        if not match:
+            continue
+        if relative_path in allowlist:
+            matched_allowlisted.add(relative_path)
+            continue
+        line = stripped.count("\n", 0, match.start()) + 1
+        token = match.group().strip()
+        failures.append(
+            f"timer or polling-loop primitive ({token}) in production source "
+            f"(use event-driven hooks/listeners instead): {relative_path}:{line}"
+        )
+
+    for rel_path in sorted(set(allowlist) - matched_allowlisted):
+        failures.append(
+            f"stale timer-guardrail allowlist entry (remove from "
+            f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
+    return sorted(failures)
+
+
 CHECKS = {
     "javadoc": check_javadoc,
     "javadoc-constructors": check_javadoc_constructors,
@@ -558,6 +645,7 @@ CHECKS = {
     "edt-dispatch": check_edt_dispatch,
     "controlchars": check_controlchars,
     "startup-dialogs": check_startup_dialogs,
+    "no-timers": check_no_timers,
 }
 
 

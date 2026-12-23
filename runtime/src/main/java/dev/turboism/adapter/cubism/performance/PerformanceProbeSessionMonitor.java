@@ -1,38 +1,42 @@
 package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.runtime.exec.RuntimeThreads;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.management.ListenerNotFoundException;
+import javax.management.NotificationEmitter;
+import javax.management.NotificationListener;
 
 /**
- * Background session monitor for {@code runtime-peak-memory} and in-flight workflow peak memory.
+ * Event-driven session monitor for {@code runtime-peak-memory} and in-flight workflow peak memory.
  *
- * <p>Only starts its daemon scheduler and uncaught-exception observer when explicitly started for
- * an active capture window, ensuring zero overhead when the performance probe is disabled. Closing
- * the monitor stops the scheduler and restores the previous default uncaught exception handler.</p>
+ * <p>Only attaches JVM GC notifications, workflow lifecycle callbacks, and the uncaught-exception
+ * observer when explicitly started for an active capture window, ensuring zero background timer
+ * overhead. Samples are captured on session start, GC completion notifications, core workflow
+ * enter/exit transitions, and on-demand when {@link #snapshot()} is read. Closing the monitor
+ * detaches all listeners and restores the previous default uncaught exception handler.</p>
  */
 public final class PerformanceProbeSessionMonitor implements AutoCloseable {
 
-    /** Default periodic sampling interval for memory and EDT liveness checks. */
+    /** Retained default interval constant for API compatibility with callers. */
     public static final Duration DEFAULT_SAMPLE_INTERVAL = Duration.ofMillis(250L);
 
     private final ProcessMemorySampler memorySampler;
     private final PerformanceProbeMemoryTracker memoryTracker;
     private final PerformanceProbeRecorder recorder;
-    private final Duration sampleInterval;
     private final AtomicBoolean running = new AtomicBoolean();
-    private ScheduledExecutorService scheduler;
-    private ScheduledFuture<?> task;
+    private final List<GcListenerBinding> gcListeners = new ArrayList<>();
+    private AutoCloseable workflowSubscription;
     private Thread.UncaughtExceptionHandler previousUncaughtHandler;
     private Thread.UncaughtExceptionHandler installedUncaughtHandler;
 
     /**
-     * Creates a session monitor sharing the recorder's memory sampler with a 250 ms sampling cadence.
+     * Creates a session monitor sharing the recorder's memory sampler.
      *
      * @param recorder active performance probe recorder
      */
@@ -45,12 +49,12 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
     }
 
     /**
-     * Creates a session monitor with explicit collaborators and sampling cadence.
+     * Creates a session monitor with explicit collaborators.
      *
      * @param memorySampler  point-in-time memory sampler
      * @param memoryTracker  session memory, OOM, and EDT freeze aggregator
-     * @param recorder       performance probe recorder notified of periodic memory samples
-     * @param sampleInterval positive sampling period
+     * @param recorder       performance probe recorder notified of memory samples
+     * @param sampleInterval positive interval retained for constructor contract compatibility
      */
     public PerformanceProbeSessionMonitor(
             final ProcessMemorySampler memorySampler,
@@ -60,14 +64,14 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
         this.memorySampler = Objects.requireNonNull(memorySampler, "memorySampler");
         this.memoryTracker = Objects.requireNonNull(memoryTracker, "memoryTracker");
         this.recorder = Objects.requireNonNull(recorder, "recorder");
-        this.sampleInterval = Objects.requireNonNull(sampleInterval, "sampleInterval");
+        Objects.requireNonNull(sampleInterval, "sampleInterval");
         if (sampleInterval.isZero() || sampleInterval.isNegative()) {
             throw new IllegalArgumentException("sampleInterval must be positive");
         }
     }
 
     /**
-     * Starts periodic memory/EDT sampling and installs the delegating OOM observer. Idempotent.
+     * Starts event-driven memory/EDT monitoring and installs the delegating OOM observer. Idempotent.
      */
     public synchronized void start() {
         if (!running.compareAndSet(false, true)) {
@@ -77,14 +81,12 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
         installOomHandler();
         // Take an immediate initial sample so even short sessions have at least one reading.
         sampleOnce();
-        scheduler =
-                RuntimeThreads.serialTimer(RuntimeThreads.daemonThreadsWithFixedName("turboism-probe-memory-monitor"));
-        final long periodMillis = Math.max(1L, sampleInterval.toMillis());
-        task = scheduler.scheduleAtFixedRate(this::sampleOnce, periodMillis, periodMillis, TimeUnit.MILLISECONDS);
+        installGcListeners();
+        workflowSubscription = recorder.addWorkflowActivityListener(this::sampleOnce);
     }
 
     /**
-     * Executes a single memory + EDT poll cycle, updating both the session tracker and any
+     * Executes a single memory + EDT sample cycle, updating both the session tracker and any
      * in-flight core workflow peak memory observers.
      */
     void sampleOnce() {
@@ -107,12 +109,15 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
     }
 
     /**
-     * Captures the latest {@code runtime-peak-memory} snapshot, merging any OOM count recorded
-     * directly on the {@link PerformanceProbeRecorder}.
+     * Captures the latest {@code runtime-peak-memory} snapshot, refreshing on demand while running
+     * and merging any OOM count recorded directly on the {@link PerformanceProbeRecorder}.
      *
      * @return immutable {@link PerformanceProbeMemoryTracker.RuntimeMemorySnapshot}
      */
     public PerformanceProbeMemoryTracker.RuntimeMemorySnapshot snapshot() {
+        if (running.get()) {
+            sampleOnce();
+        }
         final PerformanceProbeMemoryTracker.RuntimeMemorySnapshot base = memoryTracker.snapshot();
         final long combinedOom = Math.max(base.oomCount(), recorder.oomCount());
         if (combinedOom == base.oomCount()) {
@@ -132,22 +137,45 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
     }
 
     /**
-     * Stops periodic sampling and restores the original default uncaught exception handler.
+     * Stops event-driven monitoring and restores the original default uncaught exception handler.
      */
     @Override
     public synchronized void close() {
         if (!running.compareAndSet(true, false)) {
             return;
         }
-        if (task != null) {
-            task.cancel(false);
-            task = null;
+        if (workflowSubscription != null) {
+            try {
+                workflowSubscription.close();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            } finally {
+                workflowSubscription = null;
+            }
         }
-        if (scheduler != null) {
-            scheduler.shutdownNow();
-            scheduler = null;
-        }
+        removeGcListeners();
         restoreOomHandler();
+    }
+
+    private void installGcListeners() {
+        final NotificationListener listener = (notification, handback) -> sampleOnce();
+        for (final GarbageCollectorMXBean bean : ManagementFactory.getGarbageCollectorMXBeans()) {
+            if (bean instanceof NotificationEmitter emitter) {
+                emitter.addNotificationListener(listener, null, null);
+                gcListeners.add(new GcListenerBinding(emitter, listener));
+            }
+        }
+    }
+
+    private void removeGcListeners() {
+        for (final GcListenerBinding binding : gcListeners) {
+            try {
+                binding.emitter().removeNotificationListener(binding.listener());
+            } catch (ListenerNotFoundException ignored) {
+                // Already detached.
+            }
+        }
+        gcListeners.clear();
     }
 
     private void installOomHandler() {
@@ -173,4 +201,6 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
         installedUncaughtHandler = null;
         previousUncaughtHandler = null;
     }
+
+    private record GcListenerBinding(NotificationEmitter emitter, NotificationListener listener) {}
 }

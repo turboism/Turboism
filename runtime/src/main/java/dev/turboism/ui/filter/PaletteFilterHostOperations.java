@@ -12,8 +12,12 @@ import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.LogPaletteHostStructure;
 import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
+import java.awt.AWTEvent;
 import java.awt.Container;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.AWTEventListener;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -25,12 +29,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JComponent;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
-import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 
 /**
  * Session-level host attachment for palette tab filter boxes.
@@ -59,10 +64,9 @@ import javax.swing.Timer;
 public class PaletteFilterHostOperations
         implements PaletteFilterVisibilitySink, PaletteToolbarHostOperations, AutoCloseable {
 
-    private static final int CONNECT_ATTEMPTS = 300;
-
-    private static final int CONNECT_DELAY_MS = 250;
-    private static final int IDLE_CONNECT_DELAY_MS = 2_000;
+    private static final long DISCOVERY_EVENT_MASK = AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
+    private final AtomicBoolean reconcileQueued = new AtomicBoolean();
+    private volatile AWTEventListener discoveryListener;
 
     /** Palette kind names understood by this host. */
     public enum PaletteKind {
@@ -190,18 +194,57 @@ public class PaletteFilterHostOperations
         this.controlAppearanceResolver = null;
     }
 
-    /** Starts EDT polling for the four palette controllers. */
+    /** Starts event-driven host palette discovery for the four palette controllers. */
     public void connect(final ClassLoader hostClassLoader) {
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         final long token = ++connectionToken;
         connected = true;
-        onEdt(() -> connect(hostClassLoader, token, 0));
+        onEdt(() -> {
+            if (token != connectionToken || !connected) {
+                return;
+            }
+            installDiscoveryListener(token);
+            reconcileSafely();
+        });
     }
 
-    private void connect(final ClassLoader hostClassLoader, final long token, final int attempt) {
-        if (token != connectionToken || !connected) {
-            return;
+    private void installDiscoveryListener(final long token) {
+        removeDiscoveryListener();
+        final AWTEventListener listener = event -> {
+            if (token != connectionToken || !connected) {
+                return;
+            }
+            if (!reconcileQueued.compareAndSet(false, true)) {
+                return;
+            }
+            SwingUtilities.invokeLater(() -> {
+                reconcileQueued.set(false);
+                if (token == connectionToken && connected) {
+                    reconcileSafely();
+                }
+            });
+        };
+        discoveryListener = listener;
+        try {
+            Toolkit.getDefaultToolkit().addAWTEventListener(listener, DISCOVERY_EVENT_MASK);
+        } catch (HeadlessException | SecurityException ignored) {
+            // Headless unit tests drive reconcileNow() directly.
         }
+    }
+
+    private void removeDiscoveryListener() {
+        final AWTEventListener active = discoveryListener;
+        discoveryListener = null;
+        if (active != null) {
+            try {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(active);
+            } catch (HeadlessException | SecurityException ignored) {
+                // Nothing to remove in headless mode.
+            }
+        }
+    }
+
+    private void reconcileSafely() {
         try {
             reconcilePalettes();
         } catch (Throwable failure) {
@@ -211,12 +254,6 @@ public class PaletteFilterHostOperations
                         kind, "reconcile-failed:" + failure.getClass().getSimpleName() + ":" + failure.getMessage());
             }
         }
-        final boolean fast = attempt + 1 < CONNECT_ATTEMPTS;
-        final Timer retry = new Timer(
-                fast ? CONNECT_DELAY_MS : IDLE_CONNECT_DELAY_MS,
-                ignored -> connect(hostClassLoader, token, attempt + 1));
-        retry.setRepeats(false);
-        retry.start();
     }
 
     @Override
@@ -331,6 +368,7 @@ public class PaletteFilterHostOperations
     public void close() {
         connected = false;
         connectionToken++;
+        removeDiscoveryListener();
         onEdt(() -> {
             for (PaletteKind kind : PaletteKind.values()) {
                 detach(states.get(kind));

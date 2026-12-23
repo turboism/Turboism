@@ -52,6 +52,10 @@ public final class ParameterPaletteCoalesceBridge {
         ACTIVE_LOAD_DEPTH.incrementAndGet();
         synchronized (LOCK) {
             settleWindowDeadlineNanos = 0L;
+            if (scheduledFlush != null) {
+                scheduledFlush.cancel(false);
+                scheduledFlush = null;
+            }
         }
     }
 
@@ -61,11 +65,13 @@ public final class ParameterPaletteCoalesceBridge {
      */
     public static void endDocumentLoad() {
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
-        ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
+        final int remainingDepth = ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
         synchronized (LOCK) {
-            settleWindowDeadlineNanos = System.nanoTime() + POST_LOAD_SETTLE_WINDOW_NANOS;
-            if (!PENDING_TARGETS.isEmpty()) {
-                rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
+            if (remainingDepth == 0) {
+                settleWindowDeadlineNanos = System.nanoTime() + POST_LOAD_SETTLE_WINDOW_NANOS;
+                if (!PENDING_TARGETS.isEmpty()) {
+                    rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
+                }
             }
         }
     }
@@ -108,6 +114,10 @@ public final class ParameterPaletteCoalesceBridge {
         }
         synchronized (LOCK) {
             enqueueTargetLocked(updateManager, TargetKind.UPDATE_MANAGER, forceStructure);
+            if (ACTIVE_LOAD_DEPTH.get() > 0) {
+                // Active document load holds queued targets until endDocumentLoad() arms the flush.
+                return true;
+            }
             if (inLoadBatch) {
                 extendSettleWindowIfEndedLocked();
                 rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
@@ -131,8 +141,10 @@ public final class ParameterPaletteCoalesceBridge {
         }
         synchronized (LOCK) {
             enqueueTargetLocked(controller, TargetKind.CONTROLLER, forceStructure);
-            extendSettleWindowIfEndedLocked();
-            rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
+            if (ACTIVE_LOAD_DEPTH.get() == 0) {
+                extendSettleWindowIfEndedLocked();
+                rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
+            }
         }
         return true;
     }
@@ -219,11 +231,7 @@ public final class ParameterPaletteCoalesceBridge {
 
     private static void scheduleEdtFlush() {
         if (ACTIVE_LOAD_DEPTH.get() > 0) {
-            synchronized (LOCK) {
-                if (!PENDING_TARGETS.isEmpty()) {
-                    rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
-                }
-            }
+            // A nested or restarted document load is active; endDocumentLoad() will arm the flush.
             return;
         }
         if (testUpdateManagerExecutor != null) {
