@@ -136,11 +136,7 @@ public final class SettingsContributionSupport {
      * @return text contribution accepting any input and clamping on write
      */
     public SettingsContribution text(
-            final int order,
-            final ConfigKey<String> key,
-            final String label,
-            final int columns,
-            final int maxLength) {
+            final int order, final ConfigKey<String> key, final String label, final int columns, final int maxLength) {
         return text(
                 order,
                 key,
