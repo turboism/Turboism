@@ -75,6 +75,8 @@ class EditorWritePostconditionAllowlistTest {
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
+            "NativeAutoYureBridge#cubism.model.auto-yure.apply",
+            "NativeAutoYureBridge#cubism.model.auto-yure.remove",
             "NativeBlendShapeBridge#cubism.object.blend-shapes",
             "NativeModelTemplateBridge#cubism.template.apply",
             "NativePhysicsBridge#cubism.model.physics.replace",

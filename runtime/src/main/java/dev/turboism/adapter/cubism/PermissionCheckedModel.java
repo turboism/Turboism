@@ -111,7 +111,30 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         facade.requireModelRead("model.autoYure");
-        return delegate.autoYure();
+        final dev.turboism.sdk.cubism.model.AutoYure autoYure = delegate.autoYure();
+        return new dev.turboism.sdk.cubism.model.AutoYure() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoYureBinding> bindings() {
+                facade.requireModelRead("model.autoYure.bindings");
+                return autoYure.bindings();
+            }
+
+            @Override
+            public void applyBinding(final BindingSpec binding) {
+                facade.requireModelWrite("model.autoYure.applyBinding");
+                autoYure.applyBinding(java.util.Objects.requireNonNull(binding, "binding"));
+            }
+
+            @Override
+            public void removeBinding(
+                    final dev.turboism.sdk.cubism.id.DeformerId deformerId,
+                    final dev.turboism.sdk.cubism.id.ParameterId parameterId) {
+                facade.requireModelWrite("model.autoYure.removeBinding");
+                autoYure.removeBinding(
+                        java.util.Objects.requireNonNull(deformerId, "deformerId"),
+                        java.util.Objects.requireNonNull(parameterId, "parameterId"));
+            }
+        };
     }
 
     @Override

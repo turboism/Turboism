@@ -168,7 +168,7 @@ class PermissionCheckedModelForwardingTest {
         if (readGranted) {
             assertSame(PROFILE, model.profile());
             assertSame(PHYSICS, model.physicsSettings());
-            assertSame(AUTO_YURE, model.autoYure());
+            assertEquals(AUTO_YURE.bindings(), model.autoYure().bindings());
             // Animation documents are permission-checked wrappers: identity differs but the
             // delegate's contract is preserved verbatim through the facade.
             assertEquals(

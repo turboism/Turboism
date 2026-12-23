@@ -45,6 +45,7 @@ final class McpMultiDomainTransactionTest {
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
             McpSkinningDomain.APPLY,
+            McpAutoYureDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,

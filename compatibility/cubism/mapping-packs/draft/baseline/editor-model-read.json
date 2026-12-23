@@ -21993,6 +21993,177 @@
       },
       "intermediary": "",
       "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Z)Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.yure-deform-config_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.yure-deform-config.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/YureDeformConfig"
+      },
+      "intermediary": "",
+      "descriptor": "(FFFD)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-yure-config_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-config.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureConfig"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoYure/YureDeformConfig;Lcom/live2d/cubism/doc/model/deformer/autoYure/YureDeformConfig;ZLcom/live2d/cubism/doc/model/deformer/autoYure/YureRootDirection;Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-yure-config-extension_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-config-extension.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/autoYure/CAutoYureConfigExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-yure-config-extension_add-config",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-config-extension.add-config",
+      "runtime": "addConfig",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/autoYure/CAutoYureConfigExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/cubism/doc/model/deformer/autoYure/AutoYureConfig;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-yure-config-extension_remove-config",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-config-extension.remove-config",
+      "runtime": "removeConfig",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/autoYure/CAutoYureConfigExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.parameter-controllable-source_remove-extension",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.parameter-controllable-source.remove-extension",
+      "runtime": "removeExtension",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/ACParameterControllableSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.auto-yure-creator_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-creator.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/e"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-yure-creator_apply",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-creator.apply",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/e"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/param/CParameter;Lcom/live2d/cubism/doc/model/deformer/autoYure/AutoYureConfig;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.auto-yure-creator_key-values",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.auto-yure-creator.key-values",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/e"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;Lcom/live2d/cubism/doc/model/param/CParameterSource;)Ljava/util/List;"
     }
   ],
   "metadata": {
@@ -22002,10 +22173,10 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1186
+      "entryUnionCount": 1195
     },
-    "selectorCount": 1186,
-    "capabilityCount": 121,
+    "selectorCount": "${selectorCount}",
+    "capabilityCount": "${capabilityCount}",
     "capabilityIds": [
       "cubism.editor-history.move",
       "cubism.editor-history.read",
@@ -22024,6 +22195,7 @@
       "cubism.editor-model.art-mesh.parameter-interpolation.write",
       "cubism.editor-model.art-mesh.write",
       "cubism.editor-model.auto-yure.read",
+      "cubism.editor-model.auto-yure.write",
       "cubism.editor-model.clip-mask.write",
       "cubism.editor-model.default-keyform-lock.read",
       "cubism.editor-model.default-keyform-lock.write",
