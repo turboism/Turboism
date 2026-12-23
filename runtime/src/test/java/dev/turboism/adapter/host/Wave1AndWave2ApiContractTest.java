@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +41,9 @@ final class Wave1AndWave2ApiContractTest {
 
     @Test
     void part53MethodsDelegateWhenActiveAndFailClosedWhenStale() {
+        final AtomicBoolean offscreen = new AtomicBoolean(true);
+        final AtomicBoolean invertMask = new AtomicBoolean(false);
+        final AtomicBoolean drawOrderGroup = new AtomicBoolean(true);
         final AtomicReference<Color> multiply = new AtomicReference<>(new Color(0.5F, 0.6F, 0.7F, 1.0F));
         final AtomicReference<Color> screen = new AtomicReference<>(new Color(0.1F, 0.2F, 0.3F, 0.4F));
 
@@ -67,17 +71,32 @@ final class Wave1AndWave2ApiContractTest {
 
             @Override
             public boolean useOffscreen() {
-                return true;
+                return offscreen.get();
+            }
+
+            @Override
+            public void setUseOffscreen(final boolean value) {
+                offscreen.set(value);
             }
 
             @Override
             public boolean invertClippingMask() {
-                return false;
+                return invertMask.get();
+            }
+
+            @Override
+            public void setInvertClippingMask(final boolean value) {
+                invertMask.set(value);
             }
 
             @Override
             public boolean enableDrawOrderGroup() {
-                return true;
+                return drawOrderGroup.get();
+            }
+
+            @Override
+            public void setEnableDrawOrderGroup(final boolean value) {
+                drawOrderGroup.set(value);
             }
 
             @Override
@@ -106,8 +125,16 @@ final class Wave1AndWave2ApiContractTest {
         final Part sessionPart = access.active().parts().find(new PartId("Part1"));
 
         assertTrue(sessionPart.useOffscreen());
+        sessionPart.setUseOffscreen(false);
+        assertFalse(sessionPart.useOffscreen());
+
         assertFalse(sessionPart.invertClippingMask());
+        sessionPart.setInvertClippingMask(true);
+        assertTrue(sessionPart.invertClippingMask());
+
         assertTrue(sessionPart.enableDrawOrderGroup());
+        sessionPart.setEnableDrawOrderGroup(false);
+        assertFalse(sessionPart.enableDrawOrderGroup());
 
         assertEquals(new Color(0.5F, 0.6F, 0.7F, 1.0F), sessionPart.multiplyColor());
         sessionPart.setMultiplyColor(new Color(0.9F, 0.8F, 0.7F, 1.0F));
@@ -119,8 +146,11 @@ final class Wave1AndWave2ApiContractTest {
 
         access.deactivate();
         assertThrows(IllegalStateException.class, sessionPart::useOffscreen);
+        assertThrows(IllegalStateException.class, () -> sessionPart.setUseOffscreen(true));
         assertThrows(IllegalStateException.class, sessionPart::invertClippingMask);
+        assertThrows(IllegalStateException.class, () -> sessionPart.setInvertClippingMask(false));
         assertThrows(IllegalStateException.class, sessionPart::enableDrawOrderGroup);
+        assertThrows(IllegalStateException.class, () -> sessionPart.setEnableDrawOrderGroup(true));
         assertThrows(IllegalStateException.class, sessionPart::multiplyColor);
         assertThrows(IllegalStateException.class, () -> sessionPart.setMultiplyColor(new Color(1, 1, 1, 1)));
         assertThrows(IllegalStateException.class, sessionPart::screenColor);
@@ -140,10 +170,14 @@ final class Wave1AndWave2ApiContractTest {
         final Glues sessionGlues = access.active().glues();
         final Glue sessionFirst = sessionGlues.find(new GlueId("Glue1"));
 
+        final Glue created = sessionGlues.create("SeamGlue", new ArtMeshId("MeshA"), new ArtMeshId("MeshB"));
+        assertEquals("SeamGlue", created.id().value());
+        assertEquals(3, sessionGlues.all().size());
+
         sessionGlues.remove(sessionFirst);
-        assertEquals(1, sessionGlues.all().size());
+        assertEquals(2, sessionGlues.all().size());
         sessionGlues.remove(new GlueId("Glue2"));
-        assertEquals(0, sessionGlues.all().size());
+        assertEquals(1, sessionGlues.all().size());
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -151,6 +185,9 @@ final class Wave1AndWave2ApiContractTest {
                         "ChildPart", Optional.of(new ModelObjectReference(ModelObjectKind.GLUE, "Glue1"))));
 
         access.deactivate();
+        assertThrows(
+                IllegalStateException.class,
+                () -> sessionGlues.create("StaleGlue", new ArtMeshId("MeshA"), new ArtMeshId("MeshB")));
         assertThrows(IllegalStateException.class, () -> sessionGlues.remove(sessionFirst));
         assertThrows(IllegalStateException.class, () -> sessionGlues.remove(new GlueId("Glue1")));
     }
@@ -277,6 +314,13 @@ final class Wave1AndWave2ApiContractTest {
                                 .filter(g -> g.id().equals(id))
                                 .findFirst()
                                 .orElseThrow(() -> new NoSuchElementException(id.value()));
+                    }
+
+                    @Override
+                    public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+                        final Glue glue = stubGlue(name);
+                        gluesList.add(glue);
+                        return glue;
                     }
 
                     @Override

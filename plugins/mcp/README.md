@@ -499,6 +499,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.28
 
 - Add native Auto Sway (`AutoYure`) inspection (`turboism.auto_yure.read`) and standalone native-Undo authoring (`turboism.auto_yure.apply`) for Cubism Editor 5.1.00 through 5.3.05.
+- Add verified Glue creation and Cubism 5.3 Part compositing setters (`useOffscreen`, `invertClippingMask`, `enableDrawOrderGroup`) across MCP domains and raise the SDK API floor to `[0.70.19,)`.
 
 ### 0.68.27
 

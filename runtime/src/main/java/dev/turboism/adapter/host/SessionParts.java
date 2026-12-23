@@ -298,13 +298,28 @@ final class SessionPart implements Part {
     }
 
     @Override
+    public void setUseOffscreen(final boolean value) {
+        host.guardedVoid(generation, () -> delegate.setUseOffscreen(value));
+    }
+
+    @Override
     public boolean invertClippingMask() {
         return host.guarded(generation, delegate::invertClippingMask);
     }
 
     @Override
+    public void setInvertClippingMask(final boolean value) {
+        host.guardedVoid(generation, () -> delegate.setInvertClippingMask(value));
+    }
+
+    @Override
     public boolean enableDrawOrderGroup() {
         return host.guarded(generation, delegate::enableDrawOrderGroup);
+    }
+
+    @Override
+    public void setEnableDrawOrderGroup(final boolean value) {
+        host.guardedVoid(generation, () -> delegate.setEnableDrawOrderGroup(value));
     }
 
     @Override
