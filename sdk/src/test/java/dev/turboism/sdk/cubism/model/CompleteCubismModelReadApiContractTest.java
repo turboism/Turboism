@@ -317,7 +317,9 @@ class CompleteCubismModelReadApiContractTest {
                 "setDrawableB",
                 "setId",
                 "setIntensity",
-                "setName");
+                "setName",
+                "setVertexBindings",
+                "vertexBindings");
         assertMethods(
                 ParameterBindingBatchOperations.class,
                 "invert",

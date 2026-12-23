@@ -865,6 +865,7 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         for (ParameterBindingTarget target : targets) {
             requirements.add(
                     target.type() == ParameterBindingTargetType.ART_MESH
+                                    || target.type() == ParameterBindingTargetType.GLUE
                             ? EditorRefreshRequirement.PART_PALETTE
                             : EditorRefreshRequirement.DEFORMER_PALETTE);
         }
@@ -878,10 +879,14 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
         final Object pack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
         resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
-        if (targets.stream().anyMatch(target -> target.type() == ParameterBindingTargetType.ART_MESH)) {
+        if (targets.stream()
+                .anyMatch(target -> target.type() == ParameterBindingTargetType.ART_MESH
+                        || target.type() == ParameterBindingTargetType.GLUE)) {
             resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         }
-        if (targets.stream().anyMatch(target -> target.type() != ParameterBindingTargetType.ART_MESH)) {
+        if (targets.stream()
+                .anyMatch(target -> target.type() != ParameterBindingTargetType.ART_MESH
+                        && target.type() != ParameterBindingTargetType.GLUE)) {
             resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
         }
         resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);

@@ -3,9 +3,12 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.CodeSource;
@@ -16,6 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -191,11 +196,11 @@ final class ClipMaskDeduplicationTransformerTest {
                     order.add("entry");
                     return false;
                 });
-        System.getProperties()
-                .put(ClipMaskScissorBridge.CLEAR_PROPERTY, (java.util.function.Function<Object, Runnable>) context -> {
+        System.getProperties().put(ClipMaskScissorBridge.CLEAR_PROPERTY, (Function<Object, Consumer<Boolean>>)
+                context -> {
                     assertNotNull(context);
                     order.add("before");
-                    return () -> order.add("after");
+                    return succeeded -> order.add("after:" + succeeded);
                 });
         System.getProperties().put(ClipMaskDeduplicationBridge.RECORD_PROPERTY, (BiConsumer<Object, Object>)
                 (systemArg, renderer) -> order.add("exit"));
@@ -207,7 +212,7 @@ final class ClipMaskDeduplicationTransformerTest {
                 loader.loadClass("com.live2d.graphics3d.a").getConstructor().newInstance();
         maskMethod.invoke(system, renderer, context, null);
 
-        assertEquals(java.util.List.of("entry", "before", "after", "exit"), order);
+        assertEquals(java.util.List.of("entry", "before", "after:true", "exit"), order);
     }
 
     @Test
@@ -235,7 +240,7 @@ final class ClipMaskDeduplicationTransformerTest {
 
         final AtomicInteger exit = new AtomicInteger();
         System.getProperties()
-                .put(ClipMaskScissorBridge.CLEAR_PROPERTY, (java.util.function.Function<Object, Runnable>) context -> {
+                .put(ClipMaskScissorBridge.CLEAR_PROPERTY, (Function<Object, Consumer<Boolean>>) context -> {
                     throw new IllegalStateException("consult failed");
                 });
         System.getProperties().put(ClipMaskDeduplicationBridge.RECORD_PROPERTY, (BiConsumer<Object, Object>)
@@ -249,6 +254,100 @@ final class ClipMaskDeduplicationTransformerTest {
         maskMethod.invoke(system, renderer, context, null);
 
         assertEquals(1, exit.get(), "the throw is contained and the normal return still runs the exit consult");
+    }
+
+    @Test
+    void throwingGlClearSignalsFalseAndRethrowsOriginalException() throws Exception {
+        loader.define(
+                "com/live2d/graphics3d/component/AGRenderer", plainClass("com/live2d/graphics3d/component/AGRenderer"));
+        loader.define("com/live2d/graphics3d/a", plainClass("com/live2d/graphics3d/a"));
+        loader.define("com/live2d/type/CRect", plainClass("com/live2d/type/CRect"));
+        loader.define(GL3, glInterface());
+        loader.define(FAKE_GL, throwingFakeGl());
+
+        final byte[] renderSystemBytes = buildSyntheticRenderSystem();
+        final ClipMaskDeduplicationTransformer transformer = new ClipMaskDeduplicationTransformer(
+                loader, artifact, RENDER_SYSTEM, RENDER_DESC, Map.of(RENDER_SYSTEM, renderSystemBytes));
+        final byte[] transformedSystem =
+                transformer.transform(null, loader, RENDER_SYSTEM, null, loader.domain, renderSystemBytes);
+        assertNotNull(transformedSystem);
+
+        final Class<?> systemClass = loader.define(RENDER_SYSTEM, transformedSystem);
+        final Object system = systemClass.getConstructor().newInstance();
+        final java.lang.reflect.Method maskMethod = systemClass.getDeclaredMethod(
+                "a",
+                loader.loadClass("com.live2d.graphics3d.component.AGRenderer"),
+                loader.loadClass("com.live2d.graphics3d.a"),
+                loader.loadClass("com.live2d.type.CRect"));
+        maskMethod.setAccessible(true);
+
+        final java.util.List<String> order = new java.util.ArrayList<>();
+        final AtomicInteger exit = new AtomicInteger();
+        System.getProperties().put(ClipMaskScissorBridge.CLEAR_PROPERTY, (Function<Object, Consumer<Boolean>>)
+                context -> {
+                    order.add("before");
+                    return succeeded -> order.add("after:" + succeeded);
+                });
+        System.getProperties().put(ClipMaskDeduplicationBridge.RECORD_PROPERTY, (BiConsumer<Object, Object>)
+                (systemArg, renderer) -> exit.incrementAndGet());
+
+        final Object renderer = loader.loadClass("com.live2d.graphics3d.component.AGRenderer")
+                .getConstructor()
+                .newInstance();
+        final Object context =
+                loader.loadClass("com.live2d.graphics3d.a").getConstructor().newInstance();
+
+        final InvocationTargetException thrown =
+                assertThrows(InvocationTargetException.class, () -> maskMethod.invoke(system, renderer, context, null));
+        assertTrue(thrown.getCause() instanceof IllegalStateException);
+        assertEquals("glClear failed", thrown.getCause().getMessage());
+        assertEquals(java.util.List.of("before", "after:false"), order);
+        assertEquals(0, exit.get(), "exit consult must not run when glClear throws");
+    }
+
+    @Test
+    void throwingRestoreCallbackNeverMasksOriginalGlClearException() throws Exception {
+        loader.define(
+                "com/live2d/graphics3d/component/AGRenderer", plainClass("com/live2d/graphics3d/component/AGRenderer"));
+        loader.define("com/live2d/graphics3d/a", plainClass("com/live2d/graphics3d/a"));
+        loader.define("com/live2d/type/CRect", plainClass("com/live2d/type/CRect"));
+        loader.define(GL3, glInterface());
+        loader.define(FAKE_GL, throwingFakeGl());
+
+        final byte[] renderSystemBytes = buildSyntheticRenderSystem();
+        final ClipMaskDeduplicationTransformer transformer = new ClipMaskDeduplicationTransformer(
+                loader, artifact, RENDER_SYSTEM, RENDER_DESC, Map.of(RENDER_SYSTEM, renderSystemBytes));
+        final byte[] transformedSystem =
+                transformer.transform(null, loader, RENDER_SYSTEM, null, loader.domain, renderSystemBytes);
+        assertNotNull(transformedSystem);
+
+        final Class<?> systemClass = loader.define(RENDER_SYSTEM, transformedSystem);
+        final Object system = systemClass.getConstructor().newInstance();
+        final java.lang.reflect.Method maskMethod = systemClass.getDeclaredMethod(
+                "a",
+                loader.loadClass("com.live2d.graphics3d.component.AGRenderer"),
+                loader.loadClass("com.live2d.graphics3d.a"),
+                loader.loadClass("com.live2d.type.CRect"));
+        maskMethod.setAccessible(true);
+
+        final AtomicBoolean restoreInvoked = new AtomicBoolean();
+        System.getProperties().put(ClipMaskScissorBridge.CLEAR_PROPERTY, (Function<Object, Consumer<Boolean>>)
+                context -> succeeded -> {
+                    restoreInvoked.set(Boolean.FALSE.equals(succeeded));
+                    throw new RuntimeException("restore failed");
+                });
+
+        final Object renderer = loader.loadClass("com.live2d.graphics3d.component.AGRenderer")
+                .getConstructor()
+                .newInstance();
+        final Object context =
+                loader.loadClass("com.live2d.graphics3d.a").getConstructor().newInstance();
+
+        final InvocationTargetException thrown =
+                assertThrows(InvocationTargetException.class, () -> maskMethod.invoke(system, renderer, context, null));
+        assertTrue(restoreInvoked.get(), "restore callback must be invoked with Boolean.FALSE");
+        assertSame(IllegalStateException.class, thrown.getCause().getClass());
+        assertEquals("glClear failed", thrown.getCause().getMessage());
     }
 
     @Test
@@ -317,6 +416,30 @@ final class ClipMaskDeduplicationTransformerTest {
         clear.visitCode();
         clear.visitInsn(RETURN);
         clear.visitMaxs(0, 2);
+        clear.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] throwingFakeGl() {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(V17, ACC_PUBLIC | ACC_SUPER, FAKE_GL, null, "java/lang/Object", new String[] {GL3});
+        final MethodVisitor constructor = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(ALOAD, 0);
+        constructor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(RETURN);
+        constructor.visitMaxs(1, 1);
+        constructor.visitEnd();
+        final MethodVisitor clear = writer.visitMethod(ACC_PUBLIC, "glClear", "(I)V", null, null);
+        clear.visitCode();
+        clear.visitTypeInsn(NEW, "java/lang/IllegalStateException");
+        clear.visitInsn(DUP);
+        clear.visitLdcInsn("glClear failed");
+        clear.visitMethodInsn(
+                INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+        clear.visitInsn(ATHROW);
+        clear.visitMaxs(3, 2);
         clear.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();

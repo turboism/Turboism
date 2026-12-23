@@ -25,6 +25,7 @@ import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorCo
 import dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorGlueWeightsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryMoveSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -355,6 +356,7 @@ public final class EditorModelVerificationManifest {
         EditorParameterBindingWriteSelectorContract.ART_MESH_CAPABILITY_ID,
         EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID,
         EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID,
+        EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID,
         EditorParameterBindingBatchWriteSelectorContract.INVERT_CAPABILITY_ID,
         EditorParameterBindingBatchWriteSelectorContract.TRANSFER_CAPABILITY_ID,
         EditorInspectorDrawableWriteSelectorContract.CAPABILITY_ID,
@@ -394,6 +396,7 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.part-inspector.write",
         "cubism.editor-model.deformer-inspector.write",
         "cubism.editor-model.glue-inspector.write",
+        EditorGlueWeightsSelectorContract.CAPABILITY_ID,
         "cubism.editor-model.art-path-inspector.write",
         EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_CAPABILITY_ID,
         EditorEditSelectionSelectorContract.ADD_SELECTED_OBJECTS_CAPABILITY_ID,
@@ -562,7 +565,7 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.inherits.PropertyUndo.extends.ACUndoable"
     );
 
-    public static final Set<String> REQUIRED_ALIASES = union(EditorTextureRelationsSelectorContract.REQUIRED_ALIASES, union(union(union(TYPE_RELATION_ALIASES, dev.turboism.mapping.selector.MeshToolSessionSelectorContract.REQUIRED_ALIASES), dev.turboism.mapping.selector.ModelingSelectionSelectorContract.REQUIRED_ALIASES), union(union(Set.of(
+    public static final Set<String> REQUIRED_ALIASES = union(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES, union(EditorTextureRelationsSelectorContract.REQUIRED_ALIASES, union(union(union(TYPE_RELATION_ALIASES, dev.turboism.mapping.selector.MeshToolSessionSelectorContract.REQUIRED_ALIASES), dev.turboism.mapping.selector.ModelingSelectionSelectorContract.REQUIRED_ALIASES), union(union(Set.of(
         "cubism.editor-model.app-controller.class",
         "cubism.editor-model.app-controller.instance",
         "cubism.editor-model.app-controller.current-document",
@@ -1095,7 +1098,7 @@ public final class EditorModelVerificationManifest {
                 )
             )
         )
-    )));
+    ))));
 
 
     /**
@@ -1252,6 +1255,8 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.edit.session.get-is-edit-approval",
             "cubism.editor-model.edit.session.notify-undo-cancel",
             "cubism.editor-model.glue-inspector.write",
+            "cubism.editor-model.glue-weights.write",
+            "cubism.editor-model.glue.parameter-bindings.write",
             "cubism.editor-model.model-instance.read",
             "cubism.editor-model.model-name.write",
             "cubism.editor-model.model-profile.read",
@@ -1678,7 +1683,9 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.editable-mesh.init-by-indices",
             "cubism.editor-model.editable-mesh.point-count",
             "cubism.editor-model.editable-mesh.point-ref",
+            "cubism.editor-model.editable-mesh.points",
             "cubism.editor-model.editable-mesh.selection",
+            "cubism.editor-model.editable-mesh-point.uid",
             "cubism.editor-model.effect-manager.class",
             "cubism.editor-model.effect-manager.effects",
             "cubism.editor-model.effect-parameter.class",
@@ -1727,16 +1734,22 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.glue-form.intensity",
             "cubism.editor-model.glue-form.set-intensity",
             "cubism.editor-model.glue-id.create",
+            "cubism.editor-model.glue-source.bind-vertex-uids",
+            "cubism.editor-model.glue-source.cached-bind-vertex-indices",
             "cubism.editor-model.glue-source.class",
             "cubism.editor-model.glue-source.create",
             "cubism.editor-model.glue-source.keyforms",
             "cubism.editor-model.glue-source.local-name",
+            "cubism.editor-model.glue-source.set-bind-vertex-uids",
             "cubism.editor-model.glue-source.set-id",
             "cubism.editor-model.glue-source.set-local-name",
             "cubism.editor-model.glue-source.set-target-art-mesh-a",
             "cubism.editor-model.glue-source.set-target-art-mesh-b",
+            "cubism.editor-model.glue-source.set-updated",
+            "cubism.editor-model.glue-source.set-weights",
             "cubism.editor-model.glue-source.target-art-mesh-a",
             "cubism.editor-model.glue-source.target-art-mesh-b",
+            "cubism.editor-model.glue-source.weights",
             "cubism.editor-model.glue.current-keyform",
             "cubism.editor-model.group-undo.create",
             "cubism.editor-model.gui-bounds.contains",

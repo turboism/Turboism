@@ -234,6 +234,16 @@ public final class EditSubtreeBridge implements AutoCloseable {
         this.publishedSlots = buildSlotMap();
     }
 
+    EditSubtreeBridge(final EditSubtreeCoordinator coordinator) throws ReflectiveOperationException {
+        this.warpDeformerClass = null;
+        this.subtreeHandles = null;
+        this.keyformOps = null;
+        this.parallelExecutor = null;
+        this.editSubtreeCoordinator = coordinator;
+        refreshPreferenceEnabled();
+        this.publishedSlots = buildSlotMap();
+    }
+
     /** Atomically publishes subtree callback slots into {@link System#getProperties()}. */
     public synchronized void install() {
         if (active.get()) {

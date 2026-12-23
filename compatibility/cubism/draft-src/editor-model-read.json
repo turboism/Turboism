@@ -3155,6 +3155,12 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.editable-mesh-point.uid": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.editable-mesh.class": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -3205,6 +3211,12 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 14
+      }
+    ],
+    "cubism.editor-model.editable-mesh.points": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
       }
     ],
     "cubism.editor-model.editable-mesh.selection": [
@@ -3507,6 +3519,18 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.glue-source.bind-vertex-uids": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.glue-source.cached-bind-vertex-indices": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.glue-source.class": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -3526,6 +3550,12 @@
       }
     ],
     "cubism.editor-model.glue-source.local-name": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.glue-source.set-bind-vertex-uids": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8
@@ -3555,6 +3585,18 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.glue-source.set-updated": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.glue-source.set-weights": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.glue-source.target-art-mesh-a": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -3565,6 +3607,12 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 16
+      }
+    ],
+    "cubism.editor-model.glue-source.weights": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
       }
     ],
     "cubism.editor-model.glue.current-keyform": [

@@ -369,6 +369,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.29
 
+- Cubism Editor 5.0.00–5.3.05 向けに、UI パレットのパラメーターフォルダーとは区別されるまばたき・リップシンク効果パラメーターグループツール（`turboism.effect_parameter_groups.read`、`turboism.effect_parameter_groups.apply`）を追加しました。
+- Cubism Editor 5.1.00–5.3.05 向けに、MotionSync 設定の読み取り・Undo 対応置換・非ダイアログ WAV ベイクツール（`turboism.motion_sync.read`、`turboism.motion_sync.apply`）を追加しました。
+- Glue 頂点ウェイト編集（`turboism.glues.read` のウェイト読み取り、`turboism.glues.write` の `set_vertex_bindings`）および `turboism.parameter_bindings.write` のトランザクション対応 `GLUE` パラメーターバインディングを追加しました。
+- `turboism.authoring.blend_shapes.read`/`.apply` を拡張し、`delete_key`、`unbind`、`move_key`、`drawOrder`、`multiplyColor`、`screenColor` のブレンドシェイプ編集に対応しました。
 - `turboism.authoring.properties.read`/`.write` に Cubism 5.3 Part プロパティの読み書き（`alphaComposition`、`multiplyColor`、`screenColor`、`maskIds`、`defaultOrder`、`shortName`、`editColor`、`sketch`）および `Drawable#setAlphaComposition` を追加しました。
 - `turboism.authoring.masks.read`/`.write` に任意の `kind` セレクター（既定 `art_mesh`、`part` 対応）を追加し、Cubism 5.3 Part クリッピングマスクと `invertClippingMask` の一括更新に対応しました。
 - ステートレスな `turboism.authoring.mirror.*` ドメイン（`warp`、`inspect`、`apply`、`art_mesh.read`、`art_mesh.control`）を追加し、`McpSdkCoverageGuardTest` を公開 `dev.turboism.sdk.cubism` 面の自動スキャンへアップグレードしました。

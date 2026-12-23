@@ -23,7 +23,8 @@ class EditorParameterBindingSelectorContractTest {
         for (String capability : java.util.List.of(
                 EditorParameterBindingWriteSelectorContract.ART_MESH_CAPABILITY_ID,
                 EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID,
-                EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID)) {
+                EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID,
+                EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID)) {
             assertTrue(resolver.authorizesFeature(
                     EditorParameterBindingWriteSelectorContract.ADAPTER_SLICE_ID,
                     capability,

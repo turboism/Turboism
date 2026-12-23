@@ -182,6 +182,7 @@ final class DeserializeFastOptimizationTest {
         final Object propSetKeyField = new Object();
         final Object propSetKeyThrow = new Object();
 
+        assertTrue(DeserializeReflectFastBridge.invokesHostSetter(propSetKeyCustom, propWithCustomSetter, scaledField));
         assertTrue(DeserializeReflectFastBridge.trySetMutableProperty(
                 propSetKeyCustom, propWithCustomSetter, scaledField, bean, CUSTOM_SETTER_INPUT));
         assertEquals(CUSTOM_SETTER_INPUT * CUSTOM_SETTER_MULTIPLIER, bean.scaled);
@@ -194,6 +195,7 @@ final class DeserializeFastOptimizationTest {
                 propSetKeyCustom, propWithCustomSetter, scaledField, bean, null));
 
         // Null Java setter uses backing field directly.
+        assertFalse(DeserializeReflectFastBridge.invokesHostSetter(propSetKeyField, propFieldOnly, directField));
         assertTrue(DeserializeReflectFastBridge.trySetMutableProperty(
                 propSetKeyField, propFieldOnly, directField, bean, FLOAT_VALUE));
         assertEquals(FLOAT_VALUE, bean.directFloat);
@@ -206,8 +208,11 @@ final class DeserializeFastOptimizationTest {
         assertEquals("boom", thrown.getMessage());
 
         // Without ReflectJvmMapping on the property's class loader, fail closed to preserve custom setters.
+        final Object fallbackKey = new Object();
+        final Object fallbackProp = new Object();
+        assertTrue(DeserializeReflectFastBridge.invokesHostSetter(fallbackKey, fallbackProp, directField));
         assertFalse(DeserializeReflectFastBridge.trySetMutableProperty(
-                new Object(), new Object(), directField, bean, FLOAT_VALUE));
+                fallbackKey, fallbackProp, directField, bean, FLOAT_VALUE));
     }
 
     @Test

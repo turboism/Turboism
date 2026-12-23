@@ -177,8 +177,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.textures.psd.status` | Queries retained status for an asynchronous PSD round-trip job. |
 | `turboism.textures.psd.replace` | Replaces an existing raw image from an authorized PSD grant. |
 | `turboism.textures.psd.release` | Releases retained PSD round-trip job state. |
-| `turboism.glues.read` | Lists or reads exact-version Glue authoring state. |
-| `turboism.glues.write` | Applies one Undo-aware Glue mutation. |
+| `turboism.glues.read` | Lists or reads exact-version Glue authoring state and vertex weights. |
+| `turboism.glues.write` | Applies one Undo-aware Glue mutation, including `set_vertex_bindings`. |
 | `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
 | `turboism.textures.write` | Applies one guarded texture-library operation with standalone native Undo. |
 | `turboism.assets.binding.read` | Read an ArtMesh authored image/atlas input and bounded registered image candidates against an authoring snapshot. |
@@ -265,6 +265,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.keyframe.write` | Edits animation keyframes, curve types, Bezier handles, and `setAttributeProperties` (`active`/`editable`). |
 | `turboism.animation.playback` | Controls animation timeline playhead, playback state, and preview range across Cubism 5.0.00–5.3.05. |
 | `turboism.animation.bake` | Runs native animation bake workflows (physics and curve baking). |
+| `turboism.effect_parameter_groups.read` | Reads Eye Blink and Lip Sync effect parameter groups across Cubism 5.0.00–5.3.05. |
+| `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
+| `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.1.00–5.3.05. |
+| `turboism.motion_sync.apply` | Replaces MotionSync settings or runs non-dialog WAV MotionSync baking from an authorized audio grant. |
 | `turboism.export.animation.plan` | Plans bounded `.motion3.json` and `.userdata3.json` exports with full `RuntimeAnimationExporter` parity across Cubism 5.0.00–5.3.05. |
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
@@ -547,6 +551,8 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 - Add Eye Blink and Lip Sync effect parameter group tools (`turboism.effect_parameter_groups.read`, `turboism.effect_parameter_groups.apply`) for Cubism Editor 5.0.00 through 5.3.05, kept distinct from UI palette parameter folders.
 - Add MotionSync settings inspection, undoable replacement, and non-dialog programmatic WAV baking tools (`turboism.motion_sync.read`, `turboism.motion_sync.apply`) for Cubism Editor 5.1.00 through 5.3.05.
+- Add Glue vertex weight authoring (`set_vertex_bindings` in `turboism.glues.write`, vertex binding reads in `turboism.glues.read`) and transactional `GLUE` parameter binding targets in `turboism.parameter_bindings.write`.
+- Extend `turboism.authoring.blend_shapes.read`/`.apply` with `delete_key`, `unbind`, `move_key`, `drawOrder`, `multiplyColor`, and `screenColor` morph authoring.
 - Add Cubism 5.3 Part property read/write parity (`alphaComposition`, `multiplyColor`, `screenColor`, `maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`) and `Drawable#setAlphaComposition` support to `turboism.authoring.properties.read`/`.write`.
 - Extend `turboism.authoring.masks.read`/`.write` with an optional `kind` selector (`art_mesh` default, plus `part`) for Part clipping mask and `invertClippingMask` batch updates with preflight drawable validation and fail-closed rollback on pre-5.3 hosts.
 - Add the stateless `turboism.authoring.mirror.*` domain (`warp`, `inspect`, `apply`, `art_mesh.read`, `art_mesh.control`) and upgrade `McpSdkCoverageGuardTest` to scan the full public `dev.turboism.sdk.cubism` interface surface automatically.

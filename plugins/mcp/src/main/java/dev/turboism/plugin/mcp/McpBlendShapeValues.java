@@ -21,6 +21,8 @@ final class McpBlendShapeValues {
             Y = "originY",
             SCALE = "scale";
     static final String PARAMETER = "parameterId", KEY = "key", WEIGHT = "weight";
+    static final String RED = "red", GREEN = "green", BLUE = "blue", ALPHA = "alpha";
+    static final int MIN_DRAW_ORDER = 0, MAX_DRAW_ORDER = 1000;
     private static final String INVALID = "Invalid blend payload.";
     private static final int COMPONENTS = 2, FIRST = 0, SECOND = 1;
 
@@ -30,6 +32,34 @@ final class McpBlendShapeValues {
         if (!(raw instanceof Number n) || !Double.isFinite(n.doubleValue()) || !Float.isFinite(n.floatValue()))
             throw new IllegalArgumentException(INVALID);
         return n.floatValue();
+    }
+
+    static int drawOrder(Object raw) {
+        if (!(raw instanceof Number n)) throw new IllegalArgumentException("drawOrder must be an integer in 0..1000");
+        final double d = n.doubleValue();
+        if (!Double.isFinite(d) || d != Math.rint(d)) {
+            throw new IllegalArgumentException("drawOrder must be an integer in 0..1000");
+        }
+        final int value = (int) d;
+        if (value < MIN_DRAW_ORDER || value > MAX_DRAW_ORDER) {
+            throw new IllegalArgumentException("drawOrder must be within 0..1000");
+        }
+        return value;
+    }
+
+    static Color color(Object raw) {
+        if (!(raw instanceof Map<?, ?> map) || !map.keySet().equals(Set.of(RED, GREEN, BLUE, ALPHA))) {
+            throw new IllegalArgumentException("Color must be an object with red, green, blue, and alpha");
+        }
+        return new Color(number(map.get(RED)), number(map.get(GREEN)), number(map.get(BLUE)), number(map.get(ALPHA)));
+    }
+
+    static Map<String, Object> color(Color color) {
+        return Map.of(
+                RED, color.red(),
+                GREEN, color.green(),
+                BLUE, color.blue(),
+                ALPHA, color.alpha());
     }
 
     static List<Float> keys(Object raw) {

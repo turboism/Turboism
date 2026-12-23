@@ -299,6 +299,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.29
 
+- Cubism Editor 5.0.00–5.3.05용 눈 깜빡임 및 립싱크 효과 파라미터 그룹 도구(`turboism.effect_parameter_groups.read`, `turboism.effect_parameter_groups.apply`)를 추가했으며 UI 팔레트 파라미터 폴더와 구분됩니다.
+- Cubism Editor 5.1.00–5.3.05용 MotionSync 설정 조회, Undo 지원 교체 및 비대화형 프로그래밍 WAV 베이크 도구(`turboism.motion_sync.read`, `turboism.motion_sync.apply`)를 추가했습니다.
+- Glue 정점 가중치 편집(`turboism.glues.read` 조회 및 `turboism.glues.write`의 `set_vertex_bindings`)과 `turboism.parameter_bindings.write`의 트랜잭션 `GLUE` 파라미터 바인딩 대상을 추가했습니다.
+- `turboism.authoring.blend_shapes.read`/`.apply`에 `delete_key`, `unbind`, `move_key`, `drawOrder`, `multiplyColor`, `screenColor` 모프 편집 지원을 추가했습니다.
 - `turboism.authoring.properties.read`/`.write`에 Cubism 5.3 Part 속성 읽기/쓰기(`alphaComposition`, `multiplyColor`, `screenColor`, `maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`)와 `Drawable#setAlphaComposition` 지원을 추가했습니다.
 - `turboism.authoring.masks.read`/`.write`에 선택적 `kind` 선택자(기본값 `art_mesh`, `part` 지원)를 추가하여 Cubism 5.3 Part 클리핑 마스크 및 `invertClippingMask` 일괄 업데이트를 지원합니다.
 - 무상태 `turboism.authoring.mirror.*` 도메인(`warp`, `inspect`, `apply`, `art_mesh.read`, `art_mesh.control`)을 추가하고, `McpSdkCoverageGuardTest`가 전체 공개 `dev.turboism.sdk.cubism` 인터페이스를 자동 스캔하도록 업그레이드했습니다.
