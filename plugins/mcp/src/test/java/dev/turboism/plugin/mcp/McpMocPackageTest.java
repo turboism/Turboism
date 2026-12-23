@@ -223,6 +223,106 @@ class McpMocPackageTest {
                         null));
     }
 
+    @Test
+    void archiveBundlesUserDataNativePhysicsPoseExpressionsAndPreservesHitAreasWithZipParity() throws Exception {
+        var settings = new CubismMocExportSettings(
+                0,
+                0,
+                100,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.of(CubismMocFormat.V5_03_00),
+                true,
+                true,
+                true,
+                true);
+        var nativeJson = """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "hero.moc3",
+                    "Textures": ["hero.2048/texture_00.png"],
+                    "UserData": "hero.userdata3.json"
+                  },
+                  "Groups": [],
+                  "HitAreas": [{"Id": "HitAreaHead", "Name": "Head"}]
+                }
+                """;
+        var fullExport = new CubismMocExport(
+                moc(),
+                List.of(new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432})),
+                settings,
+                Optional.of("{\"Version\":3,\"Parameters\":[]}"),
+                Optional.of(nativeJson),
+                Optional.of("{\"Version\":3,\"PhysicsSettings\":[]}"),
+                Optional.of(
+                        "{\"Version\":3,\"UserData\":[{\"Target\":\"ArtMesh\",\"Id\":\"Mesh1\",\"Value\":\"tag\"}]}"));
+        var state = new McpImageBindingDomainTest.Fixture().binding();
+        var archive = McpMocPackage.build(
+                fullExport,
+                new McpMocPackage.Budgets(1024, 16384, 4),
+                state,
+                "source",
+                MocVersion.V5_3,
+                null,
+                Map.of(
+                        "Smile",
+                        "{\"Type\":\"Live2D Expression\",\"FadeInTime\":0.5,\"FadeOutTime\":0.5,\"Parameters\":[]}",
+                        "Angry",
+                        "{\"Type\":\"Live2D Expression\",\"FadeInTime\":0.2,\"FadeOutTime\":0.2,\"Parameters\":[]}"),
+                "{\"Type\":\"Live2D Pose\",\"FadeInTime\":0.5,\"Groups\":[]}");
+        var entries = unzip(archive.bytes());
+        assertTrue(entries.containsKey("model.cdi3.json"));
+        assertTrue(entries.containsKey("model.physics3.json"));
+        assertTrue(entries.containsKey("model.userdata3.json"));
+        assertTrue(entries.containsKey("model.pose3.json"));
+        assertTrue(entries.containsKey("expressions/Angry.exp3.json"));
+        assertTrue(entries.containsKey("expressions/Smile.exp3.json"));
+
+        var model = Json.parseObject(entries.get("model.model3.json"));
+        var refs = (Map<?, ?>) model.get("FileReferences");
+        assertEquals("model.moc3", refs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png"), refs.get("Textures"));
+        assertEquals("model.cdi3.json", refs.get("DisplayInfo"));
+        assertEquals("model.physics3.json", refs.get("Physics"));
+        assertEquals("model.userdata3.json", refs.get("UserData"));
+        assertEquals("model.pose3.json", refs.get("Pose"));
+        assertEquals(
+                List.of(
+                        Map.of("Name", "Angry", "File", "expressions/Angry.exp3.json"),
+                        Map.of("Name", "Smile", "File", "expressions/Smile.exp3.json")),
+                refs.get("Expressions"));
+        assertEquals(List.of(Map.of("Id", "HitAreaHead", "Name", "Head")), model.get("HitAreas"));
+
+        // Verify every FileReferences path resolves to a real ZIP entry.
+        for (Object value : refs.values()) {
+            if (value instanceof String path) {
+                assertTrue(entries.containsKey(path), "Missing ZIP entry for " + path);
+            } else if (value instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof String path) {
+                        assertTrue(entries.containsKey(path), "Missing ZIP entry for " + path);
+                    } else if (item instanceof Map<?, ?> row) {
+                        assertTrue(entries.containsKey(row.get("File")), "Missing ZIP entry for " + row.get("File"));
+                    }
+                }
+            }
+        }
+
+        var omitted = (List<?>) archive.manifest().get("omittedAssets");
+        assertEquals(List.of("motions", "eyeBlink/lipSyncGroups"), omitted);
+        assertNull(McpJsonSchema.explain(archive.manifest(), McpMocExportSchemas.manifest()));
+
+        // Reject unsafe expression names.
+        assertThrows(IllegalArgumentException.class, () -> McpMocPackage.validateExpressionName("../escape"));
+        assertThrows(IllegalArgumentException.class, () -> McpMocPackage.validateExpressionName("dir/name"));
+        assertThrows(IllegalArgumentException.class, () -> McpMocPackage.validateExpressionName("  "));
+    }
+
     static Map<String, byte[]> unzip(byte[] bytes) throws IOException {
         var result = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {

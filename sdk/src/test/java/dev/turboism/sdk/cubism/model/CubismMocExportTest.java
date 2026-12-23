@@ -2,8 +2,14 @@ package dev.turboism.sdk.cubism.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.json.Json;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class CubismMocExportTest {
@@ -69,6 +75,159 @@ class CubismMocExportTest {
                 IllegalArgumentException.class,
                 () -> new CubismMocExport(moc(), java.util.Collections.nCopies(17, larger), SETTINGS));
         assertThrows(IllegalArgumentException.class, () -> new CubismExportTexture(8192, 8192, new int[0]));
+    }
+
+    @Test
+    void validatesUserDataJsonAgainstSettingsAndPreservesLegacyOverloads() {
+        var settingsWithUserData = new CubismMocExportSettings(
+                512, 256, 100, false, false, false, false, true, false, Optional.empty(), false, false, true, true);
+        assertTrue(settingsWithUserData.includeUserDataJson());
+        assertTrue(settingsWithUserData.includeHitAreas());
+        assertFalse(SETTINGS.includeUserDataJson());
+        assertFalse(SETTINGS.includeHitAreas());
+
+        var tex = List.of(new CubismExportTexture(1, 1, new int[] {0xff123456}));
+        var userData = "{\"Version\":3,\"UserData\":[]}";
+        var withUserData = new CubismMocExport(
+                moc(),
+                tex,
+                settingsWithUserData,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(userData));
+        assertEquals(Optional.of(userData), withUserData.userDataJson());
+
+        // Reject userDataJson when settings.includeUserDataJson() is false.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        tex,
+                        SETTINGS,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(userData)));
+        // Reject blank userDataJson.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        tex,
+                        settingsWithUserData,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("   ")));
+        // Reject oversized userDataJson.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        tex,
+                        settingsWithUserData,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("x".repeat(CubismMocExport.MAX_USER_DATA_JSON_CHARS + 1))));
+    }
+
+    @Test
+    void modelExportsExpressionAndPoseJsonWithoutAnimationScene() {
+        Parameter param = (Parameter) Proxy.newProxyInstance(
+                Parameter.class.getClassLoader(),
+                new Class<?>[] {Parameter.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new ParameterId("ParamAngleX");
+                    case "getValue" -> 12.5f;
+                    case "defaultValue" -> 0.0f;
+                    default -> throw new AssertionError(method.getName());
+                });
+        Part partA = (Part) Proxy.newProxyInstance(
+                Part.class.getClassLoader(),
+                new Class<?>[] {Part.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new PartId("PartArmA");
+                    case "parentId" -> Optional.of(new PartId("PartArms"));
+                    case "childIds" -> List.of();
+                    default -> throw new AssertionError(method.getName());
+                });
+        Part partB = (Part) Proxy.newProxyInstance(
+                Part.class.getClassLoader(),
+                new Class<?>[] {Part.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new PartId("PartArmB");
+                    case "parentId" -> Optional.of(new PartId("PartArms"));
+                    case "childIds" -> List.of();
+                    default -> throw new AssertionError(method.getName());
+                });
+        Parameters parameters = (Parameters) Proxy.newProxyInstance(
+                Parameters.class.getClassLoader(),
+                new Class<?>[] {Parameters.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "all" -> List.of(param);
+                    default -> throw new AssertionError(method.getName());
+                });
+        Parts parts = (Parts) Proxy.newProxyInstance(
+                Parts.class.getClassLoader(),
+                new Class<?>[] {Parts.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "all" -> List.of(partA, partB);
+                    default -> throw new AssertionError(method.getName());
+                });
+        CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                    if (method.isDefault()) {
+                        return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                    }
+                    return switch (method.getName()) {
+                        case "parameters" -> parameters;
+                        case "parts" -> parts;
+                        default -> throw new AssertionError(method.getName());
+                    };
+                });
+
+        // Explicit expression parameters.
+        String explicitExp = model.exportExpressionJson(
+                0.25, 0.75, List.of(new RuntimeAnimationExportSettings.ExpressionParameter("ParamSmile", 1.0, "Add")));
+        var parsedExplicit = Json.parseObject(explicitExp);
+        assertEquals("Live2D Expression", parsedExplicit.get("Type"));
+        assertEquals(0.25, ((Number) parsedExplicit.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(0.75, ((Number) parsedExplicit.get("FadeOutTime")).doubleValue(), 1e-6);
+        var explicitParams = (List<?>) parsedExplicit.get("Parameters");
+        assertEquals(1, explicitParams.size());
+        var firstExplicit = (Map<?, ?>) explicitParams.get(0);
+        assertEquals("ParamSmile", firstExplicit.get("Id"));
+        assertEquals(1.0, ((Number) firstExplicit.get("Value")).doubleValue(), 1e-6);
+        assertEquals("Add", firstExplicit.get("Blend"));
+
+        // Model-derived expression parameters when explicit list is empty.
+        String derivedExp = model.exportExpressionJson(0.5, 0.5, List.of());
+        var parsedDerived = Json.parseObject(derivedExp);
+        var derivedParams = (List<?>) parsedDerived.get("Parameters");
+        assertEquals(1, derivedParams.size());
+        var firstDerived = (Map<?, ?>) derivedParams.get(0);
+        assertEquals("ParamAngleX", firstDerived.get("Id"));
+        assertEquals(12.5, ((Number) firstDerived.get("Value")).doubleValue(), 1e-6);
+        assertEquals("Overwrite", firstDerived.get("Blend"));
+
+        // Explicit pose groups.
+        String explicitPose = model.exportPoseJson(
+                0.3,
+                List.of(List.of(
+                        new RuntimeAnimationExportSettings.PosePart("PartArmA", List.of("PartSleeveA")),
+                        new RuntimeAnimationExportSettings.PosePart("PartArmB", List.of()))));
+        var parsedPose = Json.parseObject(explicitPose);
+        assertEquals("Live2D Pose", parsedPose.get("Type"));
+        assertEquals(0.3, ((Number) parsedPose.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(1, ((List<?>) parsedPose.get("Groups")).size());
+
+        // Model-derived pose groups when explicit groups list is empty.
+        String derivedPose = model.exportPoseJson(0.4, List.of());
+        var parsedDerivedPose = Json.parseObject(derivedPose);
+        assertEquals("Live2D Pose", parsedDerivedPose.get("Type"));
+        assertEquals(1, ((List<?>) parsedDerivedPose.get("Groups")).size());
     }
 
     private static byte[] moc() {

@@ -5453,6 +5453,12 @@
         "template": 63
       }
     ],
+    "cubism.editor-model.official-export.model-json-set-user-data": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
     "cubism.editor-model.official-export.model-json-textures": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -5544,6 +5550,18 @@
       }
     ],
     "cubism.editor-model.official-export.texture-images": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.user-data-json-create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.user-data-json-format": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63

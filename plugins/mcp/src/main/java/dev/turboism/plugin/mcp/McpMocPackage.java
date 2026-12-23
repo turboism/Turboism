@@ -20,10 +20,24 @@ final class McpMocPackage {
 
     record Archive(byte[] bytes, Map<String, Object> manifest, String sha256) {}
 
+    record BundledAssets(String physicsJson, Map<String, String> expressions, String poseJson) {
+        BundledAssets {
+            expressions = expressions == null ? Map.of() : Map.copyOf(expressions);
+        }
+
+        static BundledAssets empty() {
+            return new BundledAssets(null, Map.of(), null);
+        }
+    }
+
     private static final String PATH_MOC = "model.moc3";
     private static final String PATH_MODEL_JSON = "model.model3.json";
     private static final String PATH_DISPLAY_INFO = "model.cdi3.json";
     private static final String PATH_PHYSICS = "model.physics3.json";
+    private static final String PATH_USER_DATA = "model.userdata3.json";
+    private static final String PATH_POSE = "model.pose3.json";
+    private static final String PATH_EXPRESSIONS_PREFIX = "expressions/";
+    private static final String PATH_EXPRESSION_SUFFIX = ".exp3.json";
     private static final String PATH_MANIFEST = "export-manifest.json";
     private static final String MIME_OCTET_STREAM = "application/octet-stream";
     private static final String MIME_PNG = "image/png";
@@ -38,6 +52,8 @@ final class McpMocPackage {
             "includeInvisibleAliases",
             "extendEdgeColors");
     private static final String KEY_TARGET_FORMAT = "targetFormat";
+    private static final String KEY_INCLUDE_USER_DATA_JSON = "includeUserDataJson";
+    private static final String KEY_INCLUDE_HIT_AREAS = "includeHitAreas";
     private static final Set<String> ALLOWED_SETTINGS_KEYS = Set.of(
             "originX",
             "originY",
@@ -48,9 +64,16 @@ final class McpMocPackage {
             "includeInvisibleAliases",
             "extendEdgeColors",
             "includeArtMeshDisplayInfo",
+            KEY_INCLUDE_USER_DATA_JSON,
+            KEY_INCLUDE_HIT_AREAS,
             KEY_TARGET_FORMAT);
 
     static CubismMocExportSettings settings(Object raw) {
+        return settings(raw, false, false, false);
+    }
+
+    static CubismMocExportSettings settings(
+            Object raw, boolean includePhysicsJson, boolean includeUserDataJson, boolean includeHitAreas) {
         if (!(raw instanceof Map<?, ?> row)
                 || !row.keySet().containsAll(REQUIRED_SETTINGS_KEYS)
                 || !ALLOWED_SETTINGS_KEYS.containsAll(row.keySet())) {
@@ -58,6 +81,10 @@ final class McpMocPackage {
         }
         boolean includeDisplayInfo =
                 row.containsKey("includeArtMeshDisplayInfo") && bool(row.get("includeArtMeshDisplayInfo"));
+        boolean effectiveUserData = includeUserDataJson
+                || (row.containsKey(KEY_INCLUDE_USER_DATA_JSON) && bool(row.get(KEY_INCLUDE_USER_DATA_JSON)));
+        boolean effectiveHitAreas =
+                includeHitAreas || (row.containsKey(KEY_INCLUDE_HIT_AREAS) && bool(row.get(KEY_INCLUDE_HIT_AREAS)));
         Optional<CubismMocFormat> targetFormat = parseTargetFormat(row.get(KEY_TARGET_FORMAT));
         return new CubismMocExportSettings(
                 number(row.get("originX")),
@@ -71,7 +98,9 @@ final class McpMocPackage {
                 includeDisplayInfo,
                 targetFormat,
                 true,
-                false);
+                includePhysicsJson,
+                effectiveUserData,
+                effectiveHitAreas);
     }
 
     private static Optional<CubismMocFormat> parseTargetFormat(Object raw) {
@@ -95,19 +124,21 @@ final class McpMocPackage {
         result.put("includeInvisibleAliases", s.includeInvisibleAliases());
         result.put("extendEdgeColors", s.extendEdgeColors());
         result.put("includeArtMeshDisplayInfo", s.includeArtMeshDisplayInfo());
+        result.put(KEY_INCLUDE_USER_DATA_JSON, s.includeUserDataJson());
+        result.put(KEY_INCLUDE_HIT_AREAS, s.includeHitAreas());
         s.targetFormat().ifPresent(format -> result.put(KEY_TARGET_FORMAT, format.name()));
         return Collections.unmodifiableMap(result);
     }
 
     static Archive build(CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash)
             throws IOException {
-        return build(export, budgets, state, sourceHash, MocVersion.V5_3, null);
+        return build(export, budgets, state, sourceHash, MocVersion.V5_3, null, Map.of(), null);
     }
 
     static Archive build(
             CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash, String physicsJson)
             throws IOException {
-        return build(export, budgets, state, sourceHash, MocVersion.V5_3, physicsJson);
+        return build(export, budgets, state, sourceHash, MocVersion.V5_3, physicsJson, Map.of(), null);
     }
 
     static Archive build(
@@ -118,6 +149,20 @@ final class McpMocPackage {
             MocVersion mocVersion,
             String physicsJson)
             throws IOException {
+        return build(export, budgets, state, sourceHash, mocVersion, physicsJson, Map.of(), null);
+    }
+
+    static Archive build(
+            CubismMocExport export,
+            Budgets budgets,
+            Map<String, Object> state,
+            String sourceHash,
+            MocVersion mocVersion,
+            String physicsJson,
+            Map<String, String> expressions,
+            String poseJson)
+            throws IOException {
+        var effectiveAssets = new BundledAssets(physicsJson, expressions, poseJson);
         if (mocVersion == null || mocVersion == MocVersion.UNKNOWN) {
             throw new IllegalArgumentException("Valid Core-inspected MocVersion is required.");
         }
@@ -147,19 +192,59 @@ final class McpMocPackage {
             }
             fileRefs.put("Moc", PATH_MOC);
             fileRefs.put("Textures", List.copyOf(references));
-            if (export.displayInfoJson().isPresent()) {
+            if (export.displayInfoJson().isPresent()
+                    && !export.displayInfoJson().get().isBlank()) {
                 byte[] cdiBytes = export.displayInfoJson().get().getBytes(StandardCharsets.UTF_8);
                 entry(zip, PATH_DISPLAY_INFO, cdiBytes);
                 entries.add(metadata(PATH_DISPLAY_INFO, MIME_JSON, cdiBytes, null, null, null));
                 fileRefs.put("DisplayInfo", PATH_DISPLAY_INFO);
                 omitted.remove("displayInfo");
             }
-            if (physicsJson != null && !physicsJson.isBlank()) {
-                byte[] physicsBytes = physicsJson.getBytes(StandardCharsets.UTF_8);
+            String effectivePhysicsJson = effectiveAssets.physicsJson() != null
+                            && !effectiveAssets.physicsJson().isBlank()
+                    ? effectiveAssets.physicsJson()
+                    : export.physicsJson().orElse(null);
+            if (effectivePhysicsJson != null && !effectivePhysicsJson.isBlank()) {
+                byte[] physicsBytes = effectivePhysicsJson.getBytes(StandardCharsets.UTF_8);
                 entry(zip, PATH_PHYSICS, physicsBytes);
                 entries.add(metadata(PATH_PHYSICS, MIME_JSON, physicsBytes, null, null, null));
                 fileRefs.put("Physics", PATH_PHYSICS);
                 omitted.remove("physics");
+            }
+            if (export.userDataJson().isPresent()
+                    && !export.userDataJson().get().isBlank()) {
+                byte[] userDataBytes = export.userDataJson().get().getBytes(StandardCharsets.UTF_8);
+                entry(zip, PATH_USER_DATA, userDataBytes);
+                entries.add(metadata(PATH_USER_DATA, MIME_JSON, userDataBytes, null, null, null));
+                fileRefs.put("UserData", PATH_USER_DATA);
+            }
+            if (effectiveAssets.poseJson() != null
+                    && !effectiveAssets.poseJson().isBlank()) {
+                byte[] poseBytes = effectiveAssets.poseJson().getBytes(StandardCharsets.UTF_8);
+                entry(zip, PATH_POSE, poseBytes);
+                entries.add(metadata(PATH_POSE, MIME_JSON, poseBytes, null, null, null));
+                fileRefs.put("Pose", PATH_POSE);
+                omitted.remove("pose");
+            }
+            if (!effectiveAssets.expressions().isEmpty()) {
+                var sortedExpressions = new TreeMap<>(effectiveAssets.expressions());
+                var expressionRefs = new ArrayList<Map<String, Object>>();
+                for (var exp : sortedExpressions.entrySet()) {
+                    String name = validateExpressionName(exp.getKey());
+                    String expJson = exp.getValue();
+                    if (expJson == null || expJson.isBlank()) {
+                        throw new IllegalArgumentException("Expression JSON must not be blank");
+                    }
+                    String path = PATH_EXPRESSIONS_PREFIX + name + PATH_EXPRESSION_SUFFIX;
+                    byte[] expBytes = expJson.getBytes(StandardCharsets.UTF_8);
+                    entry(zip, path, expBytes);
+                    entries.add(metadata(path, MIME_JSON, expBytes, null, null, null));
+                    expressionRefs.add(Map.of("Name", name, "File", path));
+                }
+                if (!expressionRefs.isEmpty()) {
+                    fileRefs.put("Expressions", List.copyOf(expressionRefs));
+                    omitted.remove("expressions");
+                }
             }
             var model = buildModelJson(export.modelJson(), fileRefs);
             byte[] modelBytes = json(model);
@@ -251,6 +336,22 @@ final class McpMocPackage {
 
     static String hash(byte[] bytes) {
         return McpDigests.sha256Hex(bytes);
+    }
+
+    static String validateExpressionName(String raw) {
+        if (raw == null) {
+            throw new IllegalArgumentException("Expression name must not be null");
+        }
+        String trimmed = raw.strip();
+        if (trimmed.isEmpty()
+                || trimmed.length() > 64
+                || trimmed.contains("/")
+                || trimmed.contains("\\")
+                || trimmed.contains("..")
+                || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Expression name must be a safe non-blank stem");
+        }
+        return trimmed;
     }
 
     private static float number(Object value) {

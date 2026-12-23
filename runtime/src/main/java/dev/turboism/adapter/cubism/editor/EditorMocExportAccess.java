@@ -8,9 +8,13 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
+import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -39,7 +43,16 @@ public final class EditorMocExportAccess {
     private static final String MODEL_JSON_SET_PHYSICS = "cubism.editor-model.official-export.model-json-set-physics";
     private static final String MODEL_JSON_SET_DISPLAY_INFO =
             "cubism.editor-model.official-export.model-json-set-display-info";
+    private static final String MODEL_JSON_SET_USER_DATA =
+            "cubism.editor-model.official-export.model-json-set-user-data";
     private static final String MODEL_JSON_FORMAT = "cubism.editor-model.official-export.model-json-format";
+    private static final String USER_DATA_JSON_CREATE = "cubism.editor-model.official-export.user-data-json-create";
+    private static final String USER_DATA_JSON_FORMAT = "cubism.editor-model.official-export.user-data-json-format";
+    private static final String HIT_AREAS_ALL_ART_MESHES =
+            EditorMocExportSelectorContract.HIT_AREAS_ALL_ART_MESHES_ALIAS;
+    private static final String HIT_AREAS_OBJECT_ID = EditorMocExportSelectorContract.HIT_AREAS_OBJECT_ID_ALIAS;
+    private static final String HIT_AREAS_ID_VALUE = EditorMocExportSelectorContract.HIT_AREAS_ID_VALUE_ALIAS;
+    private static final String HIT_AREAS_OBJECT_NAME = EditorMocExportSelectorContract.HIT_AREAS_OBJECT_NAME_ALIAS;
     private static final String PHYSICS_SETTINGS_SET = "cubism.editor-model.official-export.physics-settings-set";
     private static final String PHYSICS_VERIFIED_SET = "cubism.editor-model.official-export.physics-verified-set";
     private static final String PHYSICS_JSON_CREATE = "cubism.editor-model.official-export.physics-json-create";
@@ -47,6 +60,9 @@ public final class EditorMocExportAccess {
     private static final boolean INCLUDE_ART_MESH_INFO = true;
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
     private static final boolean PRETTY_PRINT_MODEL_JSON = true;
+    private static final boolean PRETTY_PRINT_USER_DATA = true;
+    private static final String HIT_AREA_TOKEN = "HitArea";
+    private static final int MAX_HIT_AREAS = 256;
     private static final String DEFAULT_MODEL_BASE_NAME = "model";
 
     private final VerifiedMemberResolver resolver;
@@ -115,6 +131,14 @@ public final class EditorMocExportAccess {
         if (settings.includePhysicsJson() && !hasAllAliases(EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Official .physics3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.includeUserDataJson() && !hasAllAliases(EditorMocExportSelectorContract.USER_DATA_JSON_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official .userdata3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.includeHitAreas() && !hasAllAliases(EditorMocExportSelectorContract.HIT_AREAS_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official HitAreas export is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
         return EditorHostThread.dispatch(
                 "Cubism official MOC export", () -> exportOnEdt(identity, source, model, settings, formatAlias));
@@ -196,12 +220,63 @@ public final class EditorMocExportAccess {
         return Optional.of(json);
     }
 
+    private Optional<String> userDataJson(final Object source, final CubismMocExportSettings settings) {
+        if (!settings.includeUserDataJson()) {
+            return Optional.empty();
+        }
+        final Object formatter = resolver.construct(USER_DATA_JSON_CREATE);
+        final Object value = resolver.invoke(USER_DATA_JSON_FORMAT, formatter, source, PRETTY_PRINT_USER_DATA);
+        if (!(value instanceof String json) || json.isBlank()) {
+            return Optional.empty();
+        }
+        if (json.length() > CubismMocExport.MAX_USER_DATA_JSON_CHARS) {
+            throw new IllegalStateException("Official exporter returned oversized user data JSON.");
+        }
+        return Optional.of(json);
+    }
+
+    private List<Map<String, String>> hitAreas(final Object source, final CubismMocExportSettings settings) {
+        if (!settings.includeModelJson() || !settings.includeHitAreas()) {
+            return List.of();
+        }
+        final Object rawMeshes = resolver.invoke(HIT_AREAS_ALL_ART_MESHES, source);
+        if (!(rawMeshes instanceof List<?> meshes) || meshes.isEmpty()) {
+            return List.of();
+        }
+        final List<Map<String, String>> areas = new ArrayList<>();
+        for (Object mesh : meshes) {
+            if (mesh == null) {
+                continue;
+            }
+            final Object rawId = resolver.invoke(HIT_AREAS_OBJECT_ID, mesh);
+            if (rawId == null) {
+                continue;
+            }
+            final Object idObj = resolver.invoke(HIT_AREAS_ID_VALUE, rawId);
+            if (!(idObj instanceof String id) || !id.contains(HIT_AREA_TOKEN)) {
+                continue;
+            }
+            final Object nameObj = resolver.invoke(HIT_AREAS_OBJECT_NAME, mesh);
+            final String name = (nameObj instanceof String n && !n.isBlank()) ? n : id;
+            if (areas.size() >= MAX_HIT_AREAS) {
+                throw new IllegalStateException("Official exporter HitAreas count exceeded budget.");
+            }
+            final Map<String, String> entry = new LinkedHashMap<>();
+            entry.put("Id", id);
+            entry.put("Name", name);
+            areas.add(Collections.unmodifiableMap(entry));
+        }
+        return List.copyOf(areas);
+    }
+
     private Optional<String> modelJson(
             final String identity,
             final int textureCount,
             final CubismMocExportSettings settings,
             final Optional<String> displayInfoJson,
-            final Optional<String> physicsJson) {
+            final Optional<String> physicsJson,
+            final Optional<String> userDataJson,
+            final List<Map<String, String>> hitAreas) {
         if (!settings.includeModelJson()) {
             return Optional.empty();
         }
@@ -223,9 +298,20 @@ public final class EditorMocExportAccess {
         if (displayInfoJson.isPresent()) {
             resolver.invoke(MODEL_JSON_SET_DISPLAY_INFO, builder, baseName + ".cdi3.json");
         }
+        if (userDataJson.isPresent()) {
+            resolver.invoke(MODEL_JSON_SET_USER_DATA, builder, baseName + ".userdata3.json");
+        }
         final Object value = resolver.invoke(MODEL_JSON_FORMAT, builder, PRETTY_PRINT_MODEL_JSON);
-        if (!(value instanceof String json) || json.isBlank()) {
+        if (!(value instanceof String formatted) || formatted.isBlank()) {
             throw new IllegalStateException("Official exporter returned no model JSON.");
+        }
+        String json = formatted;
+        if (!hitAreas.isEmpty()) {
+            final Map<String, ?> parsed = Json.parseObject(json);
+            final Map<String, Object> enriched = new LinkedHashMap<>();
+            parsed.forEach(enriched::put);
+            enriched.put("HitAreas", hitAreas);
+            json = Json.stringify(enriched);
         }
         if (json.length() > CubismMocExport.MAX_MODEL_JSON_CHARS) {
             throw new IllegalStateException("Official exporter returned oversized model JSON.");
@@ -374,8 +460,11 @@ public final class EditorMocExportAccess {
         }
         final Optional<String> displayInfoJson = displayInfo(result, settings);
         final Optional<String> physicsJson = physicsJson(source, settings);
-        final Optional<String> modelJson = modelJson(identity, textures.size(), settings, displayInfoJson, physicsJson);
-        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson);
+        final Optional<String> userDataJson = userDataJson(source, settings);
+        final List<Map<String, String>> hitAreas = hitAreas(source, settings);
+        final Optional<String> modelJson =
+                modelJson(identity, textures.size(), settings, displayInfoJson, physicsJson, userDataJson, hitAreas);
+        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson, userDataJson);
     }
 
     private static int dimension(final Object value) {
