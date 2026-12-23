@@ -53,6 +53,7 @@ final class EditorObjectHierarchyEditAccess {
     private static final String CREATE_ART_MESH_ACTION = "Turboism: Create ArtMesh";
     private static final String CREATE_WARP_ACTION = "Turboism: Create Warp Deformer";
     private static final String CREATE_ROTATION_ACTION = "Turboism: Create Rotation Deformer";
+    private static final String CREATE_GLUE_ACTION = "Turboism: Create Glue";
     private static final String SET_NAME_ACTION = "Turboism: Rename ";
     private static final String SET_PARENT_ACTION = "Turboism: Set Parent ";
     private static final String EXPAND_PARTS_PALETTE_METHOD = "expandByObjectGuidPartsPalette";
@@ -145,6 +146,56 @@ final class EditorObjectHierarchyEditAccess {
                 "Create Part " + name,
                 "PART",
                 "part");
+        return new CreatedSource(id, created);
+    }
+
+    CreatedSource createGlueSource(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String requestedName,
+            final Object drawableASource,
+            final Object drawableBSource) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism hierarchy edit",
+                    () -> createGlueSource(
+                            identity, modelSource, model, requestedName, drawableASource, drawableBSource));
+        }
+        final String name = requireName(requestedName);
+        Objects.requireNonNull(drawableASource, "drawableA");
+        Objects.requireNonNull(drawableBSource, "drawableB");
+        if (drawableASource == drawableBSource) {
+            throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
+        }
+        requireGlueCreateAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final Object created = resolver.construct(
+                "cubism.editor-model.glue-source.create", modelSource, drawableASource, drawableBSource);
+        if (!resolver.isInstance("cubism.editor-model.glue-source.class", created)) {
+            throw unavailable("Editor Glue source construction is invalid.");
+        }
+        final String id = nextObjectId(modelSource, "Glue", name);
+        setObjectId(created, "Glue", id);
+        resolver.invoke("cubism.editor-model.glue-source.set-local-name", created, name);
+        initializeGlue(created, modelSource);
+        writeCreatedSourceThroughCoordinator(
+                modelSource,
+                created,
+                id,
+                name,
+                null,
+                -1,
+                CREATE_GLUE_ACTION,
+                "cubism.editor-model.complete-pack.update-part-palette",
+                "Glue creation",
+                false,
+                "cubism.glue.create",
+                "glue",
+                "cubism.editor-model.model-source.all-glues",
+                "Create Glue " + name,
+                "GLUE",
+                "glue");
         return new CreatedSource(id, created);
     }
 
@@ -401,6 +452,11 @@ final class EditorObjectHierarchyEditAccess {
     private void initializePart(final Object source, final Object modelSource) {
         final Object form = resolver.construct("cubism.editor-model.part-form.create", source, null);
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.part-source.keyforms");
+    }
+
+    private void initializeGlue(final Object source, final Object modelSource) {
+        final Object form = resolver.construct("cubism.editor-model.glue-form.create", source, null);
+        initializeKeyformSource(source, form, modelSource, "cubism.editor-model.glue-source.keyforms");
     }
 
     private void initializeArtMesh(
@@ -1706,6 +1762,13 @@ final class EditorObjectHierarchyEditAccess {
                         : EditorObjectHierarchyEditSelectorContract.ART_MESH_CREATE_REQUIRED_ALIASES);
     }
 
+    private boolean glueCreateAuthorized() {
+        return resolver.authorizesFeature(
+                EditorObjectHierarchyEditSelectorContract.ADAPTER_SLICE_ID,
+                EditorObjectHierarchyEditSelectorContract.CAPABILITY_ID,
+                EditorObjectHierarchyEditSelectorContract.GLUE_CREATE_REQUIRED_ALIASES);
+    }
+
     void requireCreateSupported(final ModelObjectCreateRequest request) {
         final ModelObjectCreateRequest checked = Objects.requireNonNull(request, "request");
         if (checked instanceof ModelObjectCreateRequest.ArtMesh artMesh) {
@@ -1713,6 +1776,15 @@ final class EditorObjectHierarchyEditAccess {
             flatten(artMesh.geometry().positions());
             flatten(artMesh.geometry().uvs());
             requireArtMeshCreateAuthorized();
+            return;
+        }
+        if (checked instanceof ModelObjectCreateRequest.Glue glue) {
+            Objects.requireNonNull(glue.drawableA(), "drawableA");
+            Objects.requireNonNull(glue.drawableB(), "drawableB");
+            if (glue.drawableA().equals(glue.drawableB())) {
+                throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
+            }
+            requireGlueCreateAuthorized();
             return;
         }
         if (checked instanceof ModelObjectCreateRequest.WarpDeformer warp) {
@@ -1741,6 +1813,13 @@ final class EditorObjectHierarchyEditAccess {
         if (!artMeshCreateAuthorized()) {
             throw new UnsupportedOperationException(
                     "Editor ArtMesh creation is unavailable without exact verified host evidence.");
+        }
+    }
+
+    private void requireGlueCreateAuthorized() {
+        if (!glueCreateAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Editor Glue creation is unavailable without exact verified host evidence.");
         }
     }
 
@@ -1779,6 +1858,10 @@ final class EditorObjectHierarchyEditAccess {
             case "Deformer" -> {
                 idAlias = "cubism.editor-model.deformer-id.create";
                 setterAlias = "cubism.editor-model.deformer-source.set-id";
+            }
+            case "Glue" -> {
+                idAlias = "cubism.editor-model.glue-id.create";
+                setterAlias = "cubism.editor-model.glue-source.set-id";
             }
             default -> throw new IllegalArgumentException("Unsupported Editor object ID family: " + family);
         }

@@ -256,6 +256,13 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                     new ModelObjectReference(
                             ModelObjectKind.ROTATION_DEFORMER, created.id().value()));
         }
+        if (request instanceof ModelObjectCreateRequest.Glue glueRequest) {
+            final Glue created =
+                    model.glues().create(glueRequest.name(), glueRequest.drawableA(), glueRequest.drawableB());
+            final ModelObjectReference reference =
+                    new ModelObjectReference(ModelObjectKind.GLUE, created.id().value());
+            return describeCommitted(reference, () -> describe(created));
+        }
         throw new IllegalArgumentException(
                 "Unsupported model-object create request: " + request.getClass().getName());
     }

@@ -33,6 +33,12 @@ final class SessionGlues implements Glues {
     }
 
     @Override
+    public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+        return host.guarded(
+                generation, () -> new SessionGlue(host, generation, delegate.create(name, drawableA, drawableB)));
+    }
+
+    @Override
     public void remove(final Glue glue) {
         host.guardedVoid(generation, () -> delegate.remove(host.unwrapGlue(generation, glue)));
     }
