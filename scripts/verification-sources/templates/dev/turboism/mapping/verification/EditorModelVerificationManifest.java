@@ -8,6 +8,7 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSel
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsReadSelectorContract;
@@ -52,6 +53,8 @@ import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSele
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterCombinedWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterGroupsReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterValueWriteSelectorContract;
@@ -68,6 +71,8 @@ import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContr
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRenderPixelsSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorRotate3DReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorRotate3DWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSourceTriangulationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
@@ -370,6 +375,11 @@ public final class EditorModelVerificationManifest {
         EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+        EditorRotate3DReadSelectorContract.CAPABILITY_ID,
+        EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
+        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
         EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
         EditorEffectParameterGroupsWriteSelectorContract.CAPABILITY_ID,
         EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
@@ -1038,14 +1048,29 @@ public final class EditorModelVerificationManifest {
                         ),
                         union(
                             union(
-                                EditorEffectParameterGroupsReadSelectorContract.REQUIRED_ALIASES,
-                                EditorEffectParameterGroupsWriteSelectorContract.REQUIRED_ALIASES
+                                union(
+                                    EditorRotate3DReadSelectorContract.REQUIRED_ALIASES,
+                                    EditorRotate3DWriteSelectorContract.REQUIRED_ALIASES
+                                ),
+                                union(
+                                    union(
+                                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES
+                                    ),
+                                    EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES
+                                )
                             ),
                             union(
-                                EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES,
                                 union(
-                                    EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES,
-                                    EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES
+                                    EditorEffectParameterGroupsReadSelectorContract.REQUIRED_ALIASES,
+                                    EditorEffectParameterGroupsWriteSelectorContract.REQUIRED_ALIASES
+                                ),
+                                union(
+                                    EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES,
+                                    union(
+                                        EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES,
+                                        EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES
+                                    )
                                 )
                             )
                         )
@@ -1316,6 +1341,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.warp-mirror",
             "cubism.editor-model.write",
             "cubism.mesh-tool.session",
+            "cubism.editor-model.auto-face.write",
             "cubism.editor-model.moc-export.display-info",
             "cubism.editor-model.effect-parameter-groups.read",
             "cubism.editor-model.effect-parameter-groups.write",
@@ -1364,6 +1390,8 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.motion-sync.bake",
             "cubism.editor-model.motion-sync.read",
             "cubism.editor-model.motion-sync.write",
+            "cubism.editor-model.rotate-3d.read",
+            "cubism.editor-model.rotate-3d.write",
             "cubism.integration.external-app-settings.edit-toggle"
         ));
     }
@@ -1386,6 +1414,8 @@ public final class EditorModelVerificationManifest {
         return union(cubism5_1_02Capabilities(), Set.of(
             "cubism.editor-model.animation-eval",
             "cubism.editor-model.animation-timeline.write",
+            "cubism.editor-model.parameter-controller.read",
+            "cubism.editor-model.parameter-controller.write",
             "cubism.modeling-tool.selection-brush"
         ));
     }
@@ -2619,6 +2649,15 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.part-source.set-enable-draw-order-group",
             "cubism.editor-model.warp-bezier-extension.set-bezier-col",
             "cubism.editor-model.warp-bezier-extension.set-bezier-row",
+            "cubism.editor-model.auto-face-deformer-creator.create",
+            "cubism.editor-model.auto-face-deformer-creator.run",
+            "cubism.editor-model.auto-face-deformer-slot.class",
+            "cubism.editor-model.auto-face-deformer-slot.value-of",
+            "cubism.editor-model.auto-face-motion-context.create",
+            "cubism.editor-model.auto-face-motion-generator.apply",
+            "cubism.editor-model.auto-face-motion-generator.create",
+            "cubism.editor-model.auto-face-motion-slot.class",
+            "cubism.editor-model.auto-face-motion-slot.value-of",
             "object-context-menu.workspace.selector"
         );
     }
@@ -2708,6 +2747,49 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.auto-yure-creator.create",
             "cubism.editor-model.auto-yure-creator.key-values",
             "cubism.editor-model.parameter-controllable-source.remove-extension",
+            "cubism.editor-model.rotate-3d-extension.camera-x",
+            "cubism.editor-model.rotate-3d-extension.camera-y",
+            "cubism.editor-model.rotate-3d-extension.center-x",
+            "cubism.editor-model.rotate-3d-extension.center-y",
+            "cubism.editor-model.rotate-3d-extension.class",
+            "cubism.editor-model.rotate-3d-extension.create",
+            "cubism.editor-model.rotate-3d-extension.depth-estimation-enabled",
+            "cubism.editor-model.rotate-3d-extension.keyform-filter-kind",
+            "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-0",
+            "cubism.editor-model.rotate-3d-extension.mapped-parameter-guid-1",
+            "cubism.editor-model.rotate-3d-extension.perspective",
+            "cubism.editor-model.rotate-3d-extension.reset-depth-buffer",
+            "cubism.editor-model.rotate-3d-extension.rotation-method",
+            "cubism.editor-model.rotate-3d-extension.rotation-range-x",
+            "cubism.editor-model.rotate-3d-extension.rotation-range-y",
+            "cubism.editor-model.rotate-3d-extension.set-camera-x",
+            "cubism.editor-model.rotate-3d-extension.set-camera-y",
+            "cubism.editor-model.rotate-3d-extension.set-center-x",
+            "cubism.editor-model.rotate-3d-extension.set-center-y",
+            "cubism.editor-model.rotate-3d-extension.set-depth-estimation-enabled",
+            "cubism.editor-model.rotate-3d-extension.set-keyform-filter-kind",
+            "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-0",
+            "cubism.editor-model.rotate-3d-extension.set-mapped-parameter-guid-1",
+            "cubism.editor-model.rotate-3d-extension.set-perspective",
+            "cubism.editor-model.rotate-3d-extension.set-rotation-method",
+            "cubism.editor-model.rotate-3d-extension.set-rotation-range-x",
+            "cubism.editor-model.rotate-3d-extension.set-rotation-range-y",
+            "cubism.editor-model.rotate-3d-extension.set-symmetry-x",
+            "cubism.editor-model.rotate-3d-extension.set-symmetry-y",
+            "cubism.editor-model.rotate-3d-extension.set-z-offset",
+            "cubism.editor-model.rotate-3d-extension.symmetry-x",
+            "cubism.editor-model.rotate-3d-extension.symmetry-y",
+            "cubism.editor-model.rotate-3d-extension.update-keyforms",
+            "cubism.editor-model.rotate-3d-extension.z-offset",
+            "cubism.editor-model.rotate-3d-keyform-filter.all-keyforms",
+            "cubism.editor-model.rotate-3d-keyform-filter.class",
+            "cubism.editor-model.rotate-3d-keyform-filter.corners",
+            "cubism.editor-model.rotate-3d-keyform-filter.x-direction",
+            "cubism.editor-model.rotate-3d-keyform-filter.y-direction",
+            "cubism.editor-model.rotate-3d-method.arbitrary-axis",
+            "cubism.editor-model.rotate-3d-method.class",
+            "cubism.editor-model.rotate-3d-method.xy-order",
+            "cubism.editor-model.rotate-3d-method.yx-order",
             "cubism.editor-model.yure-deform-config.class",
             "cubism.editor-model.yure-deform-config.create",
             "cubism.editor-model.yure-deform-config.decay-level",
@@ -2831,6 +2913,36 @@ public final class EditorModelVerificationManifest {
         return union(cubism5_1_02Aliases(), Set.of(
             "cubism.editor-model.app-controller.view-change-listeners",
             "cubism.editor-model.attr-f.set-value-curve",
+            "cubism.editor-model.param-ctrl-direction-assessor.create",
+            "cubism.editor-model.param-ctrl-group-set.add-marker",
+            "cubism.editor-model.param-ctrl-group-set.class",
+            "cubism.editor-model.param-ctrl-group-set.markers",
+            "cubism.editor-model.param-ctrl-group-set.remove-marker",
+            "cubism.editor-model.param-ctrl-json-serializer.companion",
+            "cubism.editor-model.param-ctrl-json-serializer.create",
+            "cubism.editor-model.param-ctrl-json-serializer.export",
+            "cubism.editor-model.param-ctrl-json-serializer.import",
+            "cubism.editor-model.param-ctrl-line-marker.class",
+            "cubism.editor-model.param-ctrl-line-marker.create",
+            "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param",
+            "cubism.editor-model.param-ctrl-marker.class",
+            "cubism.editor-model.param-ctrl-marker.control-param-ids",
+            "cubism.editor-model.param-ctrl-marker.guid",
+            "cubism.editor-model.param-ctrl-marker.name",
+            "cubism.editor-model.param-ctrl-marker.point-guids",
+            "cubism.editor-model.param-ctrl-marker.set-name",
+            "cubism.editor-model.param-ctrl-marker.set-stand-alone",
+            "cubism.editor-model.param-ctrl-marker.set-target-assessor",
+            "cubism.editor-model.param-ctrl-marker.stand-alone",
+            "cubism.editor-model.param-ctrl-marker.target-assessor",
+            "cubism.editor-model.param-ctrl-single-assessor.create",
+            "cubism.editor-model.param-ctrl-single-marker.class",
+            "cubism.editor-model.param-ctrl-single-marker.create",
+            "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
+            "cubism.editor-model.param-ctrl-track-source.class",
+            "cubism.editor-model.param-ctrl-track-source.group-effect",
+            "cubism.editor-model.param-ctrl-track-source.group-set",
+            "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
             "cubism.editor-model.track-model-instance.parameter-set",
             "cubism.texture-atlas.statistics.data-model.current-page",
             "cubism.texture-atlas.statistics.page-state.atlas"
