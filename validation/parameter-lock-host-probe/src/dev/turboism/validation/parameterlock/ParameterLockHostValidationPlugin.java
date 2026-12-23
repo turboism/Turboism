@@ -11,14 +11,15 @@ import dev.turboism.sdk.ui.appearance.PaletteEntry;
 import dev.turboism.sdk.ui.appearance.PaletteRowAction;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
+import dev.turboism.validation.SessionGate;
 import dev.turboism.validation.shared.verdict.ProbeAssertions;
 import dev.turboism.validation.shared.verdict.ProbeTerminal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Task-local real-host validation exerciser for {@code parameter-lock}.
@@ -29,15 +30,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ParameterLockHostValidationPlugin implements CubismPlugin {
 
-    private static final String TRIGGER_FILE = "run-probe.flag";
-    private static final String RESULT_FILE = "result.txt";
+    private static final String FLAG_TIMEOUT_MARKER = "PARAMETER_LOCK_PROBE_FLAG_TIMEOUT";
+    private static final String SESSION_ENDED_MARKER = "PARAMETER_LOCK_PROBE_SESSION_ENDED_WITHOUT_TURN";
+    private static final String RESULT_FILE = "result.properties";
     private static final long MODEL_WAIT_MILLIS = 60_000L;
 
     private PluginContext context;
     private PluginLogger logger;
     private Path stateDir;
     private final ProbeAssertions assertions = new ProbeAssertions();
-    private final AtomicBoolean executed = new AtomicBoolean();
 
     @Override
     public void init(final PluginContext context) {
@@ -51,22 +52,14 @@ public final class ParameterLockHostValidationPlugin implements CubismPlugin {
     }
 
     private void awaitTrigger() {
-        final Path flag = stateDir.resolve(TRIGGER_FILE);
-        final long deadline = System.currentTimeMillis() + 240_000L;
-        while (System.currentTimeMillis() < deadline) {
-            if (Files.exists(flag) && executed.compareAndSet(false, true)) {
-                runValidation();
-                return;
-            }
-            try {
-                Thread.sleep(250L);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-        }
-        assertions.record("trigger_flag", "present", "timeout", ProbeTerminal.BLOCKED);
-        publishResult();
+        SessionGate.trigger(stateDir)
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .sessionEndedMarker(SESSION_ENDED_MARKER)
+                .sessionAware()
+                .log(logger::info)
+                .warn(logger::warn)
+                .onTrigger(this::runValidation)
+                .await();
     }
 
     private void runValidation() {
@@ -77,7 +70,6 @@ public final class ParameterLockHostValidationPlugin implements CubismPlugin {
             }
             if (!context.cubism().model().isAvailable()) {
                 assertions.record("active_model", "available", "unavailable", ProbeTerminal.BLOCKED);
-                publishResult();
                 return;
             }
             final CubismModel model = context.cubism().model().active();
@@ -94,14 +86,12 @@ public final class ParameterLockHostValidationPlugin implements CubismPlugin {
             final List<Parameter> parameters = model.parameters().all();
             if (parameters.isEmpty()) {
                 assertions.record("model_parameters", ">=1", "0", ProbeTerminal.BLOCKED);
-                publishResult();
                 return;
             }
             final Parameter first = parameters.get(0);
             final Optional<PaletteEntry> entryOpt = first.ui().parameterPaletteEntry();
             if (entryOpt.isEmpty()) {
                 assertions.record("parameter_palette_entry", "present", "absent", ProbeTerminal.BLOCKED);
-                publishResult();
                 return;
             }
             final PaletteRowAction lockedAction = new PaletteRowAction(
@@ -124,17 +114,22 @@ public final class ParameterLockHostValidationPlugin implements CubismPlugin {
     private void publishResult() {
         final StringBuilder out = new StringBuilder();
         out.append("probe=parameter-lock\n");
-        assertions.appendPublication(out, ProbeAssertions.Records.NAMED, "terminal");
+        assertions.appendPublication(out, ProbeAssertions.Records.NAMED, "status");
+        final ProbeTerminal terminal = assertions.terminal();
         try {
             Files.createDirectories(stateDir);
             Files.writeString(
                     stateDir.resolve(RESULT_FILE),
                     out.toString(),
+                    StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE,
                     StandardOpenOption.TRUNCATE_EXISTING);
         } catch (Exception failure) {
             logger.error("Failed writing parameter-lock probe result", failure);
         }
-        logger.info("PARAMETER_LOCK_PROBE_DONE " + assertions.counts() + " terminal=" + assertions.terminal());
+        logger.info("PARAMETER_LOCK_PROBE_TERMINAL status=" + terminal.name() + " " + assertions.counts());
+        if (SessionGate.enabled()) {
+            SessionGate.complete(stateDir, terminal.name());
+        }
     }
 }

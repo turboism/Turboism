@@ -144,7 +144,9 @@ final class McpTransactionDomain {
             final String tool = requiredString(step, "tool");
             final ToolDescriptor descriptor =
                     tools.descriptor(tool).orElseThrow(() -> rejectedRequest("mcp.transaction.tool_unknown"));
-            if (!descriptor.transactionEligible() || !ALLOWED_EFFECTS.contains(descriptor.effect())) {
+            if (!descriptor.transactionEligible()
+                    || !descriptor.operationSupportTransactionEligible()
+                    || !ALLOWED_EFFECTS.contains(descriptor.effect())) {
                 throw rejectedRequest("mcp.transaction.tool_not_eligible");
             }
             final Map<String, Object> childArguments =
@@ -640,12 +642,38 @@ final class McpTransactionDomain {
     record ToolDescriptor(
             McpOperationEffect effect,
             boolean transactionEligible,
+            McpVersionSupport versionSupport,
             Map<String, Object> inputSchema,
             Map<String, Object> outputSchema) {
         ToolDescriptor {
             effect = Objects.requireNonNull(effect, "effect");
+            versionSupport = Objects.requireNonNull(versionSupport, "versionSupport");
             inputSchema = Map.copyOf(Objects.requireNonNull(inputSchema, "inputSchema"));
             outputSchema = Map.copyOf(Objects.requireNonNull(outputSchema, "outputSchema"));
+        }
+
+        ToolDescriptor(
+                final McpOperationEffect effect,
+                final boolean transactionEligible,
+                final Map<String, Object> inputSchema,
+                final Map<String, Object> outputSchema) {
+            this(effect, transactionEligible, McpVersionSupport.unscoped(), inputSchema, outputSchema);
+        }
+
+        boolean operationSupportTransactionEligible() {
+            if (!versionSupport.scoped() || versionSupport.operations().isEmpty()) {
+                return true;
+            }
+            boolean anyEligible = false;
+            for (McpVersionSupport.OperationSupport operation : versionSupport.operations()) {
+                if (operation.availability() == McpVersionSupport.Availability.AVAILABLE) {
+                    if (!operation.transactionEligible()) {
+                        return false;
+                    }
+                    anyEligible = true;
+                }
+            }
+            return anyEligible;
         }
     }
 
@@ -679,6 +707,7 @@ final class McpTransactionDomain {
             return Optional.of(new ToolDescriptor(
                     registration.effect(),
                     registration.transactionEligible(),
+                    registration.versionSupport(),
                     (Map<String, Object>) registration.publicDefinition().get("inputSchema"),
                     (Map<String, Object>) registration.publicDefinition().get("outputSchema")));
         }

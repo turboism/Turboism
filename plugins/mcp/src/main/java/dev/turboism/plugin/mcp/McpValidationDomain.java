@@ -70,7 +70,7 @@ final class McpValidationDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "model_validation",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Direct geometry, warp Jacobian, and keyform continuity checks on active model objects."))),

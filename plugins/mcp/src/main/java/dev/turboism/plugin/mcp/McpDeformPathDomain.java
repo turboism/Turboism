@@ -71,7 +71,7 @@ final class McpDeformPathDomain {
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "deform_paths_inspect",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Inspects native Deform Path curves and control points on ArtMeshes."))),

@@ -82,6 +82,18 @@ PROBE_TERMINAL_SOURCES = {
     "validation/parameter-sync-host-probe/src/dev/turboism/validation/parametersync/ParameterSyncHostValidationPlugin.java": (
         "validation/parameter-sync-host-probe/build.sh",
     ),
+    "validation/parameter-lock-host-probe/src/dev/turboism/validation/parameterlock/ParameterLockHostValidationPlugin.java": (
+        "validation/parameter-lock-host-probe/build.sh",
+    ),
+    "validation/scene-palette-enhancer-host-probe/src/dev/turboism/validation/scenepalette/ScenePaletteEnhancerHostValidationPlugin.java": (
+        "validation/scene-palette-enhancer-host-probe/build.sh",
+    ),
+    "validation/modeling-guide-host-probe/src/dev/turboism/validation/modelingguide/ModelingGuideHostValidationPlugin.java": (
+        "validation/modeling-guide-host-probe/build.sh",
+    ),
+    "validation/plugin-smoke-host-probe/src/dev/turboism/validation/pluginsmoke/PluginSmokeHostValidationPlugin.java": (
+        "validation/plugin-smoke-host-probe/build.sh",
+    ),
 }
 
 SHARED_EVIDENCE_SOURCES = (
@@ -142,6 +154,18 @@ TRIGGER_GATE_CONSUMERS = {
     ),
     "validation/parameter-sync-host-probe/src/dev/turboism/validation/parametersync/ParameterSyncHostValidationPlugin.java": (
         "validation/parameter-sync-host-probe/build.sh",
+    ),
+    "validation/parameter-lock-host-probe/src/dev/turboism/validation/parameterlock/ParameterLockHostValidationPlugin.java": (
+        "validation/parameter-lock-host-probe/build.sh",
+    ),
+    "validation/scene-palette-enhancer-host-probe/src/dev/turboism/validation/scenepalette/ScenePaletteEnhancerHostValidationPlugin.java": (
+        "validation/scene-palette-enhancer-host-probe/build.sh",
+    ),
+    "validation/modeling-guide-host-probe/src/dev/turboism/validation/modelingguide/ModelingGuideHostValidationPlugin.java": (
+        "validation/modeling-guide-host-probe/build.sh",
+    ),
+    "validation/plugin-smoke-host-probe/src/dev/turboism/validation/pluginsmoke/PluginSmokeHostValidationPlugin.java": (
+        "validation/plugin-smoke-host-probe/build.sh",
     ),
 }
 

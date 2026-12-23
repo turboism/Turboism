@@ -1237,6 +1237,7 @@ class EditorDocumentReadAccessTest {
     private static VerifiedMemberResolver writeResolverWithout(final String version, final String excludedCapability) {
         final java.util.HashSet<String> capabilities = new java.util.HashSet<>();
         capabilities.add(EditorPhysicsReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID);
         capabilities.add(EditorAutoYureReadSelectorContract.CAPABILITY_ID);
         capabilities.add(EditorAnimationReadSelectorContract.CAPABILITY_ID);
         capabilities.add(EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID);

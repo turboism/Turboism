@@ -28,7 +28,6 @@ dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings
 dev.turboism.sdk.cubism.backup.EditorAutoBackupStatus
 dev.turboism.sdk.cubism.command.EditorParameterizedCommand
 dev.turboism.sdk.cubism.command.EditorParameterizedRequest
-dev.turboism.sdk.cubism.core.MocInfo
 dev.turboism.sdk.cubism.core.MocInspector
 dev.turboism.sdk.cubism.core.MocLoader
 dev.turboism.sdk.cubism.core.OwnedCanvasInfo

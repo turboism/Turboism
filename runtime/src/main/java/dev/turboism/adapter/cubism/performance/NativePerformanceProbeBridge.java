@@ -26,6 +26,9 @@ public final class NativePerformanceProbeBridge {
     public static long enter(final PerformanceProbeRecorder recorder, final int metricId) {
         try {
             return recorder.enter(PerformanceProbeMetric.byId(metricId));
+        } catch (OutOfMemoryError oom) {
+            recorder.recordOutOfMemoryError();
+            throw oom;
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             recorder.fail();
@@ -43,6 +46,9 @@ public final class NativePerformanceProbeBridge {
     public static void exit(final PerformanceProbeRecorder recorder, final int metricId, final long startedNanos) {
         try {
             recorder.exit(PerformanceProbeMetric.byId(metricId), startedNanos);
+        } catch (OutOfMemoryError oom) {
+            recorder.recordOutOfMemoryError();
+            throw oom;
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             recorder.fail();

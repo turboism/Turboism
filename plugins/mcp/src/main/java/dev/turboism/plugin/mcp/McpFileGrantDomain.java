@@ -78,6 +78,15 @@ final class McpFileGrantDomain implements AutoCloseable {
     private Map<String, Object> request(Key key, Map<String, Object> args) {
         String purpose = text(args.get("purpose"), 200);
         var mode = UserFileMode.valueOf(text(args.get("mode"), 5));
+        boolean bundleScoped = false;
+        Object rawBundle = args.get("bundleScoped");
+        if (rawBundle != null) {
+            if (!(rawBundle instanceof Boolean flag)) throw new IllegalArgumentException();
+            bundleScoped = flag;
+        }
+        if (bundleScoped && mode != UserFileMode.WRITE) {
+            throw new IllegalArgumentException();
+        }
         if (!(args.get("allowedExtensions") instanceof List<?> raw) || raw.isEmpty() || raw.size() > 8)
             throw new IllegalArgumentException();
         var extensions = new ArrayList<String>();
@@ -85,7 +94,7 @@ final class McpFileGrantDomain implements AutoCloseable {
         // SDK validates extension syntax too; do it before reserving an operation or opening UI.
         var request = new UserFileRequest(
                 UUID.randomUUID().toString(),
-                "MCP file access (" + mode + "): " + purpose,
+                "MCP file access (" + mode + (bundleScoped ? ", bundle" : "") + "): " + purpose,
                 extensions,
                 mode,
                 UserFileLifetime.UNTIL_DISABLE);
@@ -101,7 +110,8 @@ final class McpFileGrantDomain implements AutoCloseable {
             if (pendingChooser != null) return error("CHOOSER_BUSY");
             if (McpWriteResults.sessionEntryCount(requests, Key::session, key.session) >= MAX_REQUESTS)
                 return error("RESULT_STORE_FULL");
-            entry = new Entry(key, fingerprint, mode, clock.instant().plus(TTL), extensions);
+            entry = new Entry(
+                    key, fingerprint, mode, bundleScoped, clock.instant().plus(TTL), extensions);
             requests.put(key, entry);
             pendingChooser = entry;
         }
@@ -112,8 +122,9 @@ final class McpFileGrantDomain implements AutoCloseable {
                 return output(entry);
             }
             try {
-                Objects.requireNonNull(files.request(request))
-                        .whenComplete((result, failure) -> complete(entry, result, failure));
+                CompletionStage<UserFileRequestResult> stage =
+                        entry.bundleScoped ? files.requestBundleWrite(request) : files.request(request);
+                Objects.requireNonNull(stage).whenComplete((result, failure) -> complete(entry, result, failure));
             } catch (RuntimeException failure) {
                 complete(entry, null, failure);
             }
@@ -143,6 +154,15 @@ final class McpFileGrantDomain implements AutoCloseable {
     }
 
     synchronized Lease consume(String session, String grantId, UserFileMode mode, Set<String> allowedSingleExtensions) {
+        return consume(session, grantId, mode, allowedSingleExtensions, false);
+    }
+
+    synchronized Lease consume(
+            String session,
+            String grantId,
+            UserFileMode mode,
+            Set<String> allowedSingleExtensions,
+            boolean requireBundleScoped) {
         expire();
         if (closed || session.isBlank()) throw new IllegalStateException("GRANT_UNAVAILABLE");
         for (Entry entry : requests.values()) {
@@ -150,6 +170,9 @@ final class McpFileGrantDomain implements AutoCloseable {
             if (!"GRANTED".equals(entry.state) || entry.handle == null)
                 throw new IllegalStateException("GRANT_UNAVAILABLE");
             if (entry.mode != mode) throw new IllegalArgumentException("GRANT_MODE_MISMATCH");
+            if (entry.bundleScoped != requireBundleScoped || entry.handle.isBundleGrant() != requireBundleScoped) {
+                throw new IllegalArgumentException("GRANT_SCOPE_MISMATCH");
+            }
             if (allowedSingleExtensions != null
                     && (entry.extensions.size() != 1
                             || !allowedSingleExtensions.contains(
@@ -163,7 +186,7 @@ final class McpFileGrantDomain implements AutoCloseable {
         throw new IllegalStateException("GRANT_UNAVAILABLE");
     }
 
-    /** Consumes a grant whose authorized extensions are a non-empty subset of {@code allowedExtensions}. */
+    /** Consumes a single-file grant whose authorized extensions are a non-empty subset of {@code allowedExtensions}. */
     synchronized Lease consumeAllowedExtensions(
             String session, String grantId, UserFileMode mode, Set<String> allowedExtensions) {
         expire();
@@ -173,6 +196,9 @@ final class McpFileGrantDomain implements AutoCloseable {
             if (!"GRANTED".equals(entry.state) || entry.handle == null)
                 throw new IllegalStateException("GRANT_UNAVAILABLE");
             if (entry.mode != mode) throw new IllegalArgumentException("GRANT_MODE_MISMATCH");
+            if (entry.bundleScoped || entry.handle.isBundleGrant()) {
+                throw new IllegalArgumentException("GRANT_SCOPE_MISMATCH");
+            }
             if (allowedExtensions != null
                     && (entry.extensions.isEmpty() || !allowedExtensions.containsAll(entry.extensions))) {
                 throw new IllegalArgumentException("GRANT_EXTENSION_MISMATCH");
@@ -221,6 +247,7 @@ final class McpFileGrantDomain implements AutoCloseable {
         } else {
             try {
                 if (handle.mode() != entry.mode
+                        || handle.isBundleGrant() != entry.bundleScoped
                         || handle.lifetime() != UserFileLifetime.UNTIL_DISABLE
                         || handle.state() != UserFileHandleState.ACTIVE) {
                     release(handle);
@@ -288,6 +315,7 @@ final class McpFileGrantDomain implements AutoCloseable {
         data.put("operationId", entry.key.operation);
         data.put("state", entry.state);
         data.put("mode", entry.mode.name());
+        data.put("bundleScoped", entry.bundleScoped);
         data.put("expiresAt", entry.expiresAt.toString());
         data.put("grantId", "GRANTED".equals(entry.state) ? entry.grantId : null);
         data.put("nativeChooserPending", pendingChooser == entry);
@@ -323,16 +351,24 @@ final class McpFileGrantDomain implements AutoCloseable {
         final Key key;
         final String fingerprint;
         final UserFileMode mode;
+        final boolean bundleScoped;
         final Instant expiresAt;
         final Set<String> extensions;
         String state = "PENDING";
         String grantId;
         UserFileHandle handle;
 
-        Entry(Key key, String fingerprint, UserFileMode mode, Instant expiresAt, List<String> extensions) {
+        Entry(
+                Key key,
+                String fingerprint,
+                UserFileMode mode,
+                boolean bundleScoped,
+                Instant expiresAt,
+                List<String> extensions) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.mode = mode;
+            this.bundleScoped = bundleScoped;
             this.expiresAt = expiresAt;
             this.extensions = extensions.stream()
                     .map(value -> value.toLowerCase(Locale.ROOT))

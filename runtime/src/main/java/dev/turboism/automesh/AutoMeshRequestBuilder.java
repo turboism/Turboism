@@ -17,6 +17,11 @@ import java.util.Objects;
  * would place the mesh in the wrong position space. The returned request owns detached snapshots
  * only, so the compute may run after the user changes the selection without touching a stale host
  * handle.</p>
+ *
+ * <p>The texture raster is the one read the whole selection can share: every target of a dispatch
+ * consults the same {@link AutoMeshTextureBatch}, which copies a texture once per authored resource
+ * instead of once per ArtMesh. A target whose texture input the host could not observe keeps its
+ * own read, so a missing observation never shares a raster with a neighbour.</p>
  */
 public final class AutoMeshRequestBuilder {
 
@@ -26,26 +31,31 @@ public final class AutoMeshRequestBuilder {
     private static final String MESSAGE_BASE_GEOMETRY_UNAVAILABLE = "ArtMesh source base geometry is unavailable.";
 
     /**
-     * Builds the request for one target.
+     * Builds the request for one target of a dispatch.
      *
      * @param target the selected ArtMesh; must be read on the UI thread
      * @param parameterValues the complete canonical value set the run resolved
+     * @param textures the raster batch of this dispatch
      * @return an immutable snapshot of the target
      * @throws UnsupportedOperationException when the host cannot read the source base geometry
      */
-    public AutoMeshRequest build(final Drawable target, final Map<String, String> parameterValues) {
-        return buildChecked(target, parameterValues).request();
-    }
-
-    /** Builds one request from the stored authoring snapshot of {@code target}. */
-    CheckedRequest buildChecked(final Drawable target, final Map<String, String> parameterValues) {
+    CheckedRequest buildChecked(
+            final AutoMeshTarget target,
+            final Map<String, String> parameterValues,
+            final AutoMeshTextureBatch textures) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(parameterValues, "parameterValues");
-        final ArtMeshAuthoringSnapshot snapshot = readAuthoringSnapshot(target);
+        Objects.requireNonNull(textures, "textures");
+        final Drawable drawable = target.drawable();
+        final ArtMeshAuthoringSnapshot snapshot = readAuthoringSnapshot(drawable);
         final ArtMeshGeometry geometry = snapshot.sourceGeometry();
         final int keyformCount = Math.max(snapshot.forms().size(), SINGLE_KEYFORM_COUNT);
         final AutoMeshRequest request = new AutoMeshRequest(
-                target.id().value(), geometry, target.texturePixels(), keyformCount, parameterValues);
+                drawable.id().value(),
+                geometry,
+                textures.pixelsOf(target.textureInput(), drawable::texturePixels),
+                keyformCount,
+                parameterValues);
         return new CheckedRequest(request);
     }
 

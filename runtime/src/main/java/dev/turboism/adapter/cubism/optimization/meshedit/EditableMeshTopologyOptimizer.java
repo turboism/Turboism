@@ -35,6 +35,7 @@ public final class EditableMeshTopologyOptimizer {
     private static final int MIN_EDGES_FOR_CROSS_GRID = 24;
     private static final int MAX_CELLS_PER_EDGE = 32;
     private static final int INITIAL_EDGE_BUF = 32;
+    private static final int INITIAL_ADD_EDGE_SCOPE_CAP = 4;
     private static final int BITS_PER_VERTEX_KEY = 21;
     private static final int MAX_PACKABLE_VERTEX = (1 << BITS_PER_VERTEX_KEY) - 1;
 
@@ -57,6 +58,7 @@ public final class EditableMeshTopologyOptimizer {
     private static final WeakIdentityMap<Object, MeshIndex> MESH_INDICES = new WeakIdentityMap<>();
 
     private static final ThreadLocal<CrossQueryScratch> CROSS_SCRATCH = ThreadLocal.withInitial(CrossQueryScratch::new);
+    private static final ThreadLocal<AddEdgeScope> ADD_EDGE_SCOPE = ThreadLocal.withInitial(AddEdgeScope::new);
 
     private static final ClassValue<MeshHandles> MESH_HANDLES = new ClassValue<>() {
         @Override
@@ -716,6 +718,46 @@ public final class EditableMeshTopologyOptimizer {
     }
 
     /**
+     * Enters a thread-local {@code addEdge} scope for {@code mesh} so version bumps emitted by
+     * {@code setEdgeUpdated} inside {@code addEdge} do not invalidate the unchanged topology cache.
+     *
+     * @param mesh {@code GEditableMesh2} instance
+     */
+    public static void onAddEdgeEnter(final Object mesh) {
+        if (mesh != null) {
+            ADD_EDGE_SCOPE.get().enter(mesh);
+        }
+    }
+
+    /**
+     * Exits the thread-local {@code addEdge} scope for {@code mesh} on both normal returns and
+     * thrown exceptions.
+     *
+     * @param mesh {@code GEditableMesh2} instance
+     */
+    public static void onAddEdgeExit(final Object mesh) {
+        if (mesh != null) {
+            ADD_EDGE_SCOPE.get().exit(mesh);
+        }
+    }
+
+    /**
+     * Handles {@code GEditableMesh2.setEdgeUpdated}: records an expected version bump when invoked
+     * inside an active {@code addEdge} scope on the current thread, or invalidates the cached
+     * topology index otherwise.
+     *
+     * @param mesh {@code GEditableMesh2} instance
+     */
+    public static void onEdgeUpdated(final Object mesh) {
+        if (mesh == null) {
+            return;
+        }
+        if (!ADD_EDGE_SCOPE.get().recordEdgeUpdatedIfActive(mesh)) {
+            invalidateMesh(mesh);
+        }
+    }
+
+    /**
      * Drops cached topology metadata for a mesh after structural edits.
      *
      * @param mesh {@code GEditableMesh2} instance
@@ -735,7 +777,8 @@ public final class EditableMeshTopologyOptimizer {
         final int posVer = (int) mh.posVersion.invokeExact(mesh);
 
         final MeshIndex existing = MESH_INDICES.get(mesh);
-        if (existing != null && existing.matchesTopology(edgeVer, edges, points)) {
+        final int allowedEdgeVerDelta = ADD_EDGE_SCOPE.get().allowedEdgeVersionDelta(mesh);
+        if (existing != null && existing.matchesTopology(edgeVer, allowedEdgeVerDelta, edges, points)) {
             if (needCoordinates || needSpatialGrid) {
                 existing.ensureCoordinatesAndGrid(points, posVer, needSpatialGrid);
             }
@@ -1038,8 +1081,11 @@ public final class EditableMeshTopologyOptimizer {
             return index;
         }
 
-        boolean matchesTopology(final int currentEdgeVer, final List<?> edges, final List<?> points) {
-            if (currentEdgeVer < this.edgeVer || this.edgeCount != edges.size() || this.pointCount != points.size()) {
+        boolean matchesTopology(
+                final int currentEdgeVer, final int allowedEdgeVerDelta, final List<?> edges, final List<?> points) {
+            final boolean edgeVerMatches = currentEdgeVer == this.edgeVer
+                    || (allowedEdgeVerDelta > 0 && currentEdgeVer == this.edgeVer + allowedEdgeVerDelta);
+            if (!edgeVerMatches || this.edgeCount != edges.size() || this.pointCount != points.size()) {
                 return false;
             }
             if (this.edgeCount > 0) {
@@ -1055,9 +1101,6 @@ public final class EditableMeshTopologyOptimizer {
                     return false;
                 }
             }
-            // GEditableMesh2.addEdge bumps _edge_edit_version before validation; adopt unchanged topology versions in
-            // O(1).
-            this.edgeVer = currentEdgeVer;
             return true;
         }
 
@@ -1773,6 +1816,66 @@ public final class EditableMeshTopologyOptimizer {
                 candidates = Arrays.copyOf(candidates, candidates.length << 1);
             }
             candidates[lastCount++] = idx;
+        }
+    }
+
+    private static final class AddEdgeScope {
+
+        private Object[] meshes = new Object[INITIAL_ADD_EDGE_SCOPE_CAP];
+        private int[] versionBumps = new int[INITIAL_ADD_EDGE_SCOPE_CAP];
+        private int depth;
+
+        void enter(final Object mesh) {
+            if (depth == meshes.length) {
+                final int nextCap = meshes.length << 1;
+                meshes = Arrays.copyOf(meshes, nextCap);
+                versionBumps = Arrays.copyOf(versionBumps, nextCap);
+            }
+            meshes[depth] = mesh;
+            versionBumps[depth] = 0;
+            depth++;
+        }
+
+        void exit(final Object mesh) {
+            if (depth <= 0) {
+                return;
+            }
+            if (meshes[depth - 1] == mesh) {
+                depth--;
+                meshes[depth] = null;
+                versionBumps[depth] = 0;
+                return;
+            }
+            for (int i = depth - 2; i >= 0; i--) {
+                if (meshes[i] == mesh) {
+                    final int moveCount = depth - 1 - i;
+                    System.arraycopy(meshes, i + 1, meshes, i, moveCount);
+                    System.arraycopy(versionBumps, i + 1, versionBumps, i, moveCount);
+                    depth--;
+                    meshes[depth] = null;
+                    versionBumps[depth] = 0;
+                    return;
+                }
+            }
+        }
+
+        boolean recordEdgeUpdatedIfActive(final Object mesh) {
+            for (int i = depth - 1; i >= 0; i--) {
+                if (meshes[i] == mesh) {
+                    versionBumps[i]++;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        int allowedEdgeVersionDelta(final Object mesh) {
+            for (int i = depth - 1; i >= 0; i--) {
+                if (meshes[i] == mesh) {
+                    return versionBumps[i];
+                }
+            }
+            return 0;
         }
     }
 

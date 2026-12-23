@@ -72,6 +72,10 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
     private final AtomicLong operationSequence = new AtomicLong();
     private String observedDocumentId;
+    private String observedContentId;
+    private String observedModelId;
+    private String lastNonNullDocumentId;
+    private String lastNonNullModelId;
     private boolean documentBaselineEstablished;
 
     private RuntimeTimerHandle pendingTimer;
@@ -242,7 +246,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
                         eventBroker.publishRuntime(new CubismOperationLifecycleEvent.On(operationEvent));
                         eventBroker.publishRuntime(new CubismOperationLifecycleEvent.After(operationEvent, true));
                     });
-            publishDocumentSwitch(probe.documentId());
+            observeDocumentAndModelTransitions(probe);
             lastProbe = probe;
             lastProbeVersion = version;
         }
@@ -255,6 +259,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             final SelectionSnapshot selection = observed.selection() != null ? observed.selection() : EMPTY_SELECTION;
             return new SelectionProbe(
                     document == null ? null : document.documentId(),
+                    document == null ? null : document.contentId().orElse(null),
                     model.map(ModelSnapshot::modelId).orElse(null),
                     selection.selectedObjectIds());
         }
@@ -264,6 +269,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         final HostSnapshotSource.HostSelection selection = host.selection();
         return new SelectionProbe(
                 document == null ? null : document.documentId(),
+                document == null ? null : document.contentId().orElse(null),
                 model == null ? null : model.modelId(),
                 selection == null ? List.of() : selection.selectedObjectIds());
     }
@@ -289,25 +295,83 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     }
 
     /**
-     * Announces one active-document identity transition.
+     * Announces active-document identity switches, document reloads, and model reinitializations.
      *
      * <p>The first observation only establishes the baseline, so an initial value never reports a
-     * switch. A transition to no document reports an empty identity, because closing the last
+     * transition. A transition to no document reports an empty identity, because closing the last
      * document really did change the active document.</p>
      */
-    private void publishDocumentSwitch(final String documentId) {
+    private void observeDocumentAndModelTransitions(final SelectionProbe probe) {
+        final String documentId = probe.documentId();
+        final String contentId = probe.contentId();
+        final String modelId = probe.modelId();
         if (!documentBaselineEstablished) {
             documentBaselineEstablished = true;
             observedDocumentId = documentId;
+            observedContentId = contentId;
+            observedModelId = modelId;
+            if (documentId != null) {
+                lastNonNullDocumentId = documentId;
+            }
+            if (modelId != null) {
+                lastNonNullModelId = modelId;
+            }
             return;
         }
-        if (Objects.equals(observedDocumentId, documentId)) {
-            return;
-        }
+        final boolean documentChanged = !Objects.equals(observedDocumentId, documentId);
+        final boolean sameContentReload = observedContentId != null
+                && observedContentId.equals(contentId)
+                && observedDocumentId != null
+                && documentId != null
+                && documentChanged;
+        final boolean reappearedDocumentReload =
+                observedDocumentId == null && documentId != null && documentId.equals(lastNonNullDocumentId);
+        final boolean documentReloaded = sameContentReload || reappearedDocumentReload;
+
+        final boolean replacedModel =
+                observedModelId != null && modelId != null && !Objects.equals(observedModelId, modelId);
+        final boolean reappearedModel =
+                observedModelId == null && modelId != null && modelId.equals(lastNonNullModelId);
+        final boolean modelReinitialized = !documentChanged && (replacedModel || reappearedModel);
+
         observedDocumentId = documentId;
-        documentEvents.switchedDocument(
-                Optional.ofNullable(documentId).map(SelectionObservationPublisher::documentIdText),
-                Optional.of(DocumentKind.MODEL));
+        observedContentId = contentId;
+        observedModelId = modelId;
+        if (documentId != null) {
+            lastNonNullDocumentId = documentId;
+        }
+        if (documentChanged) {
+            lastNonNullModelId = modelId;
+        } else if (modelId != null) {
+            lastNonNullModelId = modelId;
+        }
+
+        if (documentChanged) {
+            documentEvents.switchedDocument(
+                    Optional.ofNullable(documentId).map(SelectionObservationPublisher::documentIdText),
+                    Optional.of(DocumentKind.MODEL));
+        }
+        if (documentReloaded) {
+            publishObservedOperation(CubismOperation.RELOAD_DOCUMENT, Optional.of(documentId));
+        }
+        if (modelReinitialized) {
+            publishObservedOperation(CubismOperation.REINITIALIZE_MODEL, Optional.of(modelId));
+        }
+    }
+
+    private void publishObservedOperation(final CubismOperation operation, final Optional<String> subjectId) {
+        final CubismOperationEvent operationEvent = new CubismOperationEvent(
+                operationSequence.incrementAndGet(),
+                operation,
+                CubismOperationOrigin.HOST_UI,
+                subjectId,
+                Optional.empty());
+        try {
+            eventBroker.publishRuntime(new CubismOperationLifecycleEvent.On(operationEvent));
+            eventBroker.publishRuntime(new CubismOperationLifecycleEvent.After(operationEvent, true));
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
     }
 
     /** Renders one observed document identity as event text. */
@@ -332,7 +396,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     }
 
     /** Cheap raw host probe compared before any snapshot classification work runs. */
-    private record SelectionProbe(String documentId, String modelId, List<String> selectedObjectIds) {
+    private record SelectionProbe(String documentId, String contentId, String modelId, List<String> selectedObjectIds) {
         private SelectionProbe {
             selectedObjectIds = List.copyOf(Objects.requireNonNull(selectedObjectIds, "selectedObjectIds"));
         }
