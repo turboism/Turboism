@@ -169,13 +169,27 @@ class PermissionCheckedSemanticCoverageTest {
                 CubismOperation.SET_DRAWABLE_COLOR,
                 CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
                 CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
-                CubismOperation.UPDATE_PHYSICS_SETTINGS);
+                CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                CubismOperation.CREATE_ART_PATH,
+                CubismOperation.DELETE_ART_PATH,
+                CubismOperation.SET_ART_PATH_NAME,
+                CubismOperation.SET_ART_PATH_ID,
+                CubismOperation.SET_ART_PATH_VISIBLE,
+                CubismOperation.SET_ART_PATH_LOCKED,
+                CubismOperation.SET_ART_PATH_OPACITY,
+                CubismOperation.SET_ART_PATH_DRAW_ORDER,
+                CubismOperation.SET_ART_PATH_BRUSH_GUID,
+                CubismOperation.SET_ART_PATH_CURVE_TYPE,
+                CubismOperation.SET_ART_PATH_CLOSED,
+                CubismOperation.SET_ART_PATH_CLIPPING_MASKS,
+                CubismOperation.SET_ART_PATH_INVERT_CLIPPING_MASK,
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS);
 
-        assertEquals(68, originalPrefix.size());
+        assertEquals(82, originalPrefix.size());
         for (int i = 0; i < originalPrefix.size(); i++) {
             assertEquals(i, originalPrefix.get(i).ordinal(), "Ordinal changed for " + originalPrefix.get(i));
         }
-        assertEquals(97, CubismOperation.values().length);
+        assertEquals(109, CubismOperation.values().length);
 
         final Set<String> ids = new HashSet<>();
         for (final CubismOperation op : CubismOperation.values()) {
@@ -267,9 +281,9 @@ class PermissionCheckedSemanticCoverageTest {
             runAndAwait(lifecycle, () -> artPath.setParent(warp, 0));
             assertEquals(
                     List.of(
-                            "before:UPDATE_ART_PATH_PROPERTIES:ArtPathA",
-                            "on:UPDATE_ART_PATH_PROPERTIES:ArtPathA",
-                            "after:UPDATE_ART_PATH_PROPERTIES:ArtPathA",
+                            "before:SET_ART_PATH_NAME:ArtPathA",
+                            "on:SET_ART_PATH_NAME:ArtPathA",
+                            "after:SET_ART_PATH_NAME:ArtPathA",
                             "before:SET_HIERARCHY_PARENT:ArtPathA",
                             "on:SET_HIERARCHY_PARENT:ArtPathA",
                             "after:SET_HIERARCHY_PARENT:ArtPathA",
@@ -366,7 +380,7 @@ class PermissionCheckedSemanticCoverageTest {
             assertContainsTrio(events, CubismOperation.MANAGE_DRAWABLES, "MeshA");
             assertContainsTrio(events, CubismOperation.MANAGE_DEFORMERS, "WarpA");
             assertContainsTrio(events, CubismOperation.MANAGE_GLUES, "ModelA");
-            assertContainsTrio(events, CubismOperation.MANAGE_ART_PATHS, "PathDel");
+            assertContainsTrio(events, CubismOperation.DELETE_ART_PATH, "PathDel");
             assertAllTurboismApiOrigin(events);
             events.clear();
 
@@ -783,8 +797,15 @@ class PermissionCheckedSemanticCoverageTest {
                 case "id" -> new GlueId("GlueA");
                 default -> defaultReturn(m.getReturnType());
             });
+            final java.util.concurrent.atomic.AtomicReference<String> artPathName =
+                    new java.util.concurrent.atomic.AtomicReference<>("ArtPathA");
             final ArtPath artPathA = proxy(ArtPath.class, (m, args) -> switch (m.getName()) {
                 case "id" -> new ArtPathId("ArtPathA");
+                case "name" -> artPathName.get();
+                case "setName" -> {
+                    artPathName.set((String) args[0]);
+                    yield null;
+                }
                 default -> defaultReturn(m.getReturnType());
             });
             final WarpDeformer warpA = proxy(WarpDeformer.class, (m, args) -> switch (m.getName()) {

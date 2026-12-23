@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -507,8 +508,10 @@ public final class EditorAuthoringTransactionCoordinator {
         // a rejected admission must still be visible to recovery.
         scope.add(contribution);
         for (Object target : createdTargets) scope.createdTarget(target, contribution);
+        HostReadEpoch.noteHostWrite();
         contribution.undoAdmission().admit(scope.edit(), scope.options().label());
         contribution.mutation().run();
+        HostReadEpoch.noteHostWrite();
         if (!contribution.applied().getAsBoolean()) {
             throw new IllegalStateException("Authoring postcondition failed: " + contribution.operationId());
         }
@@ -518,6 +521,7 @@ public final class EditorAuthoringTransactionCoordinator {
     private <T> AuthoringTransactionResult<T> recover(
             final EditorAuthoringScope scope, final Throwable failure, final boolean scopeRejected) {
         scope.beginRecovery();
+        HostReadEpoch.noteHostWrite();
         Throwable recoveryFailure = null;
         if (scope.edit() != null && !scope.editEndAttempted()) {
             // Hand-written-envelope contributions admit arbitrary native Undo objects whose

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.Reference;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -59,5 +61,37 @@ final class HashMix64AndWeakIdentityMapTest {
 
         map.clear();
         assertNull(map.get(second));
+    }
+
+    @Test
+    void weakIdentityMapRemoveIfValuePrunesMatchingAndCollectedEntries() throws InterruptedException {
+        final WeakIdentityMap<Object, Integer> map = new WeakIdentityMap<>();
+        final Object kept = new Object();
+        final Object pruned = new Object();
+        Object collected = new Object();
+        final WeakReference<Object> collectedRef = new WeakReference<>(collected);
+
+        map.put(kept, 1);
+        map.put(pruned, 2);
+        map.put(collected, 1);
+        collected = null;
+
+        for (int attempt = 0; attempt < 60 && collectedRef.get() != null; attempt++) {
+            System.gc();
+            Thread.sleep(15L);
+        }
+        assertNull(collectedRef.get(), "unreferenced key should be collected");
+
+        assertTrue(map.removeIfValue(value -> value != 1));
+        assertEquals(1, map.get(kept));
+        assertNull(map.get(pruned));
+        assertFalse(map.removeIfValue(value -> value != 1));
+
+        final List<Object> keysOut = new ArrayList<>();
+        final List<Integer> valuesOut = new ArrayList<>();
+        map.collectEntries(keysOut, valuesOut);
+        assertEquals(1, keysOut.size());
+        assertEquals(List.of(1), valuesOut);
+        Reference.reachabilityFence(kept);
     }
 }

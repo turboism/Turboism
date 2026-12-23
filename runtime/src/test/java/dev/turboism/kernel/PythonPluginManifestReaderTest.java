@@ -518,4 +518,90 @@ final class PythonPluginManifestReaderTest {
                 () -> PythonPluginManifestReader.validateInMemory(
                         oversized, "test.zip!/plugin.json", java.util.Set.of("plugin.json"), java.util.Set.of()));
     }
+
+    @Test
+    void acceptsEmptyExplicitVendorDirectoryInMemory() throws Exception {
+        final byte[] manifest = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.empty-vendor",
+                  "name": "Empty Vendor",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "python": {
+                    "requiresPython": ">=3.10,<3.14",
+                    "vendorDir": "vendor"
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+
+        final PluginDescriptor descriptor = PythonPluginManifestReader.validateInMemory(
+                manifest,
+                "empty-vendor.zip!/plugin.json",
+                java.util.Set.of("plugin.json", "main.py"),
+                java.util.Set.of("vendor"));
+        assertEquals("dev.turboism.test.empty-vendor", descriptor.id());
+    }
+
+    @Test
+    void validatesRequiresPythonPep440SyntaxOnDiskAndInMemory() throws Exception {
+        final Path pluginsRoot = tempDir.resolve("plugins");
+        final Path pluginDir = pluginsRoot.resolve("spec-check");
+        Files.createDirectories(pluginDir);
+        Files.writeString(pluginDir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+
+        for (String validSpec : List.of(">=3.10", ">=3.10,<3.14", "~=3.11", "==3.12.*", ">=3.10, !=3.11.*")) {
+            final String json = """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.spec-valid",
+                      "name": "Valid Spec",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "python": {
+                        "requiresPython": "%s"
+                      }
+                    }
+                    """.formatted(validSpec);
+            Files.writeString(pluginDir.resolve("plugin.json"), json, StandardCharsets.UTF_8);
+            final var parsed = PythonPluginManifestReader.read(pluginsRoot, pluginDir);
+            assertEquals(Optional.of(validSpec), parsed.spec().requiresPython());
+            PythonPluginManifestReader.validateInMemory(
+                    json.getBytes(StandardCharsets.UTF_8),
+                    "spec.zip!/plugin.json",
+                    java.util.Set.of("plugin.json", "main.py"),
+                    java.util.Set.of());
+        }
+
+        for (String invalidSpec : List.of("3.10", ">=3.10,", ",>=3.10", "~=3", ">=3.10.*", "invalid-spec", ">=abc")) {
+            final String json = """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.spec-invalid",
+                      "name": "Invalid Spec",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "python": {
+                        "requiresPython": "%s"
+                      }
+                    }
+                    """.formatted(invalidSpec);
+            Files.writeString(pluginDir.resolve("plugin.json"), json, StandardCharsets.UTF_8);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> PythonPluginManifestReader.read(pluginsRoot, pluginDir),
+                    "Expected disk manifest read to reject malformed requiresPython: " + invalidSpec);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> PythonPluginManifestReader.validateInMemory(
+                            json.getBytes(StandardCharsets.UTF_8),
+                            "spec.zip!/plugin.json",
+                            java.util.Set.of("plugin.json", "main.py"),
+                            java.util.Set.of()),
+                    "Expected in-memory manifest validation to reject malformed requiresPython: " + invalidSpec);
+        }
+    }
 }

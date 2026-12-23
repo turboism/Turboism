@@ -281,8 +281,8 @@ when the operation confirms state change:
   `UPDATE_DEFORMER_PROPERTIES` (`PermissionCheckedDeformer` and `PermissionCheckedWarpDeformer` property and global Bezier edit type setters),
   `MANAGE_GLUES` (`PermissionCheckedModel.glues()` create/remove),
   `UPDATE_GLUE_PROPERTIES` (`PermissionCheckedGlue` property and vertex-binding setters),
-  `MANAGE_ART_PATHS` (`PermissionCheckedModel.artPaths()` remove), and
-  `UPDATE_ART_PATH_PROPERTIES` (`PermissionCheckedArtPath` property setters).
+  `CREATE_ART_PATH` / `DELETE_ART_PATH` (`PermissionCheckedModel.artPaths()` create/remove), and
+  `SET_ART_PATH_*` (`PermissionCheckedArtPath` property, geometry, and clipping-mask setters).
 - **Cubism 5 feature domains**:
   `UPDATE_BLEND_SHAPE_BINDING` (`BlendShapeOperations` bind/unbind/deleteKey/moveKey),
   `UPDATE_BLEND_SHAPE_KEYFORM` (`BlendShapeOperations` geometry/opacity/drawOrder/color writes),

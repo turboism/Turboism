@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -161,6 +162,19 @@ public final class WeakIdentityMap<K, V> {
         while (queue.poll() != null) {
             // Drain cleared references so subsequent calls avoid redundant removals.
         }
+    }
+
+    /**
+     * Removes every entry whose key was collected or whose value satisfies {@code predicate}.
+     *
+     * @param predicate predicate evaluated against each live entry's value
+     * @return {@code true} when at least one entry was removed
+     */
+    public boolean removeIfValue(final Predicate<? super V> predicate) {
+        Objects.requireNonNull(predicate, "predicate");
+        expungeStale();
+        return entries.entrySet()
+                .removeIf(entry -> entry.getKey().referent() == null || predicate.test(entry.getValue()));
     }
 
     /**

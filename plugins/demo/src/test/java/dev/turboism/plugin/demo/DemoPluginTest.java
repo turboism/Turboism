@@ -8,6 +8,10 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiHostColorMode;
+import dev.turboism.sdk.ui.UiThemeTokens;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.test.action.RecordingActionRegistry;
@@ -16,9 +20,12 @@ import dev.turboism.test.menu.RecordingMenuRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.plugin.RecordingPluginLogger;
 import dev.turboism.test.ui.RecordingContextMenuRegistry;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -67,7 +74,61 @@ class DemoPluginTest {
         assertTrue(context.contextMenu().contributions().isEmpty());
     }
 
+    @Test
+    void declarativeUiActionRegistersWhenUiHostIsAvailableAndDisposesOpenedCard() throws Exception {
+        AtomicInteger progressCalls = new AtomicInteger();
+        AtomicBoolean progressClosed = new AtomicBoolean();
+        AtomicInteger cardOpens = new AtomicInteger();
+        AtomicBoolean cardClosed = new AtomicBoolean();
+        ProgressDialogHandle progressHandle = (ProgressDialogHandle) Proxy.newProxyInstance(
+                ProgressDialogHandle.class.getClassLoader(),
+                new Class<?>[] {ProgressDialogHandle.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "setProgress" -> {
+                        progressCalls.incrementAndGet();
+                        yield null;
+                    }
+                    case "close" -> {
+                        progressClosed.set(true);
+                        yield null;
+                    }
+                    default -> throw new AssertionError(method.getName());
+                });
+        UiHostCapabilityService uiHost = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "themeTokens" -> UiThemeTokens.forMode(UiHostColorMode.DARK);
+                    case "openProgressDialog" -> progressHandle;
+                    case "openCardWindow" -> {
+                        cardOpens.incrementAndGet();
+                        yield (Registration) () -> cardClosed.set(true);
+                    }
+                    default -> throw new AssertionError(method.getName());
+                });
+        RecordingPluginContext context = new RecordingPluginContext(uiHost);
+        DemoPlugin plugin = new DemoPlugin();
+
+        plugin.init(context);
+        plugin.enable();
+
+        ActionRegistry.Action previewAction = context.actions().actions().stream()
+                .filter(action -> "demo.declarative_ui".equals(action.id()))
+                .findFirst()
+                .orElseThrow();
+        previewAction.handler().accept(null);
+
+        assertEquals(1, progressCalls.get());
+        assertTrue(progressClosed.get());
+        assertEquals(1, cardOpens.get());
+        assertTrue(!cardClosed.get());
+
+        context.disposableScope().close();
+        assertTrue(cardClosed.get());
+    }
+
     private static final class RecordingPluginContext extends FakePluginContext {
+        private final UiHostCapabilityService uiHost;
         private final DisposableScope disposableScope = new DisposableScope();
         private final RecordingActionRegistry actions = new RecordingActionRegistry();
         private final RecordingMenuRegistry menus = new RecordingMenuRegistry();
@@ -106,7 +167,12 @@ class DemoPluginTest {
         };
 
         RecordingPluginContext() {
+            this(null);
+        }
+
+        RecordingPluginContext(final UiHostCapabilityService uiHost) {
             super(FakePluginContext.builder());
+            this.uiHost = uiHost;
         }
 
         @Override
@@ -154,11 +220,14 @@ class DemoPluginTest {
 
         @Override
         public dev.turboism.sdk.plugin.PluginServiceDirectory services() {
-            return dev.turboism.sdk.plugin.PluginServices.builder()
+            var builder = dev.turboism.sdk.plugin.PluginServices.builder()
                     .supply(dev.turboism.sdk.ui.toolbar.MainToolbarRegistry.class, () -> this.mainToolbar())
                     .supply(dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry.class, () -> this.paletteToolbar())
-                    .supply(dev.turboism.sdk.ui.context.ContextMenuRegistry.class, () -> this.contextMenu())
-                    .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
+                    .supply(dev.turboism.sdk.ui.context.ContextMenuRegistry.class, () -> this.contextMenu());
+            if (uiHost != null) {
+                builder.supply(UiHostCapabilityService.class, () -> uiHost);
+            }
+            return builder.fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
                     .build();
         }
     }

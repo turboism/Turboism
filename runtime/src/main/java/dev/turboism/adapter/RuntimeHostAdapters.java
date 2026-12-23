@@ -362,6 +362,17 @@ public record RuntimeHostAdapters(
                     final String pluginId, final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
                 return base.uiSurface().openPaletteFlyout(pluginId, request);
             }
+
+            @Override
+            public AdapterResult<dev.turboism.sdk.ui.ProgressDialogHandle> openProgressDialog(
+                    final dev.turboism.sdk.ui.ProgressDialogRequest request) {
+                return base.uiSurface().openProgressDialog(request);
+            }
+
+            @Override
+            public AdapterResult<Registration> openCardWindow(final dev.turboism.sdk.ui.CardWindowRequest request) {
+                return base.uiSurface().openCardWindow(request);
+            }
         };
         return new RuntimeHostAdapters(
                 base.themeStatus(),
@@ -422,6 +433,17 @@ public record RuntimeHostAdapters(
             public AdapterResult<Registration> openPaletteFlyout(
                     final String pluginId, final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
                 return AdapterResult.available(panelOperations.openPaletteFlyout(pluginId, request));
+            }
+
+            @Override
+            public AdapterResult<dev.turboism.sdk.ui.ProgressDialogHandle> openProgressDialog(
+                    final dev.turboism.sdk.ui.ProgressDialogRequest request) {
+                return base.uiSurface().openProgressDialog(request);
+            }
+
+            @Override
+            public AdapterResult<Registration> openCardWindow(final dev.turboism.sdk.ui.CardWindowRequest request) {
+                return base.uiSurface().openCardWindow(request);
             }
         };
         return new RuntimeHostAdapters(

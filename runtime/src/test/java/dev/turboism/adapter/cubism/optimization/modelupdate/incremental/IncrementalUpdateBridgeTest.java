@@ -1663,6 +1663,153 @@ class IncrementalUpdateBridgeTest {
     }
 
     @Test
+    void concurrentCrossThreadBeginUpdateDoesNotLeakActiveDepthAndResumesAfterFullBaseline() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Establish completed baseline on main thread.
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+
+            // Start an incremental update on main thread.
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+
+            // Concurrent foreign thread calls beginUpdate and afterUpdate while main thread is active.
+            java.util.concurrent.atomic.AtomicReference<Throwable> foreignFailure =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            Thread foreign = new Thread(() -> {
+                try {
+                    begin().accept(world.epoch());
+                    end().accept(world.epoch());
+                } catch (Throwable failure) {
+                    foreignFailure.set(failure);
+                }
+            });
+            foreign.start();
+            foreign.join();
+            assertNull(foreignFailure.get(), () -> "foreign thread call failed: " + foreignFailure.get());
+
+            // Interrupted frame must fail closed and disable skip-interpolation.
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}),
+                    "interrupted frame must fail closed to native deform");
+
+            // Main thread exits: activeDepth must return to 0 without committing a baseline.
+            end().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            java.lang.reflect.Field depthField = IncrementalUpdateBridge.class.getDeclaredField("activeDepth");
+            depthField.setAccessible(true);
+            assertEquals(0, depthField.getInt(bridge), "activeDepth must return to 0 after concurrent foreign entry");
+
+            // Next frame runs a full baseline.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            // Following frame resumes incremental reuse.
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+        }
+    }
+
+    @Test
+    void abortedAfterUpdateAndMalformedThreadSwitchBeginUpdateKeepActiveDepthBalanced() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            java.lang.reflect.Field depthField = IncrementalUpdateBridge.class.getDeclaredField("activeDepth");
+            depthField.setAccessible(true);
+
+            // Establish baseline and start incremental frame, then abort via afterUpdate(null).
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(null);
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertEquals(0, depthField.getInt(bridge), "afterUpdate(null) must decrement activeDepth to 0");
+
+            // Next frame must run a full baseline, then incremental reuse resumes.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Sequential thread switch with malformed/null args at activeDepth == 0 must still balance activeDepth.
+            java.util.concurrent.atomic.AtomicReference<Throwable> otherFailure =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            Thread other = new Thread(() -> {
+                try {
+                    begin().accept(null);
+                    end().accept(null);
+                } catch (Throwable failure) {
+                    otherFailure.set(failure);
+                }
+            });
+            other.start();
+            other.join();
+            assertNull(otherFailure.get(), () -> "other thread call failed: " + otherFailure.get());
+            assertEquals(0, depthField.getInt(bridge), "thread switch with null args must balance activeDepth");
+
+            // Main thread rebuilds full baseline and resumes incremental reuse.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+        }
+    }
+
+    /** Package-private fixture for end-to-end transformer + bridge tests. */
+    static final class BridgeFixture implements AutoCloseable {
+        final Loader loader;
+        final World world;
+        final IncrementalUpdateBridge bridge;
+        private final String priorEnable;
+
+        BridgeFixture() throws Exception {
+            priorEnable = System.getProperty(IncrementalUpdateBridge.ENABLE_PROPERTY);
+            System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+            loader = host();
+            world = new World(loader);
+            bridge = installed(loader);
+        }
+
+        boolean skipInterpolation() throws Exception {
+            return (boolean) field(loader.of(N + "view/ay"), "e");
+        }
+
+        Object[] epoch() {
+            return world.epoch();
+        }
+
+        @Override
+        public void close() {
+            bridge.close();
+            if (priorEnable == null) {
+                System.clearProperty(IncrementalUpdateBridge.ENABLE_PROPERTY);
+            } else {
+                System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, priorEnable);
+            }
+        }
+    }
+
+    @Test
     void closePreservesStaticConfiguredDefaults() throws Exception {
         Loader loader = host();
         World world = new World(loader);
