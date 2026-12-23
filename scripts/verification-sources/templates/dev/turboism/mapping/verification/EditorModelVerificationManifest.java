@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSel
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockWriteSelectorContract;
@@ -357,6 +358,7 @@ public final class EditorModelVerificationManifest {
         EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
+        EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
         EditorAnimationReadSelectorContract.CAPABILITY_ID,
         EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
         EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
@@ -1002,7 +1004,10 @@ public final class EditorModelVerificationManifest {
             union(
                 union(
                     EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
-                    EditorAutoYureReadSelectorContract.REQUIRED_ALIASES
+                    union(
+                        EditorAutoYureReadSelectorContract.REQUIRED_ALIASES,
+                        EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES
+                    )
                 ),
                 union(
                     EditorAnimationReadSelectorContract.REQUIRED_ALIASES,
@@ -1303,6 +1308,7 @@ public final class EditorModelVerificationManifest {
     private static Set<String> cubism5_1_00Capabilities() {
         return union(cubism5_0_00Capabilities(), Set.of(
             "cubism.editor-model.auto-yure.read",
+            "cubism.editor-model.auto-yure.write",
             "cubism.integration.external-app-settings.edit-toggle"
         ));
     }
@@ -2561,20 +2567,29 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Aliases() {
         return union(cubism5_0_05Aliases(), Set.of(
+            "cubism.editor-model.auto-yure-config-extension.add-config",
             "cubism.editor-model.auto-yure-config-extension.class",
+            "cubism.editor-model.auto-yure-config-extension.create",
             "cubism.editor-model.auto-yure-config-extension.param-to-config-map",
+            "cubism.editor-model.auto-yure-config-extension.remove-config",
             "cubism.editor-model.auto-yure-config-root-direction.bottom",
             "cubism.editor-model.auto-yure-config-root-direction.class",
             "cubism.editor-model.auto-yure-config-root-direction.left",
             "cubism.editor-model.auto-yure-config-root-direction.right",
             "cubism.editor-model.auto-yure-config-root-direction.top",
             "cubism.editor-model.auto-yure-config.class",
+            "cubism.editor-model.auto-yure-config.create",
             "cubism.editor-model.auto-yure-config.flip",
             "cubism.editor-model.auto-yure-config.left",
             "cubism.editor-model.auto-yure-config.right",
             "cubism.editor-model.auto-yure-config.root-direction",
             "cubism.editor-model.auto-yure-config.sync-left-right",
+            "cubism.editor-model.auto-yure-creator.apply",
+            "cubism.editor-model.auto-yure-creator.create",
+            "cubism.editor-model.auto-yure-creator.key-values",
+            "cubism.editor-model.parameter-controllable-source.remove-extension",
             "cubism.editor-model.yure-deform-config.class",
+            "cubism.editor-model.yure-deform-config.create",
             "cubism.editor-model.yure-deform-config.decay-level",
             "cubism.editor-model.yure-deform-config.expand-scale",
             "cubism.editor-model.yure-deform-config.scale-percent-x",

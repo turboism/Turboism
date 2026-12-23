@@ -122,9 +122,6 @@ dev.turboism.sdk.cubism.model.AnimationAttributeKind
 dev.turboism.sdk.cubism.model.AnimationTrackKind
 dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
-dev.turboism.sdk.cubism.model.AutoYure
-dev.turboism.sdk.cubism.model.AutoYureBinding
-dev.turboism.sdk.cubism.model.AutoYureConfig
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
 dev.turboism.sdk.cubism.model.InstanceRenderType
@@ -145,8 +142,6 @@ dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot
 dev.turboism.sdk.cubism.model.RotationMorphSnapshot
 dev.turboism.sdk.cubism.model.WarpDeformers
 dev.turboism.sdk.cubism.model.WarpMorphSnapshot
-dev.turboism.sdk.cubism.model.YureDeformConfig
-dev.turboism.sdk.cubism.model.YureRootDirection
 dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget

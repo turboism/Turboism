@@ -175,12 +175,37 @@ class McpModelTemplateDomainTest {
                         "replaceAutoMappings",
                         true,
                         "artMeshMappings",
-                        List.of(Map.of("templateArtMeshId", "TplMeshFace", "targetArtMeshId", "ArtMeshFace")))));
+                        List.of(Map.of("templateArtMeshId", "TplMeshFace", "targetArtMeshId", "ArtMeshFace")),
+                        "mergeOptions",
+                        Map.of(
+                                "physicsNameMergeMode",
+                                "RENAME",
+                                "motionSyncNameMergeMode",
+                                "SKIP",
+                                "parameterGroupLabelColor",
+                                Map.of("mode", "USE_SPECIFIED", "presetColor", "RED"),
+                                "partLabelColor",
+                                Map.of("mode", "USE_TEMPLATE")))));
         assertEquals(true, applied.get("ok"));
         assertEquals("ADD", applied.get("idMergeMode"));
         assertEquals(List.of("DefHead"), applied.get("addedDeformerIds"));
         assertEquals(ModelTemplateService.IdMergeMode.ADD, capturedApply.get().idMergeMode());
         assertTrue(capturedApply.get().replaceAutoMappings());
+        assertEquals(
+                ModelTemplateService.NameMergeMode.RENAME,
+                capturedApply.get().mergeOptions().physicsNameMergeMode());
+        assertEquals(
+                ModelTemplateService.NameMergeMode.SKIP,
+                capturedApply.get().mergeOptions().motionSyncNameMergeMode());
+        assertEquals(
+                ModelTemplateService.LabelColorMergeMode.USE_SPECIFIED,
+                capturedApply.get().mergeOptions().parameterGroupLabelColor().mode());
+        assertInstanceOf(
+                dev.turboism.sdk.ui.appearance.NativeLabelColor.Preset.class,
+                capturedApply.get().mergeOptions().parameterGroupLabelColor().specifiedColor());
+        assertEquals(
+                ModelTemplateService.LabelColorMergeMode.USE_TEMPLATE,
+                capturedApply.get().mergeOptions().partLabelColor().mode());
 
         final Map<?, ?> deleted =
                 result(templateTools.call(McpModelTemplateDomain.DELETE, Map.of("templateId", "local:head")));

@@ -4,6 +4,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPhysicsReadSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -131,6 +132,26 @@ final class EditorDocumentReadAccess {
     }
 
     AutoYure autoYure(final String identity, final Object source, final Object model) {
+        readAutoYureBindings(identity, source, model);
+        return new AutoYure() {
+            @Override
+            public List<AutoYureBinding> bindings() {
+                return readAutoYureBindings(identity, source, model);
+            }
+
+            @Override
+            public void applyBinding(final BindingSpec binding) {
+                applyAutoYureBinding(identity, source, model, binding);
+            }
+
+            @Override
+            public void removeBinding(final DeformerId deformerId, final ParameterId parameterId) {
+                removeAutoYureBinding(identity, source, model, deformerId, parameterId);
+            }
+        };
+    }
+
+    private List<AutoYureBinding> readAutoYureBindings(final String identity, final Object source, final Object model) {
         requireAuthorization(
                 EditorAutoYureReadSelectorContract.ADAPTER_SLICE_ID,
                 EditorAutoYureReadSelectorContract.CAPABILITY_ID,
@@ -171,7 +192,33 @@ final class EditorDocumentReadAccess {
         }
         final List<AutoYureBinding> projectedBindings = List.copyOf(bindings);
         modelGuard.requireCurrent(identity, model);
-        return new SimpleAutoYure(projectedBindings);
+        return projectedBindings;
+    }
+
+    private void applyAutoYureBinding(
+            final String identity, final Object source, final Object model, final AutoYure.BindingSpec binding) {
+        requireAuthorization(
+                EditorAutoYureWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+                EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES,
+                "Auto-Yure authoring");
+        NativeAutoYureBridge.applyBinding(
+                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, binding);
+    }
+
+    private void removeAutoYureBinding(
+            final String identity,
+            final Object source,
+            final Object model,
+            final DeformerId deformerId,
+            final ParameterId parameterId) {
+        requireAuthorization(
+                EditorAutoYureWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+                EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES,
+                "Auto-Yure authoring");
+        NativeAutoYureBridge.removeBinding(
+                resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, deformerId, parameterId);
     }
 
     List<AnimationDocument> animationDocuments(final String identity, final Object source, final Object model) {
@@ -721,6 +768,4 @@ final class EditorDocumentReadAccess {
 
     private record SimpleAutoYureBinding(DeformerId deformerId, ParameterId parameterId, AutoYureConfig config)
             implements AutoYureBinding {}
-
-    private record SimpleAutoYure(List<AutoYureBinding> bindings) implements AutoYure {}
 }

@@ -171,13 +171,7 @@ final class VerifiedTypedEditorCommandOperations {
             final String appInstanceAlias,
             final VerifiedMemberResolver externalAppResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter) {
-        this(
-                resolver,
-                editorModelResolver,
-                appInstanceAlias,
-                externalAppResolver,
-                authoringWriter,
-                dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge::applyFile);
+        this(resolver, editorModelResolver, appInstanceAlias, externalAppResolver, authoringWriter, null);
     }
 
     VerifiedTypedEditorCommandOperations(
@@ -192,7 +186,11 @@ final class VerifiedTypedEditorCommandOperations {
         this.externalAppResolver = externalAppResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
         this.authoringWriter = authoringWriter;
-        this.templateApplier = Objects.requireNonNull(templateApplier, "templateApplier");
+        this.templateApplier = templateApplier == null
+                ? file -> {
+                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                }
+                : templateApplier;
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
