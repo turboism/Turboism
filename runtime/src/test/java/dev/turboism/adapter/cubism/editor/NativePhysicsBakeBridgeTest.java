@@ -46,8 +46,8 @@ final class NativePhysicsBakeBridgeTest {
         host.sceneTime.frame = 17;
         final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
 
-        final var request = new PhysicsSettings.BakeRequest(
-                new PhysicsSettings.BakeTarget("Anim1", "scene-1", "track-1"),
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
                 Optional.of(0),
                 Optional.of(5),
                 Set.of(),
@@ -57,7 +57,7 @@ final class NativePhysicsBakeBridgeTest {
                 PhysicsSettings.CurveMode.OPTIMAL_CURVE,
                 true);
 
-        final PhysicsSettings.BakeResult result = NativePhysicsBakeBridge.bake(
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
                 resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
 
         // Two-loop settle pass: Pass 1 = (5 - 0 + 1) + 100 = 106 frames, Pass 2 = 6 frames -> 112 steps.
@@ -97,8 +97,8 @@ final class NativePhysicsBakeBridgeTest {
         host.movieInfo.loopMotion = true;
         final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
 
-        final var request = new PhysicsSettings.BakeRequest(
-                new PhysicsSettings.BakeTarget("Anim1", "scene-1", "track-1"),
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
                 Optional.of(0),
                 Optional.of(4),
                 Set.of("GroupBreath"),
@@ -108,7 +108,7 @@ final class NativePhysicsBakeBridgeTest {
                 PhysicsSettings.CurveMode.EVERY_FRAME,
                 false);
 
-        final PhysicsSettings.BakeResult result = NativePhysicsBakeBridge.bake(
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
                 resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
 
         // Loop motion: Pass 1 = 5 frames, Pass 2 = 5 frames -> 10 steps.
@@ -153,10 +153,10 @@ final class NativePhysicsBakeBridgeTest {
         assertEquals(0, host.editMode.beginCount);
     }
 
-    private static PhysicsSettings.BakeRequest defaultRequest(
+    private static PhysicsSettings.PhysicsBakeRequest defaultRequest(
             final boolean includeBreath, final PhysicsSettings.CurveMode mode, final boolean backup) {
-        return new PhysicsSettings.BakeRequest(
-                new PhysicsSettings.BakeTarget("Anim1", "scene-1", "track-1"),
+        return new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
                 Optional.of(0),
                 Optional.of(3),
                 Set.of(),

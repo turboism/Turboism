@@ -135,14 +135,14 @@ final class NativePhysicsBakeBridge {
 
     private NativePhysicsBakeBridge() {}
 
-    static PhysicsSettings.BakeResult bake(
+    static PhysicsSettings.PhysicsBakeResult bake(
             final VerifiedMemberResolver resolver,
             final EditorParameterCombinedAccess.ModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object modelSource,
             final Object model,
-            final PhysicsSettings.BakeRequest request) {
+            final PhysicsSettings.PhysicsBakeRequest request) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(modelGuard, "modelGuard");
         Objects.requireNonNull(identity, "identity");
@@ -167,10 +167,10 @@ final class NativePhysicsBakeBridge {
         });
     }
 
-    private static PhysicsSettings.BakeResult bakeOnEdt(
+    private static PhysicsSettings.PhysicsBakeResult bakeOnEdt(
             final VerifiedMemberResolver resolver,
             final Object modelSource,
-            final PhysicsSettings.BakeRequest request) {
+            final PhysicsSettings.PhysicsBakeRequest request) {
         final TargetContext target = resolveTarget(resolver, request.target());
         final Object movieInfo = resolver.invoke(ALIAS_SCENE_MOVIE_INFO, target.sceneSource);
         final int sceneStart = intValue(resolver.invoke(ALIAS_MOVIE_START, movieInfo), "scene start frame");
@@ -366,7 +366,7 @@ final class NativePhysicsBakeBridge {
         }
     }
 
-    private static PhysicsSettings.BakeResult commitSingleUndo(
+    private static PhysicsSettings.PhysicsBakeResult commitSingleUndo(
             final VerifiedMemberResolver resolver,
             final TargetContext target,
             final Map<ParameterId, FloatAttrBinding> trackAttrs,
@@ -375,7 +375,7 @@ final class NativePhysicsBakeBridge {
             final int fromFrame,
             final int toFrame,
             final double effectivePhysicsFps,
-            final PhysicsSettings.BakeRequest request) {
+            final PhysicsSettings.PhysicsBakeRequest request) {
         final Object sceneDocument = sceneDocument(resolver, target.fileContent, target.sceneSource);
         final Object editMode = resolver.invoke(ALIAS_SCENE_DOC_EDIT_MODE, sceneDocument);
         if (editMode == null) {
@@ -455,7 +455,7 @@ final class NativePhysicsBakeBridge {
             resolver.invoke(ALIAS_EDIT_END, editMode, Boolean.valueOf(!completed), null);
         }
 
-        return new PhysicsSettings.BakeResult(
+        return new PhysicsSettings.PhysicsBakeResult(
                 target.animationName,
                 request.target().sceneGuid(),
                 request.target().trackGuid(),
@@ -487,7 +487,7 @@ final class NativePhysicsBakeBridge {
             final Object physicsSet,
             final ParamIndex paramIndex,
             final Map<ParameterId, FloatAttrBinding> trackAttrs,
-            final PhysicsSettings.BakeRequest request) {
+            final PhysicsSettings.PhysicsBakeRequest request) {
         final Object rawGroups = resolver.invoke(ALIAS_PHYSICS_SOURCES, physicsSet);
         if (!(rawGroups instanceof List<?> groups) || groups.isEmpty()) {
             throw new IllegalArgumentException("Model has no physics groups to bake.");
@@ -597,7 +597,7 @@ final class NativePhysicsBakeBridge {
     }
 
     private static TargetContext resolveTarget(
-            final VerifiedMemberResolver resolver, final PhysicsSettings.BakeTarget target) {
+            final VerifiedMemberResolver resolver, final PhysicsSettings.PhysicsBakeTarget target) {
         final Object appCtrl = resolver.invokeStatic(ALIAS_APP_INSTANCE);
         final Object project = resolver.invoke(ALIAS_CURRENT_PROJECT, appCtrl);
         final Object rawChildren = resolver.invoke(ALIAS_PROJECT_CHILDREN, project);

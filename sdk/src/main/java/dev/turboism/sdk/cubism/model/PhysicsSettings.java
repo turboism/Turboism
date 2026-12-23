@@ -186,7 +186,7 @@ public interface PhysicsSettings {
      * @param trackGuid host guid of the target Live2D model {@link AnimationTrack}
      */
     @CubismEditor(from = "5.0.00")
-    record BakeTarget(String animationName, String sceneGuid, String trackGuid) {
+    record PhysicsBakeTarget(String animationName, String sceneGuid, String trackGuid) {
 
         /**
          * Validates a physics bake timeline target.
@@ -195,7 +195,7 @@ public interface PhysicsSettings {
          * @param sceneGuid host guid of the target {@link AnimationScene}
          * @param trackGuid host guid of the target Live2D model {@link AnimationTrack}
          */
-        public BakeTarget {
+        public PhysicsBakeTarget {
             if (animationName == null || animationName.isBlank()) {
                 throw new IllegalArgumentException("animationName must be non-blank");
             }
@@ -222,8 +222,8 @@ public interface PhysicsSettings {
      * @param duplicateSceneBackup whether to duplicate the target scene ({@code _COPY}) before baking
      */
     @CubismEditor(from = "5.0.00")
-    record BakeRequest(
-            BakeTarget target,
+    record PhysicsBakeRequest(
+            PhysicsBakeTarget target,
             Optional<Integer> fromFrame,
             Optional<Integer> toFrame,
             Set<String> physicsGroupIds,
@@ -246,7 +246,7 @@ public interface PhysicsSettings {
          * @param curveMode curve fitting mode
          * @param duplicateSceneBackup whether to duplicate the target scene before baking
          */
-        public BakeRequest {
+        public PhysicsBakeRequest {
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(fromFrame, "fromFrame");
             Objects.requireNonNull(toFrame, "toFrame");
@@ -295,7 +295,7 @@ public interface PhysicsSettings {
      * @param keyframeCountsByParameter ordered map from baked output {@link ParameterId} to resulting keyframe count
      */
     @CubismEditor(from = "5.0.00")
-    record BakeResult(
+    record PhysicsBakeResult(
             String animationName,
             String sceneGuid,
             String trackGuid,
@@ -321,7 +321,7 @@ public interface PhysicsSettings {
          * @param totalKeyframesWritten total resulting keyframes across all baked output parameters
          * @param keyframeCountsByParameter ordered map from parameter ID to resulting keyframe count
          */
-        public BakeResult {
+        public PhysicsBakeResult {
             if (animationName == null || animationName.isBlank()) {
                 throw new IllegalArgumentException("animationName must be non-blank");
             }

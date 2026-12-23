@@ -567,8 +567,8 @@ final class McpAnimationDomain {
                 : PhysicsSettings.CurveMode.OPTIMAL_CURVE;
         final boolean duplicateBackup = Boolean.TRUE.equals(args.get("duplicateSceneBackup"));
 
-        final PhysicsSettings.BakeRequest request = new PhysicsSettings.BakeRequest(
-                new PhysicsSettings.BakeTarget(document.animationName(), scene.guid(), track.guid()),
+        final PhysicsSettings.PhysicsBakeRequest request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget(document.animationName(), scene.guid(), track.guid()),
                 startFrame,
                 endFrame,
                 groupIds,
@@ -577,7 +577,7 @@ final class McpAnimationDomain {
                 includeBreath,
                 curveMode,
                 duplicateBackup);
-        final PhysicsSettings.BakeResult result = activeModel.bakePhysics(request);
+        final PhysicsSettings.PhysicsBakeResult result = activeModel.bakePhysics(request);
 
         final Map<String, Integer> keyframesByParam = new LinkedHashMap<>();
         result.keyframeCountsByParameter().forEach((paramId, count) -> keyframesByParam.put(paramId.value(), count));

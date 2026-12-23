@@ -1165,8 +1165,8 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
-        public dev.turboism.sdk.cubism.model.PhysicsSettings.BakeResult bakePhysics(
-                final dev.turboism.sdk.cubism.model.PhysicsSettings.BakeRequest request) {
+        public dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult bakePhysics(
+                final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
             return NativePhysicsBakeBridge.bake(
                     resolver,
                     EditorBackedCubismModelAccess.this::requireCurrent,

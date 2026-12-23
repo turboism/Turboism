@@ -139,8 +139,8 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
-    public dev.turboism.sdk.cubism.model.PhysicsSettings.BakeResult bakePhysics(
-            final dev.turboism.sdk.cubism.model.PhysicsSettings.BakeRequest request) {
+    public dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult bakePhysics(
+            final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
         return host.current(generation, model -> model.bakePhysics(request), delegate);
     }
 

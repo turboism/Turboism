@@ -473,7 +473,7 @@ public interface CubismModel {
      *     physics baking
      */
     @CubismEditor(from = "5.0.00")
-    default PhysicsSettings.BakeResult bakePhysics(final PhysicsSettings.BakeRequest request) {
+    default PhysicsSettings.PhysicsBakeResult bakePhysics(final PhysicsSettings.PhysicsBakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
         throw new UnsupportedOperationException("Cubism physics baking is unavailable.");
     }

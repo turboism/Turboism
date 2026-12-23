@@ -488,7 +488,7 @@ class McpAnimationDomainTest {
 
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
-        final List<PhysicsSettings.BakeRequest> physicsBakeRequests = new ArrayList<>();
+        final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
         int playhead = 0;
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
@@ -960,9 +960,9 @@ class McpAnimationDomainTest {
                             return List.of(doc);
                         }
                         if ("bakePhysics".equals(method.getName())) {
-                            final PhysicsSettings.BakeRequest req = (PhysicsSettings.BakeRequest) args[0];
+                            final PhysicsSettings.PhysicsBakeRequest req = (PhysicsSettings.PhysicsBakeRequest) args[0];
                             physicsBakeRequests.add(req);
-                            return new PhysicsSettings.BakeResult(
+                            return new PhysicsSettings.PhysicsBakeResult(
                                     req.target().animationName(),
                                     req.target().sceneGuid(),
                                     req.target().trackGuid(),

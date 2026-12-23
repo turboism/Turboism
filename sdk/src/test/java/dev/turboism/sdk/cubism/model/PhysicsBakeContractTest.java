@@ -17,23 +17,26 @@ final class PhysicsBakeContractTest {
 
     @Test
     void bakeTargetValidatesNonBlankFields() {
-        final var target = new PhysicsSettings.BakeTarget("Anim1", "scene-1", "track-1");
+        final var target = new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1");
         assertEquals("Anim1", target.animationName());
         assertEquals("scene-1", target.sceneGuid());
         assertEquals("track-1", target.trackGuid());
 
-        assertThrows(IllegalArgumentException.class, () -> new PhysicsSettings.BakeTarget(" ", "scene-1", "track-1"));
-        assertThrows(IllegalArgumentException.class, () -> new PhysicsSettings.BakeTarget("Anim1", "", "track-1"));
-        assertThrows(IllegalArgumentException.class, () -> new PhysicsSettings.BakeTarget("Anim1", "scene-1", null));
+        assertThrows(
+                IllegalArgumentException.class, () -> new PhysicsSettings.PhysicsBakeTarget(" ", "scene-1", "track-1"));
+        assertThrows(
+                IllegalArgumentException.class, () -> new PhysicsSettings.PhysicsBakeTarget("Anim1", "", "track-1"));
+        assertThrows(
+                IllegalArgumentException.class, () -> new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", null));
     }
 
     @Test
     void bakeRequestValidatesAndDefensivelyCopiesFilters() {
-        final var target = new PhysicsSettings.BakeTarget("Anim1", "scene-1", "track-1");
+        final var target = new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1");
         final var groups = new LinkedHashSet<>(Set.of("PhysicsSetting1"));
         final var outputs = new LinkedHashSet<>(Set.of(new ParameterId("ParamHairFront")));
 
-        final var request = new PhysicsSettings.BakeRequest(
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
                 target,
                 Optional.of(0),
                 Optional.of(60),
@@ -58,7 +61,7 @@ final class PhysicsBakeContractTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new PhysicsSettings.BakeRequest(
+                () -> new PhysicsSettings.PhysicsBakeRequest(
                         target,
                         Optional.of(10),
                         Optional.of(5),
@@ -70,7 +73,7 @@ final class PhysicsBakeContractTest {
                         false));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new PhysicsSettings.BakeRequest(
+                () -> new PhysicsSettings.PhysicsBakeRequest(
                         target,
                         Optional.empty(),
                         Optional.empty(),
@@ -82,7 +85,7 @@ final class PhysicsBakeContractTest {
                         false));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new PhysicsSettings.BakeRequest(
+                () -> new PhysicsSettings.PhysicsBakeRequest(
                         target,
                         Optional.empty(),
                         Optional.empty(),
@@ -98,7 +101,7 @@ final class PhysicsBakeContractTest {
     void bakeResultValidatesAndDefensivelyCopiesCounts() {
         final var counts = new LinkedHashMap<ParameterId, Integer>();
         counts.put(new ParameterId("ParamHairFront"), 12);
-        final var result = new PhysicsSettings.BakeResult(
+        final var result = new PhysicsSettings.PhysicsBakeResult(
                 "Anim1",
                 "scene-1",
                 "track-1",
@@ -127,8 +130,8 @@ final class PhysicsBakeContractTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        final var request = new PhysicsSettings.BakeRequest(
-                new PhysicsSettings.BakeTarget("Anim1", "scene-1", "track-1"),
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
                 Optional.empty(),
                 Optional.empty(),
                 Set.of(),

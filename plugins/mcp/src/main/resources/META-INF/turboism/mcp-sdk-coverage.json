@@ -5402,7 +5402,7 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bakes MotionSync WAV analysis into timeline keyframes non-dialog via NativeMotionSyncBridge with standalone native Undo and path-free WAV grant."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakePhysics(Ldev/turboism/sdk/cubism/model/PhysicsSettings$BakeRequest;)Ldev/turboism/sdk/cubism/model/PhysicsSettings$BakeResult;",
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakePhysics(Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeRequest;)Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeResult;",
     "classification": "MCP_WRITE_STANDALONE_UNDO",
     "endpoint": "turboism.animation.bake",
     "operation": "animation_physics_bake",

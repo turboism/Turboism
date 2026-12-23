@@ -145,8 +145,8 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
-    public dev.turboism.sdk.cubism.model.PhysicsSettings.BakeResult bakePhysics(
-            final dev.turboism.sdk.cubism.model.PhysicsSettings.BakeRequest request) {
+    public dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult bakePhysics(
+            final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
         facade.requireModelWrite("model.bakePhysics");
         return delegate.bakePhysics(Objects.requireNonNull(request, "request"));
     }
