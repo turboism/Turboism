@@ -105,6 +105,7 @@ public final class EditorMocExportSelectorContract {
         final var aliases = new HashSet<>(BASE_ALIASES);
         aliases.addAll(EXTEND_EDGE_ALIASES);
         aliases.addAll(V530_ALIASES);
+        aliases.addAll(DISPLAY_INFO_ALIASES);
         aliases.addAll(MODEL_JSON_ALIASES);
         aliases.addAll(PHYSICS_JSON_ALIASES);
         NEW_ALIASES = Set.copyOf(aliases);

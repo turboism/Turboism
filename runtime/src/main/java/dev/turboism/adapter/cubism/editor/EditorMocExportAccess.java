@@ -28,6 +28,9 @@ public final class EditorMocExportAccess {
     private static final String FORMAT_530 = "cubism.editor-model.official-export.format-530";
     private static final String SET_INVISIBLE_ALIAS = "cubism.editor-model.official-export.set-invisible-alias";
     private static final String SET_EXTEND_EDGE = "cubism.editor-model.official-export.set-extend-edge";
+    private static final String EXPORTED_MODEL = "cubism.editor-model.official-export.exported-model";
+    private static final String DISPLAY_INFO_CREATE = "cubism.editor-model.official-export.display-info-create";
+    private static final String DISPLAY_INFO_FORMAT = "cubism.editor-model.official-export.display-info-format";
     private static final String MODEL_JSON_CREATE = "cubism.editor-model.official-export.model-json-create";
     private static final String MODEL_JSON_FORMAT_V3 = "cubism.editor-model.official-export.model-json-format-v3";
     private static final String MODEL_JSON_SET_FORMAT = "cubism.editor-model.official-export.model-json-set-format";
@@ -152,28 +155,18 @@ public final class EditorMocExportAccess {
             return Optional.empty();
         }
         // The exporter copy supplies the IDs and names that match the exported MOC.
-        final var exportedModelSelector =
-                resolver.verifiedSelector(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS);
+        final var exportedModelSelector = resolver.verifiedSelector(EXPORTED_MODEL);
         final Object exportedModel =
                 exportedModelSelector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD
-                        ? resolver.readField(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS, result)
-                        : resolver.invoke(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS, result);
-        final Object formatter = resolver.construct(EditorMocExportSelectorContract.DISPLAY_INFO_CREATE_ALIAS);
-        final String formatDescriptor = resolver.verifiedSelector(
-                        EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS)
-                .descriptor();
+                        ? resolver.readField(EXPORTED_MODEL, result)
+                        : resolver.invoke(EXPORTED_MODEL, result);
+        final Object formatter = resolver.construct(DISPLAY_INFO_CREATE);
+        final String formatDescriptor =
+                resolver.verifiedSelector(DISPLAY_INFO_FORMAT).descriptor();
         final Object value = formatDescriptor != null && formatDescriptor.contains(";ZZ)")
                 ? resolver.invoke(
-                        EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
-                        formatter,
-                        exportedModel,
-                        INCLUDE_ART_MESH_INFO,
-                        PRETTY_PRINT_DISPLAY_INFO)
-                : resolver.invoke(
-                        EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
-                        formatter,
-                        exportedModel,
-                        PRETTY_PRINT_DISPLAY_INFO);
+                        DISPLAY_INFO_FORMAT, formatter, exportedModel, INCLUDE_ART_MESH_INFO, PRETTY_PRINT_DISPLAY_INFO)
+                : resolver.invoke(DISPLAY_INFO_FORMAT, formatter, exportedModel, PRETTY_PRINT_DISPLAY_INFO);
         if (!(value instanceof String json)) {
             throw new IllegalStateException("Official exporter returned no display information.");
         }
