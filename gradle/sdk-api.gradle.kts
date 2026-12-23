@@ -93,3 +93,105 @@ tasks.register("updateSdkApiCurrent") {
         sdkApiCurrentReport.get().asFile.copyTo(sdkApiCurrent.asFile, overwrite = true)
     }
 }
+
+val sdkApiCompatTool = layout.projectDirectory.file("scripts/sdk-api/sdk_api_compat_cli.py")
+val sdkApiCompatFiles =
+    fileTree("scripts/sdk-api") {
+        include("sdk_api_compat*.py")
+    }
+val pythonSdkApiCurrent = layout.projectDirectory.file("sdk/api-contracts/python-current.json")
+val generatedPythonSdkDir = layout.buildDirectory.dir("python-sdk-dist/src/turboism")
+
+val checkSdkApiCompatibilitySelfTest by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Runs unit and integration tests for Java and Python SDK API compatibility checks."
+        workingDir(rootDir)
+        inputs.files(
+            sdkApiHelperFiles,
+            sdkApiCompatFiles,
+            "scripts/sdk_api_since.py",
+            "scripts/test/test_sdk_api_compatibility.py",
+            pythonSdkApiCurrent,
+        )
+        commandLine("python3", "-m", "unittest", "scripts.test.test_sdk_api_compatibility")
+        environment("JAVA_HOME", System.getProperty("java.home"))
+        VerificationStamps.apply(this)
+    }
+
+val checkSdkApiCompatibility by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Blocks breaking changes to the public Java and Python SDK API surface against release and base-branch baselines."
+        dependsOn(
+            checkSdkApiCompatibilitySelfTest,
+            generateSdkApiReport,
+            ":runtime:generatePythonSdkBindings",
+        )
+        workingDir(rootDir)
+        val baseRef = providers.environmentVariable("TURBOISM_SDK_API_BASE_REF").orElse("")
+        inputs.property("baseRef", baseRef)
+        inputs.files(
+            sdkApiCompatFiles,
+            "scripts/sdk_api_since.py",
+            sdkApiCurrentReport,
+            sdkApiCurrent,
+            pythonSdkApiCurrent,
+            "scripts/python_sdk_template/_runtime.py",
+        )
+        inputs.dir(generatedPythonSdkDir)
+        val compatToolPath = sdkApiCompatTool.asFile.absolutePath
+        val javaCurrentPath = sdkApiCurrentReport.map { it.asFile.absolutePath }
+        val javaSnapshotPath = sdkApiCurrent.asFile.absolutePath
+        val pythonSdkPath = generatedPythonSdkDir.map { it.asFile.absolutePath }
+        val pythonSnapshotPath = pythonSdkApiCurrent.asFile.absolutePath
+        val repoRootPath = rootDir.absolutePath
+        doFirst {
+            val args =
+                mutableListOf(
+                    "python3",
+                    compatToolPath,
+                    "check",
+                    "--java-current",
+                    javaCurrentPath.get(),
+                    "--java-snapshot",
+                    javaSnapshotPath,
+                    "--python-sdk-dir",
+                    pythonSdkPath.get(),
+                    "--python-snapshot",
+                    pythonSnapshotPath,
+                    "--repo-root",
+                    repoRootPath,
+                )
+            val resolvedBaseRef = baseRef.get().trim()
+            if (resolvedBaseRef.isNotEmpty()) {
+                args += listOf("--base-ref", resolvedBaseRef)
+            }
+            commandLine(args)
+        }
+        VerificationStamps.apply(this)
+    }
+
+tasks.register<Exec>("updatePythonSdkApiCurrent") {
+    group = "build setup"
+    description =
+        "Refreshes sdk/api-contracts/python-current.json from the generated Python SDK for explicit diff review."
+    dependsOn(":runtime:generatePythonSdkBindings")
+    workingDir(rootDir)
+    val compatToolPath = sdkApiCompatTool.asFile.absolutePath
+    val pythonSdkPath = generatedPythonSdkDir.map { it.asFile.absolutePath }
+    val pythonSnapshotPath = pythonSdkApiCurrent.asFile.absolutePath
+    doFirst {
+        commandLine(
+            "python3",
+            compatToolPath,
+            "dump-python",
+            "--python-sdk-dir",
+            pythonSdkPath.get(),
+            "--output",
+            pythonSnapshotPath,
+        )
+    }
+}

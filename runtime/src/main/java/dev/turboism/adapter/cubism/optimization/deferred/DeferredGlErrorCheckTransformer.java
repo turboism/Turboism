@@ -433,7 +433,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             }
             // Stack: [gl]. Park it so the callback arguments order (mh, gl, ctx, z).
             super.visitVarInsn(Opcodes.ASTORE, deferredLocal);
-            final Label popSlowPath = new Label(), slowPath = new Label();
+            final Label popFastReturn = new Label(), popSlowPath = new Label(), slowPath = new Label();
             SlotBridgeEmitter.emitGetSlot(this, UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_REFERENCE_OWNER);
@@ -451,18 +451,28 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             super.visitTypeInsn(Opcodes.CHECKCAST, OBJECT_ARRAY_TYPE);
             super.visitInsn(Opcodes.DUP);
             super.visitInsn(Opcodes.ARRAYLENGTH);
-            super.visitInsn(Opcodes.ICONST_2);
+            super.visitInsn(Opcodes.ICONST_3);
             super.visitJumpInsn(Opcodes.IF_ICMPNE, popSlowPath);
             super.visitInsn(Opcodes.DUP);
             super.visitInsn(Opcodes.ICONST_1);
             super.visitInsn(Opcodes.AALOAD);
             super.visitVarInsn(Opcodes.ALOAD, deferredLocal);
             super.visitJumpInsn(Opcodes.IF_ACMPNE, popSlowPath);
+            super.visitInsn(Opcodes.DUP);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitInsn(Opcodes.AALOAD);
             super.visitMethodInsn(
                     Opcodes.INVOKESTATIC, THREAD_OWNER, CURRENT_THREAD_METHOD, CURRENT_THREAD_DESCRIPTOR, false);
-            super.visitJumpInsn(Opcodes.IF_ACMPNE, slowPath);
+            super.visitJumpInsn(Opcodes.IF_ACMPNE, popSlowPath);
+            super.visitVarInsn(Opcodes.ILOAD, ERROR_THROWING_LOCAL);
+            super.visitJumpInsn(Opcodes.IFEQ, popFastReturn);
+            super.visitInsn(Opcodes.ICONST_2);
+            super.visitInsn(Opcodes.AALOAD);
+            super.visitJumpInsn(Opcodes.IFNULL, slowPath);
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitInsn(Opcodes.IRETURN);
+            super.visitLabel(popFastReturn);
+            super.visitInsn(Opcodes.POP);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitInsn(Opcodes.IRETURN);
             super.visitLabel(popSlowPath);

@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.ATHROW;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
+import static org.objectweb.asm.Opcodes.F_NEW;
 import static org.objectweb.asm.Opcodes.IFNE;
 import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
@@ -36,6 +37,7 @@ final class PsdLayerDecodePatcher {
 
     private static final String LAYER_BRIDGE = "dev/turboism/adapter/cubism/optimization/psd/PsdLayerDecodeBridge";
     private static final String IMAGE_OPS = "dev/turboism/adapter/cubism/optimization/psd/PsdImageOps";
+    private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final String PSD_READER = OptimizationHostNames.PSD_READER;
     private static final String PSD_DOC = "com/live2d/graphics/psd/CPsdDocument";
     private static final String LDIMAGE = OptimizationHostNames.LDIMAGE;
@@ -317,6 +319,11 @@ final class PsdLayerDecodePatcher {
                             return mv;
                         }
                         return new MethodVisitor(ASM9, mv) {
+                            private final Label tryStart = new Label();
+                            private final Label tryEnd = new Label();
+                            private final Label catchHandler = new Label();
+                            private boolean tryStarted;
+
                             @Override
                             public void visitMethodInsn(
                                     final int opcode,
@@ -338,16 +345,34 @@ final class PsdLayerDecodePatcher {
                                             "prepareLayerIcons",
                                             "([Ljava/lang/Object;)V",
                                             false);
+                                    if (!tryStarted) {
+                                        tryStarted = true;
+                                        super.visitLabel(tryStart);
+                                    }
                                 }
                             }
 
                             @Override
                             public void visitInsn(final int opcode) {
-                                if (opcode == RETURN || opcode == ATHROW) {
+                                if (opcode == RETURN) {
                                     super.visitMethodInsn(
                                             INVOKESTATIC, LAYER_BRIDGE, "clearPreparedLayerIcons", "()V", false);
                                 }
                                 super.visitInsn(opcode);
+                            }
+
+                            @Override
+                            public void visitMaxs(final int maxStack, final int maxLocals) {
+                                if (tryStarted) {
+                                    super.visitLabel(tryEnd);
+                                    super.visitLabel(catchHandler);
+                                    super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                                    super.visitMethodInsn(
+                                            INVOKESTATIC, LAYER_BRIDGE, "clearPreparedLayerIcons", "()V", false);
+                                    super.visitInsn(ATHROW);
+                                    super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+                                }
+                                super.visitMaxs(maxStack, maxLocals);
                             }
                         };
                     }

@@ -1,12 +1,15 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import static org.objectweb.asm.Opcodes.ASM9;
+import static org.objectweb.asm.Opcodes.ATHROW;
 import static org.objectweb.asm.Opcodes.DUP;
+import static org.objectweb.asm.Opcodes.F_NEW;
 import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.IFNE;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
+import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -38,6 +41,7 @@ final class ModelOpenFlowPatcher {
     private static final String OBJECT_VOID_DESC = "(Ljava/lang/Object;)V";
 
     private static final String FLOW_BRIDGE = "dev/turboism/adapter/cubism/optimization/modelopen/ModelOpenFlowBridge";
+    private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final String BEGIN_FACTORY_OPEN = "beginFactoryOpen";
     private static final String END_DOCUMENT_LOAD = "endDocumentLoad";
     private static final String BEFORE_FACTORY_SETUP = "beforeFactorySetup";
@@ -127,17 +131,23 @@ final class ModelOpenFlowPatcher {
                     return mv;
                 }
                 return new MethodVisitor(ASM9, mv) {
+                    private final Label tryStart = new Label();
+                    private final Label tryEnd = new Label();
+                    private final Label catchHandler = new Label();
+                    private boolean codeVisited;
                     private boolean sawFactoryCall;
 
                     @Override
                     public void visitCode() {
                         super.visitCode();
+                        this.codeVisited = true;
                         super.visitMethodInsn(INVOKESTATIC, FLOW_BRIDGE, BEGIN_FACTORY_OPEN, "()V", false);
+                        super.visitLabel(tryStart);
                     }
 
                     @Override
                     public void visitInsn(final int opcode) {
-                        if (opcode == org.objectweb.asm.Opcodes.RETURN) {
+                        if (opcode == RETURN) {
                             super.visitMethodInsn(INVOKESTATIC, FLOW_BRIDGE, END_DOCUMENT_LOAD, "()V", false);
                         }
                         super.visitInsn(opcode);
@@ -173,6 +183,19 @@ final class ModelOpenFlowPatcher {
                             return;
                         }
                         super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
+                    }
+
+                    @Override
+                    public void visitMaxs(final int maxStack, final int maxLocals) {
+                        if (this.codeVisited) {
+                            super.visitLabel(tryEnd);
+                            super.visitLabel(catchHandler);
+                            super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                            super.visitMethodInsn(INVOKESTATIC, FLOW_BRIDGE, END_DOCUMENT_LOAD, "()V", false);
+                            super.visitInsn(ATHROW);
+                            super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+                        }
+                        super.visitMaxs(maxStack, maxLocals);
                     }
                 };
             }

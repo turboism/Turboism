@@ -249,7 +249,7 @@ public final class PythonHostManager implements AutoCloseable {
         final WorkerSession worker;
         try {
             if (dedicatedWorker) {
-                worker = spawnWorker(null, sandboxPolicy);
+                worker = spawnWorker(null, sandboxPolicy, null);
                 dedicatedScriptWorkers.add(worker);
             } else {
                 worker = ensureWorkerStarted();
@@ -384,6 +384,35 @@ public final class PythonHostManager implements AutoCloseable {
             final DisposableScope pluginScope,
             final Path vendorDir)
             throws Exception {
+        return initPlugin(pluginId, entryPath, entrySymbol, permissions, pluginContext, pluginScope, vendorDir, null);
+    }
+
+    /**
+     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
+     * to {@code pluginScope}, enforcing an optional PEP 440 {@code requiresPython} version constraint
+     * against the worker's reported CPython version during the {@code HELLO} handshake.
+     *
+     * @param pluginId unique plugin identifier
+     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
+     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param permissions granted permission identifiers for the plugin's gateway session
+     * @param pluginContext host plugin context exposed to the Python plugin
+     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
+     * @param requiresPython optional PEP 440 Python version specifier set, or {@code null}
+     * @return handle identifying the initialized plugin session inside its dedicated worker
+     * @throws Exception if spawning the worker, validating {@code requiresPython}, or running Python {@code init} fails
+     */
+    public PluginSession initPlugin(
+            final String pluginId,
+            final Path entryPath,
+            final String entrySymbol,
+            final Set<String> permissions,
+            final PluginContext pluginContext,
+            final DisposableScope pluginScope,
+            final Path vendorDir,
+            final String requiresPython)
+            throws Exception {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(entryPath, "entryPath");
         Objects.requireNonNull(permissions, "permissions");
@@ -398,6 +427,8 @@ public final class PythonHostManager implements AutoCloseable {
                     "Python runtime is not configured. Install Python 3.10+ or set -Dturboism.python.executable.");
         }
 
+        final PythonVersionSpec parsedRequiresPython =
+                requiresPython != null && !requiresPython.isBlank() ? PythonVersionSpec.parse(requiresPython) : null;
         final Path normalizedVendorDir =
                 vendorDir != null ? vendorDir.toAbsolutePath().normalize() : null;
         final String pluginKey = pluginId + ":" + UUID.randomUUID();
@@ -407,7 +438,14 @@ public final class PythonHostManager implements AutoCloseable {
         final Path pluginWriteRoot = entryPath.toAbsolutePath().normalize().getParent();
         final PythonWorkerSandbox.SandboxPolicy sandboxPolicy = new PythonWorkerSandbox.SandboxPolicy(
                 permissions, pluginWriteRoot != null ? List.of(pluginWriteRoot) : List.of());
-        final WorkerSession worker = spawnWorker(normalizedVendorDir, sandboxPolicy);
+        final WorkerSession worker;
+        try {
+            worker = spawnWorker(normalizedVendorDir, sandboxPolicy, parsedRequiresPython);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            handles.releaseOwner(ownerId);
+            throw failure;
+        }
         final PythonSdkGatewaySession gatewaySession;
         try {
             gatewaySession = new PythonSdkGatewaySession(
@@ -832,7 +870,7 @@ public final class PythonHostManager implements AutoCloseable {
             activeWorker.closeQuietly();
             activeWorker = null;
         }
-        final WorkerSession session = spawnWorker(null, PythonWorkerSandbox.SandboxPolicy.LEAST_PRIVILEGE);
+        final WorkerSession session = spawnWorker(null, PythonWorkerSandbox.SandboxPolicy.LEAST_PRIVILEGE, null);
         activeWorker = session;
         return session;
     }
@@ -849,7 +887,10 @@ public final class PythonHostManager implements AutoCloseable {
         worker.closeQuietly();
     }
 
-    private WorkerSession spawnWorker(final Path vendorDir, final PythonWorkerSandbox.SandboxPolicy sandboxPolicy)
+    private WorkerSession spawnWorker(
+            final Path vendorDir,
+            final PythonWorkerSandbox.SandboxPolicy sandboxPolicy,
+            final PythonVersionSpec requiresPython)
             throws IOException {
         if (closed.get()) {
             throw new IOException("Python host manager is closed");
@@ -908,8 +949,8 @@ public final class PythonHostManager implements AutoCloseable {
             final OutputStream out = new BufferedOutputStream(new FullDuplexChannelOutputStream(channel));
 
             final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout());
-            final HelloHandshakeResult handshake =
-                    validateHelloHandshake(helloRaw, authToken, launch, configuration.sandboxFailClosed(), diagnostics);
+            final HelloHandshakeResult handshake = validateHelloHandshake(
+                    helloRaw, authToken, launch, configuration.sandboxFailClosed(), diagnostics, requiresPython);
 
             final WorkerSession session = new WorkerSession(
                     genId,
@@ -974,6 +1015,12 @@ public final class PythonHostManager implements AutoCloseable {
     record HelloHandshakeResult(boolean osConfined, String osBackend) {}
 
     static void validateHelloHandshake(final Object helloRaw, final String expectedToken) throws IOException {
+        validateHelloHandshake(helloRaw, expectedToken, null);
+    }
+
+    static void validateHelloHandshake(
+            final Object helloRaw, final String expectedToken, final PythonVersionSpec requiresPython)
+            throws IOException {
         if (!(helloRaw instanceof Map<?, ?> hello)
                 || !"HELLO".equals(hello.get("t"))
                 || !constantTimeTokenEquals(expectedToken, hello.get("tok"))) {
@@ -986,6 +1033,34 @@ public final class PythonHostManager implements AutoCloseable {
                     + ", got "
                     + rawVersion);
         }
+        if (requiresPython != null) {
+            final Object rawPy = hello.get("py");
+            if (!(rawPy instanceof String pyVersion) || pyVersion.isBlank()) {
+                throw new IOException("Python worker HELLO handshake missing Python version required to satisfy "
+                        + "requiresPython '"
+                        + requiresPython
+                        + "'");
+            }
+            final boolean matches;
+            try {
+                matches = requiresPython.matches(pyVersion);
+            } catch (IllegalArgumentException invalidVersion) {
+                throw new IOException(
+                        "Python worker reported unparseable Python version '"
+                                + pyVersion
+                                + "' while checking requiresPython '"
+                                + requiresPython
+                                + "'",
+                        invalidVersion);
+            }
+            if (!matches) {
+                throw new IOException("Python interpreter version "
+                        + pyVersion
+                        + " does not satisfy plugin requiresPython constraint '"
+                        + requiresPython
+                        + "'");
+            }
+        }
     }
 
     static HelloHandshakeResult validateHelloHandshake(
@@ -995,7 +1070,18 @@ public final class PythonHostManager implements AutoCloseable {
             final boolean failClosed,
             final Consumer<String> diagnostics)
             throws IOException {
-        validateHelloHandshake(helloRaw, expectedToken);
+        return validateHelloHandshake(helloRaw, expectedToken, launch, failClosed, diagnostics, null);
+    }
+
+    static HelloHandshakeResult validateHelloHandshake(
+            final Object helloRaw,
+            final String expectedToken,
+            final PythonWorkerSandbox.PreparedLaunch launch,
+            final boolean failClosed,
+            final Consumer<String> diagnostics,
+            final PythonVersionSpec requiresPython)
+            throws IOException {
+        validateHelloHandshake(helloRaw, expectedToken, requiresPython);
         final Map<?, ?> hello = (Map<?, ?>) helloRaw;
         final boolean workerReportedConfined = Boolean.TRUE.equals(hello.get("osConfined"));
         final String workerBackend = hello.get("osBackend") instanceof String s && !s.isBlank() ? s : "audit-hook-only";

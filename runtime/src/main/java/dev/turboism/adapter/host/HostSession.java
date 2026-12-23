@@ -132,8 +132,9 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         final java.util.function.Supplier<java.util.Locale> checkedLocale =
                 Objects.requireNonNull(effectiveLocale, "effectiveLocale");
         return sessionCoordinators -> new VerifiedHostAdapterConnector(
-                new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(
-                        checkedLocale, dev.turboism.kernel.RecentPreviewDiagnostics::emit)::create,
+                VerifiedHostAdapterConnector.verifiedAdapterFactory(
+                        new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(
+                                checkedLocale, dev.turboism.kernel.RecentPreviewDiagnostics::emit)),
                 slice -> VerifiedHostAdapterConnector.resolverForSlice(
                         slice, dev.turboism.mapping.verification.SliceRegistry.EDITOR_MODEL.resolverFactory()),
                 VerifiedHostAdapterConnector::productionEditorAccess,
@@ -601,7 +602,6 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     private void connectHostScopedSurfaces(final HostInstanceDescriptor descriptor) {
         final ClassLoader hostClassLoader =
                 descriptor.verificationEvidence().projectWorkspace().hostClassLoader();
-        dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.connect(hostClassLoader);
         dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connect(hostClassLoader);
         if (coordinators.cubismLog() instanceof dev.turboism.adapter.cubism.service.log.CubismLogServiceHost host) {
             host.connect(hostClassLoader);

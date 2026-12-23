@@ -300,17 +300,21 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     /* ------------------------------------------------------------ core method */
 
     /**
-     * Injects {@code begin} at entry and {@code end} before every RETURN; both receive
-     * {@code Object[]{model, ctx}} resolved from the descriptor's argument slots.
+     * Injects {@code begin} at entry, {@code end} before every RETURN (receiving
+     * {@code Object[]{model, ctx}}), and a catch-all exceptional exit handler that invokes
+     * {@code end} with {@code null} before rethrowing the original {@code Throwable}.
      */
     private final class CoreVisitor extends MethodVisitor {
         private final List<Handler> handlers = new ArrayList<>();
-        private final int modelSlot, ctxSlot;
+        private final Label bodyStart = new Label();
+        private final Label bodyEnd = new Label();
+        private final Label exceptionalExit = new Label();
+        private final int modelSlot, ctxSlot, minExtraLocal;
 
         CoreVisitor(final MethodVisitor visitor, final String descriptor) {
             super(Opcodes.ASM9, visitor);
             final int[] slots = argSlots(descriptor);
-            int model = -1, ctx = -1;
+            int model = -1, ctx = -1, nextLocal = 1;
             final Type[] args = Type.getArgumentTypes(descriptor);
             for (int i = 0; i < args.length; i++) {
                 if ("Lcom/live2d/cubism/doc/model/CModel;".equals(args[i].getDescriptor())) {
@@ -319,12 +323,14 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                 if ("Lcom/live2d/cubism/view/context/CEViewContext;".equals(args[i].getDescriptor())) {
                     ctx = slots[i];
                 }
+                nextLocal += args[i].getSize();
             }
             if (model < 0 || ctx < 0) {
                 throw new IllegalStateException("core descriptor lacks CModel/CEViewContext");
             }
             modelSlot = model;
             ctxSlot = ctx;
+            minExtraLocal = nextLocal;
         }
 
         @Override
@@ -335,31 +341,48 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
         @Override
         public void visitCode() {
             super.visitCode();
-            emitCall(IncrementalUpdateBridge.BEGIN_PROPERTY);
+            emitCall(IncrementalUpdateBridge.BEGIN_PROPERTY, true);
+            super.visitLabel(bodyStart);
         }
 
         @Override
         public void visitInsn(final int opcode) {
-            if (opcode == Opcodes.RETURN) emitCall(IncrementalUpdateBridge.END_PROPERTY);
+            if (opcode == Opcodes.RETURN) emitCall(IncrementalUpdateBridge.END_PROPERTY, true);
             super.visitInsn(opcode);
         }
 
         @Override
         public void visitMaxs(final int stack, final int locals) {
+            final int throwableSlot = Math.max(locals, minExtraLocal);
+            super.visitLabel(bodyEnd);
+            super.visitLabel(exceptionalExit);
+            super.visitVarInsn(Opcodes.ASTORE, throwableSlot);
+            emitCall(IncrementalUpdateBridge.END_PROPERTY, false);
+            super.visitVarInsn(Opcodes.ALOAD, throwableSlot);
+            super.visitInsn(Opcodes.ATHROW);
             for (final Handler handler : handlers) {
                 super.visitTryCatchBlock(handler.start(), handler.end(), handler.target(), handler.type());
             }
-            super.visitMaxs(stack, locals);
+            super.visitTryCatchBlock(bodyStart, bodyEnd, exceptionalExit, null);
+            super.visitMaxs(stack, Math.max(locals, throwableSlot + 1));
         }
 
-        /** Guarded {@code consumer.accept(new Object[]{model, ctx})}, always falling through. */
-        private void emitCall(final String property) {
+        /**
+         * Guarded {@code consumer.accept(args)}, always falling through. Passes
+         * {@code new Object[]{model, ctx}} when {@code passPair} is true, or {@code null} on
+         * exceptional exit.
+         */
+        private void emitCall(final String property, final boolean passPair) {
             final Label start = new Label(), end = new Label(), handler = new Label();
             final Label miss = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
             emitGuardHead(mv, property, "java/util/function/Consumer", miss);
-            emitObjectArray(mv, modelSlot, ctxSlot);
+            if (passPair) {
+                emitObjectArray(mv, modelSlot, ctxSlot);
+            } else {
+                super.visitInsn(Opcodes.ACONST_NULL);
+            }
             super.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);
             super.visitLabel(end);

@@ -23,6 +23,7 @@ import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
+import dev.turboism.update.UpdateFileSupport;
 import dev.turboism.update.UpdatePreferencesStore;
 import java.io.IOException;
 import java.io.InputStream;
@@ -617,31 +618,59 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 if (betweenHook != null) {
                     betweenHook.run();
                 }
-                if (!isZip
-                        && update.release().hotReload()
+                if (update.release().hotReload()
                         && hotReloadCoordinator != null
                         && pending.canHotApply(update.pluginId())) {
-                    final Path target = pluginsDirectory.resolve(update.pluginId() + JAR_SUFFIX);
-                    if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
-                            && hotReloadCoordinator.isHotReloadSafe(
-                                    staged.prepared().stagedJar())) {
-                        // The coordinator owns close-old-JAR -> atomic replace -> reload and restores the
-                        // installed generation on failure (including Windows file locks), so this path keeps
-                        // no backup/copy logic of its own.
-                        final var reloadRes = hotReloadCoordinator.hotReplace(
-                                update.pluginId(), staged.prepared().stagedJar(), target);
-                        if (reloadRes.succeeded()) {
-                            // Consume exactly this staged intent: a successful hot apply must not leave a
-                            // pending journal entry or the staged artifact behind.
-                            pending.completeHotApply(staged.prepared());
-                            return StageAttempt.HOT_APPLIED;
-                        }
-                        if (reloadRes.rolledBack() && "HOT_RELOAD_FAILED".equals(reloadRes.code())) {
-                            // Installed bytes are restored: consume the staged intent (a rollback must not
-                            // leave pending work that retries forever) and report the failed attempt.
-                            pending.completeHotApply(staged.prepared());
-                            report("PLUGIN_UPDATE_HOT_ROLLED_BACK");
-                            return StageAttempt.FAILED;
+                    final Path target = isZip
+                            ? pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(update.pluginId()))
+                            : pluginsDirectory.resolve(update.pluginId() + JAR_SUFFIX);
+                    final boolean targetReady = isZip
+                            ? PythonPluginZipInstaller.isPythonPluginDirectory(target)
+                            : Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS);
+                    if (targetReady) {
+                        Path extractTempDir = null;
+                        try {
+                            final Path candidateArtifact;
+                            if (isZip) {
+                                final Path stagingRoot = home.resolve("state/runtime/plugin-management");
+                                Files.createDirectories(stagingRoot);
+                                extractTempDir = Files.createTempDirectory(stagingRoot, ".py-hot-extract-");
+                                candidateArtifact = PythonPluginZipInstaller.extractToDirectory(
+                                        staged.prepared().stagedJar(), extractTempDir);
+                            } else {
+                                candidateArtifact = staged.prepared().stagedJar();
+                            }
+                            if (hotReloadCoordinator.isHotReloadSafe(candidateArtifact)) {
+                                // The coordinator owns close-old -> atomic replace -> reload and restores the
+                                // installed generation on failure (including Windows file locks), so this path keeps
+                                // no backup/copy logic of its own.
+                                final var reloadRes =
+                                        hotReloadCoordinator.hotReplace(update.pluginId(), candidateArtifact, target);
+                                if (reloadRes.succeeded()) {
+                                    // Consume exactly this staged intent: a successful hot apply must not leave a
+                                    // pending journal entry or the staged artifact behind.
+                                    pending.completeHotApply(staged.prepared());
+                                    return StageAttempt.HOT_APPLIED;
+                                }
+                                if (reloadRes.rolledBack() && "HOT_RELOAD_FAILED".equals(reloadRes.code())) {
+                                    // Installed bytes are restored: consume the staged intent (a rollback must not
+                                    // leave pending work that retries forever) and report the failed attempt.
+                                    pending.completeHotApply(staged.prepared());
+                                    report("PLUGIN_UPDATE_HOT_ROLLED_BACK");
+                                    return StageAttempt.FAILED;
+                                }
+                            }
+                        } catch (IOException | RuntimeException hotFailure) {
+                            // Staged update is already journalled; fall back to restart application.
+                            report("PLUGIN_UPDATE_HOT_APPLY_DEFERRED");
+                        } finally {
+                            if (extractTempDir != null) {
+                                try {
+                                    UpdateFileSupport.deleteDirectoryTree(extractTempDir);
+                                } catch (IOException ignored) {
+                                    // Best-effort cleanup of temporary extraction directory.
+                                }
+                            }
                         }
                     }
                 }
