@@ -82,3 +82,93 @@ class PrereleaseTest(unittest.TestCase):
             count=len(api.writes);self.p.publish(api,root,receipt,manifest,notes);self.assertEqual(len(api.writes),count)
             api.release['assets'][0]['digest']='sha256:'+'b'*64
             with self.assertRaises(ValueError):self.p.publish(api,root,receipt,manifest,notes)
+
+    def _beta_repo(self, root: Path, *, with_changelog: bool, with_translations: bool):
+        from scripts.test.reviewed_releases_fixture import table
+        (root / 'gradle').mkdir(parents=True)
+        (root / 'gradle/common-java.gradle.kts').write_text(
+            'extra["turboismFrameworkVersion"] = "1.2.3"\n', encoding='utf-8')
+        changelog = root / 'docs/en/CHANGELOG.md'
+        changelog.parent.mkdir(parents=True)
+        if with_changelog:
+            changelog.write_text('## [1.2.3] - 2026-09-12\n\n### Added\n\n- Real change\n', encoding='utf-8')
+        else:
+            changelog.write_text('## [1.2.2] - 2026-09-01\n\n### Added\n\n- Old change\n', encoding='utf-8')
+        if with_translations:
+            rn = root / 'release-notes/1.2.3.json'
+            rn.parent.mkdir(parents=True)
+            rn.write_text(json.dumps({
+                'schemaVersion': 1, 'version': '1.2.3',
+                'locales': {'zh': '新增改动', 'ja': '変更を追加', 'ko': '변경 사항 추가'},
+            }), encoding='utf-8')
+        reviewed = root / 'compatibility/cubism/reviewed-releases.json'
+        reviewed.parent.mkdir(parents=True)
+        reviewed.write_text(table(['5.3.04']), encoding='utf-8')
+
+    def test_default_beta_prepare_and_verify_fail_closed_when_changelog_missing(self):
+        from unittest.mock import patch
+        receipt = self.receipt('1.2.3-beta.1')
+        manifest = {'version': receipt['version']}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / 'repo'
+            bundle = Path(d) / 'bundle'
+            bundle.mkdir(parents=True)
+            self._beta_repo(root, with_changelog=False, with_translations=False)
+            with patch.object(self.p, 'verify_files', return_value=(manifest, receipt)):
+                with self.assertRaises(ValueError):
+                    self.p.prepare(object(), root, bundle, receipt['sourceRevision'], '123', 1, receipt['version'])
+                # Prepare with explicit QA fallback, then confirm default verify_candidate still rejects it.
+                self.p.prepare(
+                    object(), root, bundle, receipt['sourceRevision'], '123', 1, receipt['version'],
+                    allow_synthetic_qa_fallback=True,
+                )
+                with self.assertRaises(ValueError):
+                    self.p.verify_candidate(object(), root, bundle, receipt['sourceRevision'], '123', 1, 'beta')
+
+    def test_explicit_qa_fallback_verifies_markers_and_rejects_tampered_notes(self):
+        from unittest.mock import patch
+        receipt = self.receipt('1.2.3-beta.1')
+        manifest = {'version': receipt['version']}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / 'repo'
+            bundle = Path(d) / 'bundle'
+            bundle.mkdir(parents=True)
+            self._beta_repo(root, with_changelog=False, with_translations=False)
+            with patch.object(self.p, 'verify_files', return_value=(manifest, receipt)):
+                self.p.prepare(
+                    object(), root, bundle, receipt['sourceRevision'], '123', 1, receipt['version'],
+                    allow_synthetic_qa_fallback=True,
+                )
+                checked_manifest, checked_receipt, notes = self.p.verify_candidate(
+                    object(), root, bundle, receipt['sourceRevision'], '123', 1, 'beta',
+                    allow_synthetic_qa_fallback=True,
+                )
+                self.assertEqual(checked_manifest, manifest)
+                self.assertEqual(checked_receipt, receipt)
+                self.assertEqual(notes.count('<!-- turboism-notes-v1 '), 1)
+                self.assertEqual(notes.count('<!-- turboism-compatibility-v1 '), 1)
+                self.assertEqual(notes.count('<!-- turboism-build-v1 '), 1)
+                (bundle / 'release-notes.md').write_text(notes + 'tampered', encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'Candidate notes are not source-bound'):
+                    self.p.verify_candidate(
+                        object(), root, bundle, receipt['sourceRevision'], '123', 1, 'beta',
+                        allow_synthetic_qa_fallback=True,
+                    )
+
+    def test_verify_built_identity_records_notes_mode_for_fallback_and_reviewed_beta(self):
+        from unittest.mock import patch
+        from scripts.test import verify_built_identity as vbi
+        receipt = self.receipt('1.2.3-beta.1')
+        manifest = {'version': receipt['version']}
+        for with_notes, expected_mode in [(False, 'synthetic-qa-fallback'), (True, 'reviewed')]:
+            with self.subTest(with_notes=with_notes), tempfile.TemporaryDirectory() as d:
+                root = Path(d) / 'repo'
+                dist = Path(d) / 'dist'
+                dist.mkdir(parents=True)
+                bundle = Path(d) / 'qa-candidate'
+                self._beta_repo(root, with_changelog=with_notes, with_translations=with_notes)
+                with patch.object(self.p, 'verify_files', return_value=(manifest, receipt)):
+                    report = vbi.verify_prerelease_qa(root, dist, bundle, receipt, vbi.QALedger(receipt))
+                self.assertEqual(report['notesMode'], expected_mode)
+                self.assertTrue(report['tamperedNotesRejected'])
+                self.assertTrue(report['prereleaseCandidateVerified'])

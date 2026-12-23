@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.26
+version: 0.68.27
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.26` |
+| Version | `0.68.27` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -491,6 +491,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.27
+
+- Delegate MCP ArtMesh texture contour extraction to the shared `ContourTracer`, including its self-intersection fallback guard.
 
 ### 0.68.26
 

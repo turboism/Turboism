@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.objectweb.asm.Opcodes.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,9 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     private static final String EXTENSION = ExtendedInterpolationSetupTarget.EXTENSION;
     private static final String CONTROLLABLE = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    private static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
+    private static final String GUID = "com/live2d/type/Guid";
+    private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
     private static final String GRID = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
     private static final String BINDING = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
     private static final String EXT_TYPE =
@@ -45,6 +50,9 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     private FixtureLoader loader;
     private ExtendedInterpolationSetupBridge bridge;
+    private Object ownerObject;
+    private Object modelSourceObject;
+    private Map<Object, Object> modelObjects;
 
     private static final class FixtureLoader extends ClassLoader {
         FixtureLoader() {
@@ -71,15 +79,22 @@ final class ExtendedInterpolationSetupBridgeTest {
     @BeforeEach
     void setUp() throws Exception {
         loader = new FixtureLoader();
-        loader.define(EXT_TYPE, fixtureExtType());
-        loader.define(BINDING, fixtureBinding());
-        loader.define(GRID, fixtureGrid());
-        loader.define(CONTROLLABLE, fixtureControllable());
-        loader.define(MORPH_SET, fixtureMorphSet());
-        loader.define(EXTENSION, fixtureExtension());
+        defineAllFixtures(loader);
         seedHealthyFixtureState();
         bridge = newBridge();
         bridge.install();
+    }
+
+    private static void defineAllFixtures(final FixtureLoader targetLoader) {
+        targetLoader.define(GUID, fixtureGuid());
+        targetLoader.define(FORM, fixtureForm());
+        targetLoader.define(MODEL_SOURCE, fixtureModelSource());
+        targetLoader.define(EXT_TYPE, fixtureExtType());
+        targetLoader.define(BINDING, fixtureBinding());
+        targetLoader.define(GRID, fixtureGrid());
+        targetLoader.define(CONTROLLABLE, fixtureControllable());
+        targetLoader.define(MORPH_SET, fixtureMorphSet());
+        targetLoader.define(EXTENSION, fixtureExtension());
     }
 
     @AfterEach
@@ -94,12 +109,7 @@ final class ExtendedInterpolationSetupBridgeTest {
     @Test
     void constructorDoesNotInitializeHostEnumClass() throws Exception {
         final FixtureLoader fresh = new FixtureLoader();
-        fresh.define(EXT_TYPE, fixtureExtType());
-        fresh.define(BINDING, fixtureBinding());
-        fresh.define(GRID, fixtureGrid());
-        fresh.define(CONTROLLABLE, fixtureControllable());
-        fresh.define(MORPH_SET, fixtureMorphSet());
-        fresh.define(EXTENSION, fixtureExtension());
+        defineAllFixtures(fresh);
         Probe.reset();
 
         final ExtendedInterpolationSetupBridge freshBridge = new ExtendedInterpolationSetupBridge(fresh);
@@ -118,19 +128,32 @@ final class ExtendedInterpolationSetupBridgeTest {
     }
 
     @Test
-    void editIntentCallsTheHostIncrementalUpdate() throws Exception {
+    void editIntentCallsTheHostIncrementalUpdateAfterBaselinePrimed() throws Exception {
+        final Object ext = currentExtension();
         ExtendedInterpolationSetupBridge.noteNativeEditIntent();
-        assertEquals(Boolean.TRUE, consult(currentExtension()));
+        // First consult after load establishes the ancestor baseline and falls back to native setup.
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(0, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.ancestorChanged"));
+
+        // Second consult with unchanged ancestor hierarchy takes the incremental fast path.
+        assertEquals(Boolean.TRUE, consult(ext));
         assertEquals(1, updates());
         assertEquals(0, lastForce());
         assertEquals(1L, bridge.snapshot().get("incremental"));
     }
 
     @Test
-    void generalIncrementalModeCallsTheHostIncrementalUpdateWithoutIntent() throws Exception {
+    void generalIncrementalModeFallsBackOnFirstConsultThenCallsHostIncrementalUpdate() throws Exception {
+        final Object ext = currentExtension();
         System.setProperty(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY, "true");
-        assertEquals(Boolean.TRUE, consult(currentExtension()));
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(0, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.ancestorChanged"));
+
+        assertEquals(Boolean.TRUE, consult(ext));
         assertEquals(1, updates());
+        assertEquals(1L, bridge.snapshot().get("incremental"));
     }
 
     @Test
@@ -162,9 +185,11 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     @Test
     void hostRebuildStillSkipsTheForcedCall() throws Exception {
+        final Object ext = currentExtension();
         loader.setStatic(EXTENSION, "rebuilds", Boolean.TRUE);
         ExtendedInterpolationSetupBridge.noteNativeEditIntent();
-        assertEquals(Boolean.TRUE, consult(currentExtension()));
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
         assertEquals(1, updates());
         assertEquals(1L, bridge.snapshot().get("hostRebuilds"));
         assertEquals(0L, bridge.snapshot().get("failures"));
@@ -172,12 +197,147 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     @Test
     void thrownIncrementalUpdateFallsBack() throws Exception {
-        loader.setStatic(EXTENSION, "throwsOnUpdate", Boolean.TRUE);
+        final Object ext = currentExtension();
         ExtendedInterpolationSetupBridge.noteNativeEditIntent();
-        assertEquals(Boolean.FALSE, consult(currentExtension()));
+        assertEquals(Boolean.FALSE, consult(ext));
+
+        loader.setStatic(EXTENSION, "throwsOnUpdate", Boolean.TRUE);
+        assertEquals(Boolean.FALSE, consult(ext));
         assertEquals(0, updates());
         assertEquals(1L, bridge.snapshot().get("failures"));
-        assertEquals(1L, bridge.snapshot().get("nativeFallbacks"));
+        assertEquals(2L, bridge.snapshot().get("nativeFallbacks"));
+    }
+
+    @Test
+    void reparentingPartFallsBackToForcedRebuildThenResumesIncremental() throws Exception {
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(1, updates());
+
+        // Move owner to a different Part.
+        setControllableField(ownerObject, "parentGuid", newGuid("part-b"));
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(1, updates());
+        assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
+
+        // Subsequent unchanged edit under the new Part resumes incremental updates.
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(2, updates());
+    }
+
+    @Test
+    void reparentingTargetDeformerFallsBackToForcedRebuild() throws Exception {
+        final Object parentGuidA = newGuid("deformer-a");
+        final Object parentDeformerA = newControllable(newGuid("part-a"), null, List.of(newForm(1)));
+        modelObjects.put(parentGuidA, parentDeformerA);
+        setControllableField(ownerObject, "targetDeformerGuid", parentGuidA);
+
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(1, updates());
+
+        final Object parentGuidB = newGuid("deformer-b");
+        final Object parentDeformerB = newControllable(newGuid("part-a"), null, List.of(newForm(1)));
+        modelObjects.put(parentGuidB, parentDeformerB);
+        setControllableField(ownerObject, "targetDeformerGuid", parentGuidB);
+
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(1, updates());
+        assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
+    }
+
+    @Test
+    void parentDeformerKeyformEditVersionBumpFallsBackToForcedRebuild() throws Exception {
+        final Object grandGuid = newGuid("deformer-grand");
+        final Object grandForm = newForm(10);
+        final Object grandDeformer = newControllable(newGuid("part-root"), null, List.of(grandForm));
+        modelObjects.put(grandGuid, grandDeformer);
+
+        final Object parentGuid = newGuid("deformer-parent");
+        final Object parentForm = newForm(5);
+        final Object parentDeformer = newControllable(newGuid("part-a"), grandGuid, List.of(parentForm));
+        modelObjects.put(parentGuid, parentDeformer);
+
+        setControllableField(ownerObject, "targetDeformerGuid", parentGuid);
+
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(1, updates());
+
+        // Single-object keyform edit with unchanged ancestors keeps the fast path.
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(2, updates());
+
+        // Bumping parent deformer keyform editVersion forces native setupFormStructure.
+        loader.type(FORM).getField("editVersion").setInt(parentForm, 6);
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(2, updates());
+        assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
+
+        // Next unchanged single-object edit resumes incremental updates.
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(3, updates());
+
+        // Bumping grandparent deformer keyform editVersion also forces native setupFormStructure.
+        loader.type(FORM).getField("editVersion").setInt(grandForm, 11);
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(3, updates());
+        assertEquals(3L, bridge.snapshot().get("fallback.ancestorChanged"));
+    }
+
+    @Test
+    void invalidateNativeEditIntentClearsIntentAndInvalidatesBaseline() throws Exception {
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(1, updates());
+
+        ExtendedInterpolationSetupBridge.invalidateNativeEditIntent();
+
+        // Without re-arming, the cleared intent causes fallback.noIntent.
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(1, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.noIntent"));
+
+        // Even under GENERAL_INCREMENTAL_PROPERTY, the bumped epoch forces a native fallback first.
+        System.setProperty(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY, "true");
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(1, updates());
+        assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
+
+        // Next consult with the refreshed baseline succeeds.
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(2, updates());
+    }
+
+    @Test
+    void ancestorCycleAndMissingLookupFallBackSafely() throws Exception {
+        final Object guidA = newGuid("cycle-a");
+        final Object guidB = newGuid("cycle-b");
+        final Object deformerA = newControllable(newGuid("part-a"), guidB, List.of(newForm(1)));
+        final Object deformerB = newControllable(newGuid("part-a"), guidA, List.of(newForm(1)));
+        modelObjects.put(guidA, deformerA);
+        modelObjects.put(guidB, deformerB);
+        setControllableField(ownerObject, "targetDeformerGuid", guidA);
+
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(0, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.ancestorChanged"));
+
+        // Missing target deformer lookup also fails closed.
+        setControllableField(ownerObject, "targetDeformerGuid", newGuid("missing-deformer"));
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(0, updates());
+        assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
     }
 
     @Test
@@ -214,15 +374,48 @@ final class ExtendedInterpolationSetupBridgeTest {
         final Object rebuiltBinding = newBinding("p1", ellipse, 1.0f, 1, List.of(-1.0f, -0.5f, 0.0f, 0.5f, 1.0f));
         final Object ownerGrid = newGrid(List.of(ownerBinding));
         final Object rebuiltGrid = newGrid(List.of(rebuiltBinding));
-        final Object owner = loader.type(CONTROLLABLE).getDeclaredConstructor().newInstance();
+        modelObjects = new HashMap<>();
+        modelSourceObject = loader.type(MODEL_SOURCE).getDeclaredConstructor().newInstance();
+        loader.type(MODEL_SOURCE).getField("objects").set(modelSourceObject, modelObjects);
+        ownerObject = newControllable(newGuid("part-a"), null, List.of(newForm(1)));
         final Object morph = loader.type(MORPH_SET).getDeclaredConstructor().newInstance();
         loader.setStatic(CONTROLLABLE, "grid", ownerGrid);
         loader.setStatic(EXTENSION, "enabledFlag", Boolean.TRUE);
-        loader.setStatic(EXTENSION, "ownerObj", owner);
+        loader.setStatic(EXTENSION, "ownerObj", ownerObject);
         loader.setStatic(EXTENSION, "rebuiltGridObj", rebuiltGrid);
         loader.setStatic(EXTENSION, "normalForms", List.of(new Object()));
         loader.setStatic(EXTENSION, "morphForms", List.of());
         loader.setStatic(EXTENSION, "morphSetObj", morph);
+    }
+
+    private Object newGuid(final String id) throws Exception {
+        final Class<?> cls = loader.type(GUID);
+        final Object guid = cls.getDeclaredConstructor().newInstance();
+        cls.getField("id").set(guid, id);
+        return guid;
+    }
+
+    private Object newForm(final int editVersion) throws Exception {
+        final Class<?> cls = loader.type(FORM);
+        final Object form = cls.getDeclaredConstructor().newInstance();
+        cls.getField("editVersion").setInt(form, editVersion);
+        return form;
+    }
+
+    private Object newControllable(final Object parentGuid, final Object targetDeformerGuid, final List<?> keyforms)
+            throws Exception {
+        final Class<?> cls = loader.type(CONTROLLABLE);
+        final Object controllable = cls.getDeclaredConstructor().newInstance();
+        cls.getField("parentGuid").set(controllable, parentGuid);
+        cls.getField("targetDeformerGuid").set(controllable, targetDeformerGuid);
+        cls.getField("modelSource").set(controllable, modelSourceObject);
+        cls.getField("keyforms").set(controllable, keyforms);
+        return controllable;
+    }
+
+    private void setControllableField(final Object controllable, final String field, final Object value)
+            throws Exception {
+        loader.type(CONTROLLABLE).getField(field).set(controllable, value);
     }
 
     @Test
@@ -378,13 +571,107 @@ final class ExtendedInterpolationSetupBridgeTest {
         return writer.toByteArray();
     }
 
+    private static byte[] fixtureGuid() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, GUID, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "id", "Ljava/lang/String;", null, null).visitEnd();
+        emitDefaultCtor(writer);
+
+        final MethodVisitor eq = writer.visitMethod(ACC_PUBLIC, "equals", "(Ljava/lang/Object;)Z", null, null);
+        eq.visitCode();
+        final Label notSame = new Label();
+        final Label notInstance = new Label();
+        eq.visitVarInsn(ALOAD, 0);
+        eq.visitVarInsn(ALOAD, 1);
+        eq.visitJumpInsn(IF_ACMPNE, notSame);
+        eq.visitInsn(ICONST_1);
+        eq.visitInsn(IRETURN);
+        eq.visitLabel(notSame);
+        eq.visitVarInsn(ALOAD, 1);
+        eq.visitTypeInsn(INSTANCEOF, GUID);
+        eq.visitJumpInsn(IFEQ, notInstance);
+        eq.visitVarInsn(ALOAD, 0);
+        eq.visitFieldInsn(GETFIELD, GUID, "id", "Ljava/lang/String;");
+        eq.visitVarInsn(ALOAD, 1);
+        eq.visitTypeInsn(CHECKCAST, GUID);
+        eq.visitFieldInsn(GETFIELD, GUID, "id", "Ljava/lang/String;");
+        eq.visitMethodInsn(
+                INVOKESTATIC, "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", false);
+        eq.visitInsn(IRETURN);
+        eq.visitLabel(notInstance);
+        eq.visitInsn(ICONST_0);
+        eq.visitInsn(IRETURN);
+        eq.visitMaxs(0, 0);
+        eq.visitEnd();
+
+        final MethodVisitor hc = writer.visitMethod(ACC_PUBLIC, "hashCode", "()I", null, null);
+        hc.visitCode();
+        hc.visitVarInsn(ALOAD, 0);
+        hc.visitFieldInsn(GETFIELD, GUID, "id", "Ljava/lang/String;");
+        hc.visitMethodInsn(INVOKESTATIC, "java/util/Objects", "hashCode", "(Ljava/lang/Object;)I", false);
+        hc.visitInsn(IRETURN);
+        hc.visitMaxs(0, 0);
+        hc.visitEnd();
+
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureForm() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, FORM, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "editVersion", "I", null, null).visitEnd();
+        emitDefaultCtor(writer);
+        emitFieldGetter(writer, FORM, "getEditVersion", "editVersion", "I");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureModelSource() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, MODEL_SOURCE, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "objects", "Ljava/util/Map;", null, null).visitEnd();
+        emitDefaultCtor(writer);
+        final MethodVisitor getObj =
+                writer.visitMethod(ACC_PUBLIC, "getObject", "(L" + GUID + ";Z)Ljava/lang/Object;", null, null);
+        getObj.visitCode();
+        final Label nonNull = new Label();
+        getObj.visitVarInsn(ALOAD, 0);
+        getObj.visitFieldInsn(GETFIELD, MODEL_SOURCE, "objects", "Ljava/util/Map;");
+        getObj.visitJumpInsn(IFNONNULL, nonNull);
+        getObj.visitInsn(ACONST_NULL);
+        getObj.visitInsn(ARETURN);
+        getObj.visitLabel(nonNull);
+        getObj.visitVarInsn(ALOAD, 0);
+        getObj.visitFieldInsn(GETFIELD, MODEL_SOURCE, "objects", "Ljava/util/Map;");
+        getObj.visitVarInsn(ALOAD, 1);
+        getObj.visitMethodInsn(INVOKEINTERFACE, "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+        getObj.visitInsn(ARETURN);
+        getObj.visitMaxs(0, 0);
+        getObj.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static byte[] fixtureControllable() {
         final ClassWriter writer = writer();
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, CONTROLLABLE, null, "java/lang/Object", null);
         writer.visitField(ACC_PUBLIC | ACC_STATIC, "grid", "Ljava/lang/Object;", null, null)
                 .visitEnd();
+        writer.visitField(ACC_PUBLIC, "parentGuid", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC, "targetDeformerGuid", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC, "modelSource", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC, "keyforms", "Ljava/util/List;", null, null)
+                .visitEnd();
         emitDefaultCtor(writer);
         emitStaticGetter(writer, CONTROLLABLE, "getKeyformGridSource", "grid", "Ljava/lang/Object;");
+        emitFieldGetter(writer, CONTROLLABLE, "getParentGuid", "parentGuid", "Ljava/lang/Object;");
+        emitFieldGetter(writer, CONTROLLABLE, "getTargetDeformerGuid", "targetDeformerGuid", "Ljava/lang/Object;");
+        emitFieldGetter(writer, CONTROLLABLE, "getModelSource", "modelSource", "Ljava/lang/Object;");
+        emitFieldGetter(writer, CONTROLLABLE, "getKeyforms", "keyforms", "Ljava/util/List;");
         writer.visitEnd();
         return writer.toByteArray();
     }

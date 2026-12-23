@@ -155,7 +155,13 @@ python3 scripts/release/product.py plugins \
 ```
 
 That command dispatches the same publisher with `framework_publish=none`, so only
-the signed Plugin Directory catalog and its JARs change.
+the signed Plugin Directory catalog and its JARs change. Framework self-update
+feed admission runs only for product candidates (`turboism-release-candidate-*`),
+so dispatching `release-github-only.yml` for a plugin candidate with the default
+`framework_publish=admit` also skips framework admission cleanly (explicit
+framework-only flags such as `framework_publish=initialize` or
+`framework_reactivate=true` are rejected during preflight before any remote
+writes).
 
 Stable remains a final release; Beta is always a prerelease and never GitHub's
 stable latest. The publisher has no channel override: a Beta candidate cannot
