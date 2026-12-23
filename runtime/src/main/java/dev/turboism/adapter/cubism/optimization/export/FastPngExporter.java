@@ -374,7 +374,13 @@ public final class FastPngExporter {
         }
     }
 
-    private static void cancelSpeculative() {
+    /**
+     * Cancels any unconsumed speculative atlas encoding batch held for the current thread.
+     *
+     * <p>Leaves any active export batch untouched so nested or completed export paths only release
+     * pending speculative work.</p>
+     */
+    public static void cancelSpeculative() {
         final SpeculativeBatch speculative = SPECULATIVE_BATCH.get();
         if (speculative == null) {
             return;
