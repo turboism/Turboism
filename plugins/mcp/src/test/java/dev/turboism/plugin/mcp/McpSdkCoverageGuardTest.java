@@ -97,36 +97,65 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertTrue(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                final Map<String, Set<String>> allowedUndoable = Map.of(
-                        McpArtPathDomain.ART_PATHS_WRITE,
-                        Set.of("rename", "set_id", "edit", "delete"),
-                        McpGlueDomain.GLUES_WRITE,
-                        Set.of(
-                                "set_name",
-                                "set_id",
-                                "set_intensity",
-                                "set_drawable_a",
-                                "set_drawable_b",
-                                "set_vertex_bindings",
-                                "create",
-                                "delete"),
-                        McpProductionDomainCatalog.WRITE,
-                        Set.of("rename", "reparent", "create", "delete"),
-                        McpParameterDomain.PARAMETERS_WRITE,
-                        Set.of("create", "copy", "remove", "create_many", "remove_many", "reset_default", "set_value"),
-                        McpParameterDomain.BINDINGS_WRITE,
-                        Set.of(
-                                "bind",
-                                "create_point",
-                                "move_point",
-                                "delete_point",
-                                "unbind",
-                                "invert_all_bindings",
-                                "transfer",
-                                "transfer_clamped",
-                                "transfer_morph_clamped"),
-                        McpDrawableDomain.WRITE,
-                        Set.of("create", "create_with_source_geometry", "remove"));
+                final Map<String, Set<String>> allowedUndoable = Map.ofEntries(
+                        Map.entry(
+                                McpArtPathDomain.ART_PATHS_WRITE,
+                                Set.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete")),
+                        Map.entry(
+                                McpGlueDomain.GLUES_WRITE,
+                                Set.of(
+                                        "set_name",
+                                        "set_id",
+                                        "set_intensity",
+                                        "set_drawable_a",
+                                        "set_drawable_b",
+                                        "set_vertex_bindings",
+                                        "create",
+                                        "delete")),
+                        Map.entry(McpProductionDomainCatalog.WRITE, Set.of("rename", "reparent", "create", "delete")),
+                        Map.entry(
+                                McpParameterDomain.PARAMETERS_WRITE,
+                                Set.of(
+                                        "create",
+                                        "copy",
+                                        "remove",
+                                        "create_many",
+                                        "remove_many",
+                                        "reset_default",
+                                        "set_value")),
+                        Map.entry(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION, Set.of("update_definition")),
+                        Map.entry(
+                                McpParameterDomain.BINDINGS_WRITE,
+                                Set.of(
+                                        "bind",
+                                        "create_point",
+                                        "move_point",
+                                        "delete_point",
+                                        "unbind",
+                                        "invert_all_bindings",
+                                        "transfer",
+                                        "transfer_clamped",
+                                        "transfer_morph_clamped")),
+                        Map.entry(McpDrawableDomain.WRITE, Set.of("create", "create_with_source_geometry", "remove")),
+                        Map.entry(
+                                McpTextureDomain.TEXTURES_WRITE,
+                                Set.of(
+                                        "add_model_image_group",
+                                        "remove_model_image",
+                                        "add_texture_atlas",
+                                        "append_texture_atlas_pages",
+                                        "resize_texture_atlas",
+                                        "remove_texture_atlas",
+                                        "remove_raw_image")),
+                        Map.entry(
+                                McpAutoYureDomain.APPLY,
+                                Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING)),
+                        Map.entry(McpMirrorDomain.WARP, Set.of(McpMirrorDomain.OP_WARP_MIRROR)),
+                        Map.entry(
+                                McpMirrorDomain.APPLY,
+                                Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW)),
+                        Map.entry(McpEffectParameterGroupsDomain.APPLY, Set.of("replace")),
+                        Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace")));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -139,27 +168,17 @@ final class McpSdkCoverageGuardTest {
                 assertFalse(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedStandalone = Map.of(
-                        McpTextureDomain.TEXTURES_WRITE,
+                        McpRotate3DDomain.APPLY,
+                        Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING),
+                        McpParameterControllerDomain.APPLY,
                         Set.of(
-                                "add_model_image_group",
-                                "remove_model_image",
-                                "add_texture_atlas",
-                                "append_texture_atlas_pages",
-                                "resize_texture_atlas",
-                                "remove_texture_atlas",
-                                "remove_raw_image"),
-                        McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-                        Set.of("update_definition"),
-                        McpAutoYureDomain.APPLY,
-                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING),
-                        McpMirrorDomain.WARP,
-                        Set.of(McpMirrorDomain.OP_WARP_MIRROR),
-                        McpMirrorDomain.APPLY,
-                        Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW),
-                        McpEffectParameterGroupsDomain.APPLY,
-                        Set.of("replace"),
+                                McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
+                                McpParameterControllerDomain.OP_IMPORT_JSON),
+                        McpAutoFaceDomain.APPLY,
+                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION),
                         McpMotionSyncDomain.APPLY,
-                        Set.of("replace", "bake"));
+                        Set.of("bake"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -299,7 +318,7 @@ final class McpSdkCoverageGuardTest {
         }
 
         assertEquals(
-                "MCP_WRITE_STANDALONE_UNDO",
+                "MCP_WRITE_UNDOABLE",
                 byMethod.get(
                                 "dev.turboism.sdk.cubism.mirror.WarpMirrorService#apply(Ldev/turboism/sdk/cubism/mirror/WarpMirrorRequest;)Ldev/turboism/sdk/cubism/mirror/WarpMirrorResult;")
                         .get("classification"));

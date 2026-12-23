@@ -310,15 +310,8 @@ final class McpRegisteredTool {
                 if (transactionEligible) {
                     boolean anyEligible = false;
                     for (McpVersionSupport.OperationSupport operation : operations) {
-                        if (operation.availability() == McpVersionSupport.Availability.AVAILABLE) {
-                            if (!operation.transactionEligible()) {
-                                throw new IllegalArgumentException(
-                                        "Transaction-eligible MCP tool declares non-eligible operation: "
-                                                + name
-                                                + " ("
-                                                + operation.operation()
-                                                + ")");
-                            }
+                        if (operation.availability() == McpVersionSupport.Availability.AVAILABLE
+                                && operation.transactionEligible()) {
                             anyEligible = true;
                         }
                     }

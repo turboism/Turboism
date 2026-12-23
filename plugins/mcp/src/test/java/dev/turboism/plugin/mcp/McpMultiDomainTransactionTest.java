@@ -45,19 +45,16 @@ final class McpMultiDomainTransactionTest {
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
             McpSkinningDomain.APPLY,
-            McpAutoYureDomain.APPLY,
-            McpEffectParameterGroupsDomain.APPLY,
-            McpMotionSyncDomain.APPLY,
+            McpRotate3DDomain.APPLY,
+            McpParameterControllerDomain.APPLY,
+            McpAutoFaceDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,
             McpAnimationDomain.BAKE,
             McpAnimationExportDomain.PLAN,
-            McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
             McpPsdRoundTripDomain.REPLACE,
-            McpMirrorDomain.WARP,
             McpMirrorDomain.INSPECT,
-            McpMirrorDomain.APPLY,
             McpMirrorDomain.ART_MESH_READ);
 
     @TempDir
@@ -101,19 +98,30 @@ final class McpMultiDomainTransactionTest {
                 final boolean eligible = Boolean.TRUE.equals(operation.get("transactionEligible"));
                 byName.put(name, operation);
 
-                if (operation.get("operations") instanceof List<?> nestedOps) {
+                if (operation.get("operations") instanceof List<?> nestedOps && !nestedOps.isEmpty()) {
+                    boolean anyAvailableEligible = false;
                     for (Object rawNested : nestedOps) {
                         @SuppressWarnings("unchecked")
                         final Map<String, Object> nested = (Map<String, Object>) rawNested;
                         if ("AVAILABLE".equals(nested.get("availability"))) {
-                            assertEquals(
-                                    eligible,
-                                    Boolean.TRUE.equals(nested.get("transactionEligible")),
-                                    "Top-level and OperationSupport transactionEligible must match for "
-                                            + name
-                                            + "/"
-                                            + nested.get("operation"));
+                            final boolean nestedEligible = Boolean.TRUE.equals(nested.get("transactionEligible"));
+                            if (!eligible) {
+                                assertFalse(
+                                        nestedEligible,
+                                        "Non-eligible tool must not declare transaction-eligible operation: "
+                                                + name
+                                                + "/"
+                                                + nested.get("operation"));
+                            } else if (nestedEligible) {
+                                anyAvailableEligible = true;
+                            }
                         }
+                    }
+                    if (eligible) {
+                        assertTrue(
+                                anyAvailableEligible,
+                                "Transaction-eligible tool must declare at least one eligible available operation: "
+                                        + name);
                     }
                 }
 
@@ -158,14 +166,19 @@ final class McpMultiDomainTransactionTest {
                     McpValidationDomain.CHECK,
                     McpHistoryCommandDomain.HISTORY_READ,
                     McpFileGrantDomain.STATUS,
-                    McpRenderDomain.CAPTURE)) {
+                    McpRenderDomain.CAPTURE,
+                    McpAutoYureDomain.APPLY,
+                    McpEffectParameterGroupsDomain.APPLY,
+                    McpMotionSyncDomain.APPLY,
+                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                    McpMirrorDomain.WARP,
+                    McpMirrorDomain.APPLY)) {
                 final Map<String, Object> op = byName.get(expectedEligible);
                 assertTrue(
                         op != null && Boolean.TRUE.equals(op.get("transactionEligible")),
                         "Expected opted-in tool to be transactionEligible=true: " + expectedEligible);
             }
             for (String expectedIneligible : List.of(
-                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                     McpPsdRoundTripDomain.EXPORT,
                     McpPsdRoundTripDomain.REPLACE,
                     McpPsdRoundTripDomain.RELEASE,

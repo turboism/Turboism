@@ -306,6 +306,56 @@ class StaticSelectorVerifierTest {
         }
     }
 
+    @Test
+    void admissionSessionVerifyAllUnchangedReusesCachedDigestForUnchangedArtifact() throws Exception {
+        final Path artifact = jarContaining(SampleTarget.class);
+        final StaticSelector selector = StaticSelector.method(
+                "sample.greet", internalName(SampleTarget.class), "greet", "(Ljava/lang/String;)Ljava/lang/String;");
+        final java.util.concurrent.atomic.AtomicInteger digestReads = new java.util.concurrent.atomic.AtomicInteger();
+        final HostArtifactDigestCache countingCache = new HostArtifactDigestCache(path -> {
+            digestReads.incrementAndGet();
+            return HostArtifactDigest.from(path);
+        });
+
+        try (StaticSelectorVerifier.AdmissionSession session =
+                new StaticSelectorVerifier.AdmissionSession(countingCache)) {
+            assertTrue(session.verifyStructure(artifact, List.of(selector)).allVerified());
+            assertEquals(1, digestReads.get(), "initial structure verification should hash artifact once");
+            session.verifyAllUnchanged();
+            assertEquals(
+                    1,
+                    digestReads.get(),
+                    "verifyAllUnchanged must reuse cached digest without a second disk read for unchanged artifact");
+        }
+    }
+
+    @Test
+    void admissionSessionSupportsConcurrentStructureVerificationAcrossThreads() throws Exception {
+        final Path artifact = jarContaining(SampleTarget.class);
+        final StaticSelector selector = StaticSelector.method(
+                "sample.greet", internalName(SampleTarget.class), "greet", "(Ljava/lang/String;)Ljava/lang/String;");
+        final int threads = 8;
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try (StaticSelectorVerifier.AdmissionSession session = new StaticSelectorVerifier.AdmissionSession()) {
+            final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+            final java.util.List<java.util.concurrent.Future<StaticSelectorVerifier.StructureVerificationReport>>
+                    futures = new java.util.ArrayList<>(threads);
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return session.verifyStructure(artifact, List.of(selector));
+                }));
+            }
+            start.countDown();
+            for (final var future : futures) {
+                assertTrue(future.get(10, java.util.concurrent.TimeUnit.SECONDS).allVerified());
+            }
+            session.verifyAllUnchanged();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private static Path jarContaining(final Class<?> type) throws Exception {
         Path jar = Files.createTempFile("turboism-selector-fixture", ".jar");
         String entryName = internalName(type) + ".class";

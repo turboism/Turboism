@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -59,21 +60,40 @@ public final class StaticSelectorVerifier {
     private static final int UTF8_SHIFT_TWELVE = 12;
 
     static final class AdmissionSession implements AutoCloseable {
-        private final Map<Path, CachedArtifact> artifacts = new HashMap<>();
-        private boolean closed;
+        private final Map<Path, CachedArtifact> artifacts = new ConcurrentHashMap<>();
+        private final Object lifecycleLock = new Object();
+        private final HostArtifactDigestCache digestCache;
+        private volatile boolean closed;
+
+        AdmissionSession() {
+            this(null);
+        }
+
+        AdmissionSession(final HostArtifactDigestCache digestCache) {
+            this.digestCache = digestCache;
+        }
 
         CachedArtifact getOrCreate(final Path artifact) throws IOException {
             if (closed) {
                 throw new IllegalStateException("AdmissionSession is closed");
             }
             final Path normalized = artifact.toAbsolutePath().normalize();
-            CachedArtifact existing = artifacts.get(normalized);
-            if (existing != null) {
-                return existing;
+            final CachedArtifact fast = artifacts.get(normalized);
+            if (fast != null) {
+                return fast;
             }
-            final CachedArtifact created = new CachedArtifact(normalized);
-            artifacts.put(normalized, created);
-            return created;
+            synchronized (lifecycleLock) {
+                if (closed) {
+                    throw new IllegalStateException("AdmissionSession is closed");
+                }
+                final CachedArtifact existing = artifacts.get(normalized);
+                if (existing != null) {
+                    return existing;
+                }
+                final CachedArtifact created = new CachedArtifact(normalized, digestCache);
+                artifacts.put(normalized, created);
+                return created;
+            }
         }
 
         CachedArtifact get(final Path artifact) {
@@ -102,21 +122,23 @@ public final class StaticSelectorVerifier {
 
         @Override
         public void close() throws IOException {
-            if (closed) {
-                return;
-            }
-            closed = true;
             Throwable failure = null;
-            for (CachedArtifact artifact : artifacts.values()) {
-                try {
-                    artifact.close();
-                } catch (IOException | RuntimeException | Error t) {
-                    // @containment-exempt: all cached artifacts closed despite failures before rethrow with fatal
-                    // prioritized
-                    failure = dev.turboism.core.runtime.work.FatalErrors.mergeForCleanup(failure, t);
+            synchronized (lifecycleLock) {
+                if (closed) {
+                    return;
                 }
+                closed = true;
+                for (CachedArtifact artifact : artifacts.values()) {
+                    try {
+                        artifact.close();
+                    } catch (IOException | RuntimeException | Error t) {
+                        // @containment-exempt: all cached artifacts closed despite failures before rethrow with fatal
+                        // prioritized
+                        failure = dev.turboism.core.runtime.work.FatalErrors.mergeForCleanup(failure, t);
+                    }
+                }
+                artifacts.clear();
             }
-            artifacts.clear();
             if (failure != null) {
                 if (failure instanceof IOException ioe) throw ioe;
                 if (failure instanceof Error err) throw err;
@@ -127,23 +149,33 @@ public final class StaticSelectorVerifier {
 
     static final class CachedArtifact implements AutoCloseable {
         final Path path;
+        final HostArtifactDigestCache digestCache;
         final HostArtifactDigest initialDigest;
         final ArtifactJarSession.JarHandle jarHandle;
         final JarFile jar;
-        final Map<String, ClassMetadata> metadataCache = new HashMap<>();
+        final Map<String, ClassMetadata> metadataCache = new ConcurrentHashMap<>();
 
         CachedArtifact(final Path path) throws IOException {
+            this(path, null);
+        }
+
+        CachedArtifact(final Path path, final HostArtifactDigestCache digestCache) throws IOException {
             this.path = path;
-            this.initialDigest = HostArtifactDigest.cached(path);
+            this.digestCache = digestCache;
+            this.initialDigest = currentDigest();
             this.jarHandle = ArtifactJarSession.openJar(path);
             this.jar = jarHandle.jar();
         }
 
         void verifyUnchanged() throws IOException {
-            final HostArtifactDigest current = HostArtifactDigest.from(path);
+            final HostArtifactDigest current = currentDigest();
             if (!initialDigest.equals(current)) {
                 throw new IllegalStateException("host artifact changed during admission: " + path);
             }
+        }
+
+        private HostArtifactDigest currentDigest() throws IOException {
+            return digestCache == null ? HostArtifactDigest.cached(path) : digestCache.digest(path);
         }
 
         @Override

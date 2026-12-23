@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.editor.history.NativeEditIngressSessionTest;
 import dev.turboism.adapter.cubism.editor.history.NativeUndoIngressObserverTest;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
@@ -242,6 +243,66 @@ class HostSessionTest {
         session.projectFileLifecycle().awaitIdle();
         assertEquals(1, releases.get(), "non-MODEL and failed closes never request the release");
         session.close();
+    }
+
+    @Test
+    void modelContentCloseEvictsParameterRowRepaintBridgeOnlyOnSuccessfulModelClose() throws Exception {
+        final HostSession session = new HostSession(() -> Optional.empty());
+        try (ParameterRowRepaintArtifactTest.SyntheticBridgeSession bridge =
+                ParameterRowRepaintArtifactTest.openSyntheticBridge()) {
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses());
+            assertEquals(0L, bridge.incrementalPasses());
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses());
+            assertEquals(1L, bridge.incrementalPasses());
+
+            // Non-MODEL close must not evict the bridge cache.
+            final ProjectFileOperation closeAnimation = new ProjectFileOperation(
+                    ProjectContentKind.ANIMATION,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("animation-a"),
+                    "Scene",
+                    Optional.empty());
+            final ProjectContentSnapshot animationContent = new ProjectContentSnapshot(
+                    "animation-a", "Scene", ProjectContentKind.ANIMATION, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeAnimation), animationContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses(), "ANIMATION close must not evict parameter-row bridge");
+            assertEquals(2L, bridge.incrementalPasses());
+
+            // Failed MODEL close must not evict the bridge cache.
+            final ProjectFileOperation closeModel = new ProjectFileOperation(
+                    ProjectContentKind.MODEL,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("content-a"),
+                    "Model A",
+                    Optional.empty());
+            final ProjectContentSnapshot modelContent = new ProjectContentSnapshot(
+                    "content-a", "Model A", ProjectContentKind.MODEL, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, false, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses(), "failed MODEL close must not evict parameter-row bridge");
+            assertEquals(3L, bridge.incrementalPasses());
+
+            // Successful MODEL close evicts the bridge cache, forcing the next pass to rebuild cleanly.
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(2L, bridge.baselinePasses(), "successful MODEL close must evict parameter-row bridge");
+            assertEquals(3L, bridge.incrementalPasses());
+        } finally {
+            session.close();
+        }
     }
 
     private static final class ReleasingModelAccess

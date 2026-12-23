@@ -3,11 +3,14 @@ package dev.turboism.ui.surface;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.CardWindowRequest;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.PaletteFlyoutRequest;
 import dev.turboism.sdk.ui.PaletteTabInfo;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
+import dev.turboism.sdk.ui.ProgressDialogRequest;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -108,6 +111,28 @@ public interface UiSurfaceAdapter {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(request, "request");
         return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.palette-flyout.open"));
+    }
+
+    /**
+     * Opens a live progress dialog on the host UI thread.
+     *
+     * @param request validated progress dialog descriptor
+     * @return an available result carrying the live progress handle, or unavailable when the host falls back to the runtime bridge
+     */
+    default AdapterResult<ProgressDialogHandle> openProgressDialog(final ProgressDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.progress-dialog.open"));
+    }
+
+    /**
+     * Opens a multi-page frameless card window on the host UI thread.
+     *
+     * @param request validated card window descriptor
+     * @return an available result carrying the card window registration, or unavailable when the host falls back to the runtime bridge
+     */
+    default AdapterResult<Registration> openCardWindow(final CardWindowRequest request) {
+        Objects.requireNonNull(request, "request");
+        return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.card-window.open"));
     }
 
     /** The host capabilities this adapter can be gated by. */

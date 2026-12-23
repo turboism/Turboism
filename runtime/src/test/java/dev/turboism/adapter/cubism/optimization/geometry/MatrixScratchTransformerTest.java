@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -335,6 +336,175 @@ class MatrixScratchTransformerTest {
         }
     }
 
+    @Test
+    void bridgeClearsPerThreadSlotsAfterNormalEarlyExitAndFailureLookups() throws Exception {
+        AtomicBoolean admission = new AtomicBoolean(true);
+        System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, Boolean.TRUE.toString());
+        System.getProperties().put(ADMISSION, admission);
+        try (BridgeFixture f = bridgeFixture();
+                MatrixScratchBridge bridge = new MatrixScratchBridge(f.loader, admission)) {
+            bridge.activate();
+
+            WeakReference<?>[] normalRefs = runNormalWorldLookup(f, bridge);
+            awaitCleared(normalRefs[0], "parent entity must not be retained in packet after normal world lookup");
+            awaitCleared(normalRefs[1], "static matrix must not be retained in packet after normal world lookup");
+            awaitCleared(normalRefs[2], "allocated output matrix must not be retained in matrixOutHolder after return");
+
+            WeakReference<?>[] rootStaticRefs = runRootStaticLookups(f, bridge);
+            awaitCleared(rootStaticRefs[0], "root entity must not be retained after static world/render lookup");
+            awaitCleared(rootStaticRefs[1], "root static matrix must not be retained in staticHolder after return");
+
+            WeakReference<?>[] earlyExitRefs = runEarlyExitLookup(f, bridge);
+            awaitCleared(earlyExitRefs[0], "parent entity must not be retained in packet after early exit");
+            awaitCleared(earlyExitRefs[1], "static matrix must not be retained in packet after early exit");
+
+            WeakReference<?>[] failureRefs = runFailureLookup(f, bridge);
+            awaitCleared(failureRefs[0], "parent entity must not be retained in packet after exception");
+            awaitCleared(failureRefs[1], "static matrix must not be retained in packet after exception");
+            assertEquals(1L, bridge.snapshot().get(KEY_FAILURES));
+        }
+    }
+
+    @Test
+    void deadWorkerThreadAndCacheAreCollectibleWithoutPollingSnapshotAndCloseRetiresCounters() throws Exception {
+        AtomicBoolean admission = new AtomicBoolean(true);
+        System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, Boolean.TRUE.toString());
+        System.getProperties().put(ADMISSION, admission);
+        try (BridgeFixture f = bridgeFixture()) {
+            Object[] chain = f.chain(3);
+            Object leaf = chain[2];
+            MatrixScratchBridge bridge = new MatrixScratchBridge(f.loader, admission);
+            bridge.activate();
+
+            WeakReference<?>[] worker1Refs = runWorkerWorldAndRenderLookups(bridge, leaf);
+            awaitCleared(worker1Refs[0], "dead worker thread must be collectible without calling bridge.snapshot()");
+            awaitCleared(
+                    worker1Refs[1],
+                    "dead worker ThreadState and renderScratch buffer must be collectible without calling snapshot()");
+
+            // Registering a second worker prunes dead worker 1's counter record without polling snapshot().
+            runWorkerWorldLookup(bridge, leaf);
+            assertEquals(1, bridge.trackedThreadCounterCount());
+
+            // Also record a lookup on the current live thread before verifying snapshot() and close().
+            assertNotNull(bridge.callback().apply(leaf));
+
+            java.util.Map<String, Long> beforeClose = bridge.snapshot();
+            assertEquals(1L, beforeClose.get("active"));
+            assertEquals(4L, beforeClose.get(KEY_CALLS));
+            assertEquals(9L, beforeClose.get(KEY_CACHE_MISSES));
+            assertEquals(3L, beforeClose.get(KEY_CACHE_HITS));
+            assertEquals(0L, beforeClose.get(KEY_FAILURES));
+
+            bridge.close();
+            assertEquals(0, bridge.trackedThreadCounterCount());
+
+            java.util.Map<String, Long> afterClose = bridge.snapshot();
+            assertEquals(0L, afterClose.get("active"));
+            assertEquals(beforeClose.get(KEY_CALLS), afterClose.get(KEY_CALLS));
+            assertEquals(beforeClose.get(KEY_CACHE_MISSES), afterClose.get(KEY_CACHE_MISSES));
+            assertEquals(beforeClose.get(KEY_CACHE_HITS), afterClose.get(KEY_CACHE_HITS));
+            assertEquals(beforeClose.get(KEY_FAILURES), afterClose.get(KEY_FAILURES));
+
+            // Repeated close() and snapshot() must not double-count retired thread counters.
+            bridge.close();
+            assertEquals(0, bridge.trackedThreadCounterCount());
+            assertEquals(afterClose, bridge.snapshot());
+        }
+    }
+
+    private static WeakReference<?>[] runNormalWorldLookup(BridgeFixture f, MatrixScratchBridge bridge)
+            throws Exception {
+        Object[] nodes = f.chain(2);
+        Object parentEntity = f.transform.getField("entity").get(nodes[0]);
+        Object staticMatrix = f.staticMatrix(3.0f);
+        f.setStaticMatrix(nodes[0], staticMatrix);
+        Object world = bridge.callback().apply(nodes[1]);
+        assertNotNull(world);
+        return new WeakReference<?>[] {
+            new WeakReference<>(parentEntity), new WeakReference<>(staticMatrix), new WeakReference<>(world)
+        };
+    }
+
+    private static WeakReference<?>[] runRootStaticLookups(BridgeFixture f, MatrixScratchBridge bridge)
+            throws Exception {
+        Object[] nodes = f.chain(1);
+        Object rootEntity = f.transform.getField("entity").get(nodes[0]);
+        Object staticMatrix = f.staticMatrix(5.0f);
+        f.setStaticMatrix(nodes[0], staticMatrix);
+        assertSame(staticMatrix, bridge.callback().apply(nodes[0]));
+        assertSame(staticMatrix, bridge.renderCallback().apply(nodes[0]));
+        return new WeakReference<?>[] {new WeakReference<>(rootEntity), new WeakReference<>(staticMatrix)};
+    }
+
+    private static WeakReference<?>[] runEarlyExitLookup(BridgeFixture f, MatrixScratchBridge bridge) throws Exception {
+        Object[] nodes = f.chain(2);
+        Object parentEntity = f.transform.getField("entity").get(nodes[0]);
+        Object staticMatrix = f.staticMatrix(7.0f);
+        f.setStaticMatrix(nodes[1], staticMatrix);
+        f.entity.getField("transform").set(parentEntity, null);
+        assertNull(bridge.callback().apply(nodes[1]));
+        return new WeakReference<?>[] {new WeakReference<>(parentEntity), new WeakReference<>(staticMatrix)};
+    }
+
+    private static WeakReference<?>[] runFailureLookup(BridgeFixture f, MatrixScratchBridge bridge) throws Exception {
+        Object[] nodes = f.chain(2);
+        Object parentEntity = f.transform.getField("entity").get(nodes[0]);
+        Object staticMatrix = f.staticMatrix(9.0f);
+        f.setStaticMatrix(nodes[1], staticMatrix);
+        f.entity.getField("throwOnGetTransform").setBoolean(parentEntity, true);
+        assertNull(bridge.callback().apply(nodes[1]));
+        return new WeakReference<?>[] {new WeakReference<>(parentEntity), new WeakReference<>(staticMatrix)};
+    }
+
+    private static WeakReference<?>[] runWorkerWorldAndRenderLookups(MatrixScratchBridge bridge, Object leaf)
+            throws Exception {
+        var error = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var renderScratchRef = new java.util.concurrent.atomic.AtomicReference<WeakReference<Object>>();
+        Thread worker = new Thread(() -> {
+            try {
+                assertNotNull(bridge.callback().apply(leaf));
+                Object renderMatrix = bridge.renderCallback().apply(leaf);
+                assertNotNull(renderMatrix);
+                renderScratchRef.set(new WeakReference<>(renderMatrix));
+            } catch (Throwable failure) {
+                error.set(failure);
+            }
+        });
+        WeakReference<Thread> workerRef = new WeakReference<>(worker);
+        worker.start();
+        worker.join();
+        assertNull(error.get());
+        return new WeakReference<?>[] {workerRef, renderScratchRef.get()};
+    }
+
+    private static void runWorkerWorldLookup(MatrixScratchBridge bridge, Object leaf) throws Exception {
+        var error = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        Thread worker = new Thread(() -> {
+            try {
+                assertNotNull(bridge.callback().apply(leaf));
+            } catch (Throwable failure) {
+                error.set(failure);
+            }
+        });
+        worker.start();
+        worker.join();
+        assertNull(error.get());
+    }
+
+    private static void awaitCleared(WeakReference<?> ref, String message) {
+        for (int attempt = 0; attempt < 40 && !ref.refersTo(null); attempt++) {
+            System.gc();
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertTrue(ref.refersTo(null), message);
+    }
+
     private BridgeFixture bridgeFixture() throws Exception {
         Path base = root.resolve("bridge");
         Path src = base.resolve("src");
@@ -421,9 +591,12 @@ class MatrixScratchTransformerTest {
             package com.live2d.graphics3d.entity;
             import com.live2d.graphics3d.component.GTransform;
             public final class GEntity {
-              public GEntity parent; public GTransform transform;
+              public GEntity parent; public GTransform transform; public boolean throwOnGetTransform;
               public GEntity getParentEntity() { return parent; }
-              public GTransform getTransform() { return transform; }
+              public GTransform getTransform() {
+                if (throwOnGetTransform) throw new RuntimeException("boom");
+                return transform;
+              }
             }
             """;
         String transform = """

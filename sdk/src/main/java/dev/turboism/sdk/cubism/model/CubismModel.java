@@ -121,11 +121,50 @@ public interface CubismModel {
     }
 
     /**
+     * Returns the model's Apply 3D Rotation Expression ({@code CRotate3DExtension}) inspection and
+     * authoring handle.
+     *
+     * <p>Reads project evaluated {@code CRotate3DExtension} bindings across deformers, ArtMeshes,
+     * and ArtPaths; writes update extension settings and regenerate keyforms without opening
+     * {@code Rotate3DSettingDialog} inside a single native Editor Undo step.</p>
+     * @throws UnsupportedOperationException when the backend does not expose 3D rotation access
+     * @return the 3D rotation handle for this model
+     */
+    @CubismEditor(from = "5.1.00")
+    default Rotate3D rotate3d() {
+        throw new UnsupportedOperationException("Cubism 3D rotation access is unavailable.");
+    }
+
+    /**
+     * Returns the Cubism 5.2+ Animation Parameter Controllers inspection, authoring, and
+     * {@code .paramctrl3.json} persistence handle.
+     *
+     * @throws UnsupportedOperationException when the backend does not expose parameter controllers
+     * @return the parameter controllers handle for this model
+     */
+    @CubismEditor(from = "5.2.00")
+    default ParameterControllers parameterControllers() {
+        throw new UnsupportedOperationException("Cubism Parameter Controller access is unavailable.");
+    }
+
+    /**
+     * Returns the stateless Auto Generation of Facial Motion ({@code autoface}) authoring handle.
+     *
+     * <p>No persistent Editor document entry exists for auto-face evaluation state; callers check
+     * local ONNX model readiness via {@link AutoFace#modelStatus()} and invoke deformer or motion
+     * generation inside a single native Editor Undo step.</p>
+     * @throws UnsupportedOperationException when the backend does not expose auto-face authoring
+     * @return the auto facial motion handle for this model
+     */
+    @CubismEditor(from = "5.0.00")
+    default AutoFace autoFace() {
+        throw new UnsupportedOperationException("Cubism auto-face authoring is unavailable.");
+    }
+
+    /**
      * Returns the model's animation file-content documents.
      *
-     * <p>No stable Editor document entry exists for auto-face evaluation state,
-     * so no auto-face projection is declared; see the adapter evidence records.
-     * Animation scene add/delete ({@code CAnimationFileContent.addScene /
+     * <p>Animation scene add/delete ({@code CAnimationFileContent.addScene /
      * deleteScene / setCurrentSceneDoc}) has no reviewed Undo registration in Cubism
      * 5.2.03, 5.3.02, or 5.3.03, so scene writes stay unavailable (fail closed).</p>
      * @throws UnsupportedOperationException when the backend does not expose animation documents
@@ -175,6 +214,60 @@ public interface CubismModel {
     @CubismEditor
     default CubismMocExport exportMoc(final CubismMocExportSettings settings) {
         throw new UnsupportedOperationException("Cubism official MOC export is unavailable.");
+    }
+
+    /**
+     * Exports a validated Cubism Expression3 ({@code .exp3.json}) document directly from this
+     * model without requiring an {@link AnimationScene}.
+     *
+     * <p>When {@code parameters} is empty, the current parameter values of {@link #parameters()}
+     * are captured with {@code "Overwrite"} blending.</p>
+     *
+     * @param fadeInTime fade-in duration in seconds ({@code >= 0})
+     * @param fadeOutTime fade-out duration in seconds ({@code >= 0})
+     * @param parameters explicit expression parameter entries, or empty to snapshot current model parameters
+     * @return validated {@code .exp3.json} document text
+     */
+    @CubismEditor
+    default String exportExpressionJson(
+            final double fadeInTime,
+            final double fadeOutTime,
+            final List<dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.ExpressionParameter> parameters) {
+        final var settings = new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings(
+                "expression",
+                java.util.Set.of(dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind.EXP3),
+                fadeInTime,
+                fadeOutTime,
+                parameters,
+                List.of(),
+                List.of());
+        return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportExp3Json(this, settings);
+    }
+
+    /**
+     * Exports a validated Cubism Pose3 ({@code .pose3.json}) document directly from this model
+     * without requiring an {@link AnimationScene}.
+     *
+     * <p>When {@code poseGroups} is empty, mutually exclusive part groups are derived from
+     * {@link #parts()} hierarchy metadata.</p>
+     *
+     * @param fadeInTime fade-in duration in seconds ({@code >= 0})
+     * @param poseGroups explicit pose part groups, or empty to derive from model part hierarchy
+     * @return validated {@code .pose3.json} document text
+     */
+    @CubismEditor
+    default String exportPoseJson(
+            final double fadeInTime,
+            final List<List<dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.PosePart>> poseGroups) {
+        final var settings = new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings(
+                "pose",
+                java.util.Set.of(dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind.POSE3),
+                fadeInTime,
+                0.0,
+                List.of(),
+                poseGroups,
+                List.of());
+        return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportPose3Json(this, settings);
     }
 
     /** Returns the model's structural and render-resource statistics. */

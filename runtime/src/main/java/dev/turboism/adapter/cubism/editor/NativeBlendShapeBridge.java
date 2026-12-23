@@ -24,6 +24,14 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final String ROTATION_FORM_REFLECT_X = "cubism.editor-model.rotation-form.reflect-x";
     private static final String ROTATION_FORM_REFLECT_Y = "cubism.editor-model.rotation-form.reflect-y";
     private static final String ART_MESH_FORM_POSITIONS = "cubism.editor-model.art-mesh-form.positions";
+    private static final String ART_PATH_FORM_POSITIONS = "cubism.editor-model.art-path-form.positions";
+    private static final String ART_PATH_SOURCE_KEYFORMS = "cubism.editor-model.art-path-source.keyforms";
+    private static final String ART_PATH_POINT_CURVE_POS = "cubism.editor-model.art-path-point.curve-position";
+    private static final String SPLINE_CURVE_POINT_POINT = "cubism.editor-model.spline-curve-point.point";
+    private static final String SPLINE_CURVE_POINT_SET_POINT = "cubism.editor-model.spline-curve-point.set-point";
+    private static final String VECTOR_X = "cubism.editor-model.vector.x";
+    private static final String VECTOR_Y = "cubism.editor-model.vector.y";
+    private static final String VECTOR_CREATE = "cubism.editor-model.vector.create";
     private static final String WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
     private static final String ROTATION_FORM_SET_ANGLE = "cubism.editor-model.rotation-form.set-angle";
     private static final String ROTATION_FORM_SET_ORIGIN_X = "cubism.editor-model.rotation-form.set-origin-x";
@@ -846,6 +854,16 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                             number(call(ROTATION_FORM_SCALE, nativeForm)),
                             Boolean.TRUE.equals(call(ROTATION_FORM_REFLECT_X, nativeForm)),
                             Boolean.TRUE.equals(call(ROTATION_FORM_REFLECT_Y, nativeForm))));
+        } else if (target.type() == ParameterBindingTargetType.ART_PATH) {
+            List<?> rawPoints = list(call(ART_PATH_FORM_POSITIONS, nativeForm));
+            if (rawPoints.size() > MAX_POINTS) throw unavailable();
+            var points = new ArrayList<Point2>(rawPoints.size());
+            for (Object point : rawPoints) {
+                Object curvePos = call(ART_PATH_POINT_CURVE_POS, point);
+                Object vec = call(SPLINE_CURVE_POINT_POINT, curvePos);
+                points.add(new Point2(number(call(VECTOR_X, vec)), number(call(VECTOR_Y, vec))));
+            }
+            geometry = new Geometry(points, null);
         } else {
             Object raw = call(
                     target.type() == ParameterBindingTargetType.ART_MESH
@@ -872,6 +890,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             call(ROTATION_FORM_SET_SCALE, form, r.scale());
             call(ROTATION_FORM_SET_REFLECT_X, form, r.reflectedX());
             call(ROTATION_FORM_SET_REFLECT_Y, form, r.reflectedY());
+        } else if (target.type() == ParameterBindingTargetType.ART_PATH) {
+            List<?> rawPoints = list(call(ART_PATH_FORM_POSITIONS, form));
+            if (rawPoints.size() != geometry.positions().size()) throw unavailable();
+            for (int index = FIRST_INDEX; index < rawPoints.size(); index++) {
+                Point2 pos = geometry.positions().get(index);
+                Object curvePos = call(ART_PATH_POINT_CURVE_POS, rawPoints.get(index));
+                Object vec = resolver.construct(VECTOR_CREATE, Float.valueOf(pos.x()), Float.valueOf(pos.y()));
+                call(SPLINE_CURVE_POINT_SET_POINT, curvePos, vec);
+            }
         } else {
             float[] positions = new float[geometry.positions().size() * COMPONENTS];
             for (int index = FIRST_INDEX; index < geometry.positions().size(); index++) {
@@ -891,24 +918,30 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private String formsAlias() {
         return switch (target.type()) {
             case ART_MESH -> ART_MESH_SOURCE_KEYFORMS;
+            case ART_PATH -> ART_PATH_SOURCE_KEYFORMS;
             case WARP_DEFORMER -> WARP_SOURCE_KEYFORMS;
             case ROTATION_DEFORMER -> ROTATION_SOURCE_KEYFORMS;
-            default -> throw unavailable();
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "BlendShape operations do not support target type: " + target.type());
         };
     }
 
+    private boolean isDrawableTarget() {
+        return target.type() == ParameterBindingTargetType.ART_MESH
+                || target.type() == ParameterBindingTargetType.ART_PATH;
+    }
+
     private String sourceGuidAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH ? ART_MESH_SOURCE_GUID : DEFORMER_SOURCE_GUID;
+        return isDrawableTarget() ? ART_MESH_SOURCE_GUID : DEFORMER_SOURCE_GUID;
     }
 
     private String opacityReadAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH ? DRAWABLE_FORM_OPACITY : DEFORMER_FORM_OPACITY;
+        return isDrawableTarget() ? DRAWABLE_FORM_OPACITY : DEFORMER_FORM_OPACITY;
     }
 
     private String opacityWriteAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH
-                ? DRAWABLE_FORM_SET_OPACITY
-                : DEFORMER_FORM_SET_OPACITY;
+        return isDrawableTarget() ? DRAWABLE_FORM_SET_OPACITY : DEFORMER_FORM_SET_OPACITY;
     }
 
     private String multiplyColorAlias() {

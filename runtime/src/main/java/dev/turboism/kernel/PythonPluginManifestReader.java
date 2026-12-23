@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.script.host.PythonVersionSpec;
 import dev.turboism.sdk.io.BoundedInput;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.script.ScriptLanguage;
@@ -429,6 +430,7 @@ public final class PythonPluginManifestReader {
         if (text.isEmpty() || text.length() > 128) {
             throw new IllegalArgumentException("python.requiresPython must contain 1-128 characters");
         }
+        PythonVersionSpec.parse(text);
         return Optional.of(text);
     }
 

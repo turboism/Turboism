@@ -83,6 +83,97 @@ class VerifiedHostAdapterConnectorTest {
                 () -> evidence.addingTopMenu(slice("top-menu", "host/another.jar", hostClassLoader)));
     }
 
+    @Test
+    void connectDeduplicatesEmbeddedPanelResolverAcrossAdaptersFactoryAndPanelMaterial() throws Exception {
+        final ClassLoader hostClassLoader = new ClassLoader() {};
+        final HostVerificationEvidence evidence = HostVerificationEvidence.projectOnly(
+                        slice("project", "host/Live2D_Cubism.jar", hostClassLoader))
+                .addingEditorModel(slice("editor", "host/Live2D_Cubism.jar", hostClassLoader))
+                .addingEmbeddedPanel(slice("panel", "host/Live2D_Cubism.jar", hostClassLoader));
+        final java.util.concurrent.atomic.AtomicInteger panelResolverBuilds =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final AtomicReference<dev.turboism.mapping.verification.VerifiedMemberResolver> adapterReceivedPanel =
+                new AtomicReference<>();
+        final dev.turboism.mapping.verification.VerifiedMemberResolver fakePanelResolver =
+                dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                        "ui.embedded_panel",
+                        java.util.Set.of("ui.embedded_panel"),
+                        java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                                "dummy", "java/lang/Object")),
+                        hostClassLoader);
+        final dev.turboism.mapping.verification.VerifiedMemberResolver fakeEditorResolver =
+                dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                        "editor.model",
+                        java.util.Set.of("editor.model"),
+                        java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                                "dummy", "java/lang/Object")),
+                        hostClassLoader);
+        final VerifiedHostAdapterConnector.VerifiedAdapterFactory adapterFactory =
+                new VerifiedHostAdapterConnector.VerifiedAdapterFactory() {
+                    @Override
+                    public RuntimeHostAdapters create(final HostVerificationEvidence ev) {
+                        throw new AssertionError("expected connect() to pass the shared embedded-panel resolver");
+                    }
+
+                    @Override
+                    public RuntimeHostAdapters create(
+                            final HostVerificationEvidence ev,
+                            final dev.turboism.mapping.verification.VerifiedMemberResolver prebuiltPanel) {
+                        adapterReceivedPanel.set(prebuiltPanel);
+                        return RuntimeHostAdapters.safeMode();
+                    }
+                };
+        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
+                adapterFactory,
+                ignored -> fakeEditorResolver,
+                (resolver, sessionId, core) -> UnavailableCubismModelAccess.INSTANCE,
+                null,
+                ignored -> {
+                    panelResolverBuilds.incrementAndGet();
+                    return fakePanelResolver;
+                },
+                null,
+                new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry(),
+                new dev.turboism.ui.action.RuntimeEditorUiActionRouter(),
+                new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
+                null,
+                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
+                ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider(),
+                ignored -> fakeEditorResolver,
+                ignored -> null);
+
+        // Panel material will try to read slice.verifiedArtifact() for admission evidence (non-existent path),
+        // which fails cleanly AFTER the single panel resolver build was shared with adapterFactory.
+        assertThrows(Exception.class, () -> connector.connect(new HostInstanceDescriptor("session-dedup", evidence)));
+        assertSame(fakePanelResolver, adapterReceivedPanel.get());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1,
+                panelResolverBuilds.get(),
+                "embeddedPanel resolver factory must be invoked at most once per connect()");
+    }
+
+    @Test
+    void connectPrioritizesFatalErrorWhenParallelWiringStepsFail() {
+        final ClassLoader hostClassLoader = new ClassLoader() {};
+        final HostVerificationEvidence evidence = HostVerificationEvidence.projectOnly(
+                        slice("project", "host/Live2D_Cubism.jar", hostClassLoader))
+                .addingEditorModel(slice("editor", "host/Live2D_Cubism.jar", hostClassLoader));
+        final java.util.concurrent.CountDownLatch editorFailed = new java.util.concurrent.CountDownLatch(1);
+        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
+                ignored -> {
+                    editorFailed.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    throw new IllegalStateException("adapters failed");
+                },
+                ignored -> {
+                    editorFailed.countDown();
+                    throw new OutOfMemoryError("fatal test error");
+                },
+                (resolver, sessionId, core) -> UnavailableCubismModelAccess.INSTANCE);
+
+        assertThrows(
+                OutOfMemoryError.class, () -> connector.connect(new HostInstanceDescriptor("session-fatal", evidence)));
+    }
+
     private static HostVerificationEvidence.Slice slice(final String name) {
         return slice(name, "host/" + name + ".jar", new ClassLoader() {});
     }

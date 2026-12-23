@@ -13,7 +13,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -239,7 +238,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private final RenderAccessors renderAccessors;
 
     private final AtomicBoolean active = new AtomicBoolean();
-    private final Set<ThreadState> threadStates = ConcurrentHashMap.newKeySet();
+    private final Set<ThreadCounters> threadCounters = ConcurrentHashMap.newKeySet();
     private final AtomicLong retiredCalls = new AtomicLong();
     private final AtomicLong retiredCacheHits = new AtomicLong();
     private final AtomicLong retiredIdentityHits = new AtomicLong();
@@ -367,32 +366,27 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return renderAccessors != null && renderAccessors.compiled();
     }
 
+    /** Returns the number of currently tracked per-thread counter records. */
+    int trackedThreadCounterCount() {
+        return threadCounters.size();
+    }
+
     /** Returns an immutable snapshot of bridge telemetry counters across all threads. */
     public Map<String, Long> snapshot() {
+        pruneDeadThreadCounters();
         long totalCalls = retiredCalls.get();
         long totalHits = retiredCacheHits.get();
         long totalIdentityHits = retiredIdentityHits.get();
         long totalMisses = retiredCacheMisses.get();
         long totalStatic = retiredStaticHits.get();
         long totalFailures = retiredFailures.get();
-        final Iterator<ThreadState> iterator = threadStates.iterator();
-        while (iterator.hasNext()) {
-            final ThreadState state = iterator.next();
-            totalCalls += state.calls;
-            totalHits += state.cacheHits;
-            totalIdentityHits += state.identityHits;
-            totalMisses += state.cacheMisses;
-            totalStatic += state.staticHits;
-            totalFailures += state.failures;
-            if (!state.owner.isAlive()) {
-                retiredCalls.addAndGet(state.calls);
-                retiredCacheHits.addAndGet(state.cacheHits);
-                retiredIdentityHits.addAndGet(state.identityHits);
-                retiredCacheMisses.addAndGet(state.cacheMisses);
-                retiredStaticHits.addAndGet(state.staticHits);
-                retiredFailures.addAndGet(state.failures);
-                iterator.remove();
-            }
+        for (final ThreadCounters counters : threadCounters) {
+            totalCalls += counters.calls;
+            totalHits += counters.cacheHits;
+            totalIdentityHits += counters.identityHits;
+            totalMisses += counters.cacheMisses;
+            totalStatic += counters.staticHits;
+            totalFailures += counters.failures;
         }
         return Map.of(
                 STAT_ACTIVE, active.get() ? 1L : 0L,
@@ -408,12 +402,35 @@ public final class MatrixScratchBridge implements AutoCloseable {
     public void close() {
         active.set(false);
         threadState.remove();
+        for (final ThreadCounters counters : threadCounters) {
+            retireCounters(counters);
+        }
     }
 
     private ThreadState registerThreadState() {
+        pruneDeadThreadCounters();
         final ThreadState state = new ThreadState();
-        threadStates.add(state);
+        threadCounters.add(state.counters);
         return state;
+    }
+
+    private void pruneDeadThreadCounters() {
+        for (final ThreadCounters counters : threadCounters) {
+            if (counters.isDead()) {
+                retireCounters(counters);
+            }
+        }
+    }
+
+    private void retireCounters(final ThreadCounters counters) {
+        if (threadCounters.remove(counters)) {
+            retiredCalls.addAndGet(counters.calls);
+            retiredCacheHits.addAndGet(counters.cacheHits);
+            retiredIdentityHits.addAndGet(counters.identityHits);
+            retiredCacheMisses.addAndGet(counters.cacheMisses);
+            retiredStaticHits.addAndGet(counters.staticHits);
+            retiredFailures.addAndGet(counters.failures);
+        }
     }
 
     private Object resolveWorldMatrix(final Object transform) {
@@ -421,26 +438,32 @@ public final class MatrixScratchBridge implements AutoCloseable {
             return null;
         }
         final ThreadState state = threadState.get();
-        state.calls++;
+        state.counters.calls++;
         try {
             final float[] worldData = resolveWorldData(transform, state, state.staticHolder, state.scratchC, false);
             if (worldData == null) {
                 return null;
             }
-            if (state.staticHolder[0] != null) {
-                return state.staticHolder[0];
+            final Object staticMatrix = state.staticHolder[0];
+            if (staticMatrix != null) {
+                return staticMatrix;
             }
             matrixAllocator.accept(state.matrixOutHolder);
             final float[] out = (float[]) state.matrixOutHolder[HOLDER_ARRAY_INDEX];
-            if (out == null || out.length < MATRIX_LENGTH) {
+            final Object matrixOut = state.matrixOutHolder[HOLDER_MATRIX_INDEX];
+            if (out == null || out.length < MATRIX_LENGTH || matrixOut == null) {
                 return null;
             }
             System.arraycopy(worldData, 0, out, 0, MATRIX_LENGTH);
-            return state.matrixOutHolder[HOLDER_MATRIX_INDEX];
+            return matrixOut;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            state.failures++;
+            state.counters.failures++;
             return null;
+        } finally {
+            state.staticHolder[0] = null;
+            state.matrixOutHolder[HOLDER_ARRAY_INDEX] = null;
+            state.matrixOutHolder[HOLDER_MATRIX_INDEX] = null;
         }
     }
 
@@ -449,14 +472,15 @@ public final class MatrixScratchBridge implements AutoCloseable {
             return null;
         }
         final ThreadState state = threadState.get();
-        state.calls++;
+        state.counters.calls++;
         try {
             final float[] worldData = resolveWorldData(transform, state, state.staticHolder, state.scratchC, false);
             if (worldData == null) {
                 return null;
             }
-            if (state.staticHolder[0] != null) {
-                return state.staticHolder[0];
+            final Object staticMatrix = state.staticHolder[0];
+            if (staticMatrix != null) {
+                return staticMatrix;
             }
             if (!ensureScratchMatrix(state, state.renderScratch)) {
                 return null;
@@ -465,8 +489,10 @@ public final class MatrixScratchBridge implements AutoCloseable {
             return state.renderScratch.instance;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            state.failures++;
+            state.counters.failures++;
             return null;
+        } finally {
+            state.staticHolder[0] = null;
         }
     }
 
@@ -479,7 +505,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
             return SORTING_FALLBACK;
         }
         final ThreadState state = threadState.get();
-        state.calls++;
+        state.counters.calls++;
         try {
             if (!renderAccessors.rendererProbe().test(meshRenderer, state.sortingPacket)) {
                 state.sortingPacket[SORTING_PACKET_POSITIONS_INDEX] = null;
@@ -518,7 +544,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
             // Let native bytecode reproduce ArrayIndexOutOfBoundsException or NoninvertibleTransformException.
             state.sortingPacket[SORTING_PACKET_POSITIONS_INDEX] = null;
             state.sortingPacket[SORTING_PACKET_TRANSFORM_INDEX] = null;
-            state.failures++;
+            state.counters.failures++;
             return SORTING_FALLBACK;
         }
     }
@@ -560,64 +586,70 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final float[] scratchFinal,
             final boolean destRequired) {
         final Object[] packet = state.packet;
-        if (!selfReader.test(transform, packet)) {
-            return null;
-        }
-        if (outStaticMatrixHolder != null) {
-            outStaticMatrixHolder[0] = null;
-        }
-        Object parentEntity = packet[PACKET_PARENT_INDEX];
-        if (parentEntity == null) {
-            // Return the static matrix instance directly to match root ownership in host code.
-            final Object staticMatrix = packet[PACKET_STATIC_MATRIX_INDEX];
-            if (staticMatrix != null) {
-                state.staticHits++;
-                if (outStaticMatrixHolder != null) {
-                    outStaticMatrixHolder[0] = staticMatrix;
-                }
-                final float[] data = (float[]) packet[PACKET_STATIC_DATA_INDEX];
-                return data != null && data.length >= MATRIX_LENGTH ? data : null;
+        try {
+            if (!selfReader.test(transform, packet)) {
+                return null;
             }
-            return resolveCachedLocalToParent(transform, state);
-        }
+            if (outStaticMatrixHolder != null) {
+                outStaticMatrixHolder[0] = null;
+            }
+            Object parentEntity = packet[PACKET_PARENT_INDEX];
+            if (parentEntity == null) {
+                // Return the static matrix instance directly to match root ownership in host code.
+                final Object staticMatrix = packet[PACKET_STATIC_MATRIX_INDEX];
+                if (staticMatrix != null) {
+                    state.counters.staticHits++;
+                    if (outStaticMatrixHolder != null) {
+                        outStaticMatrixHolder[0] = staticMatrix;
+                    }
+                    final float[] data = (float[]) packet[PACKET_STATIC_DATA_INDEX];
+                    return data != null && data.length >= MATRIX_LENGTH ? data : null;
+                }
+                return resolveCachedLocalToParent(transform, state);
+            }
 
-        final float[] current = resolveNodeData(transform, packet, state);
-        if (current == null) {
-            return null;
-        }
-        Object parentTransform = parentReader.apply(parentEntity, packet);
-        if (parentTransform == null) {
-            return null;
-        }
-        float[] left = resolveNodeData(parentTransform, packet, state);
-        if (left == null) {
-            return null;
-        }
-        Object nextParent = packet[PACKET_PARENT_INDEX];
-        if (nextParent == null) {
-            return combineOrMultiply(left, current, scratchFinal, state, destRequired);
-        }
-
-        float[] acc = combineOrMultiply(left, current, state.scratchA, state, false);
-        parentEntity = nextParent;
-        for (int depth = 1; depth < MAX_CHAIN_DEPTH; depth++) {
-            parentTransform = parentReader.apply(parentEntity, packet);
+            final float[] current = resolveNodeData(transform, packet, state);
+            if (current == null) {
+                return null;
+            }
+            Object parentTransform = parentReader.apply(parentEntity, packet);
             if (parentTransform == null) {
                 return null;
             }
-            left = resolveNodeData(parentTransform, packet, state);
+            float[] left = resolveNodeData(parentTransform, packet, state);
             if (left == null) {
                 return null;
             }
-            nextParent = packet[PACKET_PARENT_INDEX];
+            Object nextParent = packet[PACKET_PARENT_INDEX];
             if (nextParent == null) {
-                return combineOrMultiply(left, acc, scratchFinal, state, destRequired);
+                return combineOrMultiply(left, current, scratchFinal, state, destRequired);
             }
-            final float[] dest = acc == state.scratchA ? state.scratchB : state.scratchA;
-            acc = combineOrMultiply(left, acc, dest, state, false);
+
+            float[] acc = combineOrMultiply(left, current, state.scratchA, state, false);
             parentEntity = nextParent;
+            for (int depth = 1; depth < MAX_CHAIN_DEPTH; depth++) {
+                parentTransform = parentReader.apply(parentEntity, packet);
+                if (parentTransform == null) {
+                    return null;
+                }
+                left = resolveNodeData(parentTransform, packet, state);
+                if (left == null) {
+                    return null;
+                }
+                nextParent = packet[PACKET_PARENT_INDEX];
+                if (nextParent == null) {
+                    return combineOrMultiply(left, acc, scratchFinal, state, destRequired);
+                }
+                final float[] dest = acc == state.scratchA ? state.scratchB : state.scratchA;
+                acc = combineOrMultiply(left, acc, dest, state, false);
+                parentEntity = nextParent;
+            }
+            return null;
+        } finally {
+            packet[PACKET_STATIC_DATA_INDEX] = null;
+            packet[PACKET_PARENT_INDEX] = null;
+            packet[PACKET_STATIC_MATRIX_INDEX] = null;
         }
-        return null;
     }
 
     private static float[] combineOrMultiply(
@@ -668,15 +700,20 @@ public final class MatrixScratchBridge implements AutoCloseable {
         if (slot.data != null) {
             return true;
         }
-        matrixAllocator.accept(state.matrixOutHolder);
-        final float[] data = (float[]) state.matrixOutHolder[HOLDER_ARRAY_INDEX];
-        final Object instance = state.matrixOutHolder[HOLDER_MATRIX_INDEX];
-        if (data == null || data.length < MATRIX_LENGTH || instance == null) {
-            return false;
+        try {
+            matrixAllocator.accept(state.matrixOutHolder);
+            final float[] data = (float[]) state.matrixOutHolder[HOLDER_ARRAY_INDEX];
+            final Object instance = state.matrixOutHolder[HOLDER_MATRIX_INDEX];
+            if (data == null || data.length < MATRIX_LENGTH || instance == null) {
+                return false;
+            }
+            slot.data = data;
+            slot.instance = instance;
+            return true;
+        } finally {
+            state.matrixOutHolder[HOLDER_ARRAY_INDEX] = null;
+            state.matrixOutHolder[HOLDER_MATRIX_INDEX] = null;
         }
-        slot.data = data;
-        slot.instance = instance;
-        return true;
     }
 
     private static float transformX(final float[] m, final float x, final float y, final float z) {
@@ -1056,7 +1093,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static float[] resolveNodeData(final Object transform, final Object[] packet, final ThreadState state) {
         if (packet[PACKET_STATIC_MATRIX_INDEX] != null) {
-            state.staticHits++;
+            state.counters.staticHits++;
             final float[] data = (float[]) packet[PACKET_STATIC_DATA_INDEX];
             return data != null && data.length >= MATRIX_LENGTH ? data : null;
         }
@@ -1080,16 +1117,16 @@ public final class MatrixScratchBridge implements AutoCloseable {
                 && sxBits == FLOAT_ONE_BITS
                 && syBits == FLOAT_ONE_BITS
                 && szBits == FLOAT_ONE_BITS) {
-            state.identityHits++;
+            state.counters.identityHits++;
             return IDENTITY_MATRIX_DATA;
         }
 
         final TransformSlot slot = state.cache.findOrBind(transform);
         if (slot.valid && slot.matches(pxBits, pyBits, pzBits, exBits, eyBits, ezBits, sxBits, syBits, szBits)) {
-            state.cacheHits++;
+            state.counters.cacheHits++;
             return slot.matrix;
         }
-        state.cacheMisses++;
+        state.counters.cacheMisses++;
         computeLocalToParentMatrix(
                 Float.intBitsToFloat(pxBits),
                 Float.intBitsToFloat(pyBits),
@@ -1719,14 +1756,23 @@ public final class MatrixScratchBridge implements AutoCloseable {
         float[] data;
     }
 
-    private static final class ThreadState {
-        final Thread owner = Thread.currentThread();
+    private static final class ThreadCounters {
+        final WeakReference<Thread> owner = new WeakReference<>(Thread.currentThread());
         long calls;
         long cacheHits;
         long identityHits;
         long cacheMisses;
         long staticHits;
         long failures;
+
+        boolean isDead() {
+            final Thread thread = owner.get();
+            return thread == null || !thread.isAlive();
+        }
+    }
+
+    private static final class ThreadState {
+        final ThreadCounters counters = new ThreadCounters();
         final int[] bits = new int[VECTOR_BITS_COUNT];
         final int[] sortingFlags = new int[1];
         final Object[] packet = new Object[PACKET_SIZE];

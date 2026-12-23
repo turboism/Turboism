@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.edit.VerifiedEditorEditSessionHost;
 import dev.turboism.adapter.cubism.editor.history.EditorHistoryPort;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
@@ -70,6 +71,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -88,6 +90,7 @@ public final class EditorBackedCubismModelAccess
                 RuntimeWarpMirrorProvider,
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
+                RuntimeDeformPathProvider,
                 dev.turboism.adapter.cubism.BorrowedModelRelease {
 
     private final VerifiedMemberResolver resolver;
@@ -128,6 +131,7 @@ public final class EditorBackedCubismModelAccess
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
     private final NativeSkinningBridge skinningBridge;
     private final NativeModelTemplateBridge modelTemplateBridge;
+    private final NativeDeformPathBridge deformPathBridge;
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
 
     private final EditorDocumentReadAccess documentReadAccess;
@@ -218,6 +222,8 @@ public final class EditorBackedCubismModelAccess
                 new NativeSkinningBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
         this.modelTemplateBridge = new NativeModelTemplateBridge(
                 resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
+        this.deformPathBridge =
+                new NativeDeformPathBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
     }
 
     @Override
@@ -308,6 +314,11 @@ public final class EditorBackedCubismModelAccess
         return modelTemplateBridge;
     }
 
+    @Override
+    public dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService() {
+        return deformPathBridge;
+    }
+
     /**
      * Returns the session-bound Model Template bridge so verified file commands can apply a
      * user-chosen {@code .cmo3} template file through the connection's authoring writer.
@@ -396,6 +407,16 @@ public final class EditorBackedCubismModelAccess
                     parent.deformer(),
                     -1,
                     artMesh.geometry());
+        } else if (request instanceof ModelObjectCreateRequest.ArtPath artPath) {
+            created = hierarchyEditAccess.createArtPathSource(
+                    editorModel.identity,
+                    editorModel.source,
+                    editorModel.model,
+                    artPath.name(),
+                    parent.source(),
+                    parent.deformer(),
+                    -1,
+                    artPath.geometry());
         } else if (request instanceof ModelObjectCreateRequest.WarpDeformer warp) {
             created = hierarchyEditAccess.createWarpSource(
                     editorModel.identity,
@@ -622,35 +643,77 @@ public final class EditorBackedCubismModelAccess
             final Object source,
             final float expectedValue) {
         EditorHostThread.requireHostThread("Parameter.setValue");
-        authoringCoordinator.requireNoAmbientTransaction("Parameter.setValue");
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
         final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", expectedModel);
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", document);
-        final Object undo =
-                resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, "Turboism: Set Parameter Value");
-        boolean completed = false;
-        try {
-            final Object parameterUndo = resolver.construct(
-                    "cubism.editor-model.simple-undo.create", "Turboism: Set Parameter Value", parameterSet, null);
-            resolver.invoke("cubism.editor-model.undo.add", undo, parameterUndo, Boolean.TRUE);
-            final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-            final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-            final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-            final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-            final Object operation =
-                    resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-            resolver.invoke(
-                    "cubism.editor-model.parameter-operation.set-value",
-                    operation,
-                    source,
-                    Float.valueOf(expectedValue));
-            resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.FALSE);
-            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-            resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", document);
-            completed = true;
-        } finally {
-            resolver.invoke("cubism.editor-model.edit-mode.end", editMode, Boolean.valueOf(!completed), null);
+        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
+        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
+        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
+        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
+        if (authoringCoordinator.ambientScopeActive()) {
+            final float oldValue = number(resolver.invoke(
+                    "cubism.editor-model.parameter.value",
+                    parameter(expectedModel, id).parameter()));
+            authoringWriter.apply(EditorAuthoringWrite.of(
+                            "turboism.cubism.parameter.set-value", "Turboism: Set Parameter Value")
+                    .subject(expectedIdentity + ":parameter:" + id.value())
+                    .refusalLabel("Parameter.setValue")
+                    .admit((edit, transactionLabel) -> {
+                        final Object parameterUndo = resolver.construct(
+                                "cubism.editor-model.simple-undo.create", transactionLabel, parameterSet, null);
+                        EditorAuthoringWrite.requireUndoAccepted(
+                                resolver.invoke("cubism.editor-model.undo.add", edit, parameterUndo, Boolean.TRUE),
+                                "Editor Parameter");
+                    })
+                    .mutate(() -> resolver.invoke(
+                            "cubism.editor-model.parameter-operation.set-value",
+                            operation,
+                            source,
+                            Float.valueOf(expectedValue)))
+                    .verifyApplied(() -> Float.compare(
+                                    number(resolver.invoke(
+                                            "cubism.editor-model.parameter.value",
+                                            parameter(expectedModel, id).parameter())),
+                                    expectedValue)
+                            == 0)
+                    .compensate(() -> resolver.invoke(
+                            "cubism.editor-model.parameter-operation.set-value",
+                            operation,
+                            source,
+                            Float.valueOf(oldValue)))
+                    .restored(() -> Float.compare(
+                                    number(resolver.invoke(
+                                            "cubism.editor-model.parameter.value",
+                                            parameter(expectedModel, id).parameter())),
+                                    oldValue)
+                            == 0)
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.PARAMETER_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
+        } else {
+            final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
+            final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", document);
+            final Object undo =
+                    resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, "Turboism: Set Parameter Value");
+            boolean completed = false;
+            try {
+                final Object parameterUndo = resolver.construct(
+                        "cubism.editor-model.simple-undo.create", "Turboism: Set Parameter Value", parameterSet, null);
+                resolver.invoke("cubism.editor-model.undo.add", undo, parameterUndo, Boolean.TRUE);
+                final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+                resolver.invoke(
+                        "cubism.editor-model.parameter-operation.set-value",
+                        operation,
+                        source,
+                        Float.valueOf(expectedValue));
+                resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.FALSE);
+                resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+                resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", document);
+                completed = true;
+            } finally {
+                resolver.invoke("cubism.editor-model.edit-mode.end", editMode, Boolean.valueOf(!completed), null);
+            }
         }
         requireCurrent(expectedIdentity, expectedModel);
         final float finalValue = number(resolver.invoke(
@@ -675,7 +738,6 @@ public final class EditorBackedCubismModelAccess
                     "Parameter definition editing is unavailable without exact verified host evidence.");
         }
         requireCurrent(expectedIdentity, expectedModel);
-        authoringCoordinator.requireNoAmbientTransaction("Parameter.updateDefinition");
         final ParameterBinding parameterBinding = parameter(expectedModel, currentId);
         final Object source = resolver.invoke("cubism.editor-model.parameter.source", parameterBinding.parameter());
         final ParameterDefinition current = definition(source, currentId);
@@ -774,18 +836,58 @@ public final class EditorBackedCubismModelAccess
             throw new IllegalStateException("Changing this default would affect existing morph-target keyforms.");
         }
 
+        if (authoringCoordinator.ambientScopeActive()) {
+            final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", expectedModel);
+            final boolean currentMorphTarget = current.type() == ParameterType.BLEND_SHAPE;
+            authoringWriter.apply(EditorAuthoringWrite.of(
+                            "turboism.cubism.parameter.update-definition", "Turboism: Update Parameter Definition")
+                    .subject(expectedIdentity + ":parameter:" + currentId.value())
+                    .refusalLabel("Parameter.updateDefinition")
+                    .admit((edit, transactionLabel) -> {
+                        final Object parameterUndo = resolver.construct(
+                                "cubism.editor-model.simple-undo.create", transactionLabel, parameterSet, null);
+                        EditorAuthoringWrite.requireUndoAccepted(
+                                resolver.invoke("cubism.editor-model.undo.add", edit, parameterUndo, Boolean.TRUE),
+                                "Editor Parameter Definition");
+                    })
+                    .mutate(() -> applyParameterDefinition(
+                            operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget))
+                    .verifyApplied(() -> definition(source, definition.id()).equals(definition))
+                    .compensate(() -> applyParameterDefinition(
+                            operation, propertyEditor, source, current, typeChanged, currentMorphTarget))
+                    .restored(() -> definition(source, current.id()).equals(current))
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.PARAMETER_STRUCTURE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .afterCommit(() -> refreshDefinitionUi(operation))
+                    .build());
+        } else {
+            applyParameterDefinition(operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
+            refreshDefinitionUi(operation);
+        }
+        requireCurrent(expectedIdentity, expectedModel);
+    }
+
+    private void applyParameterDefinition(
+            final Object operation,
+            final Object propertyEditor,
+            final Object source,
+            final ParameterDefinition targetDefinition,
+            final boolean typeChanged,
+            final boolean desiredMorphTarget) {
         final Object refreshCallback =
                 resolver.construct("cubism.editor-model.parameter-refresh-callback.create", operation);
         final Object updated = resolver.invoke(
                 "cubism.editor-model.parameter-property-editor.update-definition",
                 propertyEditor,
                 source,
-                definition.name(),
-                Float.valueOf(definition.minimumValue()),
-                Float.valueOf(definition.maximumValue()),
-                Float.valueOf(definition.defaultValue()),
-                definition.id().value(),
-                Boolean.valueOf(definition.repeat()),
+                targetDefinition.name(),
+                Float.valueOf(targetDefinition.minimumValue()),
+                Float.valueOf(targetDefinition.maximumValue()),
+                Float.valueOf(targetDefinition.defaultValue()),
+                targetDefinition.id().value(),
+                Boolean.valueOf(targetDefinition.repeat()),
                 Boolean.valueOf(typeChanged),
                 Boolean.valueOf(desiredMorphTarget),
                 refreshCallback);
@@ -793,8 +895,6 @@ public final class EditorBackedCubismModelAccess
             throw new IllegalStateException("The Editor rejected the parameter definition update.");
         }
         resolver.invoke("cubism.editor-model.parameter-property-editor.rebuild-keep-value", propertyEditor);
-        refreshDefinitionUi(operation);
-        requireCurrent(expectedIdentity, expectedModel);
     }
 
     private Object source(final Object model, final ParameterId id) {
@@ -1170,6 +1270,21 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.Rotate3D rotate3d() {
+            return documentReadAccess.rotate3d(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.ParameterControllers parameterControllers() {
+            return documentReadAccess.parameterControllers(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.AutoFace autoFace() {
+            return documentReadAccess.autoFace(identity, source, model);
+        }
+
+        @Override
         public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
             return documentReadAccess.animationDocuments(identity, source, model);
         }
@@ -1320,7 +1435,9 @@ public final class EditorBackedCubismModelAccess
         @Override
         public void update() {
             current();
+            HostReadEpoch.noteHostWrite();
             resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+            HostReadEpoch.noteHostWrite();
             current();
         }
     }
