@@ -130,7 +130,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.model_objects.read` | アクティブなモデルオブジェクトと書き込み前 CAS 用の `state` を読み取ります。 |
 | `turboism.model_objects.write` | `expectedState` CAS 検証付きで順序付けられた作成・名前変更・再親子付け・削除を実行します（`transactionEligible: true`）。 |
 | `turboism.parameters.write` | `expectedState` CAS 検証付きで型付きパラメーター値・作成・グループ操作を実行します（`transactionEligible: true`）。 |
-| `turboism.parameters.update_definition` | `expectedState` CAS 検証と独立ネイティブ Undo で既存パラメーター定義を更新します（`transactionEligible: false`）。 |
+| `turboism.parameters.update_definition` | `expectedState` CAS 検証とネイティブ Undo で既存パラメーター定義を更新します（`transactionEligible: true`）。 |
 | `turboism.parameters.structure.read` | フォルダーとパラメーターの混合順序・定義・Combined 状態を読み取ります。 |
 | `turboism.parameters.structure.plan` | 逐次編集、新規フォルダー参照、削除範囲をプレビューします。 |
 | `turboism.parameters.structure.apply` | セッション計画を照合し、独立した authoring トランザクションで適用します。 |
@@ -155,7 +155,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | 正確なバージョンでルーティングされた Glue の編集状態を一覧または取得します。 |
 | `turboism.glues.write` | ネイティブ Undo 対応の Glue 変更を 1 件適用します。 |
 | `turboism.textures.read` | 件数を制限したテクスチャライブラリのメタデータと現在の状態を読み取ります。 |
-| `turboism.textures.write` | 状態を検証し、独立したネイティブ Undo に対応するテクスチャ操作を 1 件実行します。 |
+| `turboism.textures.write` | 状態を検証し、ネイティブ Undo に対応するテクスチャ操作を 1 件実行します（`transactionEligible: true`）。 |
 | `turboism.assets.binding.read` | authoring snapshot と照合し ArtMesh の画像/atlas 入力と登録済み画像候補を観測します。 |
 | `turboism.assets.binding.bind` | 完全 CAS と独立 SDK transaction で既存の登録済み画像を関連付け、正確に再読します。 |
 | `turboism.assets.binding.result` | host を読まず、session に保持された過去の関連付け結果を返します。 |
@@ -232,7 +232,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 単一パラメーターの反転ではなく、ブレンドシェイプのバインディングも反転しません。結果には範囲と影響するパラメーター ID が含まれ、読み戻し成功時には該当する通常バインディングも含まれます。この操作では `parameterId` を受け付けません。単一パラメーターの反転には別の検証済み Provider 契約が必要です。
 
-型付きの `turboism.model_objects.write`、`turboism.parameters.write`、`turboism.parameter_bindings.write` は旧 `.apply` エンドポイントを置き換え、`expectedState` CAS 検証と `transactionEligible: true` により `turboism.transaction.execute` へ参加できます。パラメーター定義変更は `turboism.parameters.update_definition`（`transactionEligible: false`・独立ネイティブ Undo）に分離されました。各ツールの効果・トランザクション適格性・カバレッジ台帳は `turboism.capabilities.read` で確認できます。
+型付きの `turboism.model_objects.write`、`turboism.parameters.write`、`turboism.parameters.update_definition`、`turboism.parameter_bindings.write` は旧 `.apply` エンドポイントを置き換え、`expectedState` CAS 検証と `transactionEligible: true` により `turboism.transaction.execute` へ参加できます。各ツールの効果・トランザクション適格性・カバレッジ台帳は `turboism.capabilities.read` で確認できます。
 
 #### テクスチャライブラリの編集
 
@@ -242,7 +242,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 名前と ID は 256 Unicode コードポイント以内、アトラスの各辺は 1–16384 ピクセルです。読み取りは各トップレベル集合を 1024 件、入れ子のモデル画像の合計を 1024 件に制限し、超過時には黙って省略せずエラーを返します。確定した書き込み後の読み戻し失敗では識別子を保持し、`APPLIED_WITH_READBACK_WARNING` と `postState: null` を返します。結果を証明できないネイティブ例外は `OUTCOME_UNKNOWN` であり、`NOT_APPLIED` と誤って報告せず、自動再試行も促しません。ホスト例外中のパスは公開しません。
 
-これらの操作は個別のネイティブ Undo に対応しますが、`transactionEligible` は `false` のままです。台帳の `MCP_WRITE_STANDALONE_UNDO` はグループ化トランザクションの子操作と区別します。生画像の削除は指定された画像とその入力接続のみを処理し、モデル画像、ArtMesh、アトラスを保持します。5.2 ではネイティブ Undo 操作を組み合わせ、削除ダイアログは呼び出しません。
+これらの操作はネイティブ Undo に対応し、`transactionEligible` は `true`（`MCP_WRITE_UNDOABLE`）として `turboism.transaction.execute` のグループ化トランザクションへ参加できます。生画像の削除は指定された画像とその入力接続のみを処理し、モデル画像、ArtMesh、アトラスを保持します。5.2 ではネイティブ Undo 操作を組み合わせ、削除ダイアログは呼び出しません。
 
 これはライブラリの追加・削除機能であり、ピクセルのアップロード、任意ファイルの入出力、MCP 経由のアトラス配置ではありません。バージョンメタデータはアダプターとテストの対象を示します。実機検証は別に記録され、注釈や単体テストから実機での成功を推測することはできません。
 

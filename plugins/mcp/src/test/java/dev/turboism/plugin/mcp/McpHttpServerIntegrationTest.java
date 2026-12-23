@@ -546,14 +546,12 @@ final class McpHttpServerIntegrationTest {
             for (String name : List.of(
                     McpProductionDomainCatalog.WRITE,
                     McpParameterDomain.PARAMETERS_WRITE,
+                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                     McpParameterDomain.BINDINGS_WRITE,
                     McpDrawableDomain.WRITE)) {
                 assertEquals(Boolean.TRUE, registrations.get(name).get("transactionEligible"), name);
             }
-            for (String name : List.of(
-                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-                    McpPsdRoundTripDomain.REPLACE,
-                    McpDrawableDomain.SELECT)) {
+            for (String name : List.of(McpPsdRoundTripDomain.REPLACE, McpDrawableDomain.SELECT)) {
                 assertEquals(Boolean.FALSE, registrations.get(name).get("transactionEligible"), name);
                 final Map<String, Object> envelope = result(toolCall(
                         server.endpoint(),

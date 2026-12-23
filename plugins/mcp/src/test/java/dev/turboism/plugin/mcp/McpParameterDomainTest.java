@@ -235,7 +235,7 @@ final class McpParameterDomainTest {
         final McpToolCatalog catalog = domain.toolCatalog();
         assertTrue(catalog.registration(McpParameterDomain.PARAMETERS_WRITE).transactionEligible());
         assertTrue(catalog.registration(McpParameterDomain.BINDINGS_WRITE).transactionEligible());
-        assertFalse(catalog.registration(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION)
+        assertTrue(catalog.registration(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION)
                 .transactionEligible());
         assertEquals(
                 McpOperationEffect.UNDOABLE_WRITE,

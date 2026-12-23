@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
@@ -297,6 +298,13 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         if (!capture.binding().identity().equals(authoring.modelIdentity())
                 || capture.binding().generation() != authoring.modelGeneration()) {
             throw blocked(WarpMirrorBlockerCode.STALE_TARGET, "The active Editor authoring binding changed.");
+        }
+        if (coordinator.ambientScopeActive()) {
+            if (!CoordinatorAuthoringWriter.isAmbientEnvelopeJoinEnabled(resolver)) {
+                throw new EditorAmbientTransactionRejection("WarpMirrorService.apply");
+            }
+            coordinator.mutate(authoring, contribution(capture, pairing.positions(), compensations, mutation));
+            return WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
         }
         final AuthoringTransactionResult<MutationState> transaction =
                 coordinator.execute(authoring, AuthoringTransactionOptions.of(LABEL), () -> {
