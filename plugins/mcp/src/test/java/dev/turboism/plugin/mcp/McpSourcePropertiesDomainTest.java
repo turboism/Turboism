@@ -244,6 +244,124 @@ final class McpSourcePropertiesDomainTest {
     }
 
     @Test
+    void readsAndWritesPart53ExtendedCompositingAndMetadataInOneTransaction() {
+        var f = new Fixture();
+        var write = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "part",
+                        "objectId",
+                        "part1",
+                        "properties",
+                        Map.of(
+                                "alphaComposition",
+                                "ATOP",
+                                "multiplyColor",
+                                Map.of("red", 0.8, "green", 0.7, "blue", 0.6, "alpha", 1.0),
+                                "screenColor",
+                                Map.of("red", 0.1, "green", 0.2, "blue", 0.3, "alpha", 1.0),
+                                "maskIds",
+                                List.of("mesh"),
+                                "defaultOrder",
+                                42,
+                                "shortName",
+                                "P1",
+                                "editColor",
+                                Map.of("red", 0.5, "green", 0.25, "blue", 0.75, "alpha", 1.0),
+                                "sketch",
+                                true)))));
+        assertEquals(true, write.get("ok"), write.toString());
+        assertEquals(1, write.get("appliedCount"));
+        assertEquals(1, f.transactions);
+
+        var props = (Map<?, ?>) f.read("part", "part1").get("properties");
+        assertEquals("ATOP", props.get("alphaComposition"));
+        assertEquals(List.of("mesh"), props.get("maskIds"));
+        assertEquals(42, props.get("defaultOrder"));
+        assertEquals("P1", props.get("shortName"));
+        assertEquals(true, props.get("sketch"));
+        assertEquals(0.8, ((Number) ((Map<?, ?>) props.get("multiplyColor")).get("red")).doubleValue(), 1e-5);
+        assertEquals(0.2, ((Number) ((Map<?, ?>) props.get("screenColor")).get("green")).doubleValue(), 1e-5);
+        assertEquals(0.5, ((Number) ((Map<?, ?>) props.get("editColor")).get("red")).doubleValue(), 1e-5);
+
+        var unknownMask = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "part",
+                        "objectId",
+                        "part1",
+                        "properties",
+                        Map.of("maskIds", List.of("missing_mesh"))))));
+        assertEquals(false, unknownMask.get("ok"));
+        assertEquals("NOT_FOUND", unknownMask.get("error"));
+        assertEquals(1, f.transactions, "preflight failure must not open a transaction");
+
+        f.part53Supported = false;
+        var pre53Read = (Map<?, ?>) f.read("part", "part1").get("properties");
+        assertFalse(pre53Read.containsKey("alphaComposition"));
+        assertFalse(pre53Read.containsKey("maskIds"));
+        assertFalse(pre53Read.containsKey("multiplyColor"));
+        assertFalse(pre53Read.containsKey("screenColor"));
+
+        var pre53Alpha = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "part",
+                        "objectId",
+                        "part1",
+                        "properties",
+                        Map.of("sketch", false, "alphaComposition", "OUT")))));
+        assertEquals(false, pre53Alpha.get("ok"));
+        assertEquals("ROLLED_BACK", pre53Alpha.get("transactionOutcome"));
+        assertTrue(f.entities.get("part1").sketch, "sketch must roll back when 5.3 setter fails");
+    }
+
+    @Test
+    void writesArtMeshAlphaCompositionAndRejectsUnknownOrPre53() {
+        var f = new Fixture();
+        var write = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "art_mesh",
+                        "objectId",
+                        "mesh",
+                        "properties",
+                        Map.of("alphaComposition", "CONJOINT")))));
+        assertEquals(true, write.get("ok"), write.toString());
+        assertEquals(AlphaComposition.CONJOINT, f.entities.get("mesh").alphaComposition);
+
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> f.write(Map.of(
+                        "targets",
+                        List.of(Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "mesh",
+                                "properties",
+                                Map.of("alphaComposition", "UNKNOWN"))))));
+
+        f.part53Supported = false;
+        var pre53 = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "art_mesh",
+                        "objectId",
+                        "mesh",
+                        "properties",
+                        Map.of("visible", false, "alphaComposition", "OVER")))));
+        assertEquals(false, pre53.get("ok"));
+        assertEquals("ROLLED_BACK", pre53.get("transactionOutcome"));
+        assertTrue(f.entities.get("mesh").visible);
+    }
+
+    @Test
     void rejectsOutOfRangeOpacityDrawOrderAndCrossTypePropertiesWithRollback() {
         var f = new Fixture();
         assertThrows(
@@ -398,6 +516,12 @@ final class McpSourcePropertiesDomainTest {
         ColorComposition colorComposition = ColorComposition.NORMAL;
         Color multiplyColor = new Color(1.0F, 1.0F, 1.0F, 1.0F);
         Color screenColor = new Color(0.0F, 0.0F, 0.0F, 1.0F);
+        AlphaComposition alphaComposition = AlphaComposition.OVER;
+        List<ArtMeshId> maskIds = List.of();
+        int defaultOrder = 0;
+        Optional<String> shortName = Optional.empty();
+        Optional<Color> editColor = Optional.empty();
+        boolean sketch = false;
         NativeLabelColor labelColor = new NativeLabelColor.Default();
         Optional<UiColor> textColor = Optional.empty();
         int closedTextRegistrations = 0;
@@ -421,6 +545,12 @@ final class McpSourcePropertiesDomainTest {
             e.colorComposition = colorComposition;
             e.multiplyColor = multiplyColor;
             e.screenColor = screenColor;
+            e.alphaComposition = alphaComposition;
+            e.maskIds = maskIds;
+            e.defaultOrder = defaultOrder;
+            e.shortName = shortName;
+            e.editColor = editColor;
+            e.sketch = sketch;
             e.labelColor = labelColor;
             e.textColor = textColor;
             e.closedTextRegistrations = closedTextRegistrations;
@@ -437,9 +567,10 @@ final class McpSourcePropertiesDomainTest {
 
         final CubismModel model = proxy(CubismModel.class, (name, a) -> switch (name) {
             case "drawables" ->
-                proxy(Drawables.class, (m, v) -> {
-                    if (!m.equals("find")) throw new AssertionError(m);
-                    return handle(((ArtMeshId) v[0]).value(), Drawable.class);
+                proxy(Drawables.class, (m, v) -> switch (m) {
+                    case "find" -> handle(((ArtMeshId) v[0]).value(), Drawable.class);
+                    case "all" -> List.of(handle("mesh", Drawable.class));
+                    default -> throw new AssertionError(m);
                 });
             case "deformers" ->
                 proxy(Deformers.class, (m, v) -> {
@@ -653,6 +784,7 @@ final class McpSourcePropertiesDomainTest {
             return proxy(type, (name, a) -> {
                 var e = entities.get(id);
                 return switch (name) {
+                    case "id" -> type == Drawable.class ? new ArtMeshId(id) : new PartId(id);
                     case "parentPartId", "parentDeformerId" -> Optional.empty();
                     case "form" -> e.form;
                     case "baseAngle" -> e.base;
@@ -682,11 +814,31 @@ final class McpSourcePropertiesDomainTest {
                         if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
                         yield e.enableDrawOrderGroup;
                     }
+                    case "alphaComposition" -> {
+                        if (!part53Supported) yield AlphaComposition.UNKNOWN;
+                        yield e.alphaComposition;
+                    }
+                    case "maskIds" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield e.maskIds;
+                    }
+                    case "defaultOrder" -> e.defaultOrder;
+                    case "shortName" -> e.shortName;
+                    case "editColor" -> e.editColor;
+                    case "sketch" -> e.sketch;
                     case "getOpacity" -> e.opacity;
                     case "drawOrder" -> e.drawOrder;
                     case "blendMode" -> e.blendMode;
-                    case "multiplyColor" -> e.multiplyColor;
-                    case "screenColor" -> e.screenColor;
+                    case "multiplyColor" -> {
+                        if (type == Part.class && !part53Supported)
+                            throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield e.multiplyColor;
+                    }
+                    case "screenColor" -> {
+                        if (type == Part.class && !part53Supported)
+                            throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield e.screenColor;
+                    }
                     case "setName" -> {
                         e.name = (String) a[0];
                         yield null;
@@ -732,6 +884,38 @@ final class McpSourcePropertiesDomainTest {
                         e.enableDrawOrderGroup = (Boolean) a[0];
                         yield null;
                     }
+                    case "setAlphaComposition" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        e.alphaComposition = (AlphaComposition) a[0];
+                        yield null;
+                    }
+                    case "setMaskIds" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        @SuppressWarnings("unchecked")
+                        final List<ArtMeshId> masks = (List<ArtMeshId>) a[0];
+                        e.maskIds = List.copyOf(masks);
+                        yield null;
+                    }
+                    case "setDefaultOrder" -> {
+                        e.defaultOrder = (Integer) a[0];
+                        yield null;
+                    }
+                    case "setShortName" -> {
+                        @SuppressWarnings("unchecked")
+                        final Optional<String> sn = (Optional<String>) a[0];
+                        e.shortName = sn;
+                        yield null;
+                    }
+                    case "setEditColor" -> {
+                        @SuppressWarnings("unchecked")
+                        final Optional<Color> ec = (Optional<Color>) a[0];
+                        e.editColor = ec;
+                        yield null;
+                    }
+                    case "setSketch" -> {
+                        e.sketch = (Boolean) a[0];
+                        yield null;
+                    }
                     case "setOpacity" -> {
                         e.opacity = (Float) a[0];
                         yield null;
@@ -745,10 +929,14 @@ final class McpSourcePropertiesDomainTest {
                         yield null;
                     }
                     case "setMultiplyColor" -> {
+                        if (type == Part.class && !part53Supported)
+                            throw new UnsupportedOperationException("Cubism 5.3+ required");
                         e.multiplyColor = (Color) a[0];
                         yield null;
                     }
                     case "setScreenColor" -> {
+                        if (type == Part.class && !part53Supported)
+                            throw new UnsupportedOperationException("Cubism 5.3+ required");
                         e.screenColor = (Color) a[0];
                         yield null;
                     }
