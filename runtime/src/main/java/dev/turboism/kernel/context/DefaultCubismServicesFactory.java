@@ -247,6 +247,10 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider templateProvider
                         ? templateProvider.modelTemplateService()
                         : dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
+        final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
+                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider deformPathProvider
+                        ? deformPathProvider.deformPathService()
+                        : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
         final CubismModelAccess pluginModelAccess = PluginScopedCubismModelAccess.bind(
                 modelAccess,
                 dependencies.disposableScope(),
@@ -297,7 +301,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 editSessions,
                 warpMirror,
                 skinningService,
-                modelTemplateService);
+                modelTemplateService,
+                deformPathService);
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,
                 dependencies.m12ReadSnapshotSource(),

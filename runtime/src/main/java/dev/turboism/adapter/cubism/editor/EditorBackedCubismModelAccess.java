@@ -83,6 +83,7 @@ public final class EditorBackedCubismModelAccess
                 RuntimeWarpMirrorProvider,
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
+                RuntimeDeformPathProvider,
                 dev.turboism.adapter.cubism.BorrowedModelRelease {
 
     private final VerifiedMemberResolver resolver;
@@ -123,6 +124,7 @@ public final class EditorBackedCubismModelAccess
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
     private final NativeSkinningBridge skinningBridge;
     private final NativeModelTemplateBridge modelTemplateBridge;
+    private final NativeDeformPathBridge deformPathBridge;
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
 
     private final EditorDocumentReadAccess documentReadAccess;
@@ -213,6 +215,8 @@ public final class EditorBackedCubismModelAccess
                 new NativeSkinningBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
         this.modelTemplateBridge = new NativeModelTemplateBridge(
                 resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
+        this.deformPathBridge =
+                new NativeDeformPathBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
     }
 
     @Override
@@ -301,6 +305,11 @@ public final class EditorBackedCubismModelAccess
     @Override
     public dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService() {
         return modelTemplateBridge;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService() {
+        return deformPathBridge;
     }
 
     /**
