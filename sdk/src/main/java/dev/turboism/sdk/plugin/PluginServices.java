@@ -234,6 +234,8 @@ public final class PluginServices {
                     PALETTE_TOOLBAR,
                     PALETTE_FILTER,
                     SCENE_TABLE,
+                    HOST_TABLE_SURFACES,
+                    HOST_PANEL_SURFACES,
                     UI_HOST,
                     HOST_VIEW_PANEL,
                     HOST_DIALOGS,

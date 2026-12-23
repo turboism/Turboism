@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -156,20 +157,49 @@ final class EditorObjectHierarchyEditAccess {
             final String requestedName,
             final Object drawableASource,
             final Object drawableBSource) {
+        return createGlueSource(
+                identity, modelSource, model, requestedName, drawableASource, drawableBSource, List.of());
+    }
+
+    CreatedSource createGlueSource(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String requestedName,
+            final Object drawableASource,
+            final Object drawableBSource,
+            final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings) {
         if (!EditorHostThread.isCurrent()) {
             return EditorHostThread.dispatch(
                     "Cubism hierarchy edit",
                     () -> createGlueSource(
-                            identity, modelSource, model, requestedName, drawableASource, drawableBSource));
+                            identity,
+                            modelSource,
+                            model,
+                            requestedName,
+                            drawableASource,
+                            drawableBSource,
+                            vertexBindings));
         }
         final String name = requireName(requestedName);
         Objects.requireNonNull(drawableASource, "drawableA");
         Objects.requireNonNull(drawableBSource, "drawableB");
+        final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings =
+                List.copyOf(Objects.requireNonNull(vertexBindings, "vertexBindings"));
         if (drawableASource == drawableBSource) {
             throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
         }
         requireGlueCreateAuthorized();
         currentGuard.requireCurrent(identity, model);
+        final EditorGlueVertexBindingCodec codec =
+                bindings.isEmpty() ? null : new EditorGlueVertexBindingCodec(resolver);
+        final EditorGlueVertexBindingCodec.Encoded encoded;
+        if (codec != null) {
+            codec.requireWriteAuthorized();
+            encoded = codec.encode(drawableASource, drawableBSource, bindings);
+        } else {
+            encoded = null;
+        }
         final Object created = resolver.construct(
                 "cubism.editor-model.glue-source.create", modelSource, drawableASource, drawableBSource);
         if (!resolver.isInstance("cubism.editor-model.glue-source.class", created)) {
@@ -179,6 +209,9 @@ final class EditorObjectHierarchyEditAccess {
         setObjectId(created, "Glue", id);
         resolver.invoke("cubism.editor-model.glue-source.set-local-name", created, name);
         initializeGlue(created, modelSource);
+        if (codec != null && encoded != null) {
+            codec.writeRaw(created, encoded);
+        }
         writeCreatedSourceThroughCoordinator(
                 modelSource,
                 created,
@@ -1247,6 +1280,7 @@ final class EditorObjectHierarchyEditAccess {
             final String action,
             final Runnable mutation) {
         EditorHostThread.requireHostThread("Cubism hierarchy edit");
+        HostReadEpoch.noteHostWrite();
         final List<Object> sources = List.copyOf(objectSources);
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
                 .subject("hierarchy:" + Integer.toHexString(System.identityHashCode(sources.get(0))) + ":" + action)

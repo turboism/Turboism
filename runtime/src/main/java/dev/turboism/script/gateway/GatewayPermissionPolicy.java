@@ -76,6 +76,8 @@ import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.resource.UiResourceService;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
@@ -363,6 +365,8 @@ final class GatewayPermissionPolicy {
             return PermissionIds.TURBOISM_UI_TOOLBAR_CONTRIBUTE;
         }
         if (api == PhysicsEditorService.class
+                || api == HostTableSurfaceService.class
+                || api == HostPanelSurfaceService.class
                 || api == WarpAltMirrorParticipation.class
                 || api.getName().startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
             return PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
@@ -973,7 +977,9 @@ final class GatewayPermissionPolicy {
         if (UNPRIVILEGED_DIRECTORY_SERVICES.contains(serviceType)) {
             return true;
         }
-        if (serviceType == PhysicsEditorService.class) {
+        if (serviceType == PhysicsEditorService.class
+                || serviceType == HostTableSurfaceService.class
+                || serviceType == HostPanelSurfaceService.class) {
             return granted.contains(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
         if (serviceType == ViewContextMenuRegistry.class) {

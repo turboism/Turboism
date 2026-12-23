@@ -890,7 +890,18 @@ class WorkflowContractTest(unittest.TestCase):
     def test_publisher_runs_inside_the_existing_production_job_before_promotion(self):
         workflow = self.text("release-github-only.yml")
         document = __import__("yaml").safe_load(workflow)
-        self.assertEqual(sorted(document["jobs"]), ["publish"])
+        self.assertEqual(sorted(document["jobs"]), ["publish", "publish-pypi"])
+        pypi_job = document["jobs"]["publish-pypi"]
+        self.assertEqual(pypi_job["environment"], "pypi")
+        self.assertEqual(
+            pypi_job["permissions"],
+            {
+                "contents": "read",
+                "actions": "read",
+                "id-token": "write",
+            },
+        )
+        self.assertIn("vars.PYPI_PUBLISH_ENABLED == 'true'", pypi_job["if"])
         job = document["jobs"]["publish"]
         self.assertEqual(job["environment"], "production-release")
         self.assertEqual(

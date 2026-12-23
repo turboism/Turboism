@@ -249,7 +249,7 @@ TASK_PLUGIN_ALIASES = {
     "modeling-guide": "modeling-guide",
     "paste-in-place": "paste-in-place",
     "mirror-relation": "mirror-relation",
-    "physics-editor": "physics-editor",
+    "physics-editor": "physics-editor-group-batch",
     "parameter-sync": "parameter-sync",
     "command-palette": "command-palette",
     "cubism-tab-filter": "cubism-tab-filter",

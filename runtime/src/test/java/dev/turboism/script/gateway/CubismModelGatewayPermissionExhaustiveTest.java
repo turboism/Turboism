@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
@@ -82,6 +83,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationScene.class.getName() + "#addTrack",
             AnimationTrack.class.getName() + "#addChildGroup",
             AnimationTrack.class.getName() + "#addChildTrack",
+            CubismModel.class.getName() + "#bakeMotionSync",
+            CubismModel.class.getName() + "#replaceEffectParameterGroups",
+            CubismModel.class.getName() + "#replaceMotionSyncSettings",
             Deformers.class.getName() + "#createRotation",
             Deformers.class.getName() + "#createWarp",
             Drawable.class.getName() + "#autoGenerateMesh",
@@ -368,6 +372,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         if (iface == ModelObjectCreateRequest.class) {
             return new ModelObjectCreateRequest.Part("test", Optional.empty());
         }
+        if (iface == MotionSyncSettings.MappingDetail.class) {
+            return new MotionSyncSettings.InfluencyDetail("A", 1.0f, 1.0f, false);
+        }
         return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null);
     }
 
@@ -379,6 +386,11 @@ final class CubismModelGatewayPermissionExhaustiveTest {
 
         @Override
         public <T> T fromWire(final Object wireValue, final Class<T> targetType) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Object fromWire(final Object wireValue, final SdkTypeDescriptor targetType) {
             throw new UnsupportedOperationException();
         }
 

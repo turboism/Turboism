@@ -39,11 +39,24 @@ public final class EditorMocExportAccess {
     private static final String MODEL_JSON_SET_PHYSICS = "cubism.editor-model.official-export.model-json-set-physics";
     private static final String MODEL_JSON_SET_DISPLAY_INFO =
             "cubism.editor-model.official-export.model-json-set-display-info";
+    private static final String MODEL_JSON_SET_EFFECT_GROUPS =
+            "cubism.editor-model.official-export.model-json-set-effect-groups";
+    private static final String MODEL_JSON_SET_MOTION_SYNC =
+            "cubism.editor-model.official-export.model-json-set-motion-sync";
     private static final String MODEL_JSON_FORMAT = "cubism.editor-model.official-export.model-json-format";
+    private static final String MODEL_INFO = "cubism.editor-model.model-source.model-info";
+    private static final String EFFECT_PARAMETER_GROUPS = "cubism.editor-model.model-info.effect-parameter-groups";
     private static final String PHYSICS_SETTINGS_SET = "cubism.editor-model.official-export.physics-settings-set";
     private static final String PHYSICS_VERIFIED_SET = "cubism.editor-model.official-export.physics-verified-set";
     private static final String PHYSICS_JSON_CREATE = "cubism.editor-model.official-export.physics-json-create";
     private static final String PHYSICS_JSON_FORMAT = "cubism.editor-model.official-export.physics-json-format";
+    private static final String MOTION_SYNC_SETTINGS_SET =
+            "cubism.editor-model.model-source.motion-sync-setting-source-set";
+    private static final String MOTION_SYNC_VERIFIED_SOURCES =
+            "cubism.editor-model.motion-sync-set.verified-sources-for-sdk";
+    private static final String MOTION_SYNC_JSON_INSTANCE =
+            "cubism.editor-model.official-export.motion-sync-json-instance";
+    private static final String MOTION_SYNC_JSON_FORMAT = "cubism.editor-model.official-export.motion-sync-json-format";
     private static final boolean INCLUDE_ART_MESH_INFO = true;
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
     private static final boolean PRETTY_PRINT_MODEL_JSON = true;
@@ -115,6 +128,11 @@ public final class EditorMocExportAccess {
         if (settings.includePhysicsJson() && !hasAllAliases(EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Official .physics3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.includeMotionSyncJson()
+                && !hasAllAliases(EditorMocExportSelectorContract.MOTION_SYNC_JSON_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official .motionsync3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
         return EditorHostThread.dispatch(
                 "Cubism official MOC export", () -> exportOnEdt(identity, source, model, settings, formatAlias));
@@ -196,12 +214,37 @@ public final class EditorMocExportAccess {
         return Optional.of(json);
     }
 
+    private Optional<String> motionSyncJson(final Object source, final CubismMocExportSettings settings) {
+        if (!settings.includeMotionSyncJson()) {
+            return Optional.empty();
+        }
+        final Object settingSet = resolver.invoke(MOTION_SYNC_SETTINGS_SET, source);
+        if (settingSet == null) {
+            return Optional.empty();
+        }
+        final Object rawVerified = resolver.invoke(MOTION_SYNC_VERIFIED_SOURCES, settingSet);
+        if (!(rawVerified instanceof List<?> verified) || verified.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object formatter = resolver.readStaticField(MOTION_SYNC_JSON_INSTANCE);
+        final Object value = resolver.invoke(MOTION_SYNC_JSON_FORMAT, formatter, verified);
+        if (!(value instanceof String json) || json.isBlank()) {
+            return Optional.empty();
+        }
+        if (json.length() > CubismMocExport.MAX_MOTION_SYNC_JSON_CHARS) {
+            throw new IllegalStateException("Official exporter returned oversized MotionSync JSON.");
+        }
+        return Optional.of(json);
+    }
+
     private Optional<String> modelJson(
             final String identity,
+            final Object source,
             final int textureCount,
             final CubismMocExportSettings settings,
             final Optional<String> displayInfoJson,
-            final Optional<String> physicsJson) {
+            final Optional<String> physicsJson,
+            final Optional<String> motionSyncJson) {
         if (!settings.includeModelJson()) {
             return Optional.empty();
         }
@@ -222,6 +265,20 @@ public final class EditorMocExportAccess {
         }
         if (displayInfoJson.isPresent()) {
             resolver.invoke(MODEL_JSON_SET_DISPLAY_INFO, builder, baseName + ".cdi3.json");
+        }
+        if (motionSyncJson.isPresent() && resolver.hasAlias(MODEL_JSON_SET_MOTION_SYNC)) {
+            resolver.invoke(MODEL_JSON_SET_MOTION_SYNC, builder, baseName + ".motionsync3.json");
+        }
+        if (resolver.hasAlias(MODEL_JSON_SET_EFFECT_GROUPS)
+                && resolver.hasAlias(MODEL_INFO)
+                && resolver.hasAlias(EFFECT_PARAMETER_GROUPS)) {
+            final Object modelInfo = resolver.invoke(MODEL_INFO, source);
+            if (modelInfo != null) {
+                final Object effectGroups = resolver.invoke(EFFECT_PARAMETER_GROUPS, modelInfo);
+                if (effectGroups != null) {
+                    resolver.invoke(MODEL_JSON_SET_EFFECT_GROUPS, builder, effectGroups);
+                }
+            }
         }
         final Object value = resolver.invoke(MODEL_JSON_FORMAT, builder, PRETTY_PRINT_MODEL_JSON);
         if (!(value instanceof String json) || json.isBlank()) {
@@ -374,8 +431,10 @@ public final class EditorMocExportAccess {
         }
         final Optional<String> displayInfoJson = displayInfo(result, settings);
         final Optional<String> physicsJson = physicsJson(source, settings);
-        final Optional<String> modelJson = modelJson(identity, textures.size(), settings, displayInfoJson, physicsJson);
-        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson);
+        final Optional<String> motionSyncJson = motionSyncJson(source, settings);
+        final Optional<String> modelJson =
+                modelJson(identity, source, textures.size(), settings, displayInfoJson, physicsJson, motionSyncJson);
+        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson, motionSyncJson);
     }
 
     private static int dimension(final Object value) {

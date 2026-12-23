@@ -162,6 +162,10 @@ final class EditorObjectReadAccess {
         this.artPathViews = new EditorArtPathReadViews(resolver, currentGuard, core, inspector, hierarchyEditAccess);
     }
 
+    EditorObjectReadCore.ReadSnapshotScope openReadSnapshotScope() {
+        return core.openReadSnapshotScope();
+    }
+
     Drawables drawables(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
         return new EditorDrawables(identity, source, model);

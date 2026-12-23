@@ -13,12 +13,12 @@ import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
-import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
@@ -1049,9 +1049,17 @@ final class McpParameterDomain {
     }
 
     private static List<ParameterBinding> targetBindings(final CubismModel model, final ParameterBindingTarget target) {
-        final List<ParameterBinding> bindings = target.type() == ParameterBindingTargetType.ART_MESH
-                ? model.drawables().find(new ArtMeshId(target.id())).getParameterBindings()
-                : model.deformers().find(new DeformerId(target.id())).getParameterBindings();
+        final List<ParameterBinding> bindings =
+                switch (target.type()) {
+                    case ART_MESH ->
+                        model.drawables().find(new ArtMeshId(target.id())).getParameterBindings();
+                    case WARP_DEFORMER, ROTATION_DEFORMER ->
+                        model.deformers().find(new DeformerId(target.id())).getParameterBindings();
+                    case GLUE ->
+                        model.parameters().all().stream()
+                                .flatMap(parameter -> parameter.getParameterBindings().stream())
+                                .toList();
+                };
         return bindings.stream()
                 .filter(binding -> binding.target().equals(target))
                 .toList();
@@ -1195,7 +1203,9 @@ final class McpParameterDomain {
             case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
-            default -> throw new InputException("target.type must be art_mesh, warp_deformer, or rotation_deformer");
+            case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
+            default ->
+                throw new InputException("target.type must be art_mesh, warp_deformer, rotation_deformer, or glue");
         };
     }
 
@@ -1668,7 +1678,7 @@ final class McpParameterDomain {
     private static Map<String, Object> targetSchema() {
         return object(
                 properties(
-                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer"))),
+                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer", "glue"))),
                         entry(ID, stringSchema())),
                 List.of(TYPE, ID));
     }
