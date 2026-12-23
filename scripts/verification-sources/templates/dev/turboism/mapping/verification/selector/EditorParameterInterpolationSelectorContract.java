@@ -5,18 +5,29 @@ import java.util.Set;
 
 /** Additive parameter interpolation authoring contract across ArtMesh, WarpDeformer, and RotationDeformer. */
 public final class EditorParameterInterpolationSelectorContract {
+    public static final String READ_CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.read";
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.write";
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
 
     /**
      * Reviewed generations whose Editor-model verification record admits
-     * {@link #CAPABILITY_ID}.
+     * {@link #CAPABILITY_ID} and {@link #READ_CAPABILITY_ID}.
      *
      * <p>Every alias below verifies structurally on all reviewed artifacts
-     * with the same owners, members and descriptors; the capability is admitted
+     * with the same owners, members and descriptors; the capabilities are admitted
      * on all reviewed 5.0.x, 5.1.x, 5.2.x, and 5.3.x generations.</p>
      */
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.0.00");
+    public static final Set<String> READ_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.parameter-controllable.keyform-grid",
+        "cubism.editor-model.keyform-grid.find-binding",
+        "cubism.editor-model.keyform-binding.extended-type",
+        "cubism.editor-model.keyform-binding.insert-count",
+        "cubism.editor-model.keyform-binding.extended-scale",
+        "cubism.editor-model.extended-type.linear",
+        "cubism.editor-model.extended-type.ellipse",
+        "cubism.editor-model.extended-type.sns-curve"
+    );
     public static final Set<String> REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.keyform-binding.extended-type",
         "cubism.editor-model.keyform-binding.set-extended-type",

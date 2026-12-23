@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -286,6 +287,59 @@ final class McpRegisteredTool {
         if (transactionEligible && affinity == McpExecutionAffinity.COMPLETION_STAGE) {
             throw new IllegalArgumentException(
                     "Completion-stage MCP tool cannot run inside a synchronous authoring transaction: " + name);
+        }
+        if (versionSupport.scoped()) {
+            final String capabilityId = versionSupport.providerCapabilityId();
+            if (effect == McpOperationEffect.READ && capabilityId.endsWith(".write")) {
+                throw new IllegalArgumentException("READ MCP tool cannot declare a .write provider capability: "
+                        + name
+                        + " ("
+                        + capabilityId
+                        + ")");
+            }
+            if (effect == McpOperationEffect.UNDOABLE_WRITE && capabilityId.endsWith(".read")) {
+                throw new IllegalArgumentException(
+                        "UNDOABLE_WRITE MCP tool cannot declare a .read provider capability: "
+                                + name
+                                + " ("
+                                + capabilityId
+                                + ")");
+            }
+            final List<McpVersionSupport.OperationSupport> operations = versionSupport.operations();
+            if (!operations.isEmpty()) {
+                if (transactionEligible) {
+                    boolean anyEligible = false;
+                    for (McpVersionSupport.OperationSupport operation : operations) {
+                        if (operation.availability() == McpVersionSupport.Availability.AVAILABLE) {
+                            if (!operation.transactionEligible()) {
+                                throw new IllegalArgumentException(
+                                        "Transaction-eligible MCP tool declares non-eligible operation: "
+                                                + name
+                                                + " ("
+                                                + operation.operation()
+                                                + ")");
+                            }
+                            anyEligible = true;
+                        }
+                    }
+                    if (!anyEligible) {
+                        throw new IllegalArgumentException(
+                                "Transaction-eligible MCP tool has no transaction-eligible available operation: "
+                                        + name);
+                    }
+                } else {
+                    for (McpVersionSupport.OperationSupport operation : operations) {
+                        if (operation.transactionEligible()) {
+                            throw new IllegalArgumentException(
+                                    "Non-transaction-eligible MCP tool declares transaction-eligible operation: "
+                                            + name
+                                            + " ("
+                                            + operation.operation()
+                                            + ")");
+                        }
+                    }
+                }
+            }
         }
     }
 

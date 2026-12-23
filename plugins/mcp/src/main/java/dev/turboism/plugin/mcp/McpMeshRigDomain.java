@@ -36,7 +36,7 @@ final class McpMeshRigDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "landmark_mesh_plan",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Read-only landmark displacement field planning on a complete one to three axis stored ArtMesh grid; no anatomical or visual acceptance."))),

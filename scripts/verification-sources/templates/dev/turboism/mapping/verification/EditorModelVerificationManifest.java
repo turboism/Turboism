@@ -358,6 +358,7 @@ public final class EditorModelVerificationManifest {
         EditorModelTargetVersionReadSelectorContract.CAPABILITY_ID,
         EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
+        EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
         EditorAnimationReadSelectorContract.CAPABILITY_ID,
@@ -1180,6 +1181,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-mesh.inspector-write",
             "cubism.editor-model.art-mesh.morph-authoring",
             "cubism.editor-model.art-mesh.parameter-bindings.write",
+            "cubism.editor-model.art-mesh.parameter-interpolation.read",
             "cubism.editor-model.art-mesh.parameter-interpolation.write",
             "cubism.editor-model.art-mesh.write",
             "cubism.editor-model.clip-mask.write",
@@ -1253,6 +1255,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.part-structure.write",
             "cubism.editor-model.part-tree.read",
             "cubism.editor-model.physics.read",
+            "cubism.editor-model.physics.write",
             "cubism.editor-model.psd.raw-image.export",
             "cubism.editor-model.psd.raw-image.replace",
             "cubism.editor-model.psd.snapshot.read",
@@ -2893,6 +2896,7 @@ public final class EditorModelVerificationManifest {
             EditorPartOpacityReadSelectorContract.CAPABILITY_ID,
             EditorRawImagePsdSelectorContract.CAPABILITY_ID,
             EditorRawImagePsdReplaceSelectorContract.CAPABILITY_ID,
+            dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID,
             dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
             EditorArtMeshEvaluationReadSelectorContract.CAPABILITY_ID,
             EditorArtMeshMorphSelectorContract.CAPABILITY_ID,
@@ -3283,6 +3287,7 @@ public final class EditorModelVerificationManifest {
      */
     public static Set<String> cubism52Capabilities() {
         final java.util.HashSet<String> values = new java.util.HashSet<>(CAPABILITY_IDS);
+        values.add(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID);
         values.add(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
         values.add(EditorArtMeshEvaluationReadSelectorContract.CAPABILITY_ID);
         values.add(EditorArtMeshMorphSelectorContract.CAPABILITY_ID);

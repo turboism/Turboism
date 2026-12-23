@@ -18,6 +18,7 @@
       "cubism.editor-model.art-mesh.inspector-write",
       "cubism.editor-model.art-mesh.morph-authoring",
       "cubism.editor-model.art-mesh.parameter-bindings.write",
+      "cubism.editor-model.art-mesh.parameter-interpolation.read",
       "cubism.editor-model.art-mesh.parameter-interpolation.write",
       "cubism.editor-model.art-mesh.write",
       "cubism.editor-model.clip-mask.write",
@@ -93,6 +94,7 @@
       "cubism.editor-model.part-structure.write",
       "cubism.editor-model.part-tree.read",
       "cubism.editor-model.physics.read",
+      "cubism.editor-model.physics.write",
       "cubism.editor-model.psd.raw-image.export",
       "cubism.editor-model.psd.raw-image.replace",
       "cubism.editor-model.psd.snapshot.read",
@@ -365,6 +367,9 @@
       "cubism.editor-model.physics.read": [
         "hook:physics-editor"
       ],
+      "cubism.editor-model.physics.write": [
+        "declaredGeneration"
+      ],
       "cubism.editor-model.psd.snapshot.read": [
         "structure"
       ],
@@ -449,6 +454,9 @@
       "cubism.editor-model.source-triangulation.read": [
         "structure"
       ],
+      "cubism.editor-model.art-mesh.parameter-interpolation.read": [
+        "structure"
+      ],
       "cubism.editor-model.art-mesh.parameter-interpolation.write": [
         "declaredGeneration"
       ],
@@ -492,6 +500,7 @@
         "cubism.editor-model.art-mesh.inspector-write",
         "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.auto-yure.read",
@@ -569,6 +578,7 @@
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.physics.write",
         "cubism.editor-model.psd.raw-image.export",
         "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
@@ -617,6 +627,7 @@
         "cubism.editor-model.art-mesh.inspector-write",
         "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.auto-yure.read",
@@ -694,6 +705,7 @@
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.physics.write",
         "cubism.editor-model.psd.raw-image.export",
         "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
@@ -745,6 +757,7 @@
         "cubism.editor-model.art-mesh.inspector-write",
         "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.auto-yure.read",
@@ -822,6 +835,7 @@
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.physics.write",
         "cubism.editor-model.psd.raw-image.export",
         "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
@@ -945,6 +959,7 @@
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.physics.write",
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
@@ -975,6 +990,7 @@
         "cubism.modeling-tool.selection-brush",
         "cubism.editor-model.art-mesh.evaluated-read",
         "cubism.editor-model.art-mesh.morph-authoring",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.moc-export.read",
         "cubism.editor-model.moc-export.display-info",
@@ -1005,6 +1021,7 @@
         "cubism.editor-model.art-mesh.inspector-write",
         "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.auto-yure.read",
@@ -1084,6 +1101,7 @@
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.physics.write",
         "cubism.editor-model.psd.raw-image.export",
         "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
@@ -1136,6 +1154,7 @@
         "cubism.editor-model.art-mesh.inspector-write",
         "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
+        "cubism.editor-model.art-mesh.parameter-interpolation.read",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.auto-yure.read",
@@ -1215,6 +1234,7 @@
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.physics.write",
         "cubism.editor-model.psd.raw-image.export",
         "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
@@ -1503,6 +1523,9 @@
         "cubism.editor-model.physics.read": [
           "hook:physics-editor"
         ],
+        "cubism.editor-model.physics.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.psd.snapshot.read": [
           "structure"
         ],
@@ -1588,6 +1611,9 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.source-triangulation.read": [
+          "structure"
+        ],
+        "cubism.editor-model.art-mesh.parameter-interpolation.read": [
           "structure"
         ],
         "cubism.editor-model.art-mesh.parameter-interpolation.write": [
@@ -1866,6 +1892,9 @@
         "cubism.editor-model.physics.read": [
           "hook:physics-editor"
         ],
+        "cubism.editor-model.physics.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.psd.snapshot.read": [
           "structure"
         ],
@@ -1954,6 +1983,9 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.source-triangulation.read": [
+          "structure"
+        ],
+        "cubism.editor-model.art-mesh.parameter-interpolation.read": [
           "structure"
         ],
         "cubism.editor-model.art-mesh.parameter-interpolation.write": [
@@ -2238,6 +2270,9 @@
         "cubism.editor-model.physics.read": [
           "hook:physics-editor"
         ],
+        "cubism.editor-model.physics.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.psd.snapshot.read": [
           "structure"
         ],
@@ -2328,6 +2363,9 @@
         ],
         "cubism.editor-model.art-mesh.morph-authoring": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.art-mesh.parameter-interpolation.read": [
+          "structure"
         ],
         "cubism.editor-model.art-mesh.parameter-interpolation.write": [
           "declaredGeneration"
@@ -2620,6 +2658,9 @@
         "cubism.editor-model.physics.read": [
           "hook:physics-editor"
         ],
+        "cubism.editor-model.physics.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.psd.snapshot.read": [
           "structure"
         ],
@@ -2710,6 +2751,9 @@
         ],
         "cubism.editor-model.art-mesh.morph-authoring": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.art-mesh.parameter-interpolation.read": [
+          "structure"
         ],
         "cubism.editor-model.art-mesh.parameter-interpolation.write": [
           "declaredGeneration"
