@@ -29,12 +29,19 @@ final class McpModelObjectApplySchemaTest {
     @Test
     void schemaAcceptsEveryMinimalRuntimeOperation() throws Exception {
         final Map<String, Object> schema = operationSchema();
+        final Map<String, Object> state = Map.of(
+                "documentId", "doc-1",
+                "modelId", "model-1",
+                "historyGeneration", 1,
+                "historyRevision", 0);
         for (Map<String, Object> input : List.<Map<String, Object>>of(
-                Map.of("operation", "create", "kind", "part", "name", "Part"),
-                Map.of("operation", "create", "kind", "art_mesh", "name", "Mesh"),
+                Map.of("operation", "create", "expectedState", state, "kind", "part", "name", "Part"),
+                Map.of("operation", "create", "expectedState", state, "kind", "art_mesh", "name", "Mesh"),
                 Map.of(
                         "operation",
                         "create",
+                        "expectedState",
+                        state,
                         "kind",
                         "art_mesh",
                         "name",
@@ -45,19 +52,31 @@ final class McpModelObjectApplySchemaTest {
                         List.of(point(0, 0), point(1, 0), point(0, 1)),
                         "triangleIndices",
                         List.of(0, 1, 2)),
-                Map.of("operation", "create", "kind", "warp_deformer", "name", "Warp"),
-                Map.of("operation", "create", "kind", "rotation_deformer", "name", "Rotation"),
-                Map.of("operation", "rename", "kind", "part", "id", "Part1", "name", "Renamed"),
+                Map.of("operation", "create", "expectedState", state, "kind", "warp_deformer", "name", "Warp"),
+                Map.of("operation", "create", "expectedState", state, "kind", "rotation_deformer", "name", "Rotation"),
+                Map.of("operation", "rename", "expectedState", state, "kind", "part", "id", "Part1", "name", "Renamed"),
                 Map.of(
                         "operation",
                         "reparent",
+                        "expectedState",
+                        state,
                         "kind",
                         "art_mesh",
                         "id",
                         "Mesh1",
                         "parent",
                         Map.of("kind", "part", "id", "Part1")),
-                Map.of("operation", "delete", "kind", "part", "id", "Part1"))) {
+                Map.of(
+                        "operation",
+                        "delete",
+                        "expectedState",
+                        state,
+                        "kind",
+                        "part",
+                        "id",
+                        "Part1",
+                        "confirmDelete",
+                        true))) {
             assertTrue(accepts(schema, input), () -> "schema rejected " + input);
         }
     }
@@ -65,13 +84,20 @@ final class McpModelObjectApplySchemaTest {
     @Test
     void schemaRejectsRuntimeForbiddenOrIncompleteCombinations() throws Exception {
         final Map<String, Object> schema = operationSchema();
+        final Map<String, Object> state = Map.of(
+                "documentId", "doc-1",
+                "modelId", "model-1",
+                "historyGeneration", 1,
+                "historyRevision", 0);
         for (Map<String, Object> input : List.<Map<String, Object>>of(
-                Map.of("operation", "create", "kind", "part", "name", "Part", "id", "client-id"),
-                Map.of("operation", "create", "kind", "part", "name", "Part", "rows", 2),
-                Map.of("operation", "create", "kind", "art_mesh", "name", "Mesh", "positions", List.of()),
+                Map.of("operation", "create", "expectedState", state, "kind", "part", "name", "Part", "id", "client-id"),
+                Map.of("operation", "create", "expectedState", state, "kind", "part", "name", "Part", "rows", 2),
+                Map.of("operation", "create", "expectedState", state, "kind", "art_mesh", "name", "Mesh", "positions", List.of()),
                 Map.of(
                         "operation",
                         "create",
+                        "expectedState",
+                        state,
                         "kind",
                         "art_mesh",
                         "name",
@@ -82,17 +108,17 @@ final class McpModelObjectApplySchemaTest {
                         List.of(),
                         "triangleIndices",
                         List.of()),
-                Map.of("operation", "create", "kind", "warp_deformer", "name", "Warp", "controlPoints", List.of()),
-                Map.of("operation", "rename", "kind", "part", "name", "Renamed"),
-                Map.of("operation", "reparent", "kind", "part", "id", "Part1"),
-                Map.of("operation", "delete", "kind", "part", "id", "Part1", "name", "forbidden"),
-                Map.of("operation", "unknown"))) {
+                Map.of("operation", "create", "expectedState", state, "kind", "warp_deformer", "name", "Warp", "controlPoints", List.of()),
+                Map.of("operation", "rename", "expectedState", state, "kind", "part", "name", "Renamed"),
+                Map.of("operation", "reparent", "expectedState", state, "kind", "part", "id", "Part1"),
+                Map.of("operation", "delete", "expectedState", state, "kind", "part", "id", "Part1", "name", "forbidden"),
+                Map.of("operation", "unknown", "expectedState", state))) {
             assertFalse(accepts(schema, input), () -> "schema accepted " + input);
         }
     }
 
     private static Map<String, Object> operationSchema() throws Exception {
-        final Method method = McpProductionDomainCatalog.class.getDeclaredMethod("operationSchema");
+        final Method method = McpProductionDomainCatalog.class.getDeclaredMethod("writeInputSchema");
         method.setAccessible(true);
         return object(method.invoke(null));
     }

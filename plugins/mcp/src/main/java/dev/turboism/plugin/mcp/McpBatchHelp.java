@@ -39,31 +39,6 @@ final class McpBatchHelp {
                     EXAMPLE,
                     Map.of("type", "object", "additionalProperties", true)))));
     private static final Map<String, Map<String, Object>> SAMPLES = Map.of(
-            McpParameterDomain.PARAMETERS_APPLY,
-                    Map.of(
-                            OP,
-                            "create",
-                            "id",
-                            "ParamPendant",
-                            "name",
-                            "Pendant",
-                            "minimumValue",
-                            -1,
-                            "defaultValue",
-                            0,
-                            "maximumValue",
-                            1),
-            McpProductionDomainCatalog.APPLY, Map.of(OP, "create", "kind", "part", "name", "Head"),
-            McpParameterDomain.BINDINGS_APPLY,
-                    Map.of(
-                            OP,
-                            "bind",
-                            "parameterId",
-                            "ParamAngleX",
-                            "target",
-                            Map.of("type", "art_mesh", "id", "ArtMesh1"),
-                            "points",
-                            List.of(Map.of("value", 0))),
             McpKeyformWriteDomain.MANAGE,
                     Map.of(
                             "action",

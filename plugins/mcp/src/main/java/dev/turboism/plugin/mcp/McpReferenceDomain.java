@@ -79,6 +79,10 @@ final class McpReferenceDomain {
         this.readers = readers;
     }
 
+    CubismFacade cubism() {
+        return cubism;
+    }
+
     McpToolCatalog tools() {
         var spatialSchema = readers.registration(McpSpatialSummaryDomain.READ)
                 .publicDefinition()

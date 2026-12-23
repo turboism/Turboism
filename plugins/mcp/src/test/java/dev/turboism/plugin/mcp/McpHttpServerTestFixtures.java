@@ -61,6 +61,8 @@ final class McpHttpServerTestFixtures {
         private Optional<ProjectSnapshot> project = Optional.empty();
         private Optional<DocumentSnapshot> document = Optional.empty();
         private Optional<ModelSnapshot> model = Optional.empty();
+        private dev.turboism.sdk.cubism.history.CubismHistory history =
+                dev.turboism.sdk.cubism.history.CubismHistory.unavailable();
 
         void project(final ProjectSnapshot value) {
             project = Optional.of(value);
@@ -72,6 +74,10 @@ final class McpHttpServerTestFixtures {
 
         void model(final ModelSnapshot value) {
             model = Optional.of(value);
+        }
+
+        void history(final dev.turboism.sdk.cubism.history.CubismHistory value) {
+            history = value;
         }
 
         @Override
@@ -92,6 +98,11 @@ final class McpHttpServerTestFixtures {
         @Override
         public Optional<ModelSnapshot> activeModel() {
             return model;
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.history.CubismHistory history() {
+            return history;
         }
 
         @Override

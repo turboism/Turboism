@@ -90,6 +90,7 @@ final class McpTextureDomainTest {
                         "add_model_image_group",
                         "remove_model_image",
                         "add_texture_atlas",
+                        "append_texture_atlas_pages",
                         "remove_texture_atlas",
                         "remove_raw_image"),
                 writes.operations().stream()
@@ -111,6 +112,98 @@ final class McpTextureDomainTest {
         assertEquals(name, output.get("groupName"));
         assertEquals(1, harness.addModelImageGroupCalls());
         assertTrue(harness.groups.get().stream().anyMatch(group -> name.equals(group.groupName())));
+    }
+
+    @Test
+    void readReportsAppendTextureAtlasPagesCapabilityAndAppendWriteEnforcesCapabilityAndBounds() {
+        final TextureHarness harness = TextureHarness.create();
+        final McpToolCatalog tools = new McpTextureDomain(harness.facade()).tools(harness.execution());
+        final List<Map<String, Object>> placement = List.of(Map.of(
+                "modelImageId", "model-image-1",
+                "pageIndex", 0,
+                "x", 0,
+                "y", 0,
+                "width", 256,
+                "height", 256));
+
+        // Default stub does not support appendTextureAtlasPages.
+        final Map<String, Object> readUnsupported = object(tools.call(
+                        McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
+                .get("structuredContent"));
+        assertEquals(Boolean.FALSE, object(readUnsupported.get("capabilities")).get("appendTextureAtlasPages"));
+
+        final Map<String, Object> rejectedUnsupported = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation", "append_texture_atlas_pages",
+                        "expectedState", harness.state(),
+                        "pageWidth", 2048,
+                        "pageHeight", 2048,
+                        "pageCount", 2,
+                        "pageNames", List.of("ExtraAtlas-0", "ExtraAtlas-1"),
+                        "placements", placement));
+        assertEquals("NOT_APPLIED", rejectedUnsupported.get("outcome"));
+        assertEquals("CAPABILITY_UNAVAILABLE", codeOf(rejectedUnsupported));
+
+        // Enable capability and verify happy path.
+        final ModelStub stub = (ModelStub) harness.activeModel.get();
+        stub.supportsAppendPages = true;
+        final Map<String, Object> readSupported = object(tools.call(
+                        McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
+                .get("structuredContent"));
+        assertEquals(Boolean.TRUE, object(readSupported.get("capabilities")).get("appendTextureAtlasPages"));
+
+        final Map<String, Object> appended = invokeWrite(
+                harness,
+                Map.of(
+                        "operation", "append_texture_atlas_pages",
+                        "expectedState", harness.state(),
+                        "pageWidth", 2048,
+                        "pageHeight", 2048,
+                        "pageCount", 2,
+                        "pageNames", List.of("ExtraAtlas-0", "ExtraAtlas-1"),
+                        "placements", placement));
+        assertEquals("APPLIED", appended.get("outcome"), appended.toString());
+        assertEquals(List.of("ExtraAtlas-0", "ExtraAtlas-1"), appended.get("appendedAtlasIds"));
+        assertEquals(2, stub.lastAppendPlan.pageCount());
+
+        // Exceeding total pixel budget (9 pages * 8192 * 8192 = 603,979,776 > 536,870,912) must fail closed.
+        final Map<String, Object> overPixelBudget = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation", "append_texture_atlas_pages",
+                        "expectedState", harness.state(),
+                        "pageWidth", 8192,
+                        "pageHeight", 8192,
+                        "pageCount", 9,
+                        "placements", placement));
+        assertEquals("NOT_APPLIED", overPixelBudget.get("outcome"));
+        assertEquals("INVALID_ARGUMENT", codeOf(overPixelBudget));
+
+        // Exceeding pageCount (> 32) or side (> 8192) must fail closed.
+        final Map<String, Object> overPageCount = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation", "append_texture_atlas_pages",
+                        "expectedState", harness.state(),
+                        "pageWidth", 512,
+                        "pageHeight", 512,
+                        "pageCount", 33,
+                        "placements", placement));
+        assertEquals("NOT_APPLIED", overPageCount.get("outcome"));
+        assertEquals("INVALID_ARGUMENT", codeOf(overPageCount));
+
+        final Map<String, Object> overDimension = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation", "append_texture_atlas_pages",
+                        "expectedState", harness.state(),
+                        "pageWidth", 16384,
+                        "pageHeight", 512,
+                        "pageCount", 1,
+                        "placements", placement));
+        assertEquals("NOT_APPLIED", overDimension.get("outcome"));
+        assertEquals("INVALID_ARGUMENT", codeOf(overDimension));
     }
 
     @Test
@@ -1121,6 +1214,8 @@ final class McpTextureDomainTest {
 
     private static final class ModelStub implements CubismModel, ModelTextures {
         private RuntimeException failureAfterWrite;
+        private boolean supportsAppendPages;
+        private dev.turboism.sdk.cubism.model.AtlasPageAppendPlan lastAppendPlan;
         private final String modelId;
         private final String name;
         private final AtomicReference<List<RawTexture>> rawImages;
@@ -1246,6 +1341,26 @@ final class McpTextureDomainTest {
         @Override
         public void removeRawImage(final RawImageId id) {
             removeRawImageCalls.incrementAndGet();
+        }
+
+        @Override
+        public boolean supportsAppendTextureAtlasPages() {
+            return supportsAppendPages;
+        }
+
+        @Override
+        public List<TextureAtlasId> appendTextureAtlasPages(
+                final dev.turboism.sdk.cubism.model.AtlasPageAppendPlan plan) {
+            if (!supportsAppendPages) {
+                throw new UnsupportedOperationException("appendTextureAtlasPages unavailable");
+            }
+            this.lastAppendPlan = plan;
+            final List<TextureAtlasId> created = new ArrayList<>();
+            for (int i = 0; i < plan.pageCount(); i++) {
+                final String id = plan.pageNames().isEmpty() ? "Atlas-" + i : plan.pageNames().get(i);
+                created.add(new TextureAtlasId(id));
+            }
+            return List.copyOf(created);
         }
     }
 

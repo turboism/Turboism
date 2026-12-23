@@ -80,13 +80,13 @@ final class McpReferenceTransfers {
                         PARAMETERS,
                         "Create selected independent normal parameters in the active target. Use missing IDs only. Supply a fresh target documents.read snapshot.",
                         Map.of(IDS, nonEmptyBoundedArray(id(), MAX_SELECTION)),
-                        McpParameterDomain.PARAMETERS_APPLY,
+                        McpParameterDomain.PARAMETERS_WRITE,
                         McpReferenceTransfers::parameters),
                 tool(
                         DEFORMERS,
                         "Fit one reference warp grid or rotation pivot to an explicit target part. Creates a new deformer without reparenting meshes. Supply a fresh target documents.read snapshot.",
                         Map.of(SOURCE, id(), PART, id()),
-                        McpProductionDomainCatalog.APPLY,
+                        McpProductionDomainCatalog.WRITE,
                         McpReferenceTransfers::deformer),
                 tool(
                         RIGGING,
@@ -131,7 +131,13 @@ final class McpReferenceTransfers {
                 execution,
                 args -> {
                     var source = references.requireSource(args);
-                    var request = prepare.apply(source, args);
+                    var request = new LinkedHashMap<>(prepare.apply(source, args));
+                    if (McpParameterDomain.PARAMETERS_WRITE.equals(writer)
+                            || McpProductionDomainCatalog.WRITE.equals(writer)) {
+                        request.put(
+                                "expectedState",
+                                execution.ui(() -> McpExpectedState.capture(references.cubism()).toMap()));
+                    }
                     return McpWriteAdmission.scoped(
                             () -> {
                                 references.requireTarget(source, args);
@@ -199,7 +205,7 @@ final class McpReferenceTransfers {
                     MAX_VALUE,
                     row.get(MAXIMUM)));
         }
-        return Map.of(OPS, List.of(Map.of(OP, BATCH, DEFS, definitions)));
+        return Map.of(OP, BATCH, DEFS, definitions);
     }
 
     static Map<String, Object> deformer(Reference source, Map<String, Object> args) {
@@ -215,7 +221,7 @@ final class McpReferenceTransfers {
             op.put(ROWS, row.get(ROWS));
             op.put(COLS, row.get(COLS));
         }
-        return Map.of(OPS, List.of(op));
+        return op;
     }
 
     static Map<String, Object> rigging(Reference source, Map<String, Object> args) {
