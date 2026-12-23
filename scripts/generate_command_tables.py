@@ -146,6 +146,17 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.canvas.modeling-doc",
         "cubism.editor-command.canvas.model-source",
     ),
+    "EXPORT_MOTION": (
+        "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.file.scene-document",
+        "cubism.editor-command.file.scene-content",
+        "cubism.editor-command.file.scene.animation",
+        "cubism.editor-command.file.animation.current-scene",
+        "cubism.editor-command.file.scene.all-tracks",
+        "cubism.editor-command.file.track.live2d-model",
+        "cubism.editor-command.file.motion.exporter-create",
+        "cubism.editor-command.file.motion.export-json",
+    ),
     "EXPORT_PHYSICS_SETTINGS": (
         "cubism.editor-command.canvas.current-view-context",
         "cubism.editor-command.canvas.modeling-view",

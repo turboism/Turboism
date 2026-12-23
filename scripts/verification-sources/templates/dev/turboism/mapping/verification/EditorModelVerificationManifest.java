@@ -1265,6 +1265,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.warp-mirror",
             "cubism.editor-model.write",
             "cubism.mesh-tool.session",
+            "cubism.editor-model.moc-export.display-info",
             "cubism.editor-model.moc-export.read",
             "cubism.texture-atlas.auto-layout-hook",
             "cubism.texture-atlas.data-model-hook",
@@ -2516,6 +2517,9 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.official-export.physics-json-format",
             "cubism.editor-model.official-export.physics-settings-set",
             "cubism.editor-model.official-export.physics-verified-set",
+            "cubism.editor-model.official-export.display-info-create",
+            "cubism.editor-model.official-export.display-info-format",
+            "cubism.editor-model.official-export.exported-model",
             "cubism.editor-model.official-export.texture-images",
             "object-context-menu.workspace.selection.class",
             "cubism.editor-model.parameter-group.set-id",
@@ -2809,8 +2813,8 @@ public final class EditorModelVerificationManifest {
         if (RECORD_5_3_05.equals(record)) {
             return record.toManifest(
                 ADAPTER_SLICE_ID,
-                union(cubism5_3_04Capabilities(), Set.of(EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID)),
-                union(cubism5_3_04Aliases(), EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES)
+                cubism5_3_04Capabilities(),
+                cubism5_3_04Aliases()
             );
         }
         if (RECORD_5_3_04.equals(record)) {
@@ -2863,6 +2867,7 @@ public final class EditorModelVerificationManifest {
             EditorSourceTriangulationSelectorContract.CAPABILITY_ID,
             EditorRenderPixelsSelectorContract.CAPABILITY_ID,
             EditorMocExportSelectorContract.CAPABILITY_ID,
+            EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
             EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID));
     }
 
@@ -3262,6 +3267,7 @@ public final class EditorModelVerificationManifest {
         values.add(EditorRawImagePsdSelectorContract.CAPABILITY_ID);
         values.add(EditorRawImagePsdReplaceSelectorContract.CAPABILITY_ID);
         values.add(EditorMocExportSelectorContract.CAPABILITY_ID);
+        values.add(EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID);
         return Set.copyOf(values);
     }
 
@@ -3414,7 +3420,10 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.morph-target-set.remove",
                             "cubism.editor-model.morph-target.set-parameter",
                             "cubism.editor-model.morph-target.set-parameter-and-key-value",
+                            "cubism.editor-model.official-export.display-info-create",
+                            "cubism.editor-model.official-export.display-info-format",
                             "cubism.editor-model.official-export.export",
+                            "cubism.editor-model.official-export.exported-model",
                             "cubism.editor-model.official-export.exporter-create",
                             "cubism.editor-model.official-export.exporter-settings",
                             "cubism.editor-model.official-export.format-300",

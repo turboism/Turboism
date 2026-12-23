@@ -28,6 +28,18 @@ public interface UserFileHandle extends AutoCloseable {
     UserFileHandleState state();
 
     /**
+     * Reports whether this handle is an explicit bundle-scoped write grant authorizing sibling
+     * bundle artifacts (such as {@code .moc3}, textures, and sidecar JSON files) inside the
+     * user-chosen target directory.
+     *
+     * @return {@code true} only for handles granted via
+     *     {@link UserFileAccessService#requestBundleWrite(UserFileRequest)}
+     */
+    default boolean isBundleGrant() {
+        return false;
+    }
+
+    /**
      * Withdraws the grant early: an active handle moves to
      * {@link UserFileHandleState#REVOKED}, while an already-terminal handle keeps its
      * state. {@code REVOKED} stays distinguishable from a holder-initiated

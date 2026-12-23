@@ -57,6 +57,47 @@ class EditorMocExportAccessTest {
     }
 
     @Test
+    void formatsDisplayInfoOnOlderHostsUsingFieldSelectorAndTwoArgFormatter() {
+        for (String version : List.of("5.0.00", "5.1.03", "5.2.03", "5.3.04")) {
+            Source source = new Source();
+            List<StaticSelector> versionSelectors = new ArrayList<>(selectors(version));
+            versionSelectors.removeIf(s -> EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES.contains(s.alias()));
+            versionSelectors.add(StaticSelector.field(
+                    EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS,
+                    internal(Result.class),
+                    "exportedModelField",
+                    type(Result.class),
+                    2));
+            versionSelectors.add(StaticSelector.constructor(
+                    EditorMocExportSelectorContract.DISPLAY_INFO_CREATE_ALIAS,
+                    internal(DisplayInfoFormatter.class),
+                    "()V",
+                    1));
+            versionSelectors.add(method(
+                    EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
+                    DisplayInfoFormatter.class,
+                    "formatLegacy",
+                    "(" + type(Result.class) + "Z)Ljava/lang/String;"));
+            var resolver = TestVerifiedResolvers.create(
+                    version,
+                    EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                    Set.of(
+                            EditorMocExportSelectorContract.CAPABILITY_ID,
+                            EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                    versionSelectors,
+                    Source.class.getClassLoader());
+            var export = new EditorMocExportAccess(resolver, (id, m) -> {})
+                    .exportMoc(
+                            "model",
+                            source,
+                            source.current,
+                            new CubismMocExportSettings(
+                                    512, 256, 100, true, false, true, false, version.compareTo("5.0.03") >= 0, true));
+            assertEquals(Optional.of(DISPLAY_INFO), export.displayInfoJson(), version);
+        }
+    }
+
+    @Test
     void rejectsDisplayInfoOnAnOlderHostBeforeExport() {
         Source source = new Source();
         assertThrows(
@@ -546,6 +587,9 @@ class EditorMocExportAccessTest {
     }
 
     public static final class Result {
+        @SuppressWarnings("unused")
+        private final Result exportedModelField = this;
+
         List<Object> bytes = new ArrayList<>();
         final List<Image> images = new ArrayList<>(List.of(new Image(0xff102030), new Image(0xff405060)));
 
@@ -572,6 +616,13 @@ class EditorMocExportAccessTest {
             assertTrue(SwingUtilities.isEventDispatchThread());
             assertNotNull(exportedModel);
             assertTrue(includeArtMeshes);
+            assertTrue(prettyPrint);
+            return DISPLAY_INFO;
+        }
+
+        public String formatLegacy(Result exportedModel, boolean prettyPrint) {
+            assertTrue(SwingUtilities.isEventDispatchThread());
+            assertNotNull(exportedModel);
             assertTrue(prettyPrint);
             return DISPLAY_INFO;
         }

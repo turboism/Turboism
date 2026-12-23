@@ -2,6 +2,7 @@ package dev.turboism.plugin.physicseditor;
 
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
@@ -10,7 +11,6 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
-import java.time.Duration;
 import java.util.Optional;
 
 /**
@@ -21,13 +21,11 @@ import java.util.Optional;
  * dialog, the file and Gifsicle policy, its control strip and its translations, and reaches the host
  * only through the framework's {@link PreviewFrameService} capability.</p>
  *
- * <p>The preview surface is resolved by polling the capability, because a plugin cannot attach to a
- * preview that does not exist yet. The poll costs one focus probe on the host UI thread and does no
- * model read; while a preview is bound it only re-checks the surface identity.</p>
+ * <p>Preview attachment is event-driven through {@link PreviewFrameService#subscribeFocusChanges},
+ * binding the control strip when a preview surface gains focus and releasing it when the preview
+ * closes or is cleared.</p>
  */
 public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
-
-    private static final Duration PREVIEW_POLL_INTERVAL = Duration.ofMillis(400);
 
     /** One status-region slot, so a later export replaces the previous notice instead of stacking. */
     private static final String STATUS_NOTIFICATION_ID = "physics-editor.gif.export";
@@ -37,7 +35,7 @@ public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
     private PreviewFrameService previewFrames;
     private GifRecordingController recording;
     private PreviewFrameSource bound;
-    private Registration poll;
+    private Registration focusSubscription;
 
     @Override
     public synchronized void enable() {
@@ -67,7 +65,8 @@ public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
         registerGifAction("stop", "Stop and export GIF", "F8", GifRecordingController.Command.STOP);
         registerGifAction("discard", "Discard GIF recording", "F9", GifRecordingController.Command.DISCARD);
         enabled = true;
-        schedulePreviewPoll();
+        focusSubscription = previewFrames.subscribeFocusChanges(this::onPreviewFocusChanged);
+        disposalScope().register(focusSubscription);
         active.logger().info("Physics editor header select-all, reopen retention and preview GIF recording enabled");
     }
 
@@ -79,8 +78,8 @@ public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
             return;
         }
         enabled = false;
-        final Registration active = poll;
-        poll = null;
+        final Registration active = focusSubscription;
+        focusSubscription = null;
         if (active != null) active.close();
         final GifRecordingController controller = recording;
         recording = null;
@@ -93,7 +92,7 @@ public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
     @Override
     public synchronized void shutdown() throws Exception {
         enabled = false;
-        poll = null;
+        focusSubscription = null;
         recording = null;
         bound = null;
         previewFrames = null;
@@ -119,52 +118,43 @@ public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
                                         ignored -> dispatch(command))));
     }
 
-    private void dispatch(final GifRecordingController.Command command) {
+    private synchronized void dispatch(final GifRecordingController.Command command) {
         final GifRecordingController controller = recording;
         if (controller == null || !enabled) return;
         if (bound == null) {
             // A shortcut with no bound preview still starts a recording when one is open; the
             // controller reports "no preview" through the strip otherwise.
-            pollPreview();
+            refreshFocusedPreview();
         }
         controller.command(command);
     }
 
-    /** Reschedules the preview poll on the host UI thread. */
-    private void schedulePreviewPoll() {
-        final UiScheduler scheduler = uiScheduler;
-        if (scheduler == null) return;
-        poll = scheduler.runOnUiThreadLater(
-                () -> {
-                    pollPreview();
-                    if (enabled) schedulePreviewPoll();
-                },
-                PREVIEW_POLL_INTERVAL);
+    private synchronized void onPreviewFocusChanged(final PreviewFocusEvent event) {
+        final GifRecordingController controller = recording;
+        if (!enabled || controller == null || event == null) return;
+        if (event.kind() == PreviewFocusEvent.Kind.CLEARED) {
+            unbindCurrent(controller);
+            return;
+        }
+        bindSource(controller, event.source().orElse(null));
     }
 
-    /**
-     * One poll tick: resolve the focused preview, bind or release the control strip.
-     *
-     * <p>Package-private so the lifecycle tests can drive one tick deterministically instead of
-     * waiting for the scheduler.</p>
-     */
-    void pollPreview() {
+    private void refreshFocusedPreview() {
         final GifRecordingController controller = recording;
         final PreviewFrameService service = previewFrames;
-        if (!enabled || controller == null) return;
+        if (!enabled || controller == null || service == null) return;
         Optional<PreviewFrameSource> focused;
         try {
-            focused = service == null ? Optional.empty() : service.focused();
+            focused = service.focused();
         } catch (RuntimeException unavailable) {
-            // A refused capability (missing permission, fenced generation) resolves nothing. The
-            // poll runs every few hundred milliseconds, so it must not log on the failure path.
             focused = Optional.empty();
         }
-        final PreviewFrameSource next = focused.orElse(null);
+        bindSource(controller, focused.orElse(null));
+    }
+
+    private void bindSource(final GifRecordingController controller, final PreviewFrameSource next) {
         if (next == null) {
-            final PreviewFrameSource stale = bound;
-            bound = null;
-            if (stale != null) controller.unbind(stale);
+            unbindCurrent(controller);
             return;
         }
         if (next == bound) return;
@@ -172,6 +162,12 @@ public final class PhysicsEditorPlugin extends AbstractTurboismPlugin {
         bound = next;
         if (previous != null) controller.unbind(previous);
         controller.bind(next);
+    }
+
+    private void unbindCurrent(final GifRecordingController controller) {
+        final PreviewFrameSource stale = bound;
+        bound = null;
+        if (stale != null) controller.unbind(stale);
     }
 
     /**

@@ -7,4 +7,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../shared/probe-build.sh"
 
 probe_build_plugin_jar validation/paste-in-place-host-probe \
   build/paste-in-place-host-validation-probe.jar \
+  validation/shared/src/dev/turboism/validation/SessionGate.java \
+  validation/shared/src/dev/turboism/validation/shared/verdict/ProbeTerminal.java \
+  validation/shared/src/dev/turboism/validation/shared/verdict/ProbeAssertions.java \
   validation/paste-in-place-host-probe/src/dev/turboism/validation/pasteinplace/PasteInPlaceHostValidationPlugin.java

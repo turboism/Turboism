@@ -18,6 +18,7 @@ final class RuntimeUserFileHandle implements UserFileHandle {
     private final UserFileMode mode;
     private final UserFileLifetime lifetime;
     private final Path target;
+    private final boolean bundleGrant;
     private final AtomicReference<UserFileHandleState> state = new AtomicReference<>(UserFileHandleState.ACTIVE);
 
     RuntimeUserFileHandle(
@@ -26,12 +27,23 @@ final class RuntimeUserFileHandle implements UserFileHandle {
             final UserFileMode mode,
             final UserFileLifetime lifetime,
             final Path target) {
+        this(ownerToken, displayName, mode, lifetime, target, false);
+    }
+
+    RuntimeUserFileHandle(
+            final Object ownerToken,
+            final String displayName,
+            final UserFileMode mode,
+            final UserFileLifetime lifetime,
+            final Path target,
+            final boolean bundleGrant) {
         this.ownerToken = Objects.requireNonNull(ownerToken, "ownerToken");
         this.id = UUID.randomUUID().toString();
         this.displayName = requireDisplayName(displayName);
         this.mode = Objects.requireNonNull(mode, "mode");
         this.lifetime = Objects.requireNonNull(lifetime, "lifetime");
         this.target = Objects.requireNonNull(target, "target");
+        this.bundleGrant = bundleGrant;
     }
 
     @Override
@@ -57,6 +69,11 @@ final class RuntimeUserFileHandle implements UserFileHandle {
     @Override
     public UserFileHandleState state() {
         return state.get();
+    }
+
+    @Override
+    public boolean isBundleGrant() {
+        return bundleGrant;
     }
 
     @Override

@@ -72,8 +72,12 @@ final class KeybindingTable {
             Map<KeyStroke, NativeRow> nativeByStroke,
             Set<KeyStroke> suppressed,
             Set<Character> swallowedTyped,
-            Set<String> conflicted) {
-        static final DispatchView EMPTY = new DispatchView(Map.of(), Map.of(), Set.of(), Set.of(), Set.of());
+            Map<String, String> conflictWinners) {
+        static final DispatchView EMPTY = new DispatchView(Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
+
+        Set<String> conflicted() {
+            return conflictWinners.keySet();
+        }
     }
 
     private final Map<String, PluginRow> pluginRows = new TreeMap<>();
@@ -183,10 +187,11 @@ final class KeybindingTable {
     /** Rows for the settings table: plugin rows in sorted order, then native rows. */
     List<KeybindingService.Row> describe() {
         final List<KeybindingService.Row> out = new ArrayList<>();
-        final Set<String> conflicted = view.conflicted();
+        final Map<String, String> conflictWinners = view.conflictWinners();
         for (PluginRow row : pluginRows.values()) {
             final Binding binding = pluginBindings.getOrDefault(row.key(), Binding.UNSET);
             final String desired = desiredPluginStroke(row, binding);
+            final String winnerRef = conflictWinners.get(row.key());
             out.add(new KeybindingService.Row(
                     pluginRowId(row.key()),
                     KeybindingService.Scope.PLUGIN,
@@ -198,11 +203,13 @@ final class KeybindingTable {
                     "",
                     desired,
                     binding.state() == State.DISABLED,
-                    conflicted.contains(row.key()),
-                    false));
+                    winnerRef != null,
+                    false,
+                    winnerLabel(winnerRef)));
         }
         for (NativeRow row : nativeRows.values()) {
             final String desired = desiredNativeStroke(row);
+            final String winnerRef = conflictWinners.get(row.id());
             out.add(new KeybindingService.Row(
                     nativeRowId(row.id()),
                     KeybindingService.Scope.NATIVE,
@@ -214,10 +221,30 @@ final class KeybindingTable {
                     row.nativeStroke(),
                     desired,
                     row.state() == State.DISABLED,
-                    conflicted.contains(row.id()),
-                    row.custom()));
+                    winnerRef != null,
+                    row.custom(),
+                    winnerLabel(winnerRef)));
         }
         return List.copyOf(out);
+    }
+
+    private String winnerLabel(final String winnerRef) {
+        if (winnerRef == null) {
+            return "";
+        }
+        final PluginRow plugin = pluginRows.get(winnerRef);
+        if (plugin != null) {
+            final String label = plugin.label().isBlank() ? plugin.actionId() : plugin.label();
+            if (!plugin.owner().isBlank() && !plugin.owner().equals(label)) {
+                return plugin.owner() + ": " + label;
+            }
+            return label;
+        }
+        final NativeRow nativeRow = nativeRows.get(winnerRef);
+        if (nativeRow != null) {
+            return nativeRow.label().isBlank() ? nativeRow.id() : nativeRow.label();
+        }
+        return "";
     }
 
     /**
@@ -254,14 +281,14 @@ final class KeybindingTable {
         final Map<KeyStroke, PluginRow> plugins = new LinkedHashMap<>();
         final Map<KeyStroke, NativeRow> natives = new LinkedHashMap<>();
         final Set<Character> typed = new java.util.LinkedHashSet<>();
-        final Set<String> conflicted = new java.util.LinkedHashSet<>();
+        final Map<String, String> conflictWinners = new LinkedHashMap<>();
         sources.forEach((stroke, rows) -> {
             final RankedRow winner = rows.stream()
                     .min(Comparator.comparingInt(RankedRow::rank).thenComparing(RankedRow::rowRef))
                     .orElseThrow();
             for (RankedRow source : rows) {
                 if (!source.rowRef().equals(winner.rowRef())) {
-                    conflicted.add(source.rowRef());
+                    conflictWinners.put(source.rowRef(), winner.rowRef());
                 }
             }
             final PluginRow plugin = pluginRows.get(winner.rowRef());
@@ -288,7 +315,7 @@ final class KeybindingTable {
                 Collections.unmodifiableMap(natives),
                 Collections.unmodifiableSet(suppressed),
                 Collections.unmodifiableSet(typed),
-                Collections.unmodifiableSet(conflicted));
+                Collections.unmodifiableMap(conflictWinners));
     }
 
     private static void source(
