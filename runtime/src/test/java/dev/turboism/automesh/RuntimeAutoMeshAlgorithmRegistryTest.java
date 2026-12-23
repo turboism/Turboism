@@ -146,7 +146,10 @@ class RuntimeAutoMeshAlgorithmRegistryTest {
         registry.setParameterValue("fine", "scale", "1.4");
         assertEquals(Optional.of("Fine"), registry.selectedPresetName("fine"));
         assertEquals("1.4", registry.parameterValues("fine").get("scale"));
-        assertEquals("1.4", registry.presets("fine").get(0).values().get("scale"));
+        assertEquals(
+                "1.2",
+                registry.presets("fine").get(0).values().get("scale"),
+                "working edits must leave the saved preset unchanged");
 
         registry.setParameterValues("fine", Map.of("scale", "1.4"));
         assertEquals("1.4", registry.parameterValues("fine").get("scale"));
