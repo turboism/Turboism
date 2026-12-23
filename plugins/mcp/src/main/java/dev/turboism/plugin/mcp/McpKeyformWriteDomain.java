@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -2044,6 +2045,7 @@ final class McpKeyformWriteDomain {
     private static ParameterBindingTarget bindingTarget(final String kind, final String id) {
         return switch (kind) {
             case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
+            case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
             default -> throw new IllegalArgumentException("Unsupported objectKind: " + kind);
@@ -2054,7 +2056,9 @@ final class McpKeyformWriteDomain {
             final CubismModel model, final String kind, final String id, final ParameterId paramId) {
         final List<ParameterBinding> bindings = "art_mesh".equals(kind)
                 ? model.drawables().find(new ArtMeshId(id)).getParameterBindings()
-                : model.deformers().find(new DeformerId(id)).getParameterBindings();
+                : "art_path".equals(kind)
+                        ? model.artPaths().find(new ArtPathId(id)).getParameterBindings()
+                        : model.deformers().find(new DeformerId(id)).getParameterBindings();
         for (final ParameterBinding b : bindings) {
             if (b.parameterId().equals(paramId)) {
                 return b.points();

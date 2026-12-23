@@ -29,6 +29,8 @@ class EditorMocExportAccessTest {
             512, 256, 100, true, false, true, false, true, true, Optional.of(CubismMocFormat.V5_00_00), true, true);
     private static final String DISPLAY_INFO = "{\"Version\":1,\"ArtMeshes\":[{\"Id\":\"Mesh1\",\"Name\":\"Mesh\"}]}";
     private static final String PHYSICS_JSON = "{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}";
+    private static final String USER_DATA_JSON =
+            "{\"Version\":3,\"Meta\":{\"UserDataCount\":1},\"UserData\":[{\"Target\":\"ArtMesh\",\"Id\":\"Mesh1\",\"Value\":\"tag\"}]}";
     private static final String MOTION_SYNC_JSON = "{\"Version\":3,\"Settings\":[{\"Id\":\"Default\"}]}";
     private static final String MODEL_JSON =
             "{\"Version\":3,\"FileReferences\":{\"Moc\":\"model.moc3\",\"Textures\":[\"model.2048/texture_00.png\"]}}";
@@ -161,6 +163,89 @@ class EditorMocExportAccessTest {
             Format expectedDefault = version.compareTo("5.3.00") >= 0 ? Format.V530 : Format.V500;
             assertEquals(expectedDefault, source.settings.values.get(0), version);
         }
+    }
+
+    @Test
+    void exportsUserDataAndHitAreasIntoModelJsonAndFailsClosedWhenSelectorsAbsent() {
+        Source source = new Source();
+        var fullSettings = new CubismMocExportSettings(
+                512,
+                256,
+                100,
+                true,
+                false,
+                true,
+                false,
+                true,
+                true,
+                Optional.of(CubismMocFormat.V5_00_00),
+                true,
+                true,
+                false,
+                true,
+                true);
+        CubismMocExport export = access(EditorModelVerificationManifest.CUBISM_VERSION_5_3_05, true, false)
+                .exportMoc("model", source, source.current, fullSettings);
+        assertEquals(Optional.of(USER_DATA_JSON), export.userDataJson());
+        assertTrue(export.modelJson().isPresent());
+        var parsedModel =
+                dev.turboism.sdk.json.Json.parseObject(export.modelJson().get());
+        var hitAreas = (List<?>) parsedModel.get("HitAreas");
+        assertNotNull(hitAreas);
+        assertEquals(List.of(Map.of("Id", "HitAreaHead", "Name", "Head")), hitAreas);
+        assertEquals("model.userdata3.json", ModelJsonBuilder.lastCreated.userData);
+
+        // Fail closed when UserData selectors are missing.
+        Source noUserDataSource = new Source();
+        List<StaticSelector> withoutUserData = new ArrayList<>(selectors("5.3.05"));
+        withoutUserData.removeIf(s -> EditorMocExportSelectorContract.USER_DATA_JSON_ALIASES.contains(s.alias()));
+        var resolverWithoutUserData = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                withoutUserData,
+                Source.class.getClassLoader());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> new EditorMocExportAccess(resolverWithoutUserData, (id, m) -> {})
+                        .exportMoc("model", noUserDataSource, noUserDataSource.current, fullSettings));
+        assertEquals(0, noUserDataSource.calls);
+
+        // Fail closed when HitAreas selectors are missing.
+        Source noHitAreasSource = new Source();
+        List<StaticSelector> withoutHitAreas = new ArrayList<>(selectors("5.3.05"));
+        withoutHitAreas.removeIf(s -> EditorMocExportSelectorContract.HIT_AREAS_ALIASES.contains(s.alias()));
+        var resolverWithoutHitAreas = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                withoutHitAreas,
+                Source.class.getClassLoader());
+        var hitAreasOnlySettings = new CubismMocExportSettings(
+                512,
+                256,
+                100,
+                true,
+                false,
+                true,
+                false,
+                true,
+                false,
+                Optional.empty(),
+                true,
+                false,
+                false,
+                false,
+                true);
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> new EditorMocExportAccess(resolverWithoutHitAreas, (id, m) -> {})
+                        .exportMoc("model", noHitAreasSource, noHitAreasSource.current, hitAreasOnlySettings));
+        assertEquals(0, noHitAreasSource.calls);
     }
 
     @Test
@@ -435,6 +520,11 @@ class EditorMocExportAccessTest {
                 "setDisplayInfo",
                 "(Ljava/lang/String;)V"));
         out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_SET_USER_DATA_ALIAS,
+                ModelJsonBuilder.class,
+                "setUserData",
+                "(Ljava/lang/String;)V"));
+        out.add(method(
                 EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS,
                 ModelJsonBuilder.class,
                 "setEffectGroups",
@@ -482,6 +572,36 @@ class EditorMocExportAccessTest {
                 ModelJsonBuilder.class,
                 "format",
                 "(Z)Ljava/lang/String;"));
+        out.add(StaticSelector.constructor(
+                EditorMocExportSelectorContract.USER_DATA_JSON_CREATE_ALIAS,
+                internal(UserDataFormatter.class),
+                "()V",
+                1));
+        out.add(method(
+                EditorMocExportSelectorContract.USER_DATA_JSON_FORMAT_ALIAS,
+                UserDataFormatter.class,
+                "format",
+                "(" + type(Source.class) + "Z)Ljava/lang/String;"));
+        out.add(method(
+                EditorMocExportSelectorContract.HIT_AREAS_ALL_ART_MESHES_ALIAS,
+                Source.class,
+                "artMeshes",
+                "()Ljava/util/List;"));
+        out.add(method(
+                EditorMocExportSelectorContract.HIT_AREAS_OBJECT_ID_ALIAS,
+                HitAreaMesh.class,
+                "id",
+                "()" + type(HitAreaId.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.HIT_AREAS_ID_VALUE_ALIAS,
+                HitAreaId.class,
+                "value",
+                "()Ljava/lang/String;"));
+        out.add(method(
+                EditorMocExportSelectorContract.HIT_AREAS_OBJECT_NAME_ALIAS,
+                HitAreaMesh.class,
+                "name",
+                "()Ljava/lang/String;"));
         out.add(method(
                 EditorMocExportSelectorContract.PHYSICS_SETTINGS_SET_ALIAS,
                 Source.class,
@@ -534,15 +654,19 @@ class EditorMocExportAccessTest {
     }
 
     public static final class ModelJsonBuilder {
+        static volatile ModelJsonBuilder lastCreated;
         final List<String> textures = new ArrayList<>();
         String moc;
         String physics;
         String displayInfo;
+        String userData;
         String motionSync;
         EffectGroups effectGroups;
         ModelJsonFormat format;
 
-        public ModelJsonBuilder() {}
+        public ModelJsonBuilder() {
+            lastCreated = this;
+        }
 
         public void setFormat(ModelJsonFormat value) {
             format = value;
@@ -564,6 +688,10 @@ class EditorMocExportAccessTest {
             displayInfo = value;
         }
 
+        public void setUserData(String value) {
+            userData = value;
+        }
+
         public void setEffectGroups(EffectGroups value) {
             effectGroups = value;
         }
@@ -578,6 +706,44 @@ class EditorMocExportAccessTest {
             assertNotNull(effectGroups);
             assertTrue(pretty);
             return MODEL_JSON;
+        }
+    }
+
+    public static final class UserDataFormatter {
+        public String format(Source source, boolean pretty) {
+            assertNotNull(source);
+            assertTrue(pretty);
+            return USER_DATA_JSON;
+        }
+    }
+
+    public static final class HitAreaId {
+        private final String value;
+
+        HitAreaId(String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
+    public static final class HitAreaMesh {
+        private final HitAreaId id;
+        private final String name;
+
+        HitAreaMesh(String id, String name) {
+            this.id = new HitAreaId(id);
+            this.name = name;
+        }
+
+        public HitAreaId id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
         }
     }
 
@@ -664,9 +830,12 @@ class EditorMocExportAccessTest {
         final List<Object> instances = new ArrayList<>(List.of(current));
         final Manager manager = new Manager();
         final PhysicsSet physicsSet = new PhysicsSet();
+        final List<HitAreaMesh> artMeshes =
+                List.of(new HitAreaMesh("ArtMeshBody", "Body"), new HitAreaMesh("HitAreaHead", "Head"));
         final ModelInfo modelInfo = new ModelInfo();
         final MotionSyncSet motionSyncSet = new MotionSyncSet();
         final Result result = new Result();
+        ModelJsonBuilder lastModelJsonBuilder;
         Settings settings;
         int calls;
         boolean edt;
@@ -687,6 +856,11 @@ class EditorMocExportAccessTest {
 
         public PhysicsSet physicsSet() {
             return physicsSet;
+        }
+
+        public List<HitAreaMesh> artMeshes() {
+            lastModelJsonBuilder = ModelJsonBuilder.lastCreated;
+            return artMeshes;
         }
 
         public ModelInfo modelInfo() {
