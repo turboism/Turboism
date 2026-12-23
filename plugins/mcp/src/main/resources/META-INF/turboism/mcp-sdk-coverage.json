@@ -5402,6 +5402,16 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bakes MotionSync WAV analysis into timeline keyframes non-dialog via NativeMotionSyncBridge with standalone native Undo and path-free WAV grant."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakePhysics(Ldev/turboism/sdk/cubism/model/PhysicsSettings$BakeRequest;)Ldev/turboism/sdk/cubism/model/PhysicsSettings$BakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.animation.bake",
+    "operation": "animation_physics_bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs non-dialog native physics-to-animation baking across all or filtered physics groups/outputs with two-loop settle pass, optional optimal Bezier curve fitting, ParamBreath exclusion, optional _COPY scene backup, and single native Undo step."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#canvas()Ldev/turboism/sdk/cubism/model/Canvas;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

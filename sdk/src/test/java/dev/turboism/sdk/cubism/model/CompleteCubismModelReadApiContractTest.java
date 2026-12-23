@@ -21,6 +21,7 @@ class CompleteCubismModelReadApiContractTest {
                 "artPaths",
                 "autoYure",
                 "bakeMotionSync",
+                "bakePhysics",
                 "canvas",
                 "currentModelInstance",
                 "defaultKeyformLocked",

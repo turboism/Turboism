@@ -157,7 +157,9 @@ final class McpSdkCoverageGuardTest {
                         McpEffectParameterGroupsDomain.APPLY,
                         Set.of("replace"),
                         McpMotionSyncDomain.APPLY,
-                        Set.of("replace", "bake"));
+                        Set.of("replace", "bake"),
+                        McpAnimationDomain.BAKE,
+                        Set.of("animation_physics_bake"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

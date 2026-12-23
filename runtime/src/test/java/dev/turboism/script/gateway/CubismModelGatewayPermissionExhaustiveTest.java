@@ -84,6 +84,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationTrack.class.getName() + "#addChildGroup",
             AnimationTrack.class.getName() + "#addChildTrack",
             CubismModel.class.getName() + "#bakeMotionSync",
+            CubismModel.class.getName() + "#bakePhysics",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
             CubismModel.class.getName() + "#replaceMotionSyncSettings",
             Deformers.class.getName() + "#createRotation",

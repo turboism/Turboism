@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
@@ -11,14 +12,18 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * MCP tool domain exposing animation document reads, implemented scene/keyframe/Bezier-handle writes,
@@ -125,8 +130,8 @@ final class McpAnimationDomain {
                         McpExecutionAffinity.UI_THREAD,
                         false,
                         McpVersionSupport.exact(
-                                "cubism.editor-model.animation-timeline.write",
-                                writeVersions,
+                                "cubism.editor-model.physics.bake",
+                                readAndPlaybackVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_curve_bake",
@@ -134,7 +139,14 @@ final class McpAnimationDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 writeVersions,
-                                                "Two-phase evaluated curve baking: samples across frame range, restores playhead, writes in one Undo step."))),
+                                                "Two-phase evaluated curve baking: samples across frame range, restores playhead, writes in one Undo step."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_physics_bake",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                readAndPlaybackVersions,
+                                                "Non-dialog native physics-to-animation baking across all or filtered physics groups/outputs with two-loop settle pass, optimal Bezier curve fitting, ParamBreath exclusion, optional _COPY scene backup, and single native Undo step."))),
                         execution,
                         this::bake)));
     }
@@ -485,20 +497,152 @@ final class McpAnimationDomain {
 
     private Map<String, Object> bake(final Map<String, Object> args) {
         return idempotentWrite(BAKE, args, () -> {
-            final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
-            final AnimationAttribute attribute = resolveAttribute(
-                    scene,
-                    optionalText(args.get("trackGuid")),
-                    requireText(args.get("attributeGuid"), "attributeGuid"));
-            final int fromFrame = requireInt(args.get("fromFrame"), "fromFrame");
-            final int toFrame = requireInt(args.get("toFrame"), "toFrame");
-            final int stepFrames = requireInt(args.get("stepFrames"), "stepFrames");
-            final AnimationCurveType curveType =
-                    args.get("curveType") != null ? parseCurveType(args.get("curveType")) : scene.defaultCurveType();
-            final int baked = attribute.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
-            return writeResult(requireText(args.get("operationId"), "operationId"), "bake", baked, null);
+            final String mode = optionalText(args.get("mode"));
+            if (mode == null || "evaluated".equals(mode)) {
+                final AnimationDocument document = requireAnimationDocument();
+                final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                final AnimationAttribute attribute = resolveAttribute(
+                        scene,
+                        optionalText(args.get("trackGuid")),
+                        requireText(args.get("attributeGuid"), "attributeGuid"));
+                final int fromFrame = requireInt(args.get("fromFrame"), "fromFrame");
+                final int toFrame = requireInt(args.get("toFrame"), "toFrame");
+                final int stepFrames = requireInt(args.get("stepFrames"), "stepFrames");
+                final AnimationCurveType curveType = args.get("curveType") != null
+                        ? parseCurveType(args.get("curveType"))
+                        : scene.defaultCurveType();
+                final int baked = attribute.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
+                return writeResult(requireText(args.get("operationId"), "operationId"), "bake", baked, null);
+            }
+            if ("physics".equals(mode)) {
+                return bakePhysics(args);
+            }
+            throw new IllegalArgumentException("Unsupported bake mode: " + mode);
         });
+    }
+
+    private Map<String, Object> bakePhysics(final Map<String, Object> args) {
+        final CubismModel activeModel = cubism.model().active();
+        if (activeModel == null) {
+            throw new NoActiveDocumentException();
+        }
+        final List<AnimationDocument> documents = activeModel.animationDocuments();
+        if (documents.isEmpty()) {
+            throw new NoAnimationDocumentException();
+        }
+        final String requestedAnimName = optionalText(args.get("animationName"));
+        final AnimationDocument document = requestedAnimName == null
+                ? documents.get(0)
+                : documents.stream()
+                        .filter(doc -> requestedAnimName.equals(doc.animationName()))
+                        .findFirst()
+                        .orElseThrow(
+                                () -> new NoSuchElementException("Unknown animation document: " + requestedAnimName));
+        final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+        final String requestedTrackGuid = optionalText(args.get("trackGuid"));
+        final AnimationTrack track = requestedTrackGuid != null
+                ? resolveTrack(scene, requestedTrackGuid)
+                : findFirstModelTrack(scene.tracks())
+                        .orElseThrow(() ->
+                                new NoSuchElementException("No LIVE2D_MODEL track found in scene: " + scene.guid()));
+
+        final Optional<Integer> startFrame = args.get("fromFrame") != null
+                ? Optional.of(requireInt(args.get("fromFrame"), "fromFrame"))
+                : Optional.empty();
+        final Optional<Integer> endFrame = args.get("toFrame") != null
+                ? Optional.of(requireInt(args.get("toFrame"), "toFrame"))
+                : Optional.empty();
+        final Set<String> groupIds =
+                new LinkedHashSet<>(parseStringList(args.get("physicsGroupIds"), "physicsGroupIds"));
+        final Set<ParameterId> outputParamIds = new LinkedHashSet<>();
+        for (final String paramId : parseStringList(args.get("outputParameterIds"), "outputParameterIds")) {
+            outputParamIds.add(new ParameterId(paramId));
+        }
+        final Optional<Double> physicsFps = args.get("physicsFps") != null
+                ? Optional.of(requireDouble(args.get("physicsFps"), "physicsFps"))
+                : Optional.empty();
+        final boolean includeBreath = Boolean.FALSE.equals(args.get("excludeBreathParameter"));
+        final PhysicsSettings.CurveMode curveMode = args.get("curveMode") != null
+                ? parsePhysicsCurveMode(args.get("curveMode"))
+                : PhysicsSettings.CurveMode.OPTIMAL_CURVE;
+        final boolean duplicateBackup = Boolean.TRUE.equals(args.get("duplicateSceneBackup"));
+
+        final PhysicsSettings.BakeRequest request = new PhysicsSettings.BakeRequest(
+                new PhysicsSettings.BakeTarget(document.animationName(), scene.guid(), track.guid()),
+                startFrame,
+                endFrame,
+                groupIds,
+                outputParamIds,
+                physicsFps,
+                includeBreath,
+                curveMode,
+                duplicateBackup);
+        final PhysicsSettings.BakeResult result = activeModel.bakePhysics(request);
+
+        final Map<String, Integer> keyframesByParam = new LinkedHashMap<>();
+        result.keyframeCountsByParameter().forEach((paramId, count) -> keyframesByParam.put(paramId.value(), count));
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("operationId", requireText(args.get("operationId"), "operationId"));
+        out.put("action", "bakePhysics");
+        out.put("affectedCount", result.totalKeyframesWritten());
+        out.put("createdGuid", result.backupSceneGuid().orElse(null));
+        out.put("mode", "physics");
+        out.put("animationName", result.animationName());
+        out.put("sceneGuid", result.sceneGuid());
+        out.put("trackGuid", result.trackGuid());
+        out.put("startFrame", result.fromFrame());
+        out.put("endFrame", result.toFrame());
+        out.put("physicsFps", result.framesPerSecond());
+        out.put("curveMode", result.curveMode().name());
+        out.put("backupSceneGuid", result.backupSceneGuid().orElse(null));
+        out.put("backupSceneName", result.backupSceneGuid().isPresent() ? scene.name() + "_COPY" : null);
+        out.put(
+                "bakedParameterIds",
+                result.keyframeCountsByParameter().keySet().stream()
+                        .map(ParameterId::value)
+                        .toList());
+        out.put("keyframesByParameter", keyframesByParam);
+        return McpWriteResults.envelope(out);
+    }
+
+    private static Optional<AnimationTrack> findFirstModelTrack(final List<AnimationTrack> tracks) {
+        for (final AnimationTrack track : tracks) {
+            if (track.kind() == AnimationTrackKind.LIVE2D_MODEL) {
+                return Optional.of(track);
+            }
+            final Optional<AnimationTrack> nested = findFirstModelTrack(track.children());
+            if (nested.isPresent()) {
+                return nested;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<String> parseStringList(final Object raw, final String field) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException(field + " must be an array of strings");
+        }
+        final List<String> values = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            if (!(item instanceof String text) || text.isBlank()) {
+                throw new IllegalArgumentException(field + " elements must be non-blank strings");
+            }
+            values.add(text);
+        }
+        return List.copyOf(values);
+    }
+
+    private static PhysicsSettings.CurveMode parsePhysicsCurveMode(final Object raw) {
+        final String text = requireText(raw, "curveMode");
+        try {
+            return PhysicsSettings.CurveMode.valueOf(text);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Unsupported physics curveMode: " + text, failure);
+        }
     }
 
     private Map<String, Object> idempotentWrite(

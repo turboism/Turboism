@@ -198,6 +198,8 @@ final class McpAnimationSchemas {
     static Map<String, Object> bakeDefinition() {
         var input = new LinkedHashMap<String, Object>();
         input.put("operationId", text(128));
+        input.put("mode", Map.of("enum", List.of("evaluated", "physics")));
+        input.put("animationName", text(256));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("attributeGuid", text(256));
@@ -205,19 +207,47 @@ final class McpAnimationSchemas {
         input.put("toFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         input.put("stepFrames", integer(1, Integer.MAX_VALUE));
         input.put("curveType", Map.of("enum", CURVE_TYPES));
+        input.put("physicsGroupIds", Map.of("type", "array", "items", text(256), "maxItems", 128));
+        input.put("outputParameterIds", Map.of("type", "array", "items", text(256), "maxItems", 256));
+        input.put("physicsFps", Map.of("type", "number", "exclusiveMinimum", 0));
+        input.put("excludeBreathParameter", Map.of("type", "boolean"));
+        input.put("curveMode", Map.of("enum", List.of("OPTIMAL_CURVE", "EVERY_FRAME")));
+        input.put("duplicateSceneBackup", Map.of("type", "boolean"));
         return Map.of(
                 "name",
                 McpAnimationDomain.BAKE,
                 "title",
-                "Bake evaluated animation curves",
+                "Bake evaluated or physics animation curves",
                 "description",
-                "Samples evaluated parameter values across [fromFrame, toFrame] in phase 1, restores the original playhead, and writes all baked keyframes in a single native Undo step.",
+                "Runs animation baking in one native Undo step. Default mode 'evaluated' (5.2.00-5.3.05) samples a single attribute across [fromFrame, toFrame] and restores playhead. Mode 'physics' (5.0.00-5.3.05) runs non-dialog native multi-output physics simulation with two-loop settle pass, optional optimal Bezier curve fitting, ParamBreath exclusion, and optional _COPY scene backup.",
                 "inputSchema",
-                object(input, List.of("operationId", "attributeGuid", "fromFrame", "toFrame", "stepFrames")),
+                object(input, List.of("operationId")),
                 "outputSchema",
-                oneOfSuccessOrError(writeSuccessSchema()),
+                oneOfSuccessOrError(bakeSuccessSchema()),
                 "annotations",
                 annotations(false, false, true));
+    }
+
+    private static Map<String, Object> bakeSuccessSchema() {
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", nullable(integer(0, Integer.MAX_VALUE)));
+        success.put("createdGuid", nullable(text(256)));
+        success.put("mode", text(32));
+        success.put("animationName", text(256));
+        success.put("sceneGuid", text(256));
+        success.put("trackGuid", text(256));
+        success.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        success.put("endFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        success.put("physicsFps", Map.of("type", "number"));
+        success.put("curveMode", text(32));
+        success.put("backupSceneGuid", nullable(text(256)));
+        success.put("backupSceneName", nullable(text(256)));
+        success.put("bakedParameterIds", Map.of("type", "array", "items", text(256)));
+        success.put("keyframesByParameter", Map.of("type", "object"));
+        return object(success, List.of("ok", "operationId", "action"));
     }
 
     private static Map<String, Object> handleSchema() {

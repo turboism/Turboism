@@ -459,6 +459,25 @@ public interface CubismModel {
         throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
     }
 
+    /**
+     * Performs non-dialog programmatic physics-to-animation baking using Cubism's native two-loop
+     * physics simulation and optional curve reduction hooks.
+     *
+     * @param request baking request specifying target animation track, frame range, physics group
+     *     or output parameter filters, FPS, {@code ParamBreath} inclusion, curve mode, and optional
+     *     scene backup
+     * @return summary of baked output parameters, resulting keyframe counts, and optional backup scene GUID
+     * @throws IllegalArgumentException when {@code request} is null or references an unknown
+     *     animation document, scene, track, physics group, or output parameter
+     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
+     *     physics baking
+     */
+    @CubismEditor(from = "5.0.00")
+    default PhysicsSettings.BakeResult bakePhysics(final PhysicsSettings.BakeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("Cubism physics baking is unavailable.");
+    }
+
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */
     void update();
 }
