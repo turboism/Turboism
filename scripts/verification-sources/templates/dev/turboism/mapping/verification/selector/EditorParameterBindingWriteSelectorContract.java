@@ -11,6 +11,8 @@ public final class EditorParameterBindingWriteSelectorContract {
     public static final String ROTATION_CAPABILITY_ID = "cubism.editor-model.rotation-deformer.parameter-bindings.write";
     /** Additive capability for Cubism 5.1+ ArtPath parameter-binding authoring operations. */
     public static final String ART_PATH_CAPABILITY_ID = "cubism.editor-model.art-path.parameter-bindings.write";
+    /** Capability ID for Glue parameter-binding writes. */
+    public static final String GLUE_CAPABILITY_ID = "cubism.editor-model.glue.parameter-bindings.write";
 
     /** Recovery primitive additionally required inside a root transaction. */
     public static final Set<String> TRANSACTION_REQUIRED_ALIASES = Set.of(

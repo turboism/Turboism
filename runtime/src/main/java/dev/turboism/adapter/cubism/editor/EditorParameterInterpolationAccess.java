@@ -305,6 +305,9 @@ final class EditorParameterInterpolationAccess {
             case ART_PATH -> captureArtPath(source);
             case WARP_DEFORMER -> captureWarp(new DeformerId(target.id()), source);
             case ROTATION_DEFORMER -> captureRotation(new DeformerId(target.id()), source);
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for Glue targets.");
         };
     }
 
@@ -542,6 +545,9 @@ final class EditorParameterInterpolationAccess {
             case ART_PATH -> fingerprintArtPathForm(form, expectedSamples, fingerprint);
             case WARP_DEFORMER -> fingerprintWarpForm(form, expectedSamples, fingerprint);
             case ROTATION_DEFORMER -> fingerprintRotationForm(form, fingerprint);
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for Glue targets.");
         };
     }
 
@@ -760,6 +766,9 @@ final class EditorParameterInterpolationAccess {
                     case ART_PATH -> EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES;
                     case WARP_DEFORMER -> EditorParameterInterpolationSelectorContract.WARP_REQUIRED_ALIASES;
                     case ROTATION_DEFORMER -> EditorParameterInterpolationSelectorContract.ROTATION_REQUIRED_ALIASES;
+                    case GLUE ->
+                        throw new UnsupportedOperationException(
+                                "Native extended interpolation is not supported for GLUE targets.");
                 });
         String capabilityId = type == ParameterBindingTargetType.ART_PATH
                 ? EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID
@@ -781,6 +790,7 @@ final class EditorParameterInterpolationAccess {
             case ART_PATH -> "art-path";
             case WARP_DEFORMER -> "warp-deformer";
             case ROTATION_DEFORMER -> "rotation-deformer";
+            case GLUE -> "glue";
         };
     }
 

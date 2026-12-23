@@ -102,4 +102,16 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
         facade.requireModelWrite("glue.setDrawableB");
         delegate.setDrawableB(id);
     }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings() {
+        facade.requireModelRead("glue.vertexBindings");
+        return delegate.vertexBindings();
+    }
+
+    @Override
+    public void setVertexBindings(final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings) {
+        facade.requireModelWrite("glue.setVertexBindings");
+        delegate.setVertexBindings(bindings);
+    }
 }

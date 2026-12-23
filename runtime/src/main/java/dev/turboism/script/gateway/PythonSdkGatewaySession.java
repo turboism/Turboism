@@ -369,7 +369,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 handleId == null ? null : handles.capabilityScopeOf(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
         final String member = dispatcher.memberName(methodId);
-        final HandleCapabilityScope callScope = checkReceiverPermissions(receiver, receiverScope, member, args.length);
+        final HandleCapabilityScope callScope =
+                checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
         final Callable<Object> call =
                 () -> withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, args, this));
         final Object raw;
@@ -422,9 +423,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final HandleCapabilityScope receiverScope =
                 handleId == null ? null : handles.capabilityScopeOf(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
-        final HandleCapabilityScope callScope =
-                checkReceiverPermissions(receiver, receiverScope, memberName, args.length);
         if (receiver instanceof EventBus bus && "subscribe".equals(memberName) && args.length == 3) {
+            final HandleCapabilityScope callScope =
+                    checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             return withCapabilityScope(callScope, () -> {
                 final Class<?> rawEventType = fromWire(args[0], Class.class);
                 if (!EventBus.TurboismEvent.class.isAssignableFrom(rawEventType)) {
@@ -440,6 +441,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             });
         }
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
+        final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
+        checkReceiverPermissions(receiver, receiverScope, memberName, args.length, readOnly);
         if (methodId >= 0) {
             return handleInvoke(methodId, handleId, wireArgs);
         }
@@ -532,16 +535,21 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Object[] arr = resolveBatchArgs(args, results, resultScopes);
             if ("id".equals(kind)) {
                 final int methodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
-                final HandleCapabilityScope callScope =
-                        checkReceiverPermissions(receiver, receiverScope, dispatcher.memberName(methodId), arr.length);
+                final HandleCapabilityScope callScope = checkReceiverPermissions(
+                        receiver,
+                        receiverScope,
+                        dispatcher.memberName(methodId),
+                        arr.length,
+                        dispatcher.isReadOnly(methodId));
                 results.add(withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, arr, this)));
                 resultScopes.add(callScope);
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
                 final String member = String.valueOf(op.get("n"));
-                final HandleCapabilityScope callScope =
-                        checkReceiverPermissions(receiver, receiverScope, member, arr.length);
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
+                final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
+                final HandleCapabilityScope callScope =
+                        checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
                 if (methodId < 0) {
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
@@ -653,9 +661,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Object receiver,
             final HandleCapabilityScope capabilityScope,
             final String memberName,
-            final int argCount) {
+            final int argCount,
+            final boolean readOnly) {
         return GatewayPermissionPolicy.checkReceiverPermissions(
-                receiver, capabilityScope, memberName, argCount, grantedPermissionIds, narrowed);
+                receiver, capabilityScope, memberName, argCount, readOnly, grantedPermissionIds, narrowed);
     }
 
     private <T> T withCapabilityScope(final HandleCapabilityScope scope, final Callable<T> action) throws Exception {
@@ -797,6 +806,83 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     // -----------------------------------------------------------------------
     // SdkValueBridge Implementation (Three-Tier Payload Marshaling)
     // -----------------------------------------------------------------------
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Object fromWire(final Object wireValue, final SdkTypeDescriptor targetType) throws Exception {
+        Objects.requireNonNull(targetType, "targetType");
+        final Class<?> rawType = targetType.rawType();
+        if (!targetType.isParameterized()) {
+            return fromWire(wireValue, rawType);
+        }
+        if (wireValue == null) {
+            if (rawType == Optional.class) {
+                return Optional.empty();
+            }
+            return null;
+        }
+        if (rawType == Optional.class) {
+            if (targetType.typeArgumentCount() != 1) {
+                throw new IllegalArgumentException(
+                        "Optional type descriptor requires 1 type argument, got " + targetType.typeArgumentCount());
+            }
+            return Optional.ofNullable(fromWire(wireValue, targetType.typeArgument(0)));
+        }
+        if (Map.class.isAssignableFrom(rawType)) {
+            if (targetType.typeArgumentCount() != 2) {
+                throw new IllegalArgumentException(
+                        "Map type descriptor requires 2 type arguments, got " + targetType.typeArgumentCount());
+            }
+            if (wireValue instanceof Map<?, ?> map) {
+                if (map.get("$h") instanceof Number hid) {
+                    return rawType.cast(handles.resolve(ownerId, hid.longValue()));
+                }
+                final SdkTypeDescriptor keyType = targetType.typeArgument(0);
+                final SdkTypeDescriptor valueType = targetType.typeArgument(1);
+                if (map.get("$map") instanceof List<?> entries) {
+                    return decodeTypedMap(entries, keyType, valueType);
+                }
+                final Map<Object, Object> out = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : map.entrySet()) {
+                    out.put(fromWire(e.getKey(), keyType), fromWire(e.getValue(), valueType));
+                }
+                return unmodifiableMapSafe(out);
+            }
+            if (rawType.isInstance(wireValue)) {
+                return rawType.cast(wireValue);
+            }
+            throw new IllegalArgumentException(
+                    "Cannot coerce wire value " + wireValue.getClass().getName() + " to " + targetType);
+        }
+        if (Set.class.isAssignableFrom(rawType)
+                || Collection.class.isAssignableFrom(rawType)
+                || Iterable.class.isAssignableFrom(rawType)) {
+            if (targetType.typeArgumentCount() != 1) {
+                throw new IllegalArgumentException(
+                        "Collection type descriptor requires 1 type argument, got " + targetType.typeArgumentCount());
+            }
+            if (wireValue instanceof Map<?, ?> map && map.get("$h") instanceof Number hid) {
+                return rawType.cast(handles.resolve(ownerId, hid.longValue()));
+            }
+            if (wireValue instanceof Collection<?> coll) {
+                final SdkTypeDescriptor elementType = targetType.typeArgument(0);
+                final List<Object> decoded = new ArrayList<>(coll.size());
+                for (Object item : coll) {
+                    decoded.add(fromWire(item, elementType));
+                }
+                if (Set.class.isAssignableFrom(rawType)) {
+                    return Set.copyOf(decoded);
+                }
+                return List.copyOf(decoded);
+            }
+            if (rawType.isInstance(wireValue)) {
+                return rawType.cast(wireValue);
+            }
+            throw new IllegalArgumentException(
+                    "Cannot coerce wire value " + wireValue.getClass().getName() + " to " + targetType);
+        }
+        return fromWire(wireValue, rawType);
+    }
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -1058,6 +1144,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 throw new IllegalArgumentException("Malformed $map entry pair");
             }
             out.put(decodeDynamicWire(pair.get(0)), decodeDynamicWire(pair.get(1)));
+        }
+        return unmodifiableMapSafe(out);
+    }
+
+    private Map<Object, Object> decodeTypedMap(
+            final List<?> entries, final SdkTypeDescriptor keyType, final SdkTypeDescriptor valueType)
+            throws Exception {
+        final Map<Object, Object> out = new LinkedHashMap<>(entries.size() * 2);
+        for (Object rawPair : entries) {
+            if (!(rawPair instanceof List<?> pair) || pair.size() != 2) {
+                throw new IllegalArgumentException("Malformed $map entry pair");
+            }
+            out.put(fromWire(pair.get(0), keyType), fromWire(pair.get(1), valueType));
         }
         return unmodifiableMapSafe(out);
     }

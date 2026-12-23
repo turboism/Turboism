@@ -724,6 +724,242 @@ class GeneratePythonSdkTest(unittest.TestCase):
             # Nested enum constant uses qualified type name in .pyi
             self.assertIn("        INSTANCE: MyService.Unavailable", sub_pyi)
 
+    def test_generic_signature_parsing_wildcards_and_type_variables(self) -> None:
+        # Parameterized containers, nested containers, and generic arrays
+        _, params, _, _ = gen.parse_strict_method_signature(
+            "(Ljava/util/List<[I>;Ljava/util/List<[[D>;Ljava/util/List<Ljava/util/List<Ljava/lang/Integer;>;>;"
+            "Ljava/util/Map<Ljava/lang/String;Ljava/util/List<Ljava/lang/Float;>;>;"
+            "Ljava/util/Collection<Ljava/lang/Integer;>;Ljava/lang/Iterable<Ljava/lang/String;>;"
+            "Ljava/util/Optional<Ljava/nio/file/Path;>;)V"
+        )
+        resolved = [gen.resolve_sig_type(p, {}) for p in params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[0]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(int[].class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[1]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(double[][].class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[2]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Integer.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[3]),
+            "SdkTypeDescriptor.of(java.util.Map.class, SdkTypeDescriptor.of(java.lang.String.class), SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Float.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[4]),
+            "SdkTypeDescriptor.of(java.util.Collection.class, SdkTypeDescriptor.of(java.lang.Integer.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[5]),
+            "SdkTypeDescriptor.of(java.lang.Iterable.class, SdkTypeDescriptor.of(java.lang.String.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(resolved[6]),
+            "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.nio.file.Path.class))",
+        )
+
+        # Wildcards: ?, ? extends T, ? super T
+        _, wc_params, _, _ = gen.parse_strict_method_signature(
+            "(Ljava/util/List<*>;Ljava/util/List<+Ljava/lang/Number;>;Ljava/util/List<-Ljava/lang/Integer;>;)V"
+        )
+        wc_resolved = [gen.resolve_sig_type(p, {}) for p in wc_params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(wc_resolved[0]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Object.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(wc_resolved[1]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Number.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(wc_resolved[2]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Object.class))",
+        )
+
+        # Class-level and method-level type variables (class bound, interface-only bound, F-bounded)
+        cls_env = gen.parse_class_signature(
+            "<T:Ljava/lang/Number;I::Ljava/lang/Runnable;E:Ljava/lang/Enum<TE;>;>Ljava/lang/Object;"
+        )
+        m_env, tv_params, _, _ = gen.parse_strict_method_signature(
+            "<U:Ljava/lang/String;>(Ljava/util/List<TT;>;Ljava/util/Optional<TI;>;Ljava/util/Set<TU;>;Ljava/util/List<TE;>;)V"
+        )
+        merged_env = {**cls_env, **m_env}
+        tv_resolved = [gen.resolve_sig_type(p, merged_env) for p in tv_params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(tv_resolved[0]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Number.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(tv_resolved[1]),
+            "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.Runnable.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(tv_resolved[2]),
+            "SdkTypeDescriptor.of(java.util.Set.class, SdkTypeDescriptor.of(java.lang.String.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(tv_resolved[3]),
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Enum.class))",
+        )
+
+    def test_malformed_signatures_and_unknown_type_vars_fail_closed(self) -> None:
+        for bad_method_sig in (
+            "",
+            "Ljava/util/List;",
+            "(Ljava/util/List<Ljava/lang/String;)V",
+            "(Ljava/util/List<>;)V",
+            "<>()V",
+            "()Vextra",
+            "(Q)V",
+        ):
+            with self.assertRaises(ValueError, msg=f"Expected failure for {bad_method_sig!r}"):
+                gen.parse_strict_method_signature(bad_method_sig)
+
+        for bad_field_sig in ("", "Ljava/util/Optional<;", "Ljava/util/List<Ljava/lang/String;>;trailing"):
+            with self.assertRaises(ValueError, msg=f"Expected failure for {bad_field_sig!r}"):
+                gen.parse_strict_field_signature(bad_field_sig)
+
+        # Unbound type variable fails closed
+        _, params, _, _ = gen.parse_strict_method_signature("(Ljava/util/List<TUNKNOWN;>;)V")
+        with self.assertRaises(ValueError):
+            gen.resolve_sig_type(params[0], {})
+
+    def test_generic_type_argument_boundary_enforcement(self) -> None:
+        admitted_cls = _make_class("dev/turboism/sdk/AllowedItem")
+        window_cls = _make_class("dev/turboism/sdk/ui/window/SecretWindow")
+        by_name = {admitted_cls.name: admitted_cls, window_cls.name: window_cls}
+
+        # Allowed SDK type inside List<AllowedItem>
+        m_tp, m_params, m_ret, m_throws = gen.parse_strict_method_signature(
+            "(Ljava/util/List<Ldev/turboism/sdk/AllowedItem;>;)V"
+        )
+        self.assertTrue(gen.signature_types_allowed([*m_params, m_ret, *m_throws], m_tp, by_name))
+
+        # Forbidden tokens and unadmitted SDK types inside generic type arguments must be rejected
+        for forbidden_sig in (
+            "(Ljava/util/List<Ljavax/swing/JPanel;>;)V",
+            "(Ljava/util/Optional<Ljava/awt/Window;>;)V",
+            "(Ljava/util/Map<Ljava/lang/String;Lcom/live2d/Internal;>;)V",
+            "(Ljava/util/Set<Ldev/turboism/internal/Secret;>;)V",
+            "(Ljava/util/List<Ldev/turboism/sdk/ui/window/SecretWindow;>;)V",
+            "(Ljava/util/List<Ldev/turboism/sdk/NonExistent;>;)V",
+            "<T:Ljavax/swing/JComponent;>(Ljava/util/List<TT;>;)V",
+        ):
+            m_tp, m_params, m_ret, m_throws = gen.parse_strict_method_signature(forbidden_sig)
+            self.assertFalse(
+                gen.signature_types_allowed([*m_params, m_ret, *m_throws], m_tp, by_name),
+                f"Expected boundary rejection for {forbidden_sig}",
+            )
+
+        # Record component with forbidden generic type argument is rejected by descriptor_allowed_for_record
+        bad_record = _make_class(
+            "dev/turboism/sdk/BadRecord",
+            is_record=True,
+            record_components=[("panels", "Ljava/util/List;")],
+        )
+        bad_record.attributes.record_components[0].attributes.signature = "Ljava/util/List<Ljavax/swing/JPanel;>;"
+        self.assertFalse(gen.descriptor_allowed_for_record(bad_record, [admitted_cls, bad_record]))
+
+        # Record component with Optional<Path> remains allowed (enforced at runtime with SecurityException)
+        path_record = _make_class(
+            "dev/turboism/sdk/PathRecord",
+            is_record=True,
+            record_components=[("filePath", "Ljava/util/Optional;")],
+        )
+        path_record.attributes.record_components[0].attributes.signature = "Ljava/util/Optional<Ljava/nio/file/Path;>;"
+        self.assertTrue(gen.descriptor_allowed_for_record(path_record, [admitted_cls, path_record]))
+
+    def test_generated_dispatcher_emits_type_descriptors_without_reflection(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+        admitted, members, _consts, _by_name = gen.collect_sdk_model(sdk_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher(admitted, members, java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+
+            self.assertIn("TYPE_DESCRIPTORS", java_src)
+            self.assertNotIn("java.lang.reflect", java_src)
+            self.assertNotIn("Class.forName", java_src)
+            self.assertNotIn("getGenericParameterTypes", java_src)
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(int[].class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.Set.class, SdkTypeDescriptor.of(java.lang.Integer.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.Map.class, SdkTypeDescriptor.of(java.lang.Integer.class), SdkTypeDescriptor.of(dev.turboism.sdk.cubism.model.Point2.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.nio.file.Path.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.Runnable.class))",
+                java_src,
+            )
+
+    def test_read_only_overrides_and_java_dispatcher_bitset_emission(self) -> None:
+        model_cls = _make_class("dev/turboism/sdk/cubism/model/CubismModel")
+        part_cls = _make_class("dev/turboism/sdk/cubism/model/Part")
+        drawable_cls = _make_class("dev/turboism/sdk/cubism/model/Drawable")
+        attr_cls = _make_class("dev/turboism/sdk/cubism/model/AnimationAttribute")
+        facade_cls = _make_class("dev/turboism/sdk/cubism/CubismFacade")
+
+        def classify(owner: str, name: str, desc: str) -> bool:
+            _params, ret = gen.parse_method_descriptor(desc)
+            return gen.method_is_read_only(owner, name, False, False, ret, False)
+
+        # Read-only overrides with verb prefixes
+        self.assertTrue(classify(model_cls.name, "editLevel", "()Ldev/turboism/sdk/cubism/model/ModelEditLevel;"))
+        self.assertTrue(
+            classify(
+                model_cls.name,
+                "exportMoc",
+                "(Ldev/turboism/sdk/cubism/model/CubismMocExportSettings;)Ldev/turboism/sdk/cubism/model/CubismMocExport;",
+            )
+        )
+        self.assertTrue(classify(part_cls.name, "editColor", "()Ljava/util/Optional;"))
+        self.assertTrue(classify(part_cls.name, "enableDrawOrderGroup", "()Z"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame", "()I"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX", "()F"))
+
+        # Non-void mutating methods remain read_only=False
+        self.assertFalse(classify(drawable_cls.name, "autoGenerateMesh", "(Ljava/lang/String;)Z"))
+        self.assertFalse(classify(attr_cls.name, "offsetKeyframes", "(I)I"))
+        self.assertFalse(classify(attr_cls.name, "quantizeKeyframes", "(I)I"))
+        self.assertFalse(
+            classify(
+                facade_cls.name,
+                "controlModelTab",
+                "(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/cubism/CubismFacade$ModelTabAction;)Z",
+            )
+        )
+        # Void methods always fail closed as read_only=False
+        self.assertFalse(classify(part_cls.name, "setVisible", "(Z)V"))
+
+        # Verify READ_ONLY_BITS and isReadOnly(int) emission in GeneratedSdkDispatcher.java
+        m_ro = _make_member(0, model_cls.name, "editLevel", "()Ljava/lang/String;")
+        m_ro.is_read_only = True
+        m_rw = _make_member(1, part_cls.name, "setVisible", "(Z)V")
+        m_rw.is_read_only = False
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher([model_cls, part_cls], [m_ro, m_rw], java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+            self.assertIn("private static final long[] READ_ONLY_BITS = new long[] {0x0000000000000001L};", java_src)
+            self.assertIn("public boolean isReadOnly(final int methodId)", java_src)
+            self.assertIn("if (methodId < 0 || methodId >= MEMBER_COUNT)", java_src)
+
     def test_jvm_generic_signature_parser_grammar_and_fallback(self) -> None:
         # Class-level type parameters: unbounded, interface-only (::), F-bounded
         self.assertEqual(
@@ -1144,9 +1380,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
             action_pyi = (out_dir / "turboism/action/__init__.pyi").read_text(encoding="utf-8")
             self.assertIn("default_shortcut: str | None = ...", action_pyi)
             event_pyi = (out_dir / "turboism/event/__init__.pyi").read_text(encoding="utf-8")
-            self.assertIn(
-                "type[EventBus.TurboismEvent] | str, listener: Callable[[EventBus.TurboismEvent], None]",
+            self.assertRegex(
                 event_pyi,
+                r"def subscribe\(self, \w+: type\[EventBus\.TurboismEvent\] \| str, "
+                r"\w+: Callable\[\[EventBus\.TurboismEvent\], None\]\) -> _sdk_plugin\.Registration: \.\.\.",
             )
 
 

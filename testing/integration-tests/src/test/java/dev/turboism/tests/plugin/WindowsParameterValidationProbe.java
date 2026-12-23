@@ -2338,6 +2338,10 @@ public final class WindowsParameterValidationProbe implements CubismPlugin {
                                 throw new IllegalArgumentException("Unexpected ART_PATH target in probe: " + target);
                             case WARP_DEFORMER -> warp.grid();
                             case ROTATION_DEFORMER -> rotation.form();
+                            case GLUE ->
+                                model.glues()
+                                        .find(new dev.turboism.sdk.cubism.model.GlueId(target.id()))
+                                        .intensity();
                         });
             }
             return java.util.Map.copyOf(states);

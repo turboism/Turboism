@@ -9,5 +9,7 @@ public enum ParameterBindingTargetType {
     /** Cubism 5.1+ ArtPath target. */
     ART_PATH,
     WARP_DEFORMER,
-    ROTATION_DEFORMER
+    ROTATION_DEFORMER,
+    /** Glue seam relation target. */
+    GLUE
 }

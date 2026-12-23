@@ -921,6 +921,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             case ART_PATH -> ART_PATH_SOURCE_KEYFORMS;
             case WARP_DEFORMER -> WARP_SOURCE_KEYFORMS;
             case ROTATION_DEFORMER -> ROTATION_SOURCE_KEYFORMS;
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "BlendShape operations do not support target type: " + target.type());
         };
     }
 

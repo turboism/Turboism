@@ -112,6 +112,39 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.EffectParameterGroups effectParameterGroups() {
+        facade.requireModelRead("model.effectParameterGroups");
+        return delegate.effectParameterGroups();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.EffectParameterGroups replaceEffectParameterGroups(
+            final dev.turboism.sdk.cubism.model.EffectParameterGroups.DocumentSpec spec) {
+        facade.requireModelWrite("model.replaceEffectParameterGroups");
+        return delegate.replaceEffectParameterGroups(Objects.requireNonNull(spec, "spec"));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings motionSyncSettings() {
+        facade.requireModelRead("model.motionSyncSettings");
+        return delegate.motionSyncSettings();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings replaceMotionSyncSettings(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.DocumentSpec spec) {
+        facade.requireModelWrite("model.replaceMotionSyncSettings");
+        return delegate.replaceMotionSyncSettings(Objects.requireNonNull(spec, "spec"));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+        facade.requireModelWrite("model.bakeMotionSync");
+        return delegate.bakeMotionSync(Objects.requireNonNull(request, "request"));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         facade.requireModelRead("model.autoYure");
         final dev.turboism.sdk.cubism.model.AutoYure autoYure = delegate.autoYure();
@@ -1200,6 +1233,22 @@ final class PermissionCheckedModel implements CubismModel {
                                 Objects.requireNonNull(name, "name"),
                                 Objects.requireNonNull(drawableA, "drawableA"),
                                 Objects.requireNonNull(drawableB, "drawableB")));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Glue create(
+                    final String name,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId drawableA,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId drawableB,
+                    final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings) {
+                facade.requireModelWrite("model.glues.create");
+                return new PermissionCheckedGlue(
+                        facade,
+                        values.create(
+                                Objects.requireNonNull(name, "name"),
+                                Objects.requireNonNull(drawableA, "drawableA"),
+                                Objects.requireNonNull(drawableB, "drawableB"),
+                                Objects.requireNonNull(vertexBindings, "vertexBindings")));
             }
 
             @Override

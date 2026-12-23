@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingOperations;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
@@ -301,6 +302,10 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                 family = "rotation-deformer";
                 capability = EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID;
             }
+            case GLUE -> {
+                family = "glue";
+                capability = EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID;
+            }
             default ->
                 throw new UnsupportedOperationException(
                         "Transactional binding requires a verified stored authoring snapshot.");
@@ -399,6 +404,7 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                 .refresh(Set.of(
                         EditorRefreshRequirement.PARAMETER_PALETTE,
                         target.type() == ParameterBindingTargetType.ART_MESH
+                                        || target.type() == ParameterBindingTargetType.GLUE
                                 ? EditorRefreshRequirement.PART_PALETTE
                                 : EditorRefreshRequirement.DEFORMER_PALETTE,
                         EditorRefreshRequirement.CANVAS,
@@ -463,6 +469,20 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                             .map(a -> new BindingAxis(a.parameterId(), a.keys(), a))
                             .toList());
         }
+        if (target.type() == ParameterBindingTargetType.GLUE) {
+            final var value = new EditorGlueAuthoringReadAccess(resolver).read(new GlueId(target.id()), source);
+            return new BindingSnapshot(
+                    value,
+                    List.of(
+                            value.sourceGuid(),
+                            value.drawableAGuid(),
+                            value.drawableBGuid(),
+                            value.bindVertexUids(),
+                            value.weights()),
+                    value.axes().stream()
+                            .map(a -> new BindingAxis(a.parameterId(), a.keys(), a))
+                            .toList());
+        }
         final var value = new EditorWarpAuthoringReadAccess(resolver).read(new DeformerId(target.id()), source);
         return new BindingSnapshot(
                 value,
@@ -483,7 +503,9 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
         resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
         final Object pack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
         resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
-        if (type == ParameterBindingTargetType.ART_MESH || type == ParameterBindingTargetType.ART_PATH) {
+        if (type == ParameterBindingTargetType.ART_MESH
+                || type == ParameterBindingTargetType.ART_PATH
+                || type == ParameterBindingTargetType.GLUE) {
             resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         } else {
             resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
@@ -530,6 +552,7 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                     case ART_PATH -> EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID;
                     case WARP_DEFORMER -> EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID;
                     case ROTATION_DEFORMER -> EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID;
+                    case GLUE -> EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID;
                 };
         if (!resolver.authorizesFeature(
                 EditorParameterBindingWriteSelectorContract.ADAPTER_SLICE_ID,

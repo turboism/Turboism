@@ -12,6 +12,8 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -580,6 +582,87 @@ final class PythonSdkGatewaySessionPermissionTest {
     }
 
     @Test
+    void cubismReadOnlyDispatchMetadataPermitsReadOnlyAndFailsClosedForWritesAndInvalidMethodIds() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession readOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final CubismModel model = stubService(CubismModel.class);
+            final Part part = stubService(Part.class);
+            final long modelHandle = handles.register(OWNER_ID, model, CubismModel.class.getName());
+            final long partHandle = handles.register(OWNER_ID, part, Part.class.getName());
+
+            final int editLevelId = dispatcher.registerMethod(CubismModel.class.getName(), "editLevel", true);
+            final int setNameId = dispatcher.registerMethod(CubismModel.class.getName(), "setName", false);
+            final int editColorId = dispatcher.registerMethod(Part.class.getName(), "editColor", true);
+            final int setVisibleId = dispatcher.registerMethod(Part.class.getName(), "setVisible", false);
+
+            // Read-only dispatch entries succeed via both handleInvoke and handleOverload with MODEL_READ alone
+            assertEquals("ok:editLevel", readOnlySession.handleInvoke(editLevelId, modelHandle, List.of()));
+            assertEquals(
+                    "ok:editColor",
+                    readOnlySession.handleOverload(Part.class.getName(), "editColor", partHandle, List.of()));
+
+            // Mutating dispatch entries fail closed without MODEL_WRITE via both handleInvoke and handleOverload
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(setNameId, modelHandle, List.of("next")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            Part.class.getName(), "setVisible", partHandle, List.of(Boolean.TRUE)));
+
+            // Negative, out-of-bounds, and unmapped methodIds fail closed to require MODEL_WRITE
+            assertThrows(
+                    CubismPermissionException.class, () -> readOnlySession.handleInvoke(-1, modelHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(99_999, modelHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            CubismModel.class.getName(), "unmappedMethod", modelHandle, List.of()));
+
+            // Object methods (equals, hashCode, toString) remain permitted with MODEL_READ alone
+            assertEquals(
+                    "ok:toString",
+                    readOnlySession.handleOverload(CubismModel.class.getName(), "toString", modelHandle, List.of()));
+            assertEquals(
+                    "ok:hashCode",
+                    readOnlySession.handleOverload(CubismModel.class.getName(), "hashCode", modelHandle, List.of()));
+            assertEquals(
+                    "ok:equals",
+                    readOnlySession.handleOverload(
+                            CubismModel.class.getName(), "equals", modelHandle, List.of("other")));
+
+            // Fail-closed check on setVisibleId
+            assertFalse(dispatcher.isReadOnly(setVisibleId));
+            assertTrue(dispatcher.isReadOnly(editColorId));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
     void everyUiHostCapabilityServiceMethodHasExactPermissionEnforcementAndCompleteness() throws Exception {
         final Set<String> expectedUnprivileged = Set.of("currentColorMode", "hostLocale");
         final Map<String, String> expectedPrivileged = Map.ofEntries(
@@ -899,7 +982,8 @@ final class PythonSdkGatewaySessionPermissionTest {
                     PluginConfigStore.WritePolicy.DEFERRED,
                     ignored -> {});
             final McpHttpConnection mcpConn = new McpHttpConnection(URI.create("http://127.0.0.1:8080/mcp"), "2025-03");
-            final McpStdioLaunch mcpLaunch = new McpStdioLaunch("/usr/bin/env", List.of("python3"));
+            final McpStdioLaunch mcpLaunch = new McpStdioLaunch(
+                    java.nio.file.Path.of("env").toAbsolutePath().toString(), List.of("python3"));
             final CancellationToken cancelToken = new CancellationToken() {
                 @Override
                 public boolean isCancellationRequested() {
@@ -1291,6 +1375,7 @@ final class PythonSdkGatewaySessionPermissionTest {
         final List<String> invocations = new ArrayList<>();
         private final Map<String, Integer> idsByKey = new LinkedHashMap<>();
         private final Map<Integer, String> memberById = new LinkedHashMap<>();
+        private final Map<Integer, Boolean> readOnlyById = new LinkedHashMap<>();
         private final Map<String, Object> returnValuesByMember = new LinkedHashMap<>();
         private int nextId = 1;
 
@@ -1299,12 +1384,18 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
 
         int registerMethod(final String owner, final String member) {
+            return registerMethod(owner, member, false);
+        }
+
+        int registerMethod(final String owner, final String member, final boolean readOnly) {
             final String key = owner + "#" + member;
-            return idsByKey.computeIfAbsent(key, ignored -> {
-                final int id = nextId++;
-                memberById.put(id, member);
-                return id;
+            final int id = idsByKey.computeIfAbsent(key, ignored -> {
+                final int assigned = nextId++;
+                memberById.put(assigned, member);
+                return assigned;
             });
+            readOnlyById.put(id, readOnly);
+            return id;
         }
 
         @Override
@@ -1324,6 +1415,11 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
 
         @Override
+        public boolean isReadOnly(final int methodId) {
+            return readOnlyById.getOrDefault(methodId, Boolean.FALSE);
+        }
+
+        @Override
         public String memberName(final int methodId) {
             return memberById.getOrDefault(methodId, "");
         }
@@ -1334,7 +1430,12 @@ final class PythonSdkGatewaySessionPermissionTest {
                 final String memberName,
                 final Object[] args,
                 final SdkValueBridge bridge) {
-            return registerMethod(ownerBinaryName, memberName);
+            final String key = ownerBinaryName + "#" + memberName;
+            final Integer existing = idsByKey.get(key);
+            if (existing != null) {
+                return existing;
+            }
+            return registerMethod(ownerBinaryName, memberName, false);
         }
 
         @Override

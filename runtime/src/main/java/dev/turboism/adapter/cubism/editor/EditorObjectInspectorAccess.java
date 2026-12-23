@@ -25,6 +25,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -381,6 +382,69 @@ final class EditorObjectInspectorAccess {
                 resolver.invoke(
                         "cubism.editor-model.glue-form.intensity", glueForm(identity, modelSource, model, value)),
                 "Glue intensity");
+    }
+
+    List<GlueVertexBinding> glueVertexBindings(
+            final String identity, final Object modelSource, final Object model, final GlueRef ref) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism Glue vertex bindings read", () -> glueVertexBindings(identity, modelSource, model, ref));
+        }
+        final GlueRef value = core.currentGlue(identity, modelSource, model, ref);
+        return new EditorGlueVertexBindingCodec(resolver).read(value.source());
+    }
+
+    void setGlueVertexBindings(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final GlueRef ref,
+            final List<GlueVertexBinding> bindings) {
+        Objects.requireNonNull(bindings, "bindings");
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism Glue vertex bindings write", () -> {
+                setGlueVertexBindings(identity, modelSource, model, ref, bindings);
+                return null;
+            });
+            return;
+        }
+        final EditorGlueVertexBindingCodec codec = new EditorGlueVertexBindingCodec(resolver);
+        codec.requireWriteAuthorized();
+        final GlueRef value = core.currentGlue(identity, modelSource, model, ref);
+        final Object drawableASource =
+                resolver.invoke("cubism.editor-model.glue-source.target-art-mesh-a", value.source());
+        final Object drawableBSource =
+                resolver.invoke("cubism.editor-model.glue-source.target-art-mesh-b", value.source());
+        final EditorGlueVertexBindingCodec.Encoded desired = codec.encode(drawableASource, drawableBSource, bindings);
+        final EditorGlueVertexBindingCodec.Encoded original = codec.snapshotRaw(value.source());
+        if (original.sameAs(desired)) return;
+        final EditorGlueAuthoringReadAccess snapshotReader = new EditorGlueAuthoringReadAccess(resolver);
+        final GlueAuthoringSnapshot beforeSnapshot =
+                snapshotReader.isAuthorized() ? snapshotReader.read(new GlueId(value.id()), value.source()) : null;
+        writeGlueContribution(
+                identity,
+                modelSource,
+                model,
+                value.source(),
+                "Turboism: Set Glue Vertex Bindings",
+                "cubism.glue.vertex-bindings.set",
+                "vertexBindings",
+                Integer.toString(original.bindVertexUids().length / 2),
+                Integer.toString(desired.bindVertexUids().length / 2),
+                () -> {
+                    codec.writeRaw(value.source(), desired);
+                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                },
+                () -> codec.matchesRaw(value.source(), desired),
+                () -> {
+                    codec.writeRaw(value.source(), original);
+                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                },
+                () -> codec.matchesRaw(value.source(), original)
+                        && (beforeSnapshot == null
+                                || snapshotReader
+                                        .read(new GlueId(value.id()), value.source())
+                                        .equals(beforeSnapshot)));
     }
 
     String glueName(final GlueRef ref) {

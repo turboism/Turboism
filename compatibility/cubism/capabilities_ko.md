@@ -62,6 +62,9 @@
 - `cubism.editor-model.art-path.authoring.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.art-path.parameter-bindings.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.art-path.parameter-interpolation.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.bake`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.read`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (모델링 선택 브러시): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (파트 불투명도 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
@@ -147,8 +150,30 @@
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#AudioParameter()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeOptions()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeRequest()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeTarget()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakedKeyframe()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#CubismParameter()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#DocumentSpec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#InfluencyDetail()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#Mapping()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#MappingItem()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#PostProcessing()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#Setting()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#ShapeDetail()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings.MappingDetail` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings.MappingType` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings.SyncType` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings.UseCaseType` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |
@@ -316,6 +341,13 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `dev.turboism.sdk.cubism.model.CubismMocExport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
 | `dev.turboism.sdk.cubism.model.CubismMocExportSettings` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
 | `dev.turboism.sdk.cubism.model.CubismExportTexture` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync (audio-driven lip-sync / motion synchronization) was introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
+| `cubism.editor-model.motion-sync.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
+| `cubism.editor-model.motion-sync.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
+| `cubism.editor-model.motion-sync.bake` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync processor and analysis classes were introduced in Cubism Editor 5.1.00. |
 
 ## 런타임 허용 핀
 
