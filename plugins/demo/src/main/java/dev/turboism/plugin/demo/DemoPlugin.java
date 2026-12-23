@@ -29,6 +29,21 @@ import java.util.List;
  */
 public class DemoPlugin implements TurboismPlugin {
 
+    private static final String DECLARATIVE_UI_ACTION_ID = "demo.declarative_ui";
+    private static final String DECLARATIVE_UI_LABEL_KEY = "demo.declarative_ui.label";
+    private static final String PROGRESS_DIALOG_ID = "demo.progress";
+    private static final String PROGRESS_DIALOG_TITLE = "Demo Progress";
+    private static final String CARD_WINDOW_ID = "demo.card";
+    private static final String CARD_WINDOW_TITLE = "Demo Guide";
+    private static final String CARD_CLOSE_LABEL = "Close";
+    private static final String CARD_BACK_LABEL = "Back";
+    private static final String CARD_NEXT_LABEL = "Next";
+    private static final String CARD_DONE_LABEL = "Done";
+    private static final String CARD_WELCOME_HEADING = "Welcome";
+    private static final String CARD_WELCOME_BODY = "Declarative card window";
+    private static final int PROGRESS_COMPLETED_STEP = 1;
+    private static final int PROGRESS_TOTAL_STEPS = 1;
+
     private PluginContext context;
     private PluginLogger logger;
     private PluginLocalization localization;
@@ -86,6 +101,17 @@ public class DemoPlugin implements TurboismPlugin {
         Registration configReg = context.config().readScope("demo/config.json");
         context.disposableScope().register(configReg);
 
+        context.services().find(UiHostCapabilityService.class).ifPresent(uiHost -> {
+            Registration previewActionReg = context.actions()
+                    .register(
+                            DECLARATIVE_UI_ACTION_ID,
+                            ActionRegistry.Action.of(
+                                    DECLARATIVE_UI_ACTION_ID,
+                                    localization.text(DECLARATIVE_UI_LABEL_KEY),
+                                    ctx -> previewDeclarativeUiApis(uiHost)));
+            context.disposableScope().register(previewActionReg);
+        });
+
         context.eventBus().publish(new DemoEvent("DemoPlugin enabled"));
 
         logger.info("DemoPlugin enabled: 6 registrations enrolled in disposable scope");
@@ -108,25 +134,24 @@ public class DemoPlugin implements TurboismPlugin {
     }
 
     /**
-     * Exercises the declarative progress, theme-token, and card-window APIs on a supplied UI host.
+     * Opens the declarative progress dialog and card window using current host theme tokens.
      *
      * @param uiHost host UI capability service
      */
     void previewDeclarativeUiApis(final UiHostCapabilityService uiHost) {
         final UiThemeTokens tokens = uiHost.themeTokens();
         final ProgressDialogRequest progressRequest =
-                new ProgressDialogRequest("demo.progress", "Demo Progress", tokens.surfaceBackground());
+                new ProgressDialogRequest(PROGRESS_DIALOG_ID, PROGRESS_DIALOG_TITLE, tokens.surfaceBackground());
         try (ProgressDialogHandle handle = uiHost.openProgressDialog(progressRequest)) {
-            handle.setProgress(1, 1);
+            handle.setProgress(PROGRESS_COMPLETED_STEP, PROGRESS_TOTAL_STEPS);
         }
         final CardWindowRequest cardRequest = new CardWindowRequest(
-                "demo.card",
-                "Demo Guide",
-                new CardWindowRequest.NavigationLabels("Close", "Back", "Next", "Done"),
-                List.of(CardWindowRequest.Page.plain("Welcome", List.of("Declarative card window"))));
-        try (Registration card = uiHost.openCardWindow(cardRequest)) {
-            // Closed immediately in reference preview.
-        }
+                CARD_WINDOW_ID,
+                CARD_WINDOW_TITLE,
+                new CardWindowRequest.NavigationLabels(
+                        CARD_CLOSE_LABEL, CARD_BACK_LABEL, CARD_NEXT_LABEL, CARD_DONE_LABEL),
+                List.of(CardWindowRequest.Page.plain(CARD_WELCOME_HEADING, List.of(CARD_WELCOME_BODY))));
+        context.disposableScope().register(uiHost.openCardWindow(cardRequest));
     }
 
     /**
