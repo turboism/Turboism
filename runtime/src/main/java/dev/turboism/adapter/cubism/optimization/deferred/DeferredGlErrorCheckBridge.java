@@ -8,11 +8,13 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -34,7 +36,8 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private final MethodHandle contextHandle;
     private final UniformLocationHookBridge.DeferredAccessors deferredAccessors;
     private final Class<?> supportedGlType;
-    private final AtomicBoolean deferredActive = new AtomicBoolean();
+    private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
+    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new IdentityHashMap<>());
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
 
     private boolean installed;
@@ -58,7 +61,6 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private int deferredQueries;
     private String deferredContext;
     private boolean deferredThrowSite;
-    private Throwable deferredReport;
 
     /**
      * Resolves host JOGL and deferred-error handles on the admitted host loader.
@@ -150,7 +152,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                     throw new IllegalStateException("deferred error callback slot occupied: " + key);
                 }
             }
-            deferredActive.set(false);
+            deferredActive.set(null);
             properties.putAll(callbacks);
             installed = true;
         }
@@ -163,16 +165,13 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      * @return non-zero token matching the subsequent {@link #end(long)}, or {@code 0L}
      */
     public synchronized long begin(final Object frame) {
-        if (!installed || closed || retired) {
+        if (!installed || closed || retired || token != 0L) {
+            // Preserve the outer render scope on concurrent or re-entrant render3d calls.
             return 0L;
         }
-        // Clear any unconsumed report from a previously aborted frame before opening a new scope.
-        deferredReport = null;
-        if (token != 0L) {
-            // Preserve the outer render scope on re-entrant render3d calls.
-            return 0L;
-        }
-        deferredActive.set(false);
+        // Clear any unconsumed report from a previously aborted frame on this thread before opening a new scope.
+        deferredReports.remove(Thread.currentThread());
+        deferredActive.set(null);
         try {
             final Object gl = (Object) frameToGl.invokeExact(frame);
             final Object context = gl == null ? null : (Object) glToContext.invokeExact(gl);
@@ -225,7 +224,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             return;
         }
         NativeShaderUniformBridge.endFrame();
-        deferredActive.set(false);
+        deferredActive.set(null);
         if (deferredQueries > 0) {
             try {
                 final int observed = (int) deferredAccessors.glGetError().invokeExact(frameGl);
@@ -238,13 +237,13 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                     final Throwable report = DeferredGlErrorReporter.buildReport(
                             deferredAccessors, observed, deferredContext, deferredThrowSite);
                     if (report != null) {
-                        deferredReport = report;
+                        deferredReports.put(Thread.currentThread(), report);
                         deferredThrows++;
                     }
                 }
             } catch (Throwable queryFailure) {
                 FatalErrors.rethrowIfFatal(queryFailure);
-                deferredReport = queryFailure;
+                deferredReports.put(Thread.currentThread(), queryFailure);
                 deferredThrows++;
                 retire();
             }
@@ -285,19 +284,17 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             deferredThrowSite = throwing;
         }
         // Enable inline fast-path deferral after the first checkpoint opens this frame.
-        deferredActive.set(true);
+        deferredActive.set(new Object[] {frameOwner, frameGl});
         return 0;
     }
 
     /**
-     * Returns and clears any pending throwable armed at frame exit.
+     * Returns and clears any pending throwable armed at frame exit for the calling thread.
      *
      * @return armed error exception or {@code null}
      */
     public synchronized Object consumeReport() {
-        final Throwable report = deferredReport;
-        deferredReport = null;
-        return report;
+        return deferredReports.remove(Thread.currentThread());
     }
 
     /**
@@ -323,7 +320,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     }
 
     private void retire() {
-        deferredActive.set(false);
+        deferredActive.set(null);
         SkippedFrameUploadElisionBridge.invalidateUploads();
         NativeShaderUniformBridge.invalidateAll();
         frameContextValid = false;
@@ -334,7 +331,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         NativeShaderUniformBridge.endFrame();
-        deferredActive.set(false);
+        deferredActive.set(null);
         SkippedFrameUploadElisionBridge.invalidateUploads();
         closed = true;
         installed = false;
@@ -345,7 +342,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         deferredQueries = 0;
         deferredContext = null;
         deferredThrowSite = false;
-        deferredReport = null;
+        deferredReports.clear();
         final Properties properties = System.getProperties();
         synchronized (properties) {
             callbacks.forEach((key, value) -> {
