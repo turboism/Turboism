@@ -1,7 +1,7 @@
 # Contributing to Turboism
 
 For third-party plugin development, start with the [plugin author guide](../sdk/plugin-author-guide.md)
-and the [standalone template](https://github.com/turboism/turboism-plugin-template).
+and the standalone templates ([Java](https://github.com/turboism/turboism-plugin-template) / [Python](https://github.com/turboism/turboism-python-plugin-template)).
 
 ## UI appearance
 

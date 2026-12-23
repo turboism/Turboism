@@ -153,7 +153,7 @@ cd Turboism
 - [User and developer docs](https://docs.turboism.dev)
 - [Architecture](docs/architecture/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md)
 - [SDK API contracts](sdk/api-contracts/) · [Current public SDK surface](sdk/api-contracts/current.txt)
-- [Plugin Author Guide](sdk/plugin-author-guide.md) · [Plugin template](https://github.com/turboism/turboism-plugin-template) · [Demo plugin](plugins/demo/README.md)
+- [Plugin Author Guide](sdk/plugin-author-guide.md) · [Java plugin template](https://github.com/turboism/turboism-plugin-template) · [Python plugin template](https://github.com/turboism/turboism-python-plugin-template) · [Demo plugin](plugins/demo/README.md)
 - [Release process](docs/RELEASING.md) · [Changelog](docs/en/CHANGELOG.md)
 
 ## License
