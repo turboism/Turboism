@@ -26,10 +26,19 @@ import org.objectweb.asm.Opcodes;
  */
 public final class NativeSelectionChangeTransformer implements ClassFileTransformer {
 
+    /** Internal JVM name of Cubism's {@code CEUpdateManager} class. */
     public static final String OWNER_INTERNAL_NAME = "com/live2d/cubism/CEUpdateManager";
+
+    /** Verified method name for explicit selection updates on {@code CEUpdateManager}. */
     public static final String SET_SELECTION_NAME = "setSelection";
+
+    /** Verified JVM method descriptor for {@link #SET_SELECTION_NAME}. */
     public static final String SET_SELECTION_DESCRIPTOR = "(Ljava/lang/Object;Ljava/util/List;ZZ)V";
+
+    /** Verified method name for selector-driven selection refreshes on {@code CEUpdateManager}. */
     public static final String REFRESH_SELECTION_NAME = "updateSelectionBySelectorSelected";
+
+    /** Verified JVM method descriptor for {@link #REFRESH_SELECTION_NAME}. */
     public static final String REFRESH_SELECTION_DESCRIPTOR = "(Ljava/lang/Object;ZZZ)V";
 
     private static final String RUNNABLE_INTERNAL = "java/lang/Runnable";
@@ -44,6 +53,17 @@ public final class NativeSelectionChangeTransformer implements ClassFileTransfor
     private final String callbackKey;
     private final AtomicLong successfulTransformations = new AtomicLong();
 
+    /**
+     * Creates a fail-closed transformer for the two verified selection-mutation methods.
+     *
+     * @param ownerInternalName JVM internal name of the target owner class
+     * @param setSelectionName verified method name for explicit selection updates
+     * @param setSelectionDescriptor verified void JVM method descriptor for {@code setSelectionName}
+     * @param refreshSelectionName verified method name for selector-driven selection refreshes
+     * @param refreshSelectionDescriptor verified void JVM method descriptor for {@code refreshSelectionName}
+     * @param expectedClassLoader expected host class loader, or {@code null} to accept any loader
+     * @param callbackKey system-property key storing the loader-neutral {@link Runnable} callback
+     */
     public NativeSelectionChangeTransformer(
             final String ownerInternalName,
             final String setSelectionName,
@@ -116,7 +136,11 @@ public final class NativeSelectionChangeTransformer implements ClassFileTransfor
         return writer.toByteArray();
     }
 
-    /** Counts emitted patches so tests and installers can verify instrumentation ran. */
+    /**
+     * Counts emitted patches so tests and installers can verify instrumentation ran.
+     *
+     * @return number of successful bytecode transformations emitted by this instance
+     */
     public long successfulTransformationCount() {
         return successfulTransformations.get();
     }

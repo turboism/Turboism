@@ -32,12 +32,21 @@ public final class NativeViewChangeSelectionBridge implements AutoCloseable {
     private boolean closed;
     private volatile boolean everConnected;
 
+    /**
+     * Creates a view-change selection bridge that signals {@code onViewChanged} when Cubism
+     * switches active view contexts.
+     *
+     * @param onViewChanged fail-open callback invoked when the active view context changes
+     */
     public NativeViewChangeSelectionBridge(final Runnable onViewChanged) {
         this.onViewChanged = Objects.requireNonNull(onViewChanged, "onViewChanged");
     }
 
     /**
      * Binds to the host's native view-change listener list for {@code hostGeneration}.
+     *
+     * @param resolver verified host member resolver for the active Cubism build
+     * @param hostGeneration monotonic host-connection generation guarding stale callbacks
      */
     public void connect(final VerifiedMemberResolver resolver, final long hostGeneration) {
         Objects.requireNonNull(resolver, "resolver");

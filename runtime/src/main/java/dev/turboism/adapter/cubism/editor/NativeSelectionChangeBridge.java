@@ -26,6 +26,8 @@ public final class NativeSelectionChangeBridge {
     /**
      * Returns the loader-neutral {@link Runnable} receiver published into {@link #CALLBACK_KEY}
      * by the verified hook installer.
+     *
+     * @return the loader-neutral {@link Runnable} receiver
      */
     public static Runnable ingress() {
         return INGRESS;
