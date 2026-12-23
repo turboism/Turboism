@@ -822,7 +822,27 @@
     "supportedVersions": [ ],
     "reason": "Domain service (DeformPathService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.deformpath.DeformPathService#createTarget(Ldev/turboism/sdk/cubism/deformpath/DeformPathService$TargetCreateRequest;)Ldev/turboism/sdk/cubism/deformpath/DeformPathService$TargetCreatedCurve;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (DeformPathService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.deformpath.DeformPathService#inspect(Ljava/util/Optional;)Ldev/turboism/sdk/cubism/deformpath/DeformPathService$Inspection;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (DeformPathService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.deformpath.DeformPathService#inspectTarget(Ldev/turboism/sdk/cubism/deformpath/DeformPathService$InspectRequest;)Ldev/turboism/sdk/cubism/deformpath/DeformPathService$TargetInspection;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -842,7 +862,27 @@
     "supportedVersions": [ ],
     "reason": "Domain service (DeformPathService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.deformpath.DeformPathService#removeTarget(Ldev/turboism/sdk/cubism/deformpath/DeformPathService$Target;Ljava/util/Optional;)Ldev/turboism/sdk/cubism/deformpath/DeformPathService$TargetRemoveResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (DeformPathService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.deformpath.DeformPathService#updatePoints(Ldev/turboism/sdk/cubism/deformpath/DeformPathService$UpdatePointsRequest;)Ldev/turboism/sdk/cubism/deformpath/DeformPathService$UpdatedCurve;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (DeformPathService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.deformpath.DeformPathService#updateTargetPoints(Ldev/turboism/sdk/cubism/deformpath/DeformPathService$TargetUpdatePointsRequest;)Ldev/turboism/sdk/cubism/deformpath/DeformPathService$TargetUpdatedCurve;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
