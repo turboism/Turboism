@@ -831,14 +831,22 @@ def check_gates(bodies: dict[str, list[str]], manifest: Manifest,
     orphans = ungated_tasks(bodies, graph, manifest)
     assert not orphans, ('ungated gates: add a member line, or a manual/opt-in/orphan route, '
                          f'in gradle/gates.txt: {orphans}')
+    dev_check = reachable(graph, {'devCheck'})
     assert 'checkHostToolingSelfTest' in covered, 'host tooling selftest is orphaned'
-    assert 'checkHostToolingSelfTest' not in reachable(graph, {'devCheck'}), \
+    assert 'checkHostToolingSelfTest' not in dev_check, \
         'host tooling belongs to completed commits'
     assert '@all-module-tests' in covered, 'all module tests must run on completed commits'
-    assert '@all-module-spotless' in reachable(graph, {'devCheck'}), \
+    assert '@all-module-spotless' in dev_check, \
         'spotless formatting must run in devCheck on every pull request'
-    assert ':runtime:updateUiRegressionTest' in reachable(graph, {'devCheck'}), \
+    assert ':runtime:updateUiRegressionTest' in dev_check, \
         'update and UI regressions must run before merge'
+    for gate in (
+        'verifyFirstPartyPluginReadmes',
+        'checkOfficialPluginI18nCompleteness',
+        'checkOfficialPluginReadmes',
+        'checkDraftPackMetadata',
+    ):
+        assert gate in dev_check, f'{gate} must run in devCheck on every pull request'
     assert 'checkLocalizedChangelogs' in covered, \
         'release-notes data changes must stay gated by the required changelog render check'
     for name in OPT_IN_TESTS:

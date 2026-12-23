@@ -95,6 +95,41 @@ class ReleaseDetailsTests(unittest.TestCase):
         self.assertIn('turboism-notes-v1',body);self.assertIn('변경 사항 추가',body)
         self.assertEqual(body.count('<!-- turboism-compatibility-v1 '),1)
 
+    def test_beta_synthetic_qa_fallback_is_opt_in_and_preserves_markers(self):
+        m=self.module()
+        (self.root/'gradle').mkdir()
+        (self.root/'gradle/common-java.gradle.kts').write_text(
+            'extra["turboismFrameworkVersion"] = "1.2.4"\n')
+        changelog=self.root/'docs'/'en'/'CHANGELOG.md';changelog.parent.mkdir(parents=True)
+        changelog.write_text('## [1.2.3] - 2026-09-12\n\n### Added\n\n- Earlier release\n')
+        receipt={**identity('1.2.4-beta.1',self.head,'123',1),'buildNumber':7}
+        # Default behavior fails closed when the beta changelog heading is absent.
+        with self.assertRaises(ValueError):
+            m.candidate_notes(self.root,receipt,None)
+        # Explicit QA fallback succeeds with all 4 locales and all 3 markers.
+        locales,mode=m.resolve_beta_locales(self.root,receipt,allow_synthetic_qa_fallback=True)
+        self.assertEqual(mode,'synthetic-qa-fallback')
+        self.assertEqual(sorted(locales),['en','ja','ko','zh'])
+        body=m.candidate_notes(self.root,receipt,None,allow_synthetic_qa_fallback=True)
+        self.assertEqual(body.count('<!-- turboism-notes-v1 '),1)
+        self.assertEqual(body.count('<!-- turboism-compatibility-v1 '),1)
+        self.assertEqual(body.count('<!-- turboism-build-v1 '),1)
+        # Also falls back when English heading exists but zh/ja/ko translations are absent.
+        changelog.write_text('## [1.2.4] - 2026-09-13\n\n### Added\n\n- Unlocalized draft\n')
+        with self.assertRaises(ValueError):
+            m.candidate_notes(self.root,receipt,None)
+        _,mode_missing_i18n=m.resolve_beta_locales(self.root,receipt,allow_synthetic_qa_fallback=True)
+        self.assertEqual(mode_missing_i18n,'synthetic-qa-fallback')
+        # Once reviewed translations exist, even opt-in fallback uses the reviewed notes path.
+        path=self.root/'release-notes/1.2.4.json';path.parent.mkdir()
+        path.write_text(json.dumps({'schemaVersion':1,'version':'1.2.4','locales':{'zh':'新增改动','ja':'変更を追加','ko':'변경 사항 추가'}}))
+        reviewed_map,mode_reviewed=m.resolve_beta_locales(self.root,receipt,allow_synthetic_qa_fallback=True)
+        self.assertEqual(mode_reviewed,'reviewed')
+        self.assertIn('Unlocalized draft',reviewed_map['en'])
+        reviewed_body=m.candidate_notes(self.root,receipt,None,allow_synthetic_qa_fallback=True)
+        self.assertIn('변경 사항 추가',reviewed_body)
+        self.assertNotIn('Synthetic QA-only',reviewed_body)
+
     def test_context_tampering_and_nonancestor_fail(self):
         m=self.module();c=m.history_context(self.root,self.head,self.base,'v1.2.2')
         changed=json.loads(json.dumps(c));changed['commits'][0]['subject']='invented change'

@@ -283,23 +283,59 @@ def metadata_marker(version, source, locales, context=None):
     return '<!-- turboism-notes-v1 '+encoded+' -->\n'
 
 
-def candidate_notes(root, receipt, context):
+def render_synthetic_beta_qa(receipt, base_version):
+    """Deterministic QA-only beta notes used only when explicitly opted in and reviewed notes are absent."""
+    labels = {
+        'en': 'Synthetic QA-only beta verification notes (no reviewed changelog for {base}; never for publication).',
+        'zh': '仅用于 QA 验证的 Beta 合成说明（{base} 尚无审核版更新日志；严禁用于发布）。',
+        'ja': 'QA 検証専用の合成ベータノートです（{base} のレビュー済み変更履歴が未作成のため使用；公開には使用しません）。',
+        'ko': 'QA 검증 전용 합성 베타 노트입니다({base}의 검토된 변경 이력이 없어 사용됨; 배포에 사용하지 않음).',
+    }
+    return {
+        lang: f"# Turboism {receipt['version']}\n\n{text.format(base=base_version)}\n"
+        for lang, text in labels.items()
+    }
+
+
+def resolve_beta_locales(root, receipt, *, allow_synthetic_qa_fallback=False):
+    from .candidate import _load_script
+    from .versions import framework_version
+    from .channels import resolve_version
+    base = framework_version(root)
+    resolve_version(base, 'beta', receipt['version'])
+    extractor = _load_script('localized_beta_notes', Path(__file__).parent.parent/'extract-release-notes.py')
+    changelog_path = Path(root)/'docs'/'en'/'CHANGELOG.md'
+    try:
+        english = extractor.extract(changelog_path.read_text(encoding='utf-8'), base)
+    except FileNotFoundError:
+        if allow_synthetic_qa_fallback:
+            return render_synthetic_beta_qa(receipt, base), 'synthetic-qa-fallback'
+        raise
+    except ValueError as failure:
+        if allow_synthetic_qa_fallback and (
+            f'changelog has no section for {base}' in str(failure)
+            or f'changelog section for {base} is empty' in str(failure)
+        ):
+            return render_synthetic_beta_qa(receipt, base), 'synthetic-qa-fallback'
+        raise
+    locales = reviewed_locales(root, base, english)
+    # Candidates publish to all four reviewed languages; stable_metadata stays
+    # lenient so it can still reproduce the binding of pre-existing releases.
+    if not ({'zh', 'ja', 'ko'} <= set(locales)):
+        if allow_synthetic_qa_fallback:
+            return render_synthetic_beta_qa(receipt, base), 'synthetic-qa-fallback'
+        require(False, 'Reviewed release notes must include zh, ja and ko translations')
+    return locales, 'reviewed'
+
+
+def candidate_notes(root, receipt, context, *, allow_synthetic_qa_fallback=False):
     if receipt['channel'] == 'nightly':
         validate_context(root, receipt, context)
         locales = render_nightly(receipt, context)
     else:
-        from .candidate import _load_script
-        from .versions import framework_version
-        from .channels import resolve_version
-        base = framework_version(root)
-        resolve_version(base, 'beta', receipt['version'])
-        extractor = _load_script('localized_beta_notes', Path(__file__).parent.parent/'extract-release-notes.py')
-        english = extractor.extract((Path(root)/'docs'/'en'/'CHANGELOG.md').read_text(encoding='utf-8'),base)
-        locales = reviewed_locales(root, base, english)
-        # Candidates publish to all four reviewed languages; stable_metadata stays
-        # lenient so it can still reproduce the binding of pre-existing releases.
-        require({'zh', 'ja', 'ko'} <= set(locales),
-                'Reviewed release notes must include zh, ja and ko translations')
+        locales, _ = resolve_beta_locales(
+            root, receipt, allow_synthetic_qa_fallback=allow_synthetic_qa_fallback
+        )
     body = locales['en'].rstrip()+f"\n\nSource: {receipt['sourceRevision']}\nBuild: {receipt['buildNumber']}\n\n"
     body += metadata_marker(receipt['version'], receipt['sourceRevision'], locales, context)
     body += compatibility_marker(root)

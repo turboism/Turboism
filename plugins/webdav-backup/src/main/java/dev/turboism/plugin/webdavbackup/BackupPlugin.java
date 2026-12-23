@@ -626,12 +626,14 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         final WebDavConfigWriter writer = new WebDavConfigWriter(ctx.config());
         return new WebDavBackupWindow.HostActions() {
             @Override
-            public WebDavConfig loadConfig() {
-                return writer.readConfig();
+            public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                Objects.requireNonNull(onLoaded, "onLoaded");
+                writer.readConfigAsync()
+                        .whenComplete((config, failure) -> onLoaded.accept(failure == null ? config : null));
             }
 
             @Override
-            public boolean saveConfig(
+            public void saveConfig(
                     final boolean syncEnabled,
                     final String url,
                     final String username,
@@ -640,21 +642,26 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                     final String remotePath,
                     final boolean verifyTls,
                     final WebDavConfig.RemoteTrigger remoteTrigger,
-                    final int timeoutSeconds) {
-                final boolean saved = writer.saveWindowSettings(
-                        syncEnabled,
-                        url,
-                        username,
-                        passwordUpdate,
-                        newPassword,
-                        remotePath,
-                        verifyTls,
-                        remoteTrigger,
-                        timeoutSeconds);
-                if (saved) {
-                    refreshTarget();
-                }
-                return saved;
+                    final int timeoutSeconds,
+                    final Consumer<Boolean> onResult) {
+                Objects.requireNonNull(onResult, "onResult");
+                writer.saveWindowSettingsAsync(
+                                syncEnabled,
+                                url,
+                                username,
+                                passwordUpdate,
+                                newPassword,
+                                remotePath,
+                                verifyTls,
+                                remoteTrigger,
+                                timeoutSeconds)
+                        .whenComplete((saved, failure) -> {
+                            final boolean ok = failure == null && Boolean.TRUE.equals(saved);
+                            if (ok) {
+                                refreshTarget();
+                            }
+                            onResult.accept(ok);
+                        });
             }
 
             @Override

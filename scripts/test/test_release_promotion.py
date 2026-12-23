@@ -247,6 +247,44 @@ class PromotionTest(unittest.TestCase):
             self.promote()
         self.assertEqual(self.gh.writes, [])
 
+    def test_verify_bundle_rejects_null_or_missing_framework_changelog(self):
+        self.candidate['framework']['changelog'] = None
+        self.save_candidate()
+        with self.assertRaisesRegex(p.ReleaseError, 'candidate changelog binding mismatch'):
+            p.verify_bundle(self.source, self.bundle, self.run, self.sha)
+
+        changelog = self.source / 'docs' / 'en' / 'CHANGELOG.md'
+        changelog.write_text('## [1.2.2] - 2026-09-01\n\nOlder notes\n', encoding='utf-8')
+        self.git('add', str(changelog))
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'remove 1.2.3 notes')
+        new_sha = self.git('rev-parse', 'HEAD')
+        self.candidate['source']['revision'] = new_sha
+        self.candidate['framework']['changelog'] = {
+            'date': '2026-09-06',
+            'sha256': hashlib.sha256(b'Test notes\n').hexdigest(),
+        }
+        self.save_candidate()
+        with self.assertRaisesRegex(p.ReleaseError, 'candidate changelog section must be unique'):
+            p.verify_bundle(self.source, self.bundle, {**self.run, 'head_sha': new_sha}, new_sha)
+
+    def test_plugin_workflow_accepts_null_framework_changelog(self):
+        plugin_run = {
+            **self.run,
+            'name': 'Plugin release candidate',
+            'path': p.PLUGIN_WORKFLOW,
+            'event': 'push',
+            'head_branch': 'main',
+        }
+        self.gh = FakeGitHub(plugin_run)
+        self.candidate['source']['tag'] = None
+        self.candidate['framework']['eligible'] = False
+        self.candidate['framework']['changelog'] = None
+        self.save_candidate()
+        result = p.promote(self.gh, self.source, self.bundle, '123', self.sha, 2,
+                           'publish-github-only:' + self.sha)
+        self.assertEqual(result, 'plugins')
+        self.assertEqual(self.gh.writes, [])
+
     def test_missing_duplicate_and_symlinked_payload_rejected(self):
         file = self.bundle / 'candidate.json'
         original = file.read_bytes()
@@ -525,6 +563,142 @@ class TransportAndWorkflowTest(unittest.TestCase):
             self.assertEqual(fx.gh.writes, [])
         finally:
             fx.doCleanups()
+
+    def test_verify_only_plugin_candidate_framework_input_validation(self):
+        fx = PromotionTest()
+        fx.setUp()
+        try:
+            plugin_run = {
+                **fx.run,
+                'name': 'Plugin release candidate',
+                'path': p.PLUGIN_WORKFLOW,
+            }
+            plugin_bundle = fx.root / 'plugin-bundle'
+            (plugin_bundle / 'release-orchestrator').mkdir(parents=True)
+            (plugin_bundle / 'release-orchestrator' / 'candidate.json').write_text(json.dumps({
+                'format': 'turboism.release-candidate',
+                'schemaVersion': 1,
+                'source': {'repository': p.REPOSITORY, 'revision': fx.sha, 'tag': None},
+                'framework': {'eligible': False},
+                'plugins': {'candidates': []},
+            }))
+            gh = FakeGitHub(plugin_run)
+            for mode in ('admit', 'none'):
+                with self.subTest(accepted_mode=mode):
+                    result = p.promote(
+                        gh, fx.source, plugin_bundle, '123', fx.sha, 2,
+                        'publish-github-only:' + fx.sha,
+                        verify_only=True, framework_publish=mode,
+                    )
+                    self.assertEqual(result, 'plugins')
+                    self.assertEqual(gh.writes, [])
+
+            with self.assertRaisesRegex(p.ReleaseError, 'framework_publish=initialize'):
+                p.promote(
+                    gh, fx.source, plugin_bundle, '123', fx.sha, 2,
+                    'publish-github-only:' + fx.sha,
+                    verify_only=True, framework_publish='initialize',
+                )
+            self.assertEqual(gh.writes, [])
+
+            for mode in ('admit', 'none'):
+                with self.subTest(reactivate_mode=mode):
+                    with self.assertRaisesRegex(p.ReleaseError, 'framework_reactivate'):
+                        p.promote(
+                            gh, fx.source, plugin_bundle, '123', fx.sha, 2,
+                            'publish-github-only:' + fx.sha,
+                            verify_only=True, framework_publish=mode,
+                            framework_reactivate=True,
+                        )
+                    self.assertEqual(gh.writes, [])
+        finally:
+            fx.doCleanups()
+
+    def test_verify_only_product_candidate_requires_framework_documents_unless_none(self):
+        fx = PromotionTest()
+        fx.setUp()
+        try:
+            for mode in ('admit', 'initialize'):
+                with self.subTest(missing_both=mode):
+                    with self.assertRaisesRegex(p.ReleaseError, 'signed framework update documents'):
+                        p.promote(
+                            fx.gh, fx.source, fx.bundle, '123', fx.sha, 2,
+                            'publish-github-only:' + fx.sha,
+                            verify_only=True, framework_publish=mode,
+                        )
+                    self.assertEqual(fx.gh.writes, [])
+
+            # Product candidate without framework documents is accepted when framework_publish == 'none'.
+            tag = p.promote(
+                fx.gh, fx.source, fx.bundle, '123', fx.sha, 2,
+                'publish-github-only:' + fx.sha,
+                verify_only=True, framework_publish='none',
+            )
+            self.assertEqual(tag, 'v1.2.3')
+            self.assertEqual(fx.gh.writes, [])
+
+            # Missing framework-update directory alone is rejected.
+            orch = fx.bundle / 'release-orchestrator'
+            orch.mkdir(parents=True)
+            evidence = orch / 'framework-bootstrap-evidence.json'
+            evidence.write_text('{}')
+            with self.assertRaisesRegex(p.ReleaseError, 'signed framework update documents'):
+                p.promote(
+                    fx.gh, fx.source, fx.bundle, '123', fx.sha, 2,
+                    'publish-github-only:' + fx.sha,
+                    verify_only=True, framework_publish='admit',
+                )
+            self.assertEqual(fx.gh.writes, [])
+
+            # Missing framework-bootstrap-evidence.json alone is rejected.
+            evidence.unlink()
+            update_dir = orch / 'framework-update'
+            update_dir.mkdir()
+            with self.assertRaisesRegex(p.ReleaseError, 'signed framework update documents'):
+                p.promote(
+                    fx.gh, fx.source, fx.bundle, '123', fx.sha, 2,
+                    'publish-github-only:' + fx.sha,
+                    verify_only=True, framework_publish='admit',
+                )
+            self.assertEqual(fx.gh.writes, [])
+
+            # Both present passes preflight for admit and initialize.
+            evidence.write_text('{}')
+            for mode in ('admit', 'initialize'):
+                with self.subTest(present_mode=mode):
+                    tag = p.promote(
+                        fx.gh, fx.source, fx.bundle, '123', fx.sha, 2,
+                        'publish-github-only:' + fx.sha,
+                        verify_only=True, framework_publish=mode,
+                    )
+                    self.assertEqual(tag, 'v1.2.3')
+                    self.assertEqual(fx.gh.writes, [])
+        finally:
+            fx.doCleanups()
+
+    def test_cli_forwards_framework_preflight_options_to_promote(self):
+        import importlib.util
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location('promotion_cli', ROOT / 'scripts/release/promote-github-release.py')
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        env = {
+            'GITHUB_ACTIONS': 'true',
+            'GITHUB_REPOSITORY': p.REPOSITORY,
+            'GITHUB_REF': 'refs/heads/main',
+            'GITHUB_EVENT_NAME': 'workflow_dispatch',
+        }
+        with patch.dict(cli.os.environ, env, clear=True), patch.object(cli, 'promote', return_value='v1.2.3') as mock_promote:
+            rc = cli.main([
+                'promote', '--verify-only', '--run-id', '123', '--source-sha', 'a' * 40,
+                '--attempt', '1', '--source-root', '.', '--bundle-root', '.',
+                '--confirmation', 'publish-github-only:' + 'a' * 40,
+                '--framework-publish', 'initialize', '--framework-reactivate',
+            ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(mock_promote.call_args.kwargs['verify_only'], True)
+        self.assertEqual(mock_promote.call_args.kwargs['framework_publish'], 'initialize')
+        self.assertEqual(mock_promote.call_args.kwargs['framework_reactivate'], True)
 
     def test_plugin_publication_polling_retries_with_backoff_until_verified(self):
         from unittest.mock import patch
