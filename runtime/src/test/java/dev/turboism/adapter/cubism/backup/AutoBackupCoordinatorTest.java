@@ -22,6 +22,11 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
+import java.nio.file.Watchable;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -33,6 +38,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -840,6 +847,372 @@ class AutoBackupCoordinatorTest {
         assertEquals(1, result.artifacts().size());
         assertTrue(result.artifacts().get(0).sizeBytes() > 0);
         service.close();
+    }
+
+    @Test
+    void backupAfterSaveCompletesImmediatelyWhenArtifactIsAlreadyMaterializedWithoutOpeningWatchService()
+            throws Exception {
+        final FakeHost host = new FakeHost();
+        final AtomicInteger watchOpens = new AtomicInteger();
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                new RecordingEventSink(),
+                Clock.systemUTC(),
+                5_000L,
+                ignored -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                null,
+                directory -> {
+                    watchOpens.incrementAndGet();
+                    throw new AssertionError("WatchService must not be opened when artifact is already materialized");
+                });
+        try {
+            final BackupRunResult result = service.backupAfterSave(snapshot("model.cmo3"))
+                    .toCompletableFuture()
+                    .get(10, TimeUnit.SECONDS);
+            assertEquals(1, result.artifacts().size());
+            assertEquals(0, watchOpens.get(), "pre-materialized artifact completes without WatchService");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupNowClosesWatchServiceAfterDeferredCompletionAndTimeout() throws Exception {
+        final FakeHost host = new FakeHost();
+        final AtomicInteger watchOpens = new AtomicInteger();
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                new RecordingEventSink(),
+                Clock.systemUTC(),
+                250L,
+                ignored -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                null,
+                directory -> {
+                    watchOpens.incrementAndGet();
+                    final WatchService delegate = directory.getFileSystem().newWatchService();
+                    directory.register(
+                            delegate,
+                            StandardWatchEventKinds.ENTRY_CREATE,
+                            StandardWatchEventKinds.ENTRY_MODIFY,
+                            StandardWatchEventKinds.OVERFLOW);
+                    return new TrackingWatchService(delegate, watchCloses);
+                });
+        try {
+            final BackupRunResult result =
+                    service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(1, result.artifacts().size());
+            assertEquals(1, watchOpens.get());
+            assertEquals(1, watchCloses.get(), "WatchService must be closed after successful backupNow");
+
+            host.produceArtifact = false;
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS));
+            assertEquals(2, watchOpens.get());
+            assertEquals(2, watchCloses.get(), "WatchService must be closed after timeout");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupNowRecoversFromWatchOverflowWithSingleDirectoryScanAndClosesWatchService() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.produceArtifact = false;
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                new RecordingEventSink(),
+                Clock.systemUTC(),
+                5_000L,
+                ignored -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                null,
+                directory -> new OverflowWatchService(
+                        () -> {
+                            final Path artifact = directory.resolve("model_backup2026_08_08_1201.cmo3");
+                            Files.writeString(artifact, "overflow-backup");
+                            for (Object content : host.pack.fileContents) {
+                                ((FakeHost.FakeFileContent) content).lastAutoBackupTime = Math.max(
+                                        ((FakeHost.FakeFileContent) content).lastAutoBackupTime,
+                                        System.currentTimeMillis());
+                            }
+                        },
+                        watchCloses));
+        try {
+            final BackupRunResult result =
+                    service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(1, result.artifacts().size());
+            assertEquals(
+                    "model_backup2026_08_08_1201.cmo3",
+                    result.artifacts().get(0).fileName());
+            assertEquals(1, watchCloses.get(), "WatchService must be closed after OVERFLOW recovery");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupNowInterruptFailsClosedAndClosesWatchService() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.produceArtifact = false;
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                new RecordingEventSink(),
+                Clock.systemUTC(),
+                5_000L,
+                ignored -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                null,
+                directory -> new InterruptingWatchService(watchCloses));
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS));
+            assertEquals(1, watchCloses.get(), "WatchService must be closed when interrupted");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupAfterSaveAwaitsDeferredArtifactViaWatchServiceAndClosesWatchService() throws Exception {
+        final Path backupDir = Files.createDirectories(temporary.resolve("deferred-after-save"));
+        final Path expectedArtifact = backupDir.resolve("model_backup2026_08_08_1205.cmo3");
+        final AtomicInteger watchOpens = new AtomicInteger();
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final AutoBackupAdapter deferredAdapter = new AutoBackupAdapter() {
+            @Override
+            public Snapshot settings() {
+                return new Snapshot(true, 5, 50, backupDir.toFile());
+            }
+
+            @Override
+            public Snapshot applySettings(final Snapshot target) {
+                return target;
+            }
+
+            @Override
+            public List<Document> documents() {
+                return List.of(new Document(
+                        "model.cmo3", new File(backupDir.getParent().toFile(), "model.cmo3"), 1_000L, 900L, true));
+            }
+
+            @Override
+            public void triggerBackupNow() {}
+
+            @Override
+            public File saveDocumentFor(
+                    final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                final Thread writer = new Thread(
+                        () -> {
+                            try {
+                                Thread.sleep(80L);
+                                Files.writeString(expectedArtifact, "deferred-save-backup");
+                            } catch (Exception ignored) {
+                                // fail closed if writer fails
+                            }
+                        },
+                        "test-deferred-save-writer");
+                writer.setDaemon(true);
+                writer.start();
+                return expectedArtifact.toFile();
+            }
+
+            @Override
+            public boolean available() {
+                return true;
+            }
+        };
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                deferredAdapter,
+                new RecordingEventSink(),
+                Clock.systemUTC(),
+                5_000L,
+                ignored -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                null,
+                directory -> {
+                    watchOpens.incrementAndGet();
+                    final WatchService delegate = directory.getFileSystem().newWatchService();
+                    directory.register(
+                            delegate,
+                            StandardWatchEventKinds.ENTRY_CREATE,
+                            StandardWatchEventKinds.ENTRY_MODIFY,
+                            StandardWatchEventKinds.OVERFLOW);
+                    return new TrackingWatchService(delegate, watchCloses);
+                });
+        try {
+            final BackupRunResult result = service.backupAfterSave(snapshot("model.cmo3"))
+                    .toCompletableFuture()
+                    .get(10, TimeUnit.SECONDS);
+            assertEquals(1, result.artifacts().size());
+            assertEquals(
+                    "model_backup2026_08_08_1205.cmo3",
+                    result.artifacts().get(0).fileName());
+            assertEquals("deferred-save-backup", readHandle(result.artifacts().get(0)));
+            assertEquals(1, watchOpens.get(), "deferred artifact must use WatchService");
+            assertEquals(1, watchCloses.get(), "WatchService must be closed in finally");
+        } finally {
+            service.close();
+        }
+    }
+
+    private static final class TrackingWatchService implements WatchService {
+        private final WatchService delegate;
+        private final AtomicInteger closes;
+
+        private TrackingWatchService(final WatchService delegate, final AtomicInteger closes) {
+            this.delegate = delegate;
+            this.closes = closes;
+        }
+
+        @Override
+        public void close() throws IOException {
+            closes.incrementAndGet();
+            delegate.close();
+        }
+
+        @Override
+        public WatchKey poll() {
+            return delegate.poll();
+        }
+
+        @Override
+        public WatchKey poll(final long timeout, final TimeUnit unit) throws InterruptedException {
+            return delegate.poll(timeout, unit);
+        }
+
+        @Override
+        public WatchKey take() throws InterruptedException {
+            return delegate.take();
+        }
+    }
+
+    @FunctionalInterface
+    private interface IoAction {
+        void run() throws IOException;
+    }
+
+    private static final class OverflowWatchService implements WatchService {
+        private final IoAction onFirstPoll;
+        private final AtomicInteger closes;
+        private final AtomicBoolean emitted = new AtomicBoolean(false);
+
+        private OverflowWatchService(final IoAction onFirstPoll, final AtomicInteger closes) {
+            this.onFirstPoll = onFirstPoll;
+            this.closes = closes;
+        }
+
+        @Override
+        public void close() {
+            closes.incrementAndGet();
+        }
+
+        @Override
+        public WatchKey poll() {
+            return null;
+        }
+
+        @Override
+        public WatchKey poll(final long timeout, final TimeUnit unit) {
+            if (!emitted.compareAndSet(false, true)) {
+                return null;
+            }
+            try {
+                onFirstPoll.run();
+            } catch (IOException failure) {
+                throw new IllegalStateException(failure);
+            }
+            return new OverflowWatchKey();
+        }
+
+        @Override
+        public WatchKey take() {
+            return poll(0L, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private static final class OverflowWatchKey implements WatchKey {
+        @Override
+        public boolean isValid() {
+            return true;
+        }
+
+        @Override
+        public List<WatchEvent<?>> pollEvents() {
+            return List.of(new WatchEvent<Object>() {
+                @Override
+                public Kind<Object> kind() {
+                    return StandardWatchEventKinds.OVERFLOW;
+                }
+
+                @Override
+                public int count() {
+                    return 1;
+                }
+
+                @Override
+                public Object context() {
+                    return null;
+                }
+            });
+        }
+
+        @Override
+        public boolean reset() {
+            return true;
+        }
+
+        @Override
+        public void cancel() {}
+
+        @Override
+        public Watchable watchable() {
+            return null;
+        }
+    }
+
+    private static final class InterruptingWatchService implements WatchService {
+        private final AtomicInteger closes;
+
+        private InterruptingWatchService(final AtomicInteger closes) {
+            this.closes = closes;
+        }
+
+        @Override
+        public void close() {
+            closes.incrementAndGet();
+        }
+
+        @Override
+        public WatchKey poll() {
+            return null;
+        }
+
+        @Override
+        public WatchKey poll(final long timeout, final TimeUnit unit) throws InterruptedException {
+            throw new InterruptedException("simulated interrupt");
+        }
+
+        @Override
+        public WatchKey take() throws InterruptedException {
+            throw new InterruptedException("simulated interrupt");
+        }
     }
 
     private AutoBackupCoordinator coordinator(final FakeHost host, final long timeout) {

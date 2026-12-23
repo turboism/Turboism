@@ -20,16 +20,23 @@ import dev.turboism.task.PluginCompletionFuture;
 import dev.turboism.task.RuntimePluginTaskScheduler;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -51,26 +58,26 @@ import java.util.function.Consumer;
  *       through the verified manager setters, read the values back, and on any
  *       failure roll back to the originals with a verified readback. An
  *       unverified rollback fails closed ({@link IllegalStateException}).</li>
- *   <li>{@code backupNow()} runs the host mutation on the host UI thread and
- *       polls (never fixed sleeps) the backup directory and the document
- *       timestamps until artifacts appear or the timeout expires; a timeout
- *       completes the stage exceptionally (fail closed).</li>
+ *   <li>{@code backupNow()} registers a {@link WatchService} on the backup
+ *       directory before running the host mutation on the host UI thread and
+ *       awaits filesystem events (never polling sleeps) until fresh artifacts
+ *       appear and document timestamps advance, or the timeout expires; a
+ *       timeout completes the stage exceptionally (fail closed).</li>
  *   <li>{@code backupAfterSave()} matches the saved snapshot against the pack
  *       file contents, invokes the verified saveDocument primitive (dirty
- *       condition bypassed), polls the exact artifact, and then publishes and
- *       syncs like {@code backupNow()}; per-document saves within the 2-second
- *       debounce window coalesce, and the single host thread serializes every
- *       run so host saveDocument calls never execute concurrently.</li>
+ *       condition bypassed), awaits the exact artifact via {@link WatchService}
+ *       when not already materialized, and then publishes and syncs like
+ *       {@code backupNow()}; per-document saves within the 2-second debounce
+ *       window coalesce, and the single host thread serializes every run so
+ *       host saveDocument calls never execute concurrently.</li>
  *   <li>Sync-target failures are isolated: a throwing target never corrupts
  *       the backup result or the published event.</li>
  * </ul>
  */
 public final class AutoBackupCoordinator implements EditorAutoBackupService, AutoCloseable {
 
-    /** Default backup-completion polling timeout (host produces on a background thread). */
+    /** Default backup-completion watch timeout (host produces on a background thread). */
     public static final long DEFAULT_POLL_TIMEOUT_MILLIS = 60_000L;
-
-    static final long POLL_INTERVAL_MILLIS = 500L;
 
     /** Backup artifact name pattern: {@code <name>_backup<yyyy_MMdd_HHmm>.cmo3}. */
     static final String BACKUP_FILE_MARKER = "_backup";
@@ -93,7 +100,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
     private final PermissionChecker permissions;
     private final Clock clock;
     private final long pollTimeoutMillis;
-    private final long pollIntervalMillis;
+    private final WatchServiceFactory watchServiceFactory;
     private static final long CLOSE_TIMEOUT_SECONDS = 5L;
 
     private final Consumer<String> diagnostics;
@@ -239,6 +246,30 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             final PermissionChecker permissions,
             final ExecutorService hostThread,
             final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink) {
+        this(
+                adapter,
+                eventSink,
+                clock,
+                pollTimeoutMillis,
+                diagnostics,
+                pluginTasks,
+                permissions,
+                hostThread,
+                lifecycleSink,
+                AutoBackupCoordinator::defaultWatchService);
+    }
+
+    AutoBackupCoordinator(
+            final AutoBackupAdapter adapter,
+            final Consumer<BackupCompletedEvent> eventSink,
+            final Clock clock,
+            final long pollTimeoutMillis,
+            final Consumer<String> diagnostics,
+            final RuntimePluginTaskScheduler pluginTasks,
+            final PermissionChecker permissions,
+            final ExecutorService hostThread,
+            final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink,
+            final WatchServiceFactory watchServiceFactory) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
         this.lifecycleSink = lifecycleSink;
@@ -248,10 +279,31 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             throw new IllegalArgumentException("pollTimeoutMillis must be positive");
         }
         this.pollTimeoutMillis = pollTimeoutMillis;
-        this.pollIntervalMillis = Math.min(POLL_INTERVAL_MILLIS, pollTimeoutMillis);
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.pluginTasks = pluginTasks;
         this.hostThread = Objects.requireNonNull(hostThread, "hostThread");
+        this.watchServiceFactory = Objects.requireNonNull(watchServiceFactory, "watchServiceFactory");
+    }
+
+    /** Factory for creating and registering a {@link WatchService} on a directory; overridable in tests. */
+    @FunctionalInterface
+    interface WatchServiceFactory {
+        WatchService openAndRegister(Path directory) throws IOException;
+    }
+
+    private static WatchService defaultWatchService(final Path directory) throws IOException {
+        final WatchService watchService = directory.getFileSystem().newWatchService();
+        try {
+            directory.register(
+                    watchService,
+                    StandardWatchEventKinds.ENTRY_CREATE,
+                    StandardWatchEventKinds.ENTRY_MODIFY,
+                    StandardWatchEventKinds.OVERFLOW);
+            return watchService;
+        } catch (IOException | RuntimeException failure) {
+            closeWatchService(watchService);
+            throw failure;
+        }
     }
 
     @Override
@@ -450,11 +502,17 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
         publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_BACKUP_NOW));
         final AutoBackupAdapter.Snapshot before = adapter.settings();
         final List<AutoBackupAdapter.Document> beforeDocuments = adapter.documents();
-        adapter.triggerBackupNow();
-
-        final List<File> newFiles = pollForArtifacts(before, beforeDocuments, startedAt);
-        final Path artifactRoot =
+        final Path backupDir =
                 before.backupDir() == null ? null : before.backupDir().toPath();
+        final WatchService watchService = registerDirectoryWatch(backupDir);
+        final List<File> newFiles;
+        try {
+            adapter.triggerBackupNow();
+            newFiles = awaitBackupNowArtifacts(watchService, backupDir, beforeDocuments, startedAt);
+        } finally {
+            closeWatchService(watchService);
+        }
+        final Path artifactRoot = backupDir;
         final List<BackupArtifactHandle> handles =
                 newFiles.stream().map(file -> handle(file, artifactRoot, false)).toList();
         final List<EditorAutoBackupStatus> statuses = adapter.documents().stream()
@@ -501,7 +559,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                             + "; attempted match file: " + matchFile.getPath()
                             + "; pack contents: " + packNames);
         }
-        final File confirmed = pollForArtifact(artifact, startedAt);
+        final File confirmed = awaitArtifact(artifact, startedAt);
         // Save-triggered artifacts are runtime-owned temp copies; the handle
         // confines them to their temp directory and permits discard.
         final BackupArtifactHandle handle = handle(confirmed, confirmed.toPath().getParent(), true);
@@ -552,24 +610,88 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                         .toList());
     }
 
-    /** Polls the exact save-triggered artifact (size &gt; 0) until it appears or the timeout expires. */
-    private File pollForArtifact(final File artifact, final long startedAt) {
-        final long deadline = startedAt + pollTimeoutMillis;
-        while (true) {
-            if (artifact.isFile() && artifact.length() > 0) {
+    /** Awaits the exact save-triggered artifact (size &gt; 0) via {@link WatchService} until ready or timeout. */
+    private File awaitArtifact(final File artifact, final long startedAt) {
+        if (isArtifactReady(artifact)) {
+            return artifact;
+        }
+        final Path artifactPath = artifact.toPath().toAbsolutePath();
+        final Path parentDir = artifactPath.getParent();
+        final Path targetName = artifactPath.getFileName();
+        if (parentDir == null || targetName == null || !Files.isDirectory(parentDir)) {
+            throw new IllegalStateException("auto-backup save-triggered artifact timeout after " + pollTimeoutMillis
+                    + " ms: " + artifact.getName());
+        }
+        final WatchService watchService = registerDirectoryWatch(parentDir);
+        if (watchService == null) {
+            if (isArtifactReady(artifact)) {
                 return artifact;
             }
-            if (clock.millis() >= deadline) {
-                throw new IllegalStateException("auto-backup save-triggered artifact timeout after " + pollTimeoutMillis
-                        + " ms: " + artifact.getName());
-            }
-            try {
-                Thread.sleep(pollIntervalMillis);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("auto-backup polling interrupted", interrupted);
-            }
+            throw new IllegalStateException("auto-backup save-triggered artifact timeout after " + pollTimeoutMillis
+                    + " ms: " + artifact.getName());
         }
+        final long deadlineMillis = startedAt + pollTimeoutMillis;
+        final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pollTimeoutMillis);
+        try {
+            if (isArtifactReady(artifact)) {
+                return artifact;
+            }
+            while (true) {
+                final long remainingMillis = remainingTimeoutMillis(deadlineMillis, deadlineNanos);
+                if (remainingMillis <= 0L) {
+                    if (isArtifactReady(artifact)) {
+                        return artifact;
+                    }
+                    throw new IllegalStateException("auto-backup save-triggered artifact timeout after "
+                            + pollTimeoutMillis + " ms: " + artifact.getName());
+                }
+                final WatchKey key;
+                try {
+                    key = watchService.poll(remainingMillis, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("auto-backup watch interrupted", interrupted);
+                } catch (ClosedWatchServiceException closed) {
+                    throw new IllegalStateException("auto-backup watch closed", closed);
+                }
+                if (key == null) {
+                    if (isArtifactReady(artifact)) {
+                        return artifact;
+                    }
+                    continue;
+                }
+                for (final WatchEvent<?> event : key.pollEvents()) {
+                    final WatchEvent.Kind<?> kind = event.kind();
+                    if (kind == StandardWatchEventKinds.OVERFLOW) {
+                        if (isArtifactReady(artifact)) {
+                            return artifact;
+                        }
+                        continue;
+                    }
+                    if (kind == StandardWatchEventKinds.ENTRY_CREATE || kind == StandardWatchEventKinds.ENTRY_MODIFY) {
+                        final Object context = event.context();
+                        if (context instanceof Path relative
+                                && targetName.equals(relative)
+                                && isArtifactReady(artifact)) {
+                            return artifact;
+                        }
+                    }
+                }
+                if (!key.reset()) {
+                    if (isArtifactReady(artifact)) {
+                        return artifact;
+                    }
+                    throw new IllegalStateException("auto-backup save-triggered artifact timeout after "
+                            + pollTimeoutMillis + " ms: " + artifact.getName());
+                }
+            }
+        } finally {
+            closeWatchService(watchService);
+        }
+    }
+
+    private static boolean isArtifactReady(final File artifact) {
+        return artifact.isFile() && artifact.length() > 0L;
     }
 
     private static String saveKey(final ProjectContentSnapshot saved) {
@@ -577,31 +699,121 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
     }
 
     /**
-     * Polls the backup directory and the document lastAutoBackupTime values until
-     * a fresh {@code <name>_backup*.cmo3} artifact (size &gt; 0) appears, or the
-     * timeout expires. Polling only; never a fixed sleep to guess completion.
+     * Awaits {@link WatchService} notifications on the backup directory until at least one fresh
+     * {@code <name>_backup*.cmo3} artifact (size &gt; 0) appears and document
+     * {@code lastAutoBackupTime} advances, or the timeout expires. Falls back to a single
+     * directory scan only on {@link StandardWatchEventKinds#OVERFLOW}.
      */
-    private List<File> pollForArtifacts(
-            final AutoBackupAdapter.Snapshot before,
+    private List<File> awaitBackupNowArtifacts(
+            final WatchService watchService,
+            final Path backupDir,
             final List<AutoBackupAdapter.Document> beforeDocuments,
             final long startedAt) {
-        final Path backupDir =
-                before.backupDir() == null ? null : before.backupDir().toPath();
-        final long deadline = startedAt + pollTimeoutMillis;
+        if (watchService == null || backupDir == null) {
+            throw new IllegalStateException("auto-backup completion timeout after " + pollTimeoutMillis + " ms");
+        }
+        final Map<String, File> discovered = new TreeMap<>();
+        final long deadlineMillis = startedAt + pollTimeoutMillis;
+        final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pollTimeoutMillis);
         while (true) {
-            final List<File> fresh = scanForFreshArtifacts(backupDir, startedAt);
-            if (!fresh.isEmpty() && lastAutoBackupAdvanced(beforeDocuments)) {
-                return fresh;
-            }
-            if (clock.millis() >= deadline) {
+            final long remainingMillis = remainingTimeoutMillis(deadlineMillis, deadlineNanos);
+            if (remainingMillis <= 0L) {
+                if (!discovered.isEmpty() && lastAutoBackupAdvanced(beforeDocuments)) {
+                    return List.copyOf(discovered.values());
+                }
                 throw new IllegalStateException("auto-backup completion timeout after " + pollTimeoutMillis + " ms");
             }
+            final WatchKey key;
             try {
-                Thread.sleep(pollIntervalMillis);
+                key = watchService.poll(remainingMillis, TimeUnit.MILLISECONDS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                throw new IllegalStateException("auto-backup polling interrupted", interrupted);
+                throw new IllegalStateException("auto-backup watch interrupted", interrupted);
+            } catch (ClosedWatchServiceException closed) {
+                throw new IllegalStateException("auto-backup watch closed", closed);
             }
+            if (key == null) {
+                if (!discovered.isEmpty() && lastAutoBackupAdvanced(beforeDocuments)) {
+                    return List.copyOf(discovered.values());
+                }
+                continue;
+            }
+            boolean overflowed = false;
+            for (final WatchEvent<?> event : key.pollEvents()) {
+                final WatchEvent.Kind<?> kind = event.kind();
+                if (kind == StandardWatchEventKinds.OVERFLOW) {
+                    overflowed = true;
+                    continue;
+                }
+                if (kind == StandardWatchEventKinds.ENTRY_CREATE || kind == StandardWatchEventKinds.ENTRY_MODIFY) {
+                    final Object context = event.context();
+                    if (context instanceof Path relative) {
+                        final Path candidate = backupDir.resolve(relative);
+                        if (isFreshBackupArtifact(candidate, startedAt)) {
+                            discovered.put(candidate.getFileName().toString(), candidate.toFile());
+                        }
+                    }
+                }
+            }
+            if (overflowed) {
+                for (final File file : scanForFreshArtifacts(backupDir, startedAt)) {
+                    discovered.put(file.getName(), file);
+                }
+            }
+            final boolean valid = key.reset();
+            if (!discovered.isEmpty() && lastAutoBackupAdvanced(beforeDocuments)) {
+                return List.copyOf(discovered.values());
+            }
+            if (!valid) {
+                throw new IllegalStateException("auto-backup completion timeout after " + pollTimeoutMillis + " ms");
+            }
+        }
+    }
+
+    private long remainingTimeoutMillis(final long deadlineMillis, final long deadlineNanos) {
+        final long clockRemaining = deadlineMillis - clock.millis();
+        final long nanoRemaining = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+        return Math.min(clockRemaining, nanoRemaining);
+    }
+
+    private WatchService registerDirectoryWatch(final Path directory) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return null;
+        }
+        try {
+            return watchServiceFactory.openAndRegister(directory);
+        } catch (IOException failure) {
+            throw new IllegalStateException("auto-backup directory watch registration failed", failure);
+        }
+    }
+
+    private static void closeWatchService(final WatchService watchService) {
+        if (watchService == null) {
+            return;
+        }
+        try {
+            watchService.close();
+        } catch (IOException ignored) {
+            // Best-effort cleanup in finally.
+        }
+    }
+
+    private static boolean isFreshBackupArtifact(final Path path, final long startedAt) {
+        if (!Files.isRegularFile(path)) {
+            return false;
+        }
+        final Path fileNamePath = path.getFileName();
+        if (fileNamePath == null) {
+            return false;
+        }
+        final String fileName = fileNamePath.toString();
+        if (!fileName.contains(BACKUP_FILE_MARKER) || !fileName.endsWith(".cmo3")) {
+            return false;
+        }
+        try {
+            return Files.size(path) > 0L && Files.getLastModifiedTime(path).toMillis() >= startedAt - 1000L;
+        } catch (IOException failure) {
+            return false;
         }
     }
 
@@ -611,17 +823,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
         }
         final List<File> fresh = new ArrayList<>();
         try (var stream = Files.list(backupDir)) {
-            stream.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().contains(BACKUP_FILE_MARKER))
-                    .filter(path -> path.getFileName().toString().endsWith(".cmo3"))
-                    .filter(path -> {
-                        try {
-                            return Files.size(path) > 0
-                                    && Files.getLastModifiedTime(path).toMillis() >= startedAt - 1000L;
-                        } catch (IOException failure) {
-                            return false;
-                        }
-                    })
+            stream.filter(path -> isFreshBackupArtifact(path, startedAt))
                     .sorted(Comparator.comparing(path -> path.getFileName().toString()))
                     .forEach(path -> fresh.add(path.toFile()));
         } catch (IOException unavailable) {
