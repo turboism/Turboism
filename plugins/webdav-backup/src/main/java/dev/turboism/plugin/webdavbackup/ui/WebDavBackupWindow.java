@@ -7,7 +7,9 @@ import dev.turboism.plugin.webdavbackup.application.WebDavSyncHistory;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -21,6 +23,7 @@ import java.awt.Insets;
 import java.net.URI;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -97,24 +100,29 @@ public final class WebDavBackupWindow {
     private static final DateTimeFormatter EVENT_TIME =
             DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault());
 
-    // Dark Cubism Editor palette aligned with the approved design mockup.
-    private static final Color BG_LEFT = new Color(0x20, 0x20, 0x20);
-    private static final Color BG_RIGHT = new Color(0x1B, 0x1B, 0x1C);
-    private static final Color BG_INPUT = new Color(0x1B, 0x1B, 0x1C);
-    private static final Color BG_BUTTON = new Color(0x35, 0x35, 0x35);
-    private static final Color BG_PRIMARY = new Color(0x45, 0x90, 0xFD);
-    private static final Color FG_PRIMARY_BTN = new Color(0x00, 0x1B, 0x3E);
-    private static final Color FG_TEXT = new Color(0xE5, 0xE2, 0xE1);
-    private static final Color FG_MUTED = new Color(0xC1, 0xC6, 0xD5);
-    private static final Color BORDER_COLOR = new Color(0x41, 0x47, 0x53);
-    private static final Color BANNER_ERROR_BG = new Color(0x3A, 0x1B, 0x1E);
-    private static final Color BANNER_ERROR_BORDER = new Color(0x8B, 0x3A, 0x3E);
-    private static final Color FG_ERROR = new Color(0xFF, 0xB4, 0xAB);
-    private static final Color BANNER_SUCCESS_BG = new Color(0x1A, 0x33, 0x24);
-    private static final Color BANNER_SUCCESS_BORDER = new Color(0x2E, 0x6F, 0x40);
-    private static final Color FG_SUCCESS = new Color(0xA7, 0xF3, 0xD0);
-    private static final Color BANNER_INFO_BG = new Color(0x1F, 0x2A, 0x38);
-    private static final Color BANNER_INFO_BORDER = new Color(0x45, 0x90, 0xFD);
+    private enum BannerKind {
+        NONE,
+        INFO,
+        SUCCESS,
+        ERROR
+    }
+
+    /** Resolved semantic palette for {@link WebDavBackupWindow}. */
+    record ThemePalette(
+            Color leftBackground,
+            Color rightBackground,
+            Color inputBackground,
+            Color secondaryButtonBackground,
+            Color secondaryButtonForeground,
+            Color primaryButtonBackground,
+            Color primaryButtonForeground,
+            Color textPrimary,
+            Color textMuted,
+            Color border,
+            Color errorForeground,
+            TurboismThemeTokens.BannerColors infoBanner,
+            TurboismThemeTokens.BannerColors successBanner,
+            TurboismThemeTokens.BannerColors errorBanner) {}
 
     private final PluginLocalization localization;
     private final WebDavSyncHistory history;
@@ -123,6 +131,15 @@ public final class WebDavBackupWindow {
     private final JDialog dialog;
     private final Registration historyRegistration;
     private final AtomicBoolean disposed = new AtomicBoolean();
+    private final List<JPanel> leftSurfacePanels = new ArrayList<>();
+    private final List<JPanel> rightSurfacePanels = new ArrayList<>();
+    private final List<JSeparator> horizontalDividers = new ArrayList<>();
+    private final List<JLabel> primaryLabels = new ArrayList<>();
+    private final List<JLabel> mutedLabels = new ArrayList<>();
+    private JPanel verticalDivider;
+    private JScrollPane activityScrollPane;
+    private ThemePalette activePalette = paletteFor(TurboismThemeTokens.currentColorMode());
+    private BannerKind activeBannerKind = BannerKind.NONE;
 
     // Settings controls
     private final JCheckBox enableSyncCheck = new JCheckBox();
@@ -172,6 +189,7 @@ public final class WebDavBackupWindow {
         this.dialog.setName("turboism-webdav.backup-window");
         configureComponents();
         buildLayout();
+        applyTheme();
         this.historyRegistration = history.addListener(this::scheduleHistoryRefresh);
         reloadFromHost();
         refreshActivityList();
@@ -182,11 +200,91 @@ public final class WebDavBackupWindow {
         if (disposed.get()) {
             return;
         }
+        applyTheme();
         reloadFromHost();
         refreshActivityList();
         dialog.setVisible(true);
         dialog.toFront();
         dialog.requestFocus();
+    }
+
+    /** Resolves the semantic color palette for an explicit host color mode. */
+    static ThemePalette paletteFor(final UiHostColorMode mode) {
+        return new ThemePalette(
+                TurboismThemeTokens.surfaceBackground(mode),
+                TurboismThemeTokens.surfaceSubtleBackground(mode),
+                TurboismThemeTokens.inputBackground(mode),
+                TurboismThemeTokens.secondaryActionBackground(mode),
+                TurboismThemeTokens.secondaryActionForeground(mode),
+                TurboismThemeTokens.primaryActionBackground(mode),
+                TurboismThemeTokens.primaryActionForeground(mode),
+                TurboismThemeTokens.textPrimary(mode),
+                TurboismThemeTokens.textMuted(mode),
+                TurboismThemeTokens.borderColor(mode),
+                TurboismThemeTokens.errorForeground(mode),
+                TurboismThemeTokens.infoBanner(mode),
+                TurboismThemeTokens.successBanner(mode),
+                TurboismThemeTokens.errorBanner(mode));
+    }
+
+    /** Refreshes all window colors from the active {@link javax.swing.UIManager} theme. */
+    void applyTheme() {
+        applyTheme(TurboismThemeTokens.currentColorMode());
+    }
+
+    /** Applies the semantic palette for the given host color mode to all controls. */
+    void applyTheme(final UiHostColorMode mode) {
+        final ThemePalette palette = paletteFor(mode);
+        activePalette = palette;
+
+        for (JPanel panel : leftSurfacePanels) {
+            panel.setBackground(palette.leftBackground());
+        }
+        for (JPanel panel : rightSurfacePanels) {
+            panel.setBackground(palette.rightBackground());
+        }
+        if (verticalDivider != null) {
+            verticalDivider.setBackground(palette.border());
+        }
+        for (JSeparator divider : horizontalDividers) {
+            divider.setForeground(palette.border());
+            divider.setBackground(palette.border());
+        }
+        for (JLabel label : primaryLabels) {
+            label.setForeground(palette.textPrimary());
+        }
+        for (JLabel label : mutedLabels) {
+            label.setForeground(palette.textMuted());
+        }
+
+        styleCheckBox(enableSyncCheck, palette);
+        styleTextField(serverUrlField, palette);
+        styleTextField(usernameField, palette);
+        styleTextField(passwordField, palette);
+        styleSecondaryButton(clearPasswordButton, palette);
+        passwordHintLabel.setForeground(palette.textMuted());
+        styleTextField(remotePathField, palette);
+        styleCheckBox(verifyTlsCheck, palette);
+        triggerCombo.setBackground(palette.inputBackground());
+        triggerCombo.setForeground(palette.textPrimary());
+        styleTextField(timeoutField, palette);
+        styleSecondaryButton(testConnectionButton, palette);
+        statusBannerText.setForeground(palette.textPrimary());
+        stylePrimaryButton(saveSettingsButton, palette);
+        eventCountLabel.setForeground(palette.textMuted());
+        styleSecondaryButton(retryFailedButton, palette);
+        activityListPanel.setBackground(palette.rightBackground());
+        if (activityScrollPane != null) {
+            activityScrollPane.setBackground(palette.rightBackground());
+            activityScrollPane.getViewport().setBackground(palette.rightBackground());
+        }
+
+        if (activeBannerKind != BannerKind.NONE) {
+            applyBannerStyle(activeBannerKind, palette);
+        }
+        if (dialog.getContentPane() != null) {
+            dialog.getContentPane().repaint();
+        }
     }
 
     /** Closes and releases the dialog and detaches history listeners. Idempotent. */
@@ -244,17 +342,17 @@ public final class WebDavBackupWindow {
 
         enableSyncCheck.setName("webdav.enableSync");
         enableSyncCheck.setText(localization.text("settings.enabled", "Enable sync"));
-        styleCheckBox(enableSyncCheck);
+        styleCheckBox(enableSyncCheck, activePalette);
 
         serverUrlField.setName("webdav.serverUrl");
-        styleTextField(serverUrlField);
+        styleTextField(serverUrlField, activePalette);
 
         usernameField.setName("webdav.username");
-        styleTextField(usernameField);
+        styleTextField(usernameField, activePalette);
 
         passwordField.setName("webdav.password");
         passwordField.setEchoChar('\u2022');
-        styleTextField(passwordField);
+        styleTextField(passwordField, activePalette);
         passwordField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(final DocumentEvent e) {
@@ -274,24 +372,24 @@ public final class WebDavBackupWindow {
 
         clearPasswordButton.setName("webdav.clearPassword");
         clearPasswordButton.setText(localization.text("window.button.clear", "Clear"));
-        styleSecondaryButton(clearPasswordButton);
+        styleSecondaryButton(clearPasswordButton, activePalette);
         clearPasswordButton.addActionListener(ignored -> onClearPassword());
 
         passwordHintLabel.setName("webdav.passwordHint");
-        passwordHintLabel.setForeground(FG_MUTED);
+        passwordHintLabel.setForeground(activePalette.textMuted());
         passwordHintLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
         updatePasswordHint();
 
         remotePathField.setName("webdav.remotePath");
-        styleTextField(remotePathField);
+        styleTextField(remotePathField, activePalette);
 
         verifyTlsCheck.setName("webdav.verifyTls");
         verifyTlsCheck.setText(localization.text("settings.verify-tls", "Verify TLS certificate"));
-        styleCheckBox(verifyTlsCheck);
+        styleCheckBox(verifyTlsCheck, activePalette);
 
         triggerCombo.setName("webdav.remoteTrigger");
-        triggerCombo.setBackground(BG_INPUT);
-        triggerCombo.setForeground(FG_TEXT);
+        triggerCombo.setBackground(activePalette.inputBackground());
+        triggerCombo.setForeground(activePalette.textPrimary());
         triggerCombo.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(
@@ -304,8 +402,8 @@ public final class WebDavBackupWindow {
                 if (value instanceof WebDavConfig.RemoteTrigger trigger) {
                     setText(triggerLabel(trigger));
                 }
-                setBackground(isSelected ? BG_BUTTON : BG_INPUT);
-                setForeground(FG_TEXT);
+                setBackground(isSelected ? activePalette.secondaryButtonBackground() : activePalette.inputBackground());
+                setForeground(activePalette.textPrimary());
                 return this;
             }
         });
@@ -313,11 +411,11 @@ public final class WebDavBackupWindow {
         timeoutField.setName("webdav.timeoutSeconds");
         timeoutField.setHorizontalAlignment(SwingConstants.RIGHT);
         timeoutField.setColumns(5);
-        styleTextField(timeoutField);
+        styleTextField(timeoutField, activePalette);
 
         testConnectionButton.setName("webdav.testConnection");
         testConnectionButton.setText(localization.text("window.button.test-connection", "Test connection"));
-        styleSecondaryButton(testConnectionButton);
+        styleSecondaryButton(testConnectionButton, activePalette);
         testConnectionButton.addActionListener(ignored -> onTestConnection());
 
         testSpinner.setName("webdav.testSpinner");
@@ -339,7 +437,7 @@ public final class WebDavBackupWindow {
         statusBannerText.setWrapStyleWord(true);
         statusBannerText.setRows(2);
         statusBannerText.setOpaque(false);
-        statusBannerText.setForeground(FG_TEXT);
+        statusBannerText.setForeground(activePalette.textPrimary());
         statusBannerText.setBorder(BorderFactory.createEmptyBorder());
         statusBannerText.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
 
@@ -350,32 +448,32 @@ public final class WebDavBackupWindow {
 
         saveSettingsButton.setName("webdav.saveSettings");
         saveSettingsButton.setText(localization.text("window.button.save-settings", "Save Settings"));
-        stylePrimaryButton(saveSettingsButton);
+        stylePrimaryButton(saveSettingsButton, activePalette);
         saveSettingsButton.addActionListener(ignored -> onSaveSettings());
 
-        eventCountLabel.setForeground(FG_MUTED);
+        eventCountLabel.setForeground(activePalette.textMuted());
         eventCountLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
 
         retryFailedButton.setName("webdav.retryFailed");
         retryFailedButton.setText(localization.text("window.button.retry-failed", "Retry Failed"));
-        styleSecondaryButton(retryFailedButton);
+        styleSecondaryButton(retryFailedButton, activePalette);
         retryFailedButton.addActionListener(ignored -> actions.retryAllFailed());
 
         activityListPanel.setName("webdav.activityList");
         activityListPanel.setLayout(new BoxLayout(activityListPanel, BoxLayout.Y_AXIS));
-        activityListPanel.setBackground(BG_RIGHT);
+        activityListPanel.setBackground(activePalette.rightBackground());
         activityListPanel.setOpaque(true);
     }
 
     private void buildLayout() {
         final JPanel root = new JPanel(new GridBagLayout());
-        root.setBackground(BG_LEFT);
+        registerLeftSurface(root);
 
         final JPanel leftColumn = buildLeftColumn();
-        final JPanel divider = new JPanel();
-        divider.setBackground(BORDER_COLOR);
-        divider.setPreferredSize(new Dimension(1, 1));
-        divider.setMinimumSize(new Dimension(1, 1));
+        verticalDivider = new JPanel();
+        verticalDivider.setBackground(activePalette.border());
+        verticalDivider.setPreferredSize(new Dimension(1, 1));
+        verticalDivider.setMinimumSize(new Dimension(1, 1));
         final JPanel rightColumn = buildRightColumn();
 
         final GridBagConstraints gbc = new GridBagConstraints();
@@ -389,7 +487,7 @@ public final class WebDavBackupWindow {
 
         gbc.gridx = 1;
         gbc.weightx = 0.0;
-        root.add(divider, gbc);
+        root.add(verticalDivider, gbc);
 
         gbc.gridx = 2;
         gbc.weightx = 0.42;
@@ -402,22 +500,22 @@ public final class WebDavBackupWindow {
 
     private JPanel buildLeftColumn() {
         final JPanel left = new JPanel(new BorderLayout(0, 12));
-        left.setBackground(BG_LEFT);
+        registerLeftSurface(left);
         left.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
         final JPanel topContent = new JPanel();
         topContent.setLayout(new BoxLayout(topContent, BoxLayout.Y_AXIS));
-        topContent.setBackground(BG_LEFT);
+        registerLeftSurface(topContent);
 
         // Header
         final JLabel sectionTitle =
                 new JLabel(localization.text("window.section.settings", "Connection & Sync Settings"));
-        sectionTitle.setForeground(FG_TEXT);
+        registerPrimaryLabel(sectionTitle);
         sectionTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         sectionTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
         topContent.add(sectionTitle);
         topContent.add(Box.createVerticalStrut(6));
-        topContent.add(horizontalDivider());
+        topContent.add(registerHorizontalDivider());
         topContent.add(Box.createVerticalStrut(10));
 
         // Enable sync checkbox
@@ -427,7 +525,7 @@ public final class WebDavBackupWindow {
 
         // Form Grid
         final JPanel form = new JPanel(new GridBagLayout());
-        form.setBackground(BG_LEFT);
+        registerLeftSurface(form);
         form.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         int row = 0;
@@ -435,7 +533,7 @@ public final class WebDavBackupWindow {
         addFormRow(form, row++, localization.text("settings.username", "Username"), usernameField);
 
         final JPanel passwordRow = new JPanel(new BorderLayout(6, 0));
-        passwordRow.setBackground(BG_LEFT);
+        registerLeftSurface(passwordRow);
         passwordRow.add(passwordField, BorderLayout.CENTER);
         passwordRow.add(clearPasswordButton, BorderLayout.EAST);
         addFormRow(form, row++, localization.text("settings.password", "Password"), passwordRow);
@@ -445,7 +543,7 @@ public final class WebDavBackupWindow {
         addFormRow(form, row++, "", verifyTlsCheck);
 
         final JPanel triggerAndTimeout = new JPanel(new GridBagLayout());
-        triggerAndTimeout.setBackground(BG_LEFT);
+        registerLeftSurface(triggerAndTimeout);
         final GridBagConstraints tt = new GridBagConstraints();
         tt.gridy = 0;
         tt.fill = GridBagConstraints.HORIZONTAL;
@@ -459,7 +557,7 @@ public final class WebDavBackupWindow {
         tt.weightx = 0.0;
         tt.insets = new Insets(0, 10, 0, 6);
         final JLabel timeoutLabel = new JLabel(localization.text("settings.timeout", "Timeout (seconds)"));
-        timeoutLabel.setForeground(FG_MUTED);
+        registerMutedLabel(timeoutLabel);
         timeoutLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         triggerAndTimeout.add(timeoutLabel, tt);
 
@@ -476,7 +574,7 @@ public final class WebDavBackupWindow {
 
         // Test connection row + inline spinner
         final JPanel testRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        testRow.setBackground(BG_LEFT);
+        registerLeftSurface(testRow);
         testRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         testRow.add(testConnectionButton);
         testRow.add(Box.createHorizontalStrut(10));
@@ -490,10 +588,10 @@ public final class WebDavBackupWindow {
 
         // Footer bar with Save Settings button
         final JPanel footer = new JPanel(new BorderLayout(0, 10));
-        footer.setBackground(BG_LEFT);
-        footer.add(horizontalDivider(), BorderLayout.NORTH);
+        registerLeftSurface(footer);
+        footer.add(registerHorizontalDivider(), BorderLayout.NORTH);
         final JPanel saveRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        saveRow.setBackground(BG_LEFT);
+        registerLeftSurface(saveRow);
         saveRow.add(saveSettingsButton);
         footer.add(saveRow, BorderLayout.CENTER);
 
@@ -504,19 +602,19 @@ public final class WebDavBackupWindow {
 
     private JPanel buildRightColumn() {
         final JPanel right = new JPanel(new BorderLayout(0, 8));
-        right.setBackground(BG_RIGHT);
+        registerRightSurface(right);
         right.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
         // Header
         final JPanel header = new JPanel(new BorderLayout(8, 0));
-        header.setBackground(BG_RIGHT);
+        registerRightSurface(header);
 
         final JPanel titleBox = new JPanel();
         titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
-        titleBox.setBackground(BG_RIGHT);
+        registerRightSurface(titleBox);
 
         final JLabel activityTitle = new JLabel(localization.text("window.section.activity", "Recent Sync Activity"));
-        activityTitle.setForeground(FG_TEXT);
+        registerPrimaryLabel(activityTitle);
         activityTitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         titleBox.add(activityTitle);
         titleBox.add(Box.createVerticalStrut(2));
@@ -526,20 +624,20 @@ public final class WebDavBackupWindow {
         header.add(retryFailedButton, BorderLayout.EAST);
 
         final JPanel headerWrapper = new JPanel(new BorderLayout(0, 8));
-        headerWrapper.setBackground(BG_RIGHT);
+        registerRightSurface(headerWrapper);
         headerWrapper.add(header, BorderLayout.CENTER);
-        headerWrapper.add(horizontalDivider(), BorderLayout.SOUTH);
+        headerWrapper.add(registerHorizontalDivider(), BorderLayout.SOUTH);
 
-        final JScrollPane scrollPane = new JScrollPane(
+        activityScrollPane = new JScrollPane(
                 activityListPanel,
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scrollPane.setBorder(BorderFactory.createEmptyBorder());
-        scrollPane.getViewport().setBackground(BG_RIGHT);
-        scrollPane.setBackground(BG_RIGHT);
+        activityScrollPane.setBorder(BorderFactory.createEmptyBorder());
+        activityScrollPane.getViewport().setBackground(activePalette.rightBackground());
+        activityScrollPane.setBackground(activePalette.rightBackground());
 
         right.add(headerWrapper, BorderLayout.NORTH);
-        right.add(scrollPane, BorderLayout.CENTER);
+        right.add(activityScrollPane, BorderLayout.CENTER);
         return right;
     }
 
@@ -551,7 +649,7 @@ public final class WebDavBackupWindow {
         labelGbc.anchor = GridBagConstraints.WEST;
         labelGbc.insets = new Insets(4, 0, 4, 12);
         final JLabel label = new JLabel(labelText);
-        label.setForeground(FG_MUTED);
+        registerMutedLabel(label);
         label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         label.setPreferredSize(new Dimension(115, 24));
         form.add(label, labelGbc);
@@ -798,10 +896,11 @@ public final class WebDavBackupWindow {
                         : localization.format("window.activity.count", events.size()));
 
         activityListPanel.removeAll();
+        final ThemePalette palette = activePalette;
         if (events.isEmpty()) {
             final JLabel empty =
                     new JLabel(localization.text("window.activity.empty", "No sync activity recorded yet."));
-            empty.setForeground(FG_MUTED);
+            empty.setForeground(palette.textMuted());
             empty.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
             empty.setBorder(BorderFactory.createEmptyBorder(16, 4, 16, 4));
             empty.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -809,9 +908,9 @@ public final class WebDavBackupWindow {
         } else {
             for (int i = 0; i < events.size(); i++) {
                 if (i > 0) {
-                    activityListPanel.add(horizontalDivider());
+                    activityListPanel.add(horizontalDivider(palette));
                 }
-                activityListPanel.add(buildEventRow(events.get(i)));
+                activityListPanel.add(buildEventRow(events.get(i), palette));
             }
         }
         activityListPanel.add(Box.createVerticalGlue());
@@ -819,21 +918,21 @@ public final class WebDavBackupWindow {
         activityListPanel.repaint();
     }
 
-    private JPanel buildEventRow(final WebDavSyncEvent event) {
+    private JPanel buildEventRow(final WebDavSyncEvent event, final ThemePalette palette) {
         final JPanel card = new JPanel(new BorderLayout(0, 4));
-        card.setBackground(BG_RIGHT);
+        card.setBackground(palette.rightBackground());
         card.setBorder(BorderFactory.createEmptyBorder(10, 2, 10, 2));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         final JPanel topLine = new JPanel(new BorderLayout(8, 0));
-        topLine.setBackground(BG_RIGHT);
+        topLine.setBackground(palette.rightBackground());
 
         final JLabel nameLabel = new JLabel(event.fileName());
-        nameLabel.setForeground(FG_TEXT);
+        nameLabel.setForeground(palette.textPrimary());
         nameLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
 
         final JLabel timeLabel = new JLabel(EVENT_TIME.format(event.timestamp()));
-        timeLabel.setForeground(FG_MUTED);
+        timeLabel.setForeground(palette.textMuted());
         timeLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
 
         topLine.add(nameLabel, BorderLayout.CENTER);
@@ -845,12 +944,12 @@ public final class WebDavBackupWindow {
                     ? localization.format("window.activity.uploaded-size", formatSize(event.sizeBytes()))
                     : localization.text("window.activity.uploaded", "Uploaded");
             final JLabel okLabel = new JLabel(detailText);
-            okLabel.setForeground(FG_MUTED);
+            okLabel.setForeground(palette.textMuted());
             okLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
             card.add(okLabel, BorderLayout.CENTER);
         } else {
             final JPanel bottomLine = new JPanel(new BorderLayout(8, 0));
-            bottomLine.setBackground(BG_RIGHT);
+            bottomLine.setBackground(palette.rightBackground());
 
             final JTextArea errorText = new JTextArea(event.detail());
             errorText.setEditable(false);
@@ -858,7 +957,7 @@ public final class WebDavBackupWindow {
             errorText.setLineWrap(true);
             errorText.setWrapStyleWord(true);
             errorText.setOpaque(false);
-            errorText.setForeground(FG_ERROR);
+            errorText.setForeground(palette.errorForeground());
             errorText.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
             errorText.setBorder(BorderFactory.createEmptyBorder());
             errorText.setSize(new Dimension(210, Short.MAX_VALUE));
@@ -869,10 +968,10 @@ public final class WebDavBackupWindow {
             if (event.retryable()) {
                 final JButton retryButton = new JButton(localization.text("window.button.retry", "Retry"));
                 retryButton.setName("webdav.retry." + event.id());
-                styleSecondaryButton(retryButton);
+                styleSecondaryButton(retryButton, palette);
                 retryButton.addActionListener(ignored -> actions.retryEvent(event.id()));
                 final JPanel btnWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-                btnWrap.setBackground(BG_RIGHT);
+                btnWrap.setBackground(palette.rightBackground());
                 btnWrap.add(retryButton);
                 bottomLine.add(btnWrap, BorderLayout.EAST);
             }
@@ -885,39 +984,77 @@ public final class WebDavBackupWindow {
     }
 
     private void showErrorBanner(final String message) {
-        statusBanner.setBackground(BANNER_ERROR_BG);
-        statusBanner.setBorder(bannerBorder(BANNER_ERROR_BORDER));
-        statusIcon.setText("!");
-        statusIcon.setForeground(FG_ERROR);
-        statusBannerText.setForeground(FG_TEXT);
-        statusBannerText.setText(message);
-        statusBanner.setVisible(true);
-        statusBanner.revalidate();
-        statusBanner.repaint();
+        showBanner(BannerKind.ERROR, message);
     }
 
     private void showSuccessBanner(final String message) {
-        statusBanner.setBackground(BANNER_SUCCESS_BG);
-        statusBanner.setBorder(bannerBorder(BANNER_SUCCESS_BORDER));
-        statusIcon.setText("\u2713");
-        statusIcon.setForeground(FG_SUCCESS);
-        statusBannerText.setForeground(FG_SUCCESS);
+        showBanner(BannerKind.SUCCESS, message);
+    }
+
+    private void showInfoBanner(final String message) {
+        showBanner(BannerKind.INFO, message);
+    }
+
+    private void showBanner(final BannerKind kind, final String message) {
+        activeBannerKind = kind;
+        applyBannerStyle(kind, activePalette);
         statusBannerText.setText(message);
         statusBanner.setVisible(true);
         statusBanner.revalidate();
         statusBanner.repaint();
     }
 
-    private void showInfoBanner(final String message) {
-        statusBanner.setBackground(BANNER_INFO_BG);
-        statusBanner.setBorder(bannerBorder(BANNER_INFO_BORDER));
-        statusIcon.setText("\u2026");
-        statusIcon.setForeground(BG_PRIMARY);
-        statusBannerText.setForeground(FG_TEXT);
-        statusBannerText.setText(message);
-        statusBanner.setVisible(true);
-        statusBanner.revalidate();
-        statusBanner.repaint();
+    private void applyBannerStyle(final BannerKind kind, final ThemePalette palette) {
+        final TurboismThemeTokens.BannerColors colors;
+        final String iconText;
+        switch (kind) {
+            case ERROR -> {
+                colors = palette.errorBanner();
+                iconText = "!";
+            }
+            case SUCCESS -> {
+                colors = palette.successBanner();
+                iconText = "\u2713";
+            }
+            case INFO -> {
+                colors = palette.infoBanner();
+                iconText = "\u2026";
+            }
+            default -> {
+                return;
+            }
+        }
+        statusBanner.setBackground(colors.background());
+        statusBanner.setBorder(bannerBorder(colors.border()));
+        statusIcon.setText(iconText);
+        statusIcon.setForeground(colors.foreground());
+        statusBannerText.setForeground(colors.foreground());
+    }
+
+    private void registerLeftSurface(final JPanel panel) {
+        panel.setBackground(activePalette.leftBackground());
+        leftSurfacePanels.add(panel);
+    }
+
+    private void registerRightSurface(final JPanel panel) {
+        panel.setBackground(activePalette.rightBackground());
+        rightSurfacePanels.add(panel);
+    }
+
+    private void registerPrimaryLabel(final JLabel label) {
+        label.setForeground(activePalette.textPrimary());
+        primaryLabels.add(label);
+    }
+
+    private void registerMutedLabel(final JLabel label) {
+        label.setForeground(activePalette.textMuted());
+        mutedLabels.add(label);
+    }
+
+    private JSeparator registerHorizontalDivider() {
+        final JSeparator separator = horizontalDivider(activePalette);
+        horizontalDividers.add(separator);
+        return separator;
     }
 
     private String triggerLabel(final WebDavConfig.RemoteTrigger trigger) {
@@ -943,44 +1080,44 @@ public final class WebDavBackupWindow {
                 BorderFactory.createLineBorder(borderColor, 1), BorderFactory.createEmptyBorder(8, 10, 8, 10));
     }
 
-    private static JSeparator horizontalDivider() {
+    private static JSeparator horizontalDivider(final ThemePalette palette) {
         final JSeparator separator = new JSeparator(SwingConstants.HORIZONTAL);
-        separator.setForeground(BORDER_COLOR);
-        separator.setBackground(BORDER_COLOR);
+        separator.setForeground(palette.border());
+        separator.setBackground(palette.border());
         separator.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
         return separator;
     }
 
-    private static void styleTextField(final JTextField field) {
-        field.setBackground(BG_INPUT);
-        field.setForeground(FG_TEXT);
-        field.setCaretColor(FG_TEXT);
+    private static void styleTextField(final JTextField field, final ThemePalette palette) {
+        field.setBackground(palette.inputBackground());
+        field.setForeground(palette.textPrimary());
+        field.setCaretColor(palette.textPrimary());
         field.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         field.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_COLOR, 1), BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+                BorderFactory.createLineBorder(palette.border(), 1), BorderFactory.createEmptyBorder(4, 8, 4, 8)));
         field.setPreferredSize(new Dimension(240, 28));
     }
 
-    private static void styleCheckBox(final JCheckBox box) {
-        box.setBackground(BG_LEFT);
-        box.setForeground(FG_TEXT);
+    private static void styleCheckBox(final JCheckBox box, final ThemePalette palette) {
+        box.setBackground(palette.leftBackground());
+        box.setForeground(palette.textPrimary());
         box.setOpaque(false);
         box.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
     }
 
-    private static void styleSecondaryButton(final JButton button) {
-        button.setBackground(BG_BUTTON);
-        button.setForeground(FG_TEXT);
+    private static void styleSecondaryButton(final JButton button, final ThemePalette palette) {
+        button.setBackground(palette.secondaryButtonBackground());
+        button.setForeground(palette.secondaryButtonForeground());
         button.setFocusPainted(false);
         button.setOpaque(true);
         button.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_COLOR, 1), BorderFactory.createEmptyBorder(4, 12, 4, 12)));
+                BorderFactory.createLineBorder(palette.border(), 1), BorderFactory.createEmptyBorder(4, 12, 4, 12)));
     }
 
-    private static void stylePrimaryButton(final JButton button) {
-        button.setBackground(BG_PRIMARY);
-        button.setForeground(FG_PRIMARY_BTN);
+    private static void stylePrimaryButton(final JButton button, final ThemePalette palette) {
+        button.setBackground(palette.primaryButtonBackground());
+        button.setForeground(palette.primaryButtonForeground());
         button.setFocusPainted(false);
         button.setOpaque(true);
         button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));

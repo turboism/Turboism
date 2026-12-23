@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -37,7 +37,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.4,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing` (plugin-owned WebDAV Backup window).
 - **Plugin dependencies:** None declared.

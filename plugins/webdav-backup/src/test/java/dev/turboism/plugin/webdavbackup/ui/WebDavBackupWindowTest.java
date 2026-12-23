@@ -350,6 +350,118 @@ final class WebDavBackupWindowTest {
         });
     }
 
+    @Test
+    void paletteResolvesDistinctContrastingLightAndDarkThemesHeadless() {
+        final WebDavBackupWindow.ThemePalette light =
+                WebDavBackupWindow.paletteFor(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        final WebDavBackupWindow.ThemePalette dark =
+                WebDavBackupWindow.paletteFor(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+
+        assertNotEquals(light.leftBackground(), dark.leftBackground());
+        assertNotEquals(light.rightBackground(), dark.rightBackground());
+        assertNotEquals(light.inputBackground(), dark.inputBackground());
+        assertNotEquals(light.textPrimary(), dark.textPrimary());
+        assertNotEquals(light.border(), dark.border());
+        assertNotEquals(light.errorBanner().background(), dark.errorBanner().background());
+        assertNotEquals(light.successBanner().background(), dark.successBanner().background());
+        assertNotEquals(light.infoBanner().background(), dark.infoBanner().background());
+
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.leftBackground()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.textPrimary()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.leftBackground()));
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.textPrimary()));
+    }
+
+    @Test
+    void applyThemeSwitchesDialogControlsBetweenLightAndDarkModes() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final WebDavSyncHistory history = new WebDavSyncHistory();
+        history.recordSuccess("miku_rig_02.cmo3", 1024L);
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    history,
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public WebDavConfig loadConfig() {
+                            return new WebDavConfig(
+                                    true,
+                                    URI.create("https://dav.studio.example/dav/live2d"),
+                                    "studio_artist",
+                                    "secret",
+                                    "/live2d-backups",
+                                    true,
+                                    3,
+                                    500L,
+                                    30,
+                                    WebDavConfig.RemoteTrigger.SAVE_TRIGGERED);
+                        }
+
+                        @Override
+                        public boolean saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds) {
+                            return true;
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+                            onResult.accept(new WebDavBackupWindow.ProbeResult(true, "Connected"));
+                        }
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            try {
+                final JTextField urlField = find(window.dialogForTests(), "webdav.serverUrl", JTextField.class);
+                final JButton saveBtn = find(window.dialogForTests(), "webdav.saveSettings", JButton.class);
+
+                window.applyTheme(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.surfaceBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        window.dialogForTests().getContentPane().getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.inputBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        urlField.getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.primaryActionBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        saveBtn.getBackground());
+
+                window.applyTheme(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.surfaceBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        window.dialogForTests().getContentPane().getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.inputBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        urlField.getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.primaryActionBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        saveBtn.getBackground());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
     private static <T extends Component> T find(final Container root, final String name, final Class<T> type) {
         for (Component child : root.getComponents()) {
             if (name.equals(child.getName()) && type.isInstance(child)) {

@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -36,7 +36,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.70.4,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグインの依存関係:** 宣言されていません。

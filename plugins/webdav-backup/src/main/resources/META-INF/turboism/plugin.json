@@ -6,7 +6,7 @@
   "version": "0.68.7",
   "description": "Uploads Cubism auto-backup artifacts to a WebDAV server.",
   "entrypoints": [ "dev.turboism.plugin.webdavbackup.BackupPlugin" ],
-  "turboismApi": "[0.70.4,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
