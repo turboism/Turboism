@@ -1146,6 +1146,73 @@ public final class EditorObjectReadTestFixtures {
         }
     }
 
+    public static final class ArtPathPoint {}
+
+    public static final class ArtPathForm extends Form {
+        final List<ArtPathPoint> points = new java.util.ArrayList<>();
+
+        ArtPathForm(final int pointCount) {
+            super(0.85F);
+            for (int i = 0; i < pointCount; i++) {
+                points.add(new ArtPathPoint());
+            }
+        }
+
+        @Override
+        public int drawOrder() {
+            return 11;
+        }
+
+        public List<ArtPathPoint> positions() {
+            return points;
+        }
+    }
+
+    public static final class ArtPathSource extends ObjectSource {
+        final Id brushGuid;
+        final String lineAlgorithm;
+        final ArtPathForm defaultKeyForm;
+
+        ArtPathSource(
+                final String id,
+                final String localName,
+                final String brushGuid,
+                final String lineAlgorithm,
+                final int pointCount,
+                final Failures failures) {
+            super(id, localName, failures);
+            this.brushGuid = brushGuid == null ? null : new Id(brushGuid);
+            this.lineAlgorithm = lineAlgorithm;
+            this.defaultKeyForm = new ArtPathForm(pointCount);
+        }
+
+        public Id brushGuid() {
+            return brushGuid;
+        }
+
+        public String lineAlgorithm() {
+            return lineAlgorithm;
+        }
+
+        public ArtPathForm defaultKeyForm() {
+            return defaultKeyForm;
+        }
+    }
+
+    public static final class ArtPath {
+        final ArtPathSource source;
+        final ArtPathForm form;
+
+        ArtPath(final ArtPathSource source) {
+            this.source = source;
+            this.form = source.defaultKeyForm;
+        }
+
+        public ArtPathForm currentForm() {
+            return form;
+        }
+    }
+
     public static final class ModelSource {
         final Id guid = new Id("model-a");
         final ParameterSourceSet sourceSet = new ParameterSourceSet();
@@ -1153,9 +1220,14 @@ public final class EditorObjectReadTestFixtures {
         final List<ArtMeshSource> artMeshSources = new java.util.ArrayList<>();
         final List<ObjectSource> deformerSources = new java.util.ArrayList<>();
         final List<GlueSource> glueSources = new java.util.ArrayList<>();
+        final List<ArtPathSource> artPathSources = new java.util.ArrayList<>();
         final TexManager textureManager = new TexManager();
         Model model;
         int updateCount;
+        int allArtMeshesCalls;
+        int allDeformersCalls;
+        int allGluesCalls;
+        int allArtPathsCalls;
         Runnable evaluate = () -> {};
 
         public Id guid() {
@@ -1171,10 +1243,12 @@ public final class EditorObjectReadTestFixtures {
         }
 
         public List<ArtMeshSource> allArtMeshes() {
+            allArtMeshesCalls++;
             return artMeshSources;
         }
 
         public List<ObjectSource> allDeformers() {
+            allDeformersCalls++;
             return deformerSources;
         }
 
@@ -1183,7 +1257,13 @@ public final class EditorObjectReadTestFixtures {
         }
 
         public List<GlueSource> allGlues() {
+            allGluesCalls++;
             return glueSources;
+        }
+
+        public List<ArtPathSource> allArtPaths() {
+            allArtPathsCalls++;
+            return artPathSources;
         }
 
         public TexManager textureManager() {
@@ -1203,8 +1283,11 @@ public final class EditorObjectReadTestFixtures {
     public static final class Model {
         final List<ArtMesh> artMeshes = new java.util.ArrayList<>();
         final List<Deformer> deformers = new java.util.ArrayList<>();
+        final java.util.Map<String, ArtPath> artPathsById = new java.util.HashMap<>();
         final ParameterSet parameterSet = new ParameterSet();
         final ParameterSet consumed = new ParameterSet();
+        int allArtMeshesCalls;
+        int allDeformersCalls;
 
         public ParameterSet consumed() {
             assertTrue(javax.swing.SwingUtilities.isEventDispatchThread());
@@ -1217,11 +1300,17 @@ public final class EditorObjectReadTestFixtures {
         }
 
         public List<ArtMesh> allArtMeshes() {
+            allArtMeshesCalls++;
             return artMeshes;
         }
 
         public List<Deformer> allDeformers() {
+            allDeformersCalls++;
             return deformers;
+        }
+
+        public Object getObject(final Id id) {
+            return id == null ? null : artPathsById.get(id.value);
         }
 
         public ParameterSet parameterSet() {
@@ -1360,6 +1449,18 @@ public final class EditorObjectReadTestFixtures {
             for (ArtMeshSource value : source.artMeshSources) value.idReads = 0;
             for (ObjectSource value : source.deformerSources) value.idReads = 0;
             for (ObjectSource value : source.glueSources) value.idReads = 0;
+            for (ObjectSource value : source.artPathSources) value.idReads = 0;
+        }
+
+        void resetCollectionCalls() {
+            source.allArtMeshesCalls = 0;
+            source.allDeformersCalls = 0;
+            source.allGluesCalls = 0;
+            source.allArtPathsCalls = 0;
+            if (source.model != null) {
+                source.model.allArtMeshesCalls = 0;
+                source.model.allDeformersCalls = 0;
+            }
         }
 
         int idReads() {
