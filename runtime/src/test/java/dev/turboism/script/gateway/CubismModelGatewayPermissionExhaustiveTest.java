@@ -383,6 +383,11 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         }
 
         @Override
+        public Object fromWire(final Object wireValue, final SdkTypeDescriptor targetType) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Object toWire(final Object javaValue) {
             throw new UnsupportedOperationException();
         }
