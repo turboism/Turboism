@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.29` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 80 ツール · 15 リソース · 2 テンプレート · 8 プロンプト |
+| 公開カタログ | 126 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -295,7 +295,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 80 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 126 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -353,7 +353,7 @@ url = "http://127.0.0.1:43123/mcp"
 - ワークスペース切り替えおよびデフォルトレイアウトの変更は、ランタイムが現在 `turboism.host.unsafe` でそれらをゲートしているため、意図的に利用不可です。
 - ハンドルベースの `EditorFileCommandRequest` ワークフロー（`.cmo3`/`.can3` を開く、PSD インポート、別名保存、CSV 入出力、テンプレート入出力、物理演算エクスポート、バンドルスコープ書き込み付与による組み込み MOC3 エクスポート、アニメーションシーンインポート、モーションエクスポート、モデル置換）は、生のファイルパスを受け取らずに `turboism.files.request_grant` からの 1 回限り `UserFileHandle` 認可を使用する専用の `turboism.documents.*` ツールとして公開されています。外部ファイルへの副作用は Undo 不可であり、ネイティブ `EXECUTED` はディスク永続化や再オープン確認の証明ではありません。
 - 汎用 SDK 呼び出し、リフレクション、任意のネイティブメンバー、シェル実行、生のパス、ダイアログ自動化、ライフサイクル登録 API は公開されません。
-- パフォーマンスサンプリング、キャンバス/プロファイル、物理/アニメーション、テクスチャのピクセル入力と MCP 経由のアトラス配置、スクリーンショット、バイナリリソースは、独自の権限および正確なホスト証跡要件を持つ、独立した将来の機能のままです。テクスチャライブラリの追加・削除は上記の専用ツールを使用します。
+- パフォーマンスサンプリング、キャンバス/プロファイル、テクスチャのピクセル入力、スクリーンショット、バイナリリソースは、独自の権限および正確なホスト証跡要件を持つ独立した将来の機能のままです。テクスチャライブラリの追加・削除、物理演算プリセット/シミュレーション、アニメーション編集/エクスポート、アトラス配置計画・適用は上記の型付きツールで提供されます。
 - 削除は破壊的です。デフォルトでは参照されているオブジェクトを拒否します。カスケードは明示的に要求する必要があります。
 
 ## トラブルシューティング
@@ -366,6 +366,15 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.29
+
+- `turboism.authoring.properties.read`/`.write` に Cubism 5.3 Part プロパティの読み書き（`alphaComposition`、`multiplyColor`、`screenColor`、`maskIds`、`defaultOrder`、`shortName`、`editColor`、`sketch`）および `Drawable#setAlphaComposition` を追加しました。
+- `turboism.authoring.masks.read`/`.write` に任意の `kind` セレクター（既定 `art_mesh`、`part` 対応）を追加し、Cubism 5.3 Part クリッピングマスクと `invertClippingMask` の一括更新に対応しました。
+- ステートレスな `turboism.authoring.mirror.*` ドメイン（`warp`、`inspect`、`apply`、`art_mesh.read`、`art_mesh.control`）を追加し、`McpSdkCoverageGuardTest` を公開 `dev.turboism.sdk.cubism` 面の自動スキャンへアップグレードしました。
+- `turboism.export.moc.*` を Cubism 5.0.00–5.3.05 へ拡大し、`settings.targetFormat` と正規化ネイティブ `model3.json` 出力に対応するとともに、`McpRegisteredTool` 登録整合性を厳格化しました。
+- 12 個のハンドルベース `turboism.documents.*` ワークフローツール（CSV 入出力、テンプレート、物理/モーション/組み込み MOC3 エクスポート、アニメーションシーンインポート、モデル置換）、`turboism.documents.open` の `.can3` 対応、`turboism.files.request_grant` の `bundleScoped` 付与を追加しました。
+- `turboism.animation.*` と `turboism.export.animation.*` のゲートを Cubism 5.0.00–5.3.05 に揃え、`RuntimeAnimationExporter` 整合性と新しいタイムライン操作（`addTrack`、`addChildTrack`、`setTrackUserDataEvent`、`removeTrackUserDataEvent`、`setAttributeProperties`）を追加しました。
 
 ### 0.68.2
 

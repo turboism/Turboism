@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.29` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 126 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -193,8 +193,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.atlas.result` | Read retained atlas job outcome without host access. |
 | `turboism.atlas.cancel` | Request cancellation before native admission. |
 | `turboism.atlas.window` | Inspect live Texture Atlas editor session summary, list native and third-party packing algorithms, and select the active auto-layout algorithm. |
-| `turboism.export.moc.plan` | Inspect export settings/source metadata and issue an immutable session plan (with optional `includePhysics` and `settings.includeArtMeshDisplayInfo`) without exporting or consuming a grant. |
-| `turboism.export.moc.execute` | Start official MOC/Core validation, PNG/static model3/manifest ZIP encoding and an authorized atomic file write. |
+| `turboism.export.moc.plan` | Inspect export settings/source metadata (Cubism 5.0.00–5.3.05, optional `settings.targetFormat`, `includePhysics`, and `settings.includeArtMeshDisplayInfo`) and issue an immutable session plan without exporting or consuming a grant. |
+| `turboism.export.moc.execute` | Start official MOC/Core validation, PNG/normalized native `model3.json`/manifest ZIP encoding, and an authorized atomic file write. |
 | `turboism.export.moc.result` | Read retained export/file outcome and artifact hashes without host reads. |
 | `turboism.export.moc.cancel` | Request cancellation before file-write admission. |
 | `turboism.history.read` | Reads the immutable native Undo-history snapshot. |
@@ -222,19 +222,36 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.rig.rotation.plan` | Read-only Rotation angle replacement on explicit one to three ordinary axes from a live-verified stored snapshot; returns a separate CAS write request. |
 | `turboism.rig.warp.plan` | Preview native-coordinate landmark displacement fields for an existing one to three axis Warp grid; no write or anatomical inference. |
 | `turboism.rig.mesh.plan` | Preview native stored ArtMesh vertex landmark fields and explicit XY residuals; returns a separate typed write request. |
-| `turboism.authoring.masks.read` | Read a bounded ArtMesh mask dependency snapshot with source GUIDs. |
-| `turboism.authoring.masks.write` | Conditionally replace nonempty mask lists/inversion in one SDK transaction. |
+| `turboism.authoring.masks.read` | Read a bounded ArtMesh or Cubism 5.3 Part (`kind: "art_mesh" | "part"`) clipping mask dependency snapshot with source GUIDs. |
+| `turboism.authoring.masks.write` | Conditionally replace ArtMesh or Cubism 5.3 Part clipping mask lists and `invertClippingMask` in one SDK transaction. |
 | `turboism.authoring.masks.result` | Query retained session-local mask operation results without waiting for UI. |
-| `turboism.authoring.properties.read` | Read source visibility, lock, culling, colors, native `labelColor`, and optional `labelTextColor` for ArtMeshes, Deformers, Parts, ParameterGroups, and Parameters. |
-| `turboism.authoring.properties.write` | Batch-update source properties, native `labelColor`, and optional palette `labelTextColor` for up to 64 ArtMeshes, Deformers, Parts, ParameterGroups, or Parameters. |
+| `turboism.authoring.mirror.warp` | Mirror Warp Deformer geometry across an explicit axis without mutating stored model state. |
+| `turboism.authoring.mirror.inspect` | Inspect symmetric mirror pairing and counterpart diagnostics for active model objects. |
+| `turboism.authoring.mirror.apply` | Apply verified symmetric mirror updates to Warp Deformers and paired objects. |
+| `turboism.authoring.mirror.art_mesh.read` | Read ArtMesh mirror counterpart candidates and symmetry metadata. |
+| `turboism.authoring.mirror.art_mesh.control` | Apply bounded ArtMesh mirror symmetry controls across paired vertices. |
+| `turboism.authoring.properties.read` | Read source visibility, lock, culling, colors, Cubism 5.3 `alphaComposition` and Part compositing properties (`maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`), native `labelColor`, and optional `labelTextColor`. |
+| `turboism.authoring.properties.write` | Batch-update source properties (including Cubism 5.3 `alphaComposition` and Part properties), native `labelColor`, and optional palette `labelTextColor` for up to 64 objects. |
 | `turboism.authoring.properties.result` | Read retained source property results without entering the UI queue. |
-| `turboism.files.request_grant` | Request a user-chosen session file grant asynchronously. |
+| `turboism.files.request_grant` | Request a user-chosen session file grant asynchronously (supports `bundleScoped: true` for multi-file embedded exports). |
 | `turboism.files.grant_status` | Poll authorization without waiting for the native chooser. |
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
-| `turboism.documents.open` | Open a CMO3 or PSD with a one-use READ grant. |
+| `turboism.documents.open` | Open a `.cmo3`, `.can3`, or `.psd` file with a one-use READ grant. |
 | `turboism.documents.import_psd` | Import a PSD into a new modeling document. |
 | `turboism.documents.save` | Save the expected active model in place with CAS verification. |
 | `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
+| `turboism.documents.csv_import_model_ids` | Import model object IDs from CSV through an authorized READ grant. |
+| `turboism.documents.csv_import_parameters` | Import parameter definitions from CSV through an authorized READ grant. |
+| `turboism.documents.csv_export_model_ids` | Export model object IDs to CSV through an authorized WRITE grant. |
+| `turboism.documents.csv_export_parameters` | Export parameter definitions to CSV through an authorized WRITE grant. |
+| `turboism.documents.import_scene_from_animation` | Import a scene from an animation file through an authorized READ grant. |
+| `turboism.documents.export_as_template` | Export the active model as a `.cmo3` template through an authorized WRITE grant. |
+| `turboism.documents.export_embedded_model` | Export embedded MOC3 model artifacts through a bundle-scoped WRITE grant with typed export options. |
+| `turboism.documents.export_motion` | Export `.motion3.json` motion files through an authorized WRITE grant with typed export options. |
+| `turboism.documents.export_physics_settings` | Export `.physics3.json` settings through an authorized WRITE grant. |
+| `turboism.documents.apply_modeling_template` | Apply a `.cmo3` modeling template through an authorized READ grant. |
+| `turboism.documents.replace_model` | Replace a model reference in an animation track through an authorized READ grant. |
+| `turboism.documents.replace_model_resource` | Replace a model resource through an authorized READ grant. |
 | `turboism.documents.file_result` | Read a retained native file-command outcome without waiting for UI. |
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
@@ -243,6 +260,15 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
 | `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |
+| `turboism.animation.read` | Reads active `.can3` animation scenes, tracks, attributes, keyframes, markers, and user data events across Cubism 5.0.00–5.3.05. |
+| `turboism.animation.scene.write` | Mutates animation scenes and tracks, including `addTrack`, `addChildTrack`, `setTrackUserDataEvent`, and `removeTrackUserDataEvent`. |
+| `turboism.animation.keyframe.write` | Edits animation keyframes, curve types, Bezier handles, and `setAttributeProperties` (`active`/`editable`). |
+| `turboism.animation.playback` | Controls animation timeline playhead, playback state, and preview range across Cubism 5.0.00–5.3.05. |
+| `turboism.animation.bake` | Runs native animation bake workflows (physics and curve baking). |
+| `turboism.export.animation.plan` | Plans bounded `.motion3.json` and `.userdata3.json` exports with full `RuntimeAnimationExporter` parity across Cubism 5.0.00–5.3.05. |
+| `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
+| `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
+| `turboism.export.animation.cancel` | Requests cooperative cancellation before file-write admission. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 
@@ -440,7 +466,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 83 typed tool workflows. |
+| `mcp.tools` | Publishes 126 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -503,7 +529,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - Workspace switching and default-layout mutation are intentionally unavailable because the runtime currently gates them with `turboism.host.unsafe`.
 - Handle-based `EditorFileCommandRequest` workflows (open `.cmo3`/`.can3`, import PSD, save-as, CSV transfer, template import/export, physics export, embedded MOC3 export via bundle-scoped write grants, animation scene import, motion export, and model replacement) are exposed through dedicated `turboism.documents.*` tools using one-use `UserFileHandle` grants from `turboism.files.request_grant` without accepting raw filesystem paths; external file side effects are not Undoable and native `EXECUTED` is not disk persistence or reopen proof.
 - Generic SDK invocation, reflection, arbitrary native members, shell execution, raw paths, dialog automation, and lifecycle-registration APIs are not exposed.
-- Performance sampling, canvas/profile, physics/animation, texture pixel ingestion and atlas-layout authoring through MCP, screenshots, and binary resources remain separate future capabilities. Texture-library CRUD is provided by the typed texture tools above.
+- Performance sampling, canvas/profile, texture pixel ingestion, screenshots, and binary resources remain separate future capabilities. Texture-library CRUD, physics simulation/presets, animation authoring/export, and atlas layout planning/application are provided by the typed tools above.
 - Delete is destructive. The default rejects referenced objects; cascade must be requested explicitly.
 
 ## Troubleshooting
@@ -522,6 +548,9 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - Add Cubism 5.3 Part property read/write parity (`alphaComposition`, `multiplyColor`, `screenColor`, `maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`) and `Drawable#setAlphaComposition` support to `turboism.authoring.properties.read`/`.write`.
 - Extend `turboism.authoring.masks.read`/`.write` with an optional `kind` selector (`art_mesh` default, plus `part`) for Part clipping mask and `invertClippingMask` batch updates with preflight drawable validation and fail-closed rollback on pre-5.3 hosts.
 - Add the stateless `turboism.authoring.mirror.*` domain (`warp`, `inspect`, `apply`, `art_mesh.read`, `art_mesh.control`) and upgrade `McpSdkCoverageGuardTest` to scan the full public `dev.turboism.sdk.cubism` interface surface automatically.
+- Enable `turboism.export.moc.*` across Cubism 5.0.00–5.3.05 with `settings.targetFormat` selection and normalized native `model3.json` output, and enforce strict `McpRegisteredTool` capability/transaction registration parity.
+- Add 12 handle-based `turboism.documents.*` workflow tools (CSV transfer, templates, physics/motion/embedded MOC3 export, animation scene import, and model replacement), `.can3` support in `turboism.documents.open`, and `bundleScoped` grants in `turboism.files.request_grant`.
+- Align `turboism.animation.*` and `turboism.export.animation.*` gates to Cubism 5.0.00–5.3.05 with `RuntimeAnimationExporter` parity and add timeline mutator actions (`addTrack`, `addChildTrack`, `setTrackUserDataEvent`, `removeTrackUserDataEvent`, and `setAttributeProperties`).
 
 ### 0.68.28
 

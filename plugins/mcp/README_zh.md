@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.29` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 83 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 126 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -306,7 +306,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 80 个类型化工具工作流。 |
+| `mcp.tools` | 发布 126 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -364,7 +364,7 @@ url = "http://127.0.0.1:43123/mcp"
 - 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
 - 基于句柄的 `EditorFileCommandRequest` 工作流（打开 `.cmo3`/`.can3`、导入 PSD、另存为、CSV 导入/导出、模板导入/导出、物理设置导出、通过包范围写入授权导出嵌入式 MOC3、导入动画场景、导出动作和替换模型）通过专用的 `turboism.documents.*` 工具公开，使用 `turboism.files.request_grant` 颁发的一次性 `UserFileHandle` 授权而不接受原始文件路径；外部文件副作用不可撤销（Undo），且原生 `EXECUTED` 不构成磁盘持久化或重新打开验证的证明。
 - 不公开通用 SDK 调用、反射、任意原生成员、shell 执行、原始路径、对话框自动化和生命周期注册 API。
-- 性能采样、画布/配置文件、物理/动画、纹理像素导入及通过 MCP 应用图集布局、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。
+- 性能采样、画布/配置文件、纹理像素导入、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。纹理库增删、物理模拟/预设、动画编辑/导出和图集布局规划/应用已由上述类型化工具提供。
 - 删除操作具有破坏性。默认会拒绝被引用的对象；必须显式请求级联。
 
 ## 故障排除
@@ -377,6 +377,15 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.29
+
+- 为 `turboism.authoring.properties.read`/`.write` 补齐 Cubism 5.3 部件（Part）属性读写（`alphaComposition`、`multiplyColor`、`screenColor`、`maskIds`、`defaultOrder`、`shortName`、`editColor`、`sketch`）以及可绘制对象 `Drawable#setAlphaComposition` 支持。
+- 为 `turboism.authoring.masks.read`/`.write` 新增可选 `kind` 选择器（默认 `art_mesh`，支持 `part`），提供部件剪贴蒙版与 `invertClippingMask` 批量更新、预检校验及 5.3 以下宿主的 fail-closed 回滚。
+- 新增无状态 `turboism.authoring.mirror.*` 工具域（`warp`、`inspect`、`apply`、`art_mesh.read`、`art_mesh.control`），并将 `McpSdkCoverageGuardTest` 升级为自动扫描完整 `dev.turboism.sdk.cubism` 公开接口面。
+- 将 `turboism.export.moc.*` 扩展至 Cubism 5.0.00–5.3.05，支持 `settings.targetFormat` 与规范化原生 `model3.json` 输出，并强制 `McpRegisteredTool` 能力/事务注册一致性。
+- 新增 12 个基于授权句柄的 `turboism.documents.*` 工作流工具（CSV 导入/导出、模板、物理/动作/嵌入式 MOC3 导出、动画场景导入、模型替换），支持 `turboism.documents.open` 打开 `.can3` 与 `turboism.files.request_grant` 的 `bundleScoped` 包级写入授权。
+- 将 `turboism.animation.*` 与 `turboism.export.animation.*` 门控统一至 Cubism 5.0.00–5.3.05，补齐 `RuntimeAnimationExporter` 导出一致性并新增时间轴写动作（`addTrack`、`addChildTrack`、`setTrackUserDataEvent`、`removeTrackUserDataEvent`、`setAttributeProperties`）。
 
 ### 0.68.2
 
