@@ -203,7 +203,11 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part offscreen rendering");
     }
 
-    /** Writes whether this Part renders through an offscreen buffer inside the native Undo envelope (Cubism 5.3+). */
+    /**
+     * Writes whether this Part renders through an offscreen buffer inside the native Undo envelope (Cubism 5.3+).
+     *
+     * @param value {@code true} to enable offscreen rendering
+     */
     @CubismEditor(from = "5.3.00")
     default void setUseOffscreen(final boolean value) {
         throw unavailable("Part offscreen-rendering editing");
@@ -215,7 +219,11 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part inverted clipping mask");
     }
 
-    /** Writes whether this Part's clipping mask is inverted inside the native Undo envelope (Cubism 5.3+). */
+    /**
+     * Writes whether this Part's clipping mask is inverted inside the native Undo envelope (Cubism 5.3+).
+     *
+     * @param value {@code true} to invert the clipping mask
+     */
     @CubismEditor(from = "5.3.00")
     default void setInvertClippingMask(final boolean value) {
         throw unavailable("Part inverted-clipping-mask editing");
@@ -227,7 +235,11 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part draw-order group");
     }
 
-    /** Writes whether draw-order grouping is enabled for this Part inside the native Undo envelope (Cubism 5.3+). */
+    /**
+     * Writes whether draw-order grouping is enabled for this Part inside the native Undo envelope (Cubism 5.3+).
+     *
+     * @param value {@code true} to enable draw-order grouping
+     */
     @CubismEditor(from = "5.3.00")
     default void setEnableDrawOrderGroup(final boolean value) {
         throw unavailable("Part draw-order-group editing");

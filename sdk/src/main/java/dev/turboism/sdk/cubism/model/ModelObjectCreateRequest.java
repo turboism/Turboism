@@ -83,6 +83,13 @@ public sealed interface ModelObjectCreateRequest
 
     /** Creates a Glue relation binding two distinct ArtMesh targets. */
     record Glue(String name, ArtMeshId drawableA, ArtMeshId drawableB) implements ModelObjectCreateRequest {
+        /**
+         * Validates the Glue display name and ensures the two ArtMesh targets are non-null and distinct.
+         *
+         * @param name display name of the new Glue relation
+         * @param drawableA first target ArtMesh identifier
+         * @param drawableB second target ArtMesh identifier
+         */
         public Glue {
             name = ModelObjectDescriptor.normalizeName(name);
             drawableA = Objects.requireNonNull(drawableA, "drawableA");
