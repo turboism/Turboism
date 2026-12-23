@@ -505,7 +505,8 @@ class DynamicCubismModelAccessTest {
         final CubismModel model = access.active();
         assertSame(recording.profile, model.profile());
         assertSame(recording.physics, model.physicsSettings());
-        assertSame(recording.autoYure, model.autoYure());
+        final var sessionAutoYure = model.autoYure();
+        assertEquals(recording.autoYure.bindings(), sessionAutoYure.bindings());
         final List<AnimationDocument> sessionAnimations = model.animationDocuments();
         assertEquals(1, sessionAnimations.size());
         assertEquals("AnimA", sessionAnimations.get(0).animationName());
@@ -523,6 +524,7 @@ class DynamicCubismModelAccessTest {
         assertThrows(IllegalStateException.class, model::profile);
         assertThrows(IllegalStateException.class, model::physicsSettings);
         assertThrows(IllegalStateException.class, model::autoYure);
+        assertThrows(IllegalStateException.class, sessionAutoYure::bindings);
         assertThrows(IllegalStateException.class, model::animationDocuments);
         assertThrows(IllegalStateException.class, sessionAnimations.get(0)::animationName);
         assertThrows(IllegalStateException.class, model::textures);

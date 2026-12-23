@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.editor.transaction;
 
 /** Coalesced Editor refresh or persistence work requested by changed authoring contributions. */
 public enum EditorRefreshRequirement {
+    /** Run native {@code CModelSource.setup()} and {@code verify} before instance evaluation. */
+    MODEL_SETUP_AND_VERIFY,
     /** Re-evaluate model instances once after all changed writes. */
     MODEL_INSTANCES,
     /**

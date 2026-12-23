@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
-import dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -112,7 +111,7 @@ final class VerifiedEditorFileCommandOperations {
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias) {
-        this(resolver, editorModelResolver, appInstanceAlias, null, NativeModelTemplateBridge::applyFile);
+        this(resolver, editorModelResolver, appInstanceAlias, null, null);
     }
 
     VerifiedEditorFileCommandOperations(
@@ -120,7 +119,7 @@ final class VerifiedEditorFileCommandOperations {
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias,
             final EditorAuthoringWriter authoringWriter) {
-        this(resolver, editorModelResolver, appInstanceAlias, authoringWriter, NativeModelTemplateBridge::applyFile);
+        this(resolver, editorModelResolver, appInstanceAlias, authoringWriter, null);
     }
 
     VerifiedEditorFileCommandOperations(
@@ -133,7 +132,11 @@ final class VerifiedEditorFileCommandOperations {
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
         this.authoringWriter = authoringWriter;
-        this.templateApplier = Objects.requireNonNull(templateApplier, "templateApplier");
+        this.templateApplier = templateApplier == null
+                ? file -> {
+                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                }
+                : templateApplier;
     }
 
     EditorCommandResult csvExportModelIds(final ResolvedEditorFileCommand command) {

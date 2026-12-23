@@ -50,6 +50,10 @@ Full feature set (reviewed versions): 5.3.00–5.3.05.
 - Part opacity writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Native atlas editor session access only on 5.2.00–5.3.05（5.0.00–5.1.03 unconfirmed）
 - External edit-session API (edit()) not on 5.0.00–5.1.01（[Cubism 5.1.00 added External application integration (WebSocket API)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- Auto sway (yure) not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- Auto sway bindings not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- Auto sway config not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- Sway deformation config not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP editor command execution not on 5.0.00–5.0.06
 - MCP editor-command listing not on 5.0.00–5.0.06
 Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
@@ -511,6 +515,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.28
 
+- Add native Auto Sway (`AutoYure`) inspection (`turboism.auto_yure.read`) and standalone native-Undo authoring (`turboism.auto_yure.apply`) for Cubism Editor 5.1.00 through 5.3.05.
 - Add verified Glue creation and Cubism 5.3 Part compositing setters (`useOffscreen`, `invertClippingMask`, `enableDrawOrderGroup`) across MCP domains and raise the SDK API floor to `[0.70.19,)`.
 - Generalize parameter interpolation across ArtMesh/Warp/Rotation (`LINEAR`, `ELLIPSE`, `SNS_CURVE`) with `turboism.authoring.interpolation.read`/`.apply`, replace legacy `.apply` endpoints with CAS-guarded, transaction-eligible `.write` tools (`model_objects.write`, `parameters.write`, `parameter_bindings.write`, plus `parameters.update_definition`), and add `drawables.*` and `textures.psd.*` domains.
 

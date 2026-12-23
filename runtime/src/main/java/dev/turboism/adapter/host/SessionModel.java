@@ -112,7 +112,7 @@ final class SessionModel implements CubismModel {
 
     @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
-        return host.current(generation, CubismModel::autoYure, delegate);
+        return new SessionAutoYure(host, generation, host.current(generation, CubismModel::autoYure, delegate));
     }
 
     @Override

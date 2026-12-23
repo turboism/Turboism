@@ -54,6 +54,48 @@ class McpSkinningDomainTest {
     }
 
     @Test
+    void applyForwardsSkinningOptionsWhenSpecified() {
+        final java.util.concurrent.atomic.AtomicReference<SkinningService.ApplyRequest> captured =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final SkinningService service = new SkinningService() {
+            @Override
+            public Inspection inspect() {
+                throw new AssertionError();
+            }
+
+            @Override
+            public List<String> apply(final String artMeshId, final List<String> chain) {
+                throw new AssertionError("Expected ApplyRequest overload");
+            }
+
+            @Override
+            public List<String> apply(final ApplyRequest request) {
+                captured.set(request);
+                return List.of("glue-opt");
+            }
+        };
+        final McpToolCatalog tools = tools(service);
+        final Map<?, ?> apply = result(tools.call(
+                McpSkinningDomain.APPLY,
+                Map.of(
+                        "artMeshId",
+                        "mesh",
+                        "rotationDeformerIds",
+                        List.of("root", "tip"),
+                        "weightAlgorithm",
+                        "DISTANCE",
+                        "power",
+                        2.5)));
+        assertEquals(true, apply.get("ok"));
+        assertEquals(List.of("glue-opt"), apply.get("createdGlueIds"));
+        assertNotNull(captured.get());
+        assertEquals(
+                SkinningService.WeightAlgorithm.DISTANCE,
+                captured.get().options().weightAlgorithm());
+        assertEquals(2.5f, captured.get().options().power());
+    }
+
+    @Test
     void invalidAndUnsupportedInputsNeverReachNativeProvider() {
         final SkinningService service = new SkinningService() {
             @Override

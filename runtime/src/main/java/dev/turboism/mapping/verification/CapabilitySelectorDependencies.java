@@ -10,6 +10,7 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSel
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockWriteSelectorContract;
@@ -138,6 +139,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorAutoYureReadSelectorContract.CAPABILITY_ID,
                 EditorAutoYureReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+                EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorClipMaskReadSelectorContract.CAPABILITY_ID,

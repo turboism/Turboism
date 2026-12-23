@@ -22,4 +22,34 @@ public interface YureDeformConfig {
 
     /** Returns the decay level applied to this side. */
     double decayLevel();
+
+    /**
+     * Immutable deformation configuration specification for one side of an auto-Yure binding.
+     *
+     * @param scalePercentX horizontal deformation scale percentage (must be finite)
+     * @param scalePercentY vertical deformation scale percentage (must be finite)
+     * @param expandScale expand scale applied to this side (must be finite)
+     * @param decayLevel decay level applied to this side (must be finite)
+     */
+    @CubismEditor(from = "5.1.00")
+    record Spec(float scalePercentX, float scalePercentY, float expandScale, double decayLevel)
+            implements YureDeformConfig {
+
+        /**
+         * Validates that all deformation configuration values are finite numbers.
+         *
+         * @param scalePercentX horizontal deformation scale percentage
+         * @param scalePercentY vertical deformation scale percentage
+         * @param expandScale expand scale applied to this side
+         * @param decayLevel decay level applied to this side
+         */
+        public Spec {
+            if (!Float.isFinite(scalePercentX)
+                    || !Float.isFinite(scalePercentY)
+                    || !Float.isFinite(expandScale)
+                    || !Double.isFinite(decayLevel)) {
+                throw new IllegalArgumentException("Auto-Yure deformation configuration values must be finite.");
+            }
+        }
+    }
 }

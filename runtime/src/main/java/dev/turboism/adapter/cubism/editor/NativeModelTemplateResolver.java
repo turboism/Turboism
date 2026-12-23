@@ -2,6 +2,9 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.sdk.cubism.template.ModelTemplateService;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
+import dev.turboism.sdk.ui.appearance.UiColor;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,6 +37,11 @@ final class NativeModelTemplateResolver {
     private static final String CHOOSER_VIEW = hostSymbol("chooserView");
     private static final String ID_MERGE_TYPE = "com.live2d.cubism.doc.modeling.ui.template.merge.TemplateIdMergeType";
     private static final String MERGE_CONFIG = hostSymbol("mergeConfig");
+    private static final String MERGE_CONFIG_LABEL_SETTING = hostSymbol("mergeConfigLabelSetting");
+    private static final String MERGE_CONFIG_LABEL_MERGE_TYPE = hostSymbol("mergeConfigLabelMergeType");
+    private static final String LABEL_COLOR = "com.live2d.cubism.doc.model.CLabelColor";
+    private static final String LABEL_COLOR_TYPE = "com.live2d.cubism.doc.model.CLabelColorType";
+    private static final String C_COLOR = "com.live2d.type.CColor";
     private static final String MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
     private static final String COMPLETE_PACK = "com.live2d.cubism.pack.CECompletePack";
     private static final String MODELING_DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
@@ -543,33 +551,192 @@ final class NativeModelTemplateResolver {
     /** Constructs a merge config matching the default instance with an overridden {@code TemplateIdMergeType}. */
     static Object buildMergeConfig(final ResolvedTemplateApi api, final String mergeModeName)
             throws ReflectiveOperationException {
+        return buildMergeConfig(api, mergeModeName, ModelTemplateService.MergeOptions.defaults());
+    }
+
+    /**
+     * Constructs a native {@code TemplateMergeSetting} matching the default instance with
+     * {@code TemplateIdMergeType} and every explicitly specified {@link ModelTemplateService.MergeOptions}
+     * field applied. Fails closed with {@link UnsupportedOperationException} if the host's native
+     * constructor shape, enum constants, or label-color types do not match verified signatures.
+     */
+    static Object buildMergeConfig(
+            final ResolvedTemplateApi api,
+            final String mergeModeName,
+            final ModelTemplateService.MergeOptions mergeOptions)
+            throws ReflectiveOperationException {
+        final ModelTemplateService.MergeOptions options =
+                mergeOptions == null ? ModelTemplateService.MergeOptions.defaults() : mergeOptions;
+        final ClassLoader loader = api.mergeConfigType().getClassLoader();
+        final Class<?> labelSettingType;
+        try {
+            labelSettingType = load(loader, MERGE_CONFIG_LABEL_SETTING);
+        } catch (ClassNotFoundException failure) {
+            throw new UnsupportedOperationException(
+                    "Native template label-color merge setting class is unavailable", failure);
+        }
         final Object defaultConfig =
                 api.mergeConfigDefault().invoke(api.mergeConfigCompanionField().get(null));
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        final Object requestedMode = Enum.valueOf((Class<? extends Enum>) api.idMergeType(), mergeModeName);
+        final Object requestedMode = resolveEnumConstant(api.idMergeType(), mergeModeName);
+        final Constructor<?> matchedCtor = findVerifiedMergeConfigConstructor(api, labelSettingType);
+        final Class<?>[] paramTypes = matchedCtor.getParameterTypes();
+        final Object[] args = readDefaultMergeConfigArgs(api, defaultConfig, paramTypes);
+        args[0] = requestedMode;
+
+        final Class<?> nameMergeType = paramTypes[1];
+        if (options.physicsNameMergeMode() != null) {
+            args[1] = resolveEnumConstant(
+                    nameMergeType, options.physicsNameMergeMode().name());
+        }
+        if (options.motionSyncNameMergeMode() != null) {
+            if (paramTypes.length < 7) {
+                throw new UnsupportedOperationException(
+                        "Native TemplateMergeSetting on this Cubism version does not support motionSyncNameMergeMode");
+            }
+            args[2] = resolveEnumConstant(
+                    nameMergeType, options.motionSyncNameMergeMode().name());
+        }
+
+        final int labelStart = paramTypes.length - 4;
+        if (options.parameterGroupLabelColor() != null) {
+            args[labelStart] =
+                    buildLabelColorMergeSetting(loader, labelSettingType, options.parameterGroupLabelColor());
+        }
+        if (options.partLabelColor() != null) {
+            args[labelStart + 1] = buildLabelColorMergeSetting(loader, labelSettingType, options.partLabelColor());
+        }
+        if (options.deformerLabelColor() != null) {
+            args[labelStart + 2] = buildLabelColorMergeSetting(loader, labelSettingType, options.deformerLabelColor());
+        }
+        if (options.artMeshLabelColor() != null) {
+            args[labelStart + 3] = buildLabelColorMergeSetting(loader, labelSettingType, options.artMeshLabelColor());
+        }
+        return matchedCtor.newInstance(args);
+    }
+
+    private static Constructor<?> findVerifiedMergeConfigConstructor(
+            final ResolvedTemplateApi api, final Class<?> labelSettingType) {
         for (Constructor<?> ctor : api.mergeConfigType().getConstructors()) {
             final Class<?>[] paramTypes = ctor.getParameterTypes();
-            if (paramTypes.length == 0 || paramTypes[0] != api.idMergeType()) {
+            if (paramTypes.length != 6 && paramTypes.length != 7) {
                 continue;
             }
-            final Object[] args = new Object[paramTypes.length];
-            args[0] = requestedMode;
-            final Field[] fields = api.mergeConfigType().getDeclaredFields();
-            int cursor = 1;
-            for (Field field : fields) {
-                if (Modifier.isStatic(field.getModifiers()) || field.getType() == api.idMergeType()) {
-                    continue;
-                }
-                if (cursor < args.length && paramTypes[cursor].isAssignableFrom(field.getType())) {
-                    field.setAccessible(true);
-                    args[cursor++] = field.get(defaultConfig);
-                }
+            if (paramTypes[0] != api.idMergeType()) {
+                continue;
             }
-            if (cursor == args.length) {
-                return ctor.newInstance(args);
+            final Class<?> nameMergeType = paramTypes[1];
+            if (!nameMergeType.isEnum() || !hasEnumConstants(nameMergeType, "SKIP", "RENAME")) {
+                continue;
+            }
+            if (paramTypes.length == 7 && paramTypes[2] != nameMergeType) {
+                continue;
+            }
+            final int labelStart = paramTypes.length - 4;
+            if (paramTypes[labelStart] == labelSettingType
+                    && paramTypes[labelStart + 1] == labelSettingType
+                    && paramTypes[labelStart + 2] == labelSettingType
+                    && paramTypes[labelStart + 3] == labelSettingType) {
+                return ctor;
             }
         }
-        return defaultConfig;
+        throw new UnsupportedOperationException("Unsupported native TemplateMergeSetting constructor signature on "
+                + api.mergeConfigType().getName());
+    }
+
+    private static Object[] readDefaultMergeConfigArgs(
+            final ResolvedTemplateApi api, final Object defaultConfig, final Class<?>[] paramTypes)
+            throws IllegalAccessException {
+        final Object[] args = new Object[paramTypes.length];
+        final Field[] fields = api.mergeConfigType().getDeclaredFields();
+        int cursor = 1;
+        for (Field field : fields) {
+            if (Modifier.isStatic(field.getModifiers()) || field.getType() == api.idMergeType()) {
+                continue;
+            }
+            if (cursor < args.length && paramTypes[cursor].isAssignableFrom(field.getType())) {
+                field.setAccessible(true);
+                args[cursor++] = field.get(defaultConfig);
+            }
+        }
+        if (cursor != args.length) {
+            throw new UnsupportedOperationException(
+                    "Native TemplateMergeSetting field layout does not match verified constructor on "
+                            + api.mergeConfigType().getName());
+        }
+        return args;
+    }
+
+    private static Object buildLabelColorMergeSetting(
+            final ClassLoader loader,
+            final Class<?> labelSettingType,
+            final ModelTemplateService.LabelColorMergeSetting setting) {
+        try {
+            final Class<?> labelMergeType = load(loader, MERGE_CONFIG_LABEL_MERGE_TYPE);
+            final Class<?> labelColorType = load(loader, LABEL_COLOR);
+            final Constructor<?> settingCtor = labelSettingType.getConstructor(labelMergeType, labelColorType);
+            final Object nativeMode =
+                    resolveEnumConstant(labelMergeType, setting.mode().name());
+            final Object nativeColor = buildNativeLabelColor(loader, labelColorType, setting.specifiedColor());
+            return settingCtor.newInstance(nativeMode, nativeColor);
+        } catch (ReflectiveOperationException failure) {
+            throw new UnsupportedOperationException(
+                    "Native template label-color merge setting construction failed", failure);
+        }
+    }
+
+    private static Object buildNativeLabelColor(
+            final ClassLoader loader, final Class<?> labelColorClass, final NativeLabelColor color)
+            throws ReflectiveOperationException {
+        final Class<?> labelColorEnum = load(loader, LABEL_COLOR_TYPE);
+        if (color instanceof NativeLabelColor.Custom custom) {
+            final UiColor rgba = custom.color();
+            final Class<?> cColorClass = load(loader, C_COLOR);
+            final Object cColor = cColorClass
+                    .getConstructor(float.class, float.class, float.class, float.class)
+                    .newInstance(rgba.red(), rgba.green(), rgba.blue(), rgba.alpha());
+            return labelColorClass.getConstructor(cColorClass).newInstance(cColor);
+        }
+        final Object instance = labelColorClass.getConstructor().newInstance();
+        final Field labelTypeField = labelColorClass.getDeclaredField("labelType");
+        if (labelTypeField.getType() != labelColorEnum) {
+            throw new UnsupportedOperationException("Unexpected CLabelColor.labelType field type: "
+                    + labelTypeField.getType().getName());
+        }
+        labelTypeField.setAccessible(true);
+        if (color instanceof NativeLabelColor.Default) {
+            labelTypeField.set(instance, resolveEnumConstant(labelColorEnum, "UNDEFINED"));
+            return instance;
+        }
+        if (color instanceof NativeLabelColor.Preset preset) {
+            labelTypeField.set(
+                    instance, resolveEnumConstant(labelColorEnum, preset.color().name()));
+            return instance;
+        }
+        throw new UnsupportedOperationException("Unsupported NativeLabelColor variant: " + color);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object resolveEnumConstant(final Class<?> enumType, final String constantName) {
+        if (!enumType.isEnum()) {
+            throw new UnsupportedOperationException("Expected enum type but found " + enumType.getName());
+        }
+        try {
+            return Enum.valueOf((Class<? extends Enum>) enumType, constantName);
+        } catch (IllegalArgumentException failure) {
+            throw new UnsupportedOperationException(
+                    "Native enum " + enumType.getName() + " does not define constant " + constantName, failure);
+        }
+    }
+
+    private static boolean hasEnumConstants(final Class<?> enumType, final String... requiredNames) {
+        for (String name : requiredNames) {
+            try {
+                resolveEnumConstant(enumType, name);
+            } catch (UnsupportedOperationException missing) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static final class ChooserLoaderScan {

@@ -100,12 +100,38 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final VerifiedMemberResolver fileCommandResolver,
             final VerifiedMemberResolver externalAppResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter) {
+        this(resolver, editorModelResolver, fileCommandResolver, externalAppResolver, authoringWriter, null);
+    }
+
+    /**
+     * Builds an adapter with explicit authoring-transaction and template-application support for file commands.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves the typed
+     *     external-application settings command unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     * @param templateApplier the session-bound template file applier for modeling template commands; may be {@code null}
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(
-                        resolver, editorModelResolver, APP_INSTANCE, externalAppResolver, authoringWriter);
+                        resolver,
+                        editorModelResolver,
+                        APP_INSTANCE,
+                        externalAppResolver,
+                        authoringWriter,
+                        templateApplier);
         this.typedFileCommands = fileCommandResolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(
@@ -113,7 +139,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         editorModelResolver,
                         VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
                         null,
-                        authoringWriter);
+                        authoringWriter,
+                        templateApplier);
         final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
         if (resolver != null) {
             for (EditorCommand command : EditorCommand.values()) {
