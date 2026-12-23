@@ -194,6 +194,13 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.resource.set-src-file",
         "cubism.editor-command.file.resource.fire-reload",
     ),
+    "REIMPORT_PSD": (
+        "cubism.editor-command.file.app-controller.instance",
+        "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.modeling-view",
+        "cubism.editor-command.canvas.modeling-doc",
+        "cubism.editor-command.canvas.model-source",
+    ),
 }
 
 ENTRY = re.compile(r"^ {4}([A-Z][A-Z0-9_]*)\((.+)\)([,;])$", re.M)
