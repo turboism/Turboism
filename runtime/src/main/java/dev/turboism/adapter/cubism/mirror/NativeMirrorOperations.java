@@ -286,7 +286,13 @@ final class NativeMirrorOperations {
                             }
                         })
                         .mutate(() -> {})
-                        .admissionVerified()
+                        .verifyApplied(() -> {
+                            final DuplicateMirroredResult result = outcome.get();
+                            return result != null
+                                    && result.succeeded()
+                                    && !result.createdGuid().isEmpty()
+                                    && handles.findObjectByGuid(modelSource, result.createdGuid()) != null;
+                        })
                         .refresh(EnumSet.of(
                                 EditorRefreshRequirement.MODEL_INSTANCES,
                                 EditorRefreshRequirement.PART_PALETTE,
