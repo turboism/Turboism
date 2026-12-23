@@ -49,7 +49,9 @@ final class McpMultiDomainTransactionTest {
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,
             McpAnimationDomain.BAKE,
-            McpAnimationExportDomain.PLAN);
+            McpAnimationExportDomain.PLAN,
+            McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+            McpPsdRoundTripDomain.REPLACE);
 
     @TempDir
     Path temporaryDirectory;
@@ -116,6 +118,13 @@ final class McpMultiDomainTransactionTest {
                 }
             }
             for (String expectedEligible : List.of(
+                    McpProductionDomainCatalog.READ,
+                    McpProductionDomainCatalog.WRITE,
+                    McpParameterDomain.PARAMETERS_WRITE,
+                    McpParameterDomain.BINDINGS_WRITE,
+                    McpDrawableDomain.READ,
+                    McpDrawableDomain.WRITE,
+                    McpPsdRoundTripDomain.STATUS,
                     McpGlueDomain.GLUES_READ,
                     McpGlueDomain.GLUES_WRITE,
                     McpTextureDomain.TEXTURES_READ,
@@ -132,6 +141,11 @@ final class McpMultiDomainTransactionTest {
                         "Expected opted-in tool to be transactionEligible=true: " + expectedEligible);
             }
             for (String expectedIneligible : List.of(
+                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                    McpPsdRoundTripDomain.EXPORT,
+                    McpPsdRoundTripDomain.REPLACE,
+                    McpPsdRoundTripDomain.RELEASE,
+                    McpDrawableDomain.SELECT,
                     McpHistoryCommandDomain.HISTORY_UNDO,
                     McpHistoryCommandDomain.HISTORY_REDO,
                     McpTransactionDomain.TRANSACTION_EXECUTE)) {
@@ -269,6 +283,165 @@ final class McpMultiDomainTransactionTest {
         assertEquals(5, textureCounter.get());
         assertEquals(1, committedEntries.get(), "Failed multi-domain transaction must not add an Undo entry");
         assertEquals(1, rolledBackTransactions.get());
+    }
+
+    @Test
+    void migratedModelObjectParameterAndBindingWritesJoinTransactionWhileUpdateDefinitionIsRejected() {
+        final AtomicInteger modelObjectWrites = new AtomicInteger(0);
+        final AtomicInteger parameterWrites = new AtomicInteger(0);
+        final AtomicInteger bindingWrites = new AtomicInteger(0);
+        final AtomicInteger committedEntries = new AtomicInteger(0);
+        final AtomicInteger rolledBackTransactions = new AtomicInteger(0);
+
+        final McpExecutionBridge bridge = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater());
+        final List<McpRegisteredTool> registered = List.of(
+                McpRegisteredTool.typed(
+                        minimalDef(McpProductionDomainCatalog.WRITE),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> McpWriteResults.envelope(
+                                Map.of("ok", true, "value", modelObjectWrites.incrementAndGet()))),
+                McpRegisteredTool.typed(
+                        minimalDef(McpParameterDomain.PARAMETERS_WRITE),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> McpWriteResults.envelope(
+                                Map.of("ok", true, "value", parameterWrites.incrementAndGet()))),
+                McpRegisteredTool.typed(
+                        minimalDef(McpParameterDomain.BINDINGS_WRITE),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> {
+                            if (Boolean.TRUE.equals(args.get("fail"))) {
+                                return McpWriteResults.envelope(
+                                        Map.of("ok", false, "error", "BINDING_FAILED", "message", "simulated failure"));
+                            }
+                            return McpWriteResults.envelope(
+                                    Map.of("ok", true, "value", bindingWrites.incrementAndGet()));
+                        }),
+                McpRegisteredTool.typed(
+                        minimalDef(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> McpWriteResults.envelope(Map.of("ok", true, "value", 1))));
+
+        final McpToolCatalog catalog = McpToolCatalog.of(registered);
+        final AuthoringTransactionService txService = new AuthoringTransactionService() {
+            private final List<HistoryEntry> undoEntries = new ArrayList<>();
+
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                final int savedModel = modelObjectWrites.get();
+                final int savedParam = parameterWrites.get();
+                final int savedBinding = bindingWrites.get();
+                final HistorySnapshot before = snapshot(undoEntries);
+                try {
+                    final T value = work.run();
+                    undoEntries.add(new HistoryEntry(undoEntries.size(), options.label(), true));
+                    committedEntries.incrementAndGet();
+                    final HistorySnapshot after = snapshot(undoEntries);
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-" + committedEntries.get(),
+                            options.label(),
+                            before,
+                            after,
+                            Optional.of("entry-" + committedEntries.get()));
+                    return AuthoringTransactionResult.committed(value, receipt);
+                } catch (Exception failure) {
+                    modelObjectWrites.set(savedModel);
+                    parameterWrites.set(savedParam);
+                    bindingWrites.set(savedBinding);
+                    rolledBackTransactions.incrementAndGet();
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-rollback-" + rolledBackTransactions.get(),
+                            options.label(),
+                            before,
+                            before,
+                            Optional.empty());
+                    return AuthoringTransactionResult.rolledBack(receipt, "runtime.transaction.rolled_back");
+                }
+            }
+        };
+
+        final McpTransactionDomain domain = new McpTransactionDomain(catalog, txService);
+
+        // 1. model_objects.write + parameters.write + parameter_bindings.write commit as a single Undo entry.
+        final Map<String, Object> committed = structured(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Create object, parameter, and binding",
+                        "steps",
+                        List.of(
+                                Map.of("id", "s1", "tool", McpProductionDomainCatalog.WRITE, "arguments", Map.of()),
+                                Map.of("id", "s2", "tool", McpParameterDomain.PARAMETERS_WRITE, "arguments", Map.of()),
+                                Map.of(
+                                        "id",
+                                        "s3",
+                                        "tool",
+                                        McpParameterDomain.BINDINGS_WRITE,
+                                        "arguments",
+                                        Map.of())))));
+        assertEquals(true, committed.get("ok"), committed.toString());
+        assertEquals(1, modelObjectWrites.get());
+        assertEquals(1, parameterWrites.get());
+        assertEquals(1, bindingWrites.get());
+        assertEquals(1, committedEntries.get());
+
+        // 2. Failure on final binding step rolls back earlier model_objects and parameters writes.
+        final Map<String, Object> rolledBack = structured(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Failing cross-domain rig write",
+                        "steps",
+                        List.of(
+                                Map.of("id", "s1", "tool", McpProductionDomainCatalog.WRITE, "arguments", Map.of()),
+                                Map.of("id", "s2", "tool", McpParameterDomain.PARAMETERS_WRITE, "arguments", Map.of()),
+                                Map.of(
+                                        "id",
+                                        "s3",
+                                        "tool",
+                                        McpParameterDomain.BINDINGS_WRITE,
+                                        "arguments",
+                                        Map.of("fail", true))))));
+        assertEquals(false, rolledBack.get("ok"), rolledBack.toString());
+        assertEquals(1, modelObjectWrites.get());
+        assertEquals(1, parameterWrites.get());
+        assertEquals(1, bindingWrites.get());
+        assertEquals(1, committedEntries.get());
+        assertEquals(1, rolledBackTransactions.get());
+
+        // 3. Standalone non-joining parameters.update_definition is rejected before execution.
+        final Map<String, Object> rejected = structured(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Attempt non-joining update_definition",
+                        "steps",
+                        List.of(Map.of(
+                                "id",
+                                "s1",
+                                "tool",
+                                McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                                "arguments",
+                                Map.of())))));
+        assertEquals(false, rejected.get("ok"), rejected.toString());
+        assertEquals("mcp.transaction.tool_not_eligible", rejected.get("diagnosticId"));
+        assertEquals(1, committedEntries.get());
     }
 
     private static Map<String, Object> minimalDef(final String name) {

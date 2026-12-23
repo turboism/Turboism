@@ -5,38 +5,73 @@ import static dev.turboism.plugin.mcp.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.McpSchemas.linked;
 import static dev.turboism.plugin.mcp.McpWriteResults.toolResult;
 
-import java.util.ArrayList;
+import dev.turboism.sdk.cubism.CubismFacade;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
- * The production MCP domain surface for the active Cubism document.
+ * The production MCP domain surface for model objects in the active Cubism document.
  *
- * <p>The older {@link McpTools} names remain an internal SDK translation layer only. This catalog
- * deliberately presents one structural batch operation and a small set of state resources to MCP
- * clients, keeping read state separate from mutations.
+ * <p>Exposes typed {@value #READ} and {@value #WRITE} tools registered with exact input/output
+ * schemas and {@link McpExecutionAffinity#UI_THREAD} so they join {@code
+ * turboism.transaction.execute} natively. Every write requires compare-and-swap {@code
+ * expectedState} validation before mutation, and {@code delete} requires explicit {@code
+ * confirmDelete=true}.
  */
 final class McpProductionDomainCatalog {
 
-    static final String APPLY = "turboism.model_objects.apply";
+    static final String READ = "turboism.model_objects.read";
+    static final String WRITE = "turboism.model_objects.write";
     static final String ACTIVE_DOCUMENT = "turboism://active/document";
     static final String CANVAS_HINTS = "turboism://active/canvas/hints";
     static final String MODEL_OVERVIEW = "turboism://active/model/overview";
     static final String MODEL_HIERARCHY = "turboism://active/model/hierarchy";
     static final String CLIP_MASKS = "turboism://active/model/clip-masks";
 
+    private static final String READ_CAPABILITY_ID = "cubism.editor-model.model-objects.read";
+    private static final String WRITE_CAPABILITY_ID = "cubism.editor-model.model-objects.write";
+    private static final List<String> SUPPORTED_VERSIONS =
+            ReviewedVersions.since("5.0.00").stream().sorted().toList();
+
+    private static final String BOUNDS_KEY = "bounds";
+    private static final List<String> FLAT_BOUNDS_KEYS = List.of("originX", "originY", "width", "height");
+    private static final String FULL_DOCUMENT = ACTIVE_DOCUMENT + "?view=full";
+
     private final McpTools legacyTools;
-    private final Map<String, Object> inputSchema;
+    private final CubismFacade cubism;
+    private final McpExecutionBridge execution;
+    private final Map<String, Object> readInputSchema;
+    private final Map<String, Object> writeInputSchema;
 
     McpProductionDomainCatalog(final McpTools legacyTools) {
         this.legacyTools = Objects.requireNonNull(legacyTools, "legacyTools");
-        this.inputSchema = stringMap((Map<?, ?>) applyDefinition().get("inputSchema"), "inputSchema");
+        this.cubism = Objects.requireNonNull(legacyTools.cubism(), "cubism");
+        this.execution = Objects.requireNonNull(legacyTools.execution(), "execution");
+        this.readInputSchema = readInputSchema();
+        this.writeInputSchema = writeInputSchema();
     }
 
     McpToolCatalog tools() {
-        return new McpToolCatalog(toolDefinitions(), this::call);
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        readDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        readVersionSupport(),
+                        execution,
+                        this::readObjects),
+                McpRegisteredTool.typed(
+                        writeDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        writeVersionSupport(),
+                        execution,
+                        this::writeObject)));
     }
 
     McpResourceCatalog resourceCatalog() {
@@ -44,17 +79,17 @@ final class McpProductionDomainCatalog {
     }
 
     List<Map<String, Object>> toolDefinitions() {
-        return List.of(applyDefinition());
+        return List.of(readDefinition(), writeDefinition());
     }
 
     Map<String, Object> call(final String name, final Map<String, Object> arguments) {
-        if (!APPLY.equals(name)) {
-            throw new IllegalArgumentException("Unknown MCP tool: " + name);
-        }
-        return apply(arguments);
+        final Map<String, Object> checked = arguments == null ? Map.of() : arguments;
+        return switch (Objects.requireNonNull(name, "name")) {
+            case READ -> execution.ui(() -> readObjects(checked));
+            case WRITE -> execution.ui(() -> writeObject(checked));
+            default -> throw new IllegalArgumentException("Unknown MCP tool: " + name);
+        };
     }
-
-    private static final String FULL_DOCUMENT = ACTIVE_DOCUMENT + "?view=full";
 
     List<Map<String, Object>> resources() {
         return List.of(
@@ -94,121 +129,248 @@ final class McpProductionDomainCatalog {
                 entry("text", McpJsonSupport.stringify(content))));
     }
 
-    private Map<String, Object> apply(final Map<String, Object> arguments) {
-        if (!McpJsonSchema.validates(arguments, inputSchema)) {
-            final String reason = McpJsonSchema.explain(arguments, inputSchema);
-            throw new IllegalArgumentException("Model-object batch must match inputSchema"
-                    + (reason == null ? "" : ": " + reason)
-                    + "; no operation was applied");
-        }
-        only(arguments, "operations", "stopOnError");
-        final List<Object> operations = array(arguments.get("operations"), "operations");
-        if (operations.isEmpty()) {
-            throw new IllegalArgumentException("operations must not be empty");
-        }
-        final boolean stopOnError = optionalBoolean(arguments, "stopOnError", false);
-        final ArrayList<Map<String, Object>> results = new ArrayList<>(operations.size());
-        final LinkedHashMap<String, String> tempIds = new LinkedHashMap<>();
-        int succeeded = 0;
-        int failed = 0;
-        boolean stopped = false;
+    // ---- read tool ----------------------------------------------------------
 
-        for (int index = 0; index < operations.size(); index++) {
-            final Map<String, Object> rawOperation = object(operations.get(index), "operations[" + index + "]");
-            final String type = requiredString(rawOperation, "operation");
-            if (stopped) {
-                results.add(skippedResult(index, type));
-                continue;
+    private Map<String, Object> readObjects(final Map<String, Object> arguments) {
+        try {
+            final Map<String, Object> checked = stringMap(arguments, "arguments");
+            if (!McpJsonSchema.validates(checked, readInputSchema)) {
+                final String reason = McpJsonSchema.explain(checked, readInputSchema);
+                return toolResult(
+                        readFailure(
+                                "INVALID_ARGUMENT",
+                                "Model-object read arguments must match inputSchema"
+                                        + (reason == null ? "" : ": " + reason)),
+                        true);
             }
-            final String tempId = rawOperation.get("tempId") instanceof String alias && !alias.isBlank() ? alias : null;
-            final Map<String, Object> operation = substituteTempIds(rawOperation, tempIds);
-            final Map<String, Object> result = execute(type, operation);
-            final boolean ok = Boolean.TRUE.equals(result.get("ok"));
-            if (ok && tempId != null && result.get("createdObjectId") instanceof String createdId) {
-                tempIds.put(tempId, createdId);
-            }
-            results.add(
-                    linked(entry("index", index), entry("operation", type), entry("ok", ok), entry("result", result)));
-            if (ok) {
-                succeeded++;
-            } else {
-                failed++;
-                stopped = stopOnError;
-            }
+            final String operation = requiredString(checked, "operation");
+            final McpExpectedState.Snapshot state = McpExpectedState.capture(cubism);
+            return switch (operation) {
+                case "list" -> {
+                    final Map<String, Object> query = new LinkedHashMap<>();
+                    if (checked.containsKey("kind") && checked.get("kind") != null) {
+                        query.put("kind", checked.get("kind"));
+                    }
+                    final Map<String, Object> raw = invokeOnUi(McpTools.LIST, query);
+                    if (!Boolean.TRUE.equals(raw.get("ok"))) {
+                        yield toolResult(readFailureFromLegacy(raw), true);
+                    }
+                    @SuppressWarnings("unchecked")
+                    final List<Map<String, Object>> objects = (List<Map<String, Object>>) raw.get("objects");
+                    yield toolResult(
+                            linked(
+                                    entry("ok", true),
+                                    entry("operation", "list"),
+                                    entry("state", state.toMap()),
+                                    entry("count", objects.size()),
+                                    entry("objects", objects)),
+                            false);
+                }
+                case "get" -> {
+                    final String kind = requiredString(checked, "kind");
+                    final String id = requiredString(checked, "id");
+                    final Map<String, Object> raw = invokeOnUi(McpTools.LIST, Map.of("kind", kind));
+                    if (!Boolean.TRUE.equals(raw.get("ok"))) {
+                        yield toolResult(readFailureFromLegacy(raw), true);
+                    }
+                    @SuppressWarnings("unchecked")
+                    final List<Map<String, Object>> objects = (List<Map<String, Object>>) raw.get("objects");
+                    final Map<String, Object> found = objects.stream()
+                            .filter(item -> id.equals(item.get("id")) && kind.equals(item.get("kind")))
+                            .findFirst()
+                            .orElse(null);
+                    if (found == null) {
+                        yield toolResult(readFailure("NOT_FOUND", "Model object not found: " + kind + "/" + id), true);
+                    }
+                    yield toolResult(
+                            linked(
+                                    entry("ok", true),
+                                    entry("operation", "get"),
+                                    entry("state", state.toMap()),
+                                    entry("object", found)),
+                            false);
+                }
+                default -> toolResult(readFailure("INVALID_ARGUMENT", "operation must be list or get"), true);
+            };
+        } catch (McpExpectedState.ValidationException failure) {
+            return toolResult(readFailure(failure.code(), failure.getMessage()), true);
+        } catch (IllegalArgumentException failure) {
+            return toolResult(readFailure("INVALID_ARGUMENT", McpJsonSupport.safeMessage(failure)), true);
+        } catch (RuntimeException failure) {
+            return toolResult(readFailure("FAILED", McpJsonSupport.safeMessage(failure)), true);
         }
-        if (stopped) {
-            failed += operations.size() - results.size();
-        }
-        final boolean complete = failed == 0;
-        final LinkedHashMap<String, Object> payload = linked(
-                entry("ok", complete),
-                entry("partialSuccess", succeeded > 0 && failed > 0),
-                entry("stopOnError", stopOnError),
-                entry("stopped", stopped),
-                entry("succeeded", succeeded),
-                entry("failed", failed),
-                entry("results", results));
-        if (!tempIds.isEmpty()) {
-            payload.put("createdByTempId", Map.copyOf(tempIds));
-        }
-        return toolResult(payload, !complete);
     }
 
-    /** Resolves intra-batch {@code tempId} aliases so hierarchy creation and reparenting complete in one call. */
-    private static Map<String, Object> substituteTempIds(
-            final Map<String, Object> operation, final Map<String, String> tempIds) {
-        final LinkedHashMap<String, Object> copy = new LinkedHashMap<>(operation);
-        copy.remove("tempId");
-        if (tempIds.isEmpty()) {
-            return copy;
-        }
-        if (copy.get("id") instanceof String id && tempIds.containsKey(id)) {
-            copy.put("id", tempIds.get(id));
-        }
-        if (copy.get("parent") instanceof Map<?, ?> rawParent) {
-            final LinkedHashMap<String, Object> parent = new LinkedHashMap<>(stringMap(rawParent, "parent"));
-            if (parent.get("id") instanceof String pid && tempIds.containsKey(pid)) {
-                parent.put("id", tempIds.get(pid));
+    // ---- write tool ---------------------------------------------------------
+
+    private Map<String, Object> writeObject(final Map<String, Object> arguments) {
+        String operation = "write";
+        try {
+            final Map<String, Object> checked = stringMap(arguments, "arguments");
+            if (checked.get("operation") instanceof String op && !op.isBlank()) {
+                operation = op;
             }
-            copy.put("parent", parent);
+            if (!McpJsonSchema.validates(checked, writeInputSchema)) {
+                final String reason = McpJsonSchema.explain(checked, writeInputSchema);
+                return toolResult(
+                        writeFailure(
+                                operation,
+                                "NOT_APPLIED",
+                                "INVALID_ARGUMENT",
+                                "Model-object write arguments must match inputSchema"
+                                        + (reason == null ? "" : ": " + reason)),
+                        true);
+            }
+            final McpExpectedState.Snapshot before = McpExpectedState.verify(cubism, checked.get("expectedState"));
+            if ("delete".equals(operation) && !Boolean.TRUE.equals(checked.get("confirmDelete"))) {
+                return toolResult(
+                        writeFailure(
+                                operation,
+                                "NOT_APPLIED",
+                                "CONFIRM_DELETE_REQUIRED",
+                                "Deletion requires explicit confirmDelete=true"),
+                        true);
+            }
+            final LinkedHashMap<String, Object> legacyArgs = new LinkedHashMap<>(checked);
+            legacyArgs.remove("operation");
+            legacyArgs.remove("expectedState");
+            legacyArgs.remove("confirmDelete");
+
+            final String boundsError = normalizeWarpBounds(legacyArgs);
+            if (boundsError != null) {
+                return toolResult(writeFailure(operation, "NOT_APPLIED", "INVALID_ARGUMENT", boundsError), true);
+            }
+
+            final String legacyName =
+                    switch (operation) {
+                        case "create" -> McpTools.CREATE;
+                        case "rename" -> McpTools.RENAME;
+                        case "reparent" -> McpTools.REPARENT;
+                        case "reparent_part_meshes" -> McpTools.REPARENT_PART_MESHES;
+                        case "delete" -> McpTools.DELETE;
+                        default -> null;
+                    };
+            if (legacyName == null) {
+                return toolResult(
+                        writeFailure(
+                                operation,
+                                "NOT_APPLIED",
+                                "INVALID_ARGUMENT",
+                                "operation must be create, rename, reparent, reparent_part_meshes, or delete"),
+                        true);
+            }
+
+            final Map<String, Object> raw = invokeOnUi(legacyName, legacyArgs);
+            if (!Boolean.TRUE.equals(raw.get("ok"))) {
+                final Map<String, Object> error = raw.get("error") instanceof Map<?, ?> map
+                        ? stringMap(map, "error")
+                        : Map.of("code", "FAILED", "message", "Model object operation failed");
+                final String code = String.valueOf(error.getOrDefault("code", "FAILED"));
+                final String message = String.valueOf(error.getOrDefault("message", "Model object operation failed"));
+                final String outcome = raw.get("outcome") instanceof String rawOutcome && !rawOutcome.isBlank()
+                        ? rawOutcome
+                        : (isPreMutationRejection(code) ? "NOT_APPLIED" : "OUTCOME_UNKNOWN");
+                return toolResult(writeFailure(operation, outcome, code, message), true);
+            }
+
+            final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
+            payload.put("ok", true);
+            payload.put("operation", operation);
+            payload.put("retryable", false);
+            if (raw.containsKey("object")) {
+                payload.put("object", raw.get("object"));
+            }
+            if (raw.containsKey("createdObjectId")) {
+                payload.put("createdObjectId", raw.get("createdObjectId"));
+            } else if (raw.get("object") instanceof Map<?, ?> objMap && objMap.get("id") instanceof String createdId) {
+                if ("create".equals(operation)) {
+                    payload.put("createdObjectId", createdId);
+                }
+            }
+            if (raw.containsKey("kind")) {
+                payload.put("kind", raw.get("kind"));
+            } else if (raw.get("object") instanceof Map<?, ?> objMap && objMap.get("kind") instanceof String kind) {
+                if ("create".equals(operation)) {
+                    payload.put("kind", kind);
+                }
+            }
+            if (raw.containsKey("deleted")) {
+                payload.put("deleted", raw.get("deleted"));
+            }
+            if (raw.containsKey("target")) {
+                payload.put("target", raw.get("target"));
+            }
+            if (raw.containsKey("policy")) {
+                payload.put("policy", raw.get("policy"));
+            }
+            if (raw.containsKey("matchedPartCount")) {
+                payload.put("matchedPartCount", raw.get("matchedPartCount"));
+            }
+            if (raw.containsKey("reparentedCount")) {
+                payload.put("reparentedCount", raw.get("reparentedCount"));
+            }
+            if (raw.containsKey("targetParent")) {
+                payload.put("targetParent", raw.get("targetParent"));
+            }
+            if ("APPLIED_WITH_READBACK_WARNING".equals(raw.get("outcome"))) {
+                payload.put("outcome", "APPLIED_WITH_READBACK_WARNING");
+                payload.put("postState", null);
+                payload.put(
+                        "readbackWarning",
+                        String.valueOf(raw.getOrDefault(
+                                "readbackWarning",
+                                "The operation applied but post-commit readback reported a warning")));
+                payload.put(
+                        "diagnosticId",
+                        String.valueOf(raw.getOrDefault(
+                                "diagnosticId", UUID.randomUUID().toString())));
+                return toolResult(payload, false);
+            }
+
+            try {
+                final McpExpectedState.Snapshot after = McpExpectedState.capture(cubism);
+                if (!after.documentId().equals(before.documentId())
+                        || !after.modelId().equals(before.modelId())) {
+                    throw new IllegalStateException("Active model changed during readback");
+                }
+                payload.put("outcome", "APPLIED");
+                payload.put("postState", after.toMap());
+            } catch (RuntimeException readbackFailure) {
+                payload.put("outcome", "APPLIED_WITH_READBACK_WARNING");
+                payload.put("postState", null);
+                payload.put(
+                        "readbackWarning",
+                        "Native write completed, but postState could not be read; read again before another write");
+                payload.put("diagnosticId", UUID.randomUUID().toString());
+            }
+            return toolResult(payload, false);
+        } catch (McpExpectedState.ValidationException failure) {
+            return toolResult(writeFailure(operation, "NOT_APPLIED", failure.code(), failure.getMessage()), true);
+        } catch (IllegalArgumentException failure) {
+            return toolResult(
+                    writeFailure(operation, "NOT_APPLIED", "INVALID_ARGUMENT", McpJsonSupport.safeMessage(failure)),
+                    true);
+        } catch (RuntimeException failure) {
+            return toolResult(
+                    writeFailure(operation, "OUTCOME_UNKNOWN", "FAILED", McpJsonSupport.safeMessage(failure)), true);
         }
-        return copy;
     }
 
-    private static final String BOUNDS_KEY = "bounds";
-    private static final List<String> FLAT_BOUNDS_KEYS = List.of("originX", "originY", "width", "height");
-
-    private Map<String, Object> execute(final String operation, final Map<String, Object> values) {
-        final String legacyName =
-                switch (operation) {
-                    case "create" -> McpTools.CREATE;
-                    case "rename" -> McpTools.RENAME;
-                    case "reparent" -> McpTools.REPARENT;
-                    case "reparent_part_meshes" -> McpTools.REPARENT_PART_MESHES;
-                    case "delete" -> McpTools.DELETE;
-                    default -> null;
-                };
-        if (legacyName == null) {
-            return failure(
-                    "INVALID_ARGUMENT", "operation must be create, rename, reparent, reparent_part_meshes, or delete");
-        }
-        final LinkedHashMap<String, Object> arguments = new LinkedHashMap<>(values);
-        arguments.remove("operation");
-        final Map<String, Object> boundsFailure = normalizeWarpBounds(arguments);
-        if (boundsFailure != null) {
-            return withWriteOutcome(operation, boundsFailure);
-        }
-        return withWriteOutcome(operation, invoke(legacyName, arguments));
+    private static boolean isPreMutationRejection(final String code) {
+        return "INVALID_ARGUMENT".equals(code)
+                || "NOT_FOUND".equals(code)
+                || "PERMISSION_DENIED".equals(code)
+                || "REJECTED".equals(code)
+                || "STALE".equals(code);
     }
 
-    /** Translates {@code bounds} into flat warp coordinates while rejecting ambiguous duplicates. */
-    private static Map<String, Object> normalizeWarpBounds(final Map<String, Object> arguments) {
+    private static String normalizeWarpBounds(final Map<String, Object> arguments) {
         if (!arguments.containsKey(BOUNDS_KEY)) {
             return null;
         }
         for (String flatKey : FLAT_BOUNDS_KEYS) {
             if (arguments.containsKey(flatKey)) {
-                return failure("INVALID_ARGUMENT", "warp_deformer create must not combine bounds with " + flatKey);
+                return "warp_deformer create must not combine bounds with " + flatKey;
             }
         }
         final Map<String, Object> bounds = object(arguments.remove(BOUNDS_KEY), BOUNDS_KEY);
@@ -219,31 +381,17 @@ final class McpProductionDomainCatalog {
         return null;
     }
 
-    private static Map<String, Object> withWriteOutcome(final String operation, final Map<String, Object> result) {
-        if (result.containsKey("outcome")) return result;
-        final LinkedHashMap<String, Object> enriched = new LinkedHashMap<>(result);
-        enriched.put("retryable", false);
-        if (Boolean.TRUE.equals(result.get("ok"))) {
-            enriched.put("outcome", "APPLIED");
-            if ("create".equals(operation) && result.get("object") instanceof Map<?, ?> raw) {
-                final Map<String, Object> object = stringMap(raw, "object");
-                enriched.put("createdObjectId", object.get("id"));
-                enriched.put("kind", object.get("kind"));
-            }
-            return enriched;
-        }
-        final Object errorValue = result.get("error");
-        final String code = errorValue instanceof Map<?, ?> raw ? String.valueOf(raw.get("code")) : "FAILED";
-        final String outcome = "INVALID_ARGUMENT".equals(code) ? "NOT_APPLIED" : "OUTCOME_UNKNOWN";
-        enriched.put("outcome", outcome);
-        if ("OUTCOME_UNKNOWN".equals(outcome)) {
-            enriched.put("diagnosticId", java.util.UUID.randomUUID().toString());
-        }
-        return enriched;
-    }
-
     private Map<String, Object> invoke(final String name, final Map<String, Object> arguments) {
         final Map<String, Object> response = legacyTools.call(name, arguments);
+        return extractStructured(response);
+    }
+
+    private Map<String, Object> invokeOnUi(final String name, final Map<String, Object> arguments) {
+        final Map<String, Object> response = legacyTools.callOnUi(name, arguments);
+        return extractStructured(response);
+    }
+
+    private static Map<String, Object> extractStructured(final Map<String, Object> response) {
         final Object structured = response.get("structuredContent");
         if (!(structured instanceof Map<?, ?> raw)) {
             throw new IllegalStateException("Internal MCP tool did not return structured content");
@@ -251,57 +399,103 @@ final class McpProductionDomainCatalog {
         return stringMap(raw, "structuredContent");
     }
 
-    private static Map<String, Object> skippedResult(final int index, final String operation) {
-        return linked(
-                entry("index", index),
-                entry("operation", operation),
+    private static Map<String, Object> readFailure(final String code, final String message) {
+        return linked(entry("ok", false), entry("code", code), entry("message", message));
+    }
+
+    private static Map<String, Object> readFailureFromLegacy(final Map<String, Object> raw) {
+        final Map<String, Object> error = raw.get("error") instanceof Map<?, ?> map
+                ? stringMap(map, "error")
+                : Map.of("code", "FAILED", "message", "Model object read failed");
+        return readFailure(
+                String.valueOf(error.getOrDefault("code", "FAILED")),
+                String.valueOf(error.getOrDefault("message", "Model object read failed")));
+    }
+
+    private static Map<String, Object> writeFailure(
+            final String operation, final String outcome, final String code, final String message) {
+        final LinkedHashMap<String, Object> output = linked(
                 entry("ok", false),
-                entry("skipped", true),
-                entry(
-                        "result",
-                        linked(
-                                entry("ok", false),
-                                entry("outcome", "NOT_APPLIED"),
-                                entry("retryable", false),
-                                entry(
-                                        "error",
-                                        linked(
-                                                entry("code", "SKIPPED"),
-                                                entry("message", "not run because a previous operation failed"))))));
+                entry("operation", operation),
+                entry("outcome", outcome),
+                entry("retryable", false),
+                entry("error", linked(entry("code", code), entry("message", message))));
+        if ("OUTCOME_UNKNOWN".equals(outcome)) {
+            output.put("diagnosticId", UUID.randomUUID().toString());
+        }
+        return output;
     }
 
-    private static Map<String, Object> failure(final String code, final String message) {
-        return linked(entry("ok", false), entry("error", linked(entry("code", code), entry("message", message))));
+    // ---- version support ----------------------------------------------------
+
+    private static McpVersionSupport readVersionSupport() {
+        return McpVersionSupport.exact(
+                READ_CAPABILITY_ID,
+                SUPPORTED_VERSIONS,
+                List.of(
+                        McpVersionSupport.OperationSupport.available(
+                                "list",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Typed UI-thread model object listing."),
+                        McpVersionSupport.OperationSupport.available(
+                                "get",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Typed UI-thread model object lookup.")));
     }
 
-    private static Map<String, Object> applyDefinition() {
+    private static McpVersionSupport writeVersionSupport() {
+        return McpVersionSupport.exact(
+                WRITE_CAPABILITY_ID,
+                SUPPORTED_VERSIONS,
+                List.of("create", "rename", "reparent", "reparent_part_meshes", "delete").stream()
+                        .map(op -> McpVersionSupport.OperationSupport.available(
+                                op,
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                true,
+                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                SUPPORTED_VERSIONS,
+                                "Typed undoable model-object write eligible for turboism.transaction.execute."))
+                        .toList());
+    }
+
+    // ---- tool definitions & exact schemas -----------------------------------
+
+    private static Map<String, Object> readDefinition() {
         return linked(
-                entry("name", APPLY),
-                entry("title", "Apply model object changes"),
+                entry("name", READ),
+                entry("title", "Read model objects"),
                 entry(
                         "description",
-                        "Applies ordered create, rename, reparent, and delete operations to the active Cubism model. Each operation reports its own result; stopOnError defaults to false so completed operations are preserved and partial success is explicit."),
+                        "Lists or looks up Parts, ArtMeshes, Warp Deformers, and Rotation Deformers in the active "
+                                + "Cubism model together with a compare-and-swap state token for turboism.model_objects.write."),
+                entry("inputSchema", readInputSchema()),
+                entry("outputSchema", readOutputSchema()),
                 entry(
-                        "inputSchema",
-                        McpSchemas.object(
-                                linked(
-                                        entry(
-                                                "operations",
-                                                linked(
-                                                        entry("type", "array"),
-                                                        entry("description", "Ordered model-object operations."),
-                                                        entry("minItems", 1),
-                                                        entry("items", operationSchema()))),
-                                        entry(
-                                                "stopOnError",
-                                                linked(
-                                                        entry("type", "boolean"),
-                                                        entry("default", false),
-                                                        entry(
-                                                                "description",
-                                                                "Stop after the first failed operation.")))),
-                                List.of("operations"))),
-                entry("outputSchema", McpOutputSchemas.modelObjectBatch()),
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", true,
+                                "destructiveHint", false,
+                                "idempotentHint", true)));
+    }
+
+    private static Map<String, Object> writeDefinition() {
+        return linked(
+                entry("name", WRITE),
+                entry("title", "Write model object"),
+                entry(
+                        "description",
+                        "Applies one typed, undoable model-object mutation (create, rename, reparent, "
+                                + "reparent_part_meshes, or delete) to the active Cubism model. Requires expectedState "
+                                + "matching the current document, model, and history revision. Deletion requires "
+                                + "explicit confirmDelete=true. Eligible for turboism.transaction.execute."),
+                entry("inputSchema", writeInputSchema()),
+                entry("outputSchema", writeOutputSchema()),
                 entry(
                         "annotations",
                         Map.of(
@@ -310,64 +504,195 @@ final class McpProductionDomainCatalog {
                                 "idempotentHint", false)));
     }
 
-    private static Map<String, Object> operationSchema() {
+    private static Map<String, Object> readInputSchema() {
         return linked(entry(
                 "oneOf",
                 List.of(
-                        createPartSchema(),
-                        createArtMeshSchema(false),
-                        createArtMeshSchema(true),
-                        createWarpDeformerSchema(),
-                        createRotationDeformerSchema(),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("list"))),
+                                        entry("kind", readKindSchema())),
+                                List.of("operation")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("get"))),
+                                        entry("kind", readKindSchema()),
+                                        entry("id", stringSchema())),
+                                List.of("operation", "kind", "id")))));
+    }
+
+    private static Map<String, Object> readOutputSchema() {
+        final Map<String, Object> listOk = McpSchemas.object(
+                linked(
+                        entry("ok", linked(entry("type", "boolean"), entry("const", true))),
+                        entry("operation", linked(entry("type", "string"), entry("const", "list"))),
+                        entry("state", McpExpectedState.schema()),
+                        entry("count", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("objects", linked(entry("type", "array"), entry("items", descriptorSchema())))),
+                List.of("ok", "operation", "state", "count", "objects"));
+        final Map<String, Object> getOk = McpSchemas.object(
+                linked(
+                        entry("ok", linked(entry("type", "boolean"), entry("const", true))),
+                        entry("operation", linked(entry("type", "string"), entry("const", "get"))),
+                        entry("state", McpExpectedState.schema()),
+                        entry("object", descriptorSchema())),
+                List.of("ok", "operation", "state", "object"));
+        final Map<String, Object> failure = McpSchemas.object(
+                linked(
+                        entry("ok", linked(entry("type", "boolean"), entry("const", false))),
+                        entry("code", linked(entry("type", "string"), entry("minLength", 1))),
+                        entry("message", linked(entry("type", "string"), entry("minLength", 1)))),
+                List.of("ok", "code", "message"));
+        return linked(
+                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
+                entry("oneOf", List.of(listOk, getOk, failure)));
+    }
+
+    private static Map<String, Object> writeInputSchema() {
+        final Map<String, Object> state = McpExpectedState.schema();
+        return linked(entry(
+                "oneOf",
+                List.of(
+                        createPartSchema(state),
+                        createArtMeshSchema(state, false),
+                        createArtMeshSchema(state, true),
+                        createWarpDeformerSchema(state),
+                        createRotationDeformerSchema(state),
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("rename"))),
+                                        entry("expectedState", state),
                                         entry("kind", modelObjectKindSchema()),
                                         entry("id", stringSchema()),
                                         entry("name", stringSchema())),
-                                List.of("operation", "kind", "id", "name")),
+                                List.of("operation", "expectedState", "kind", "id", "name")),
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("reparent"))),
+                                        entry("expectedState", state),
                                         entry("kind", modelObjectKindSchema()),
                                         entry("id", stringSchema()),
                                         entry("parent", parentSchema(modelObjectKindSchema())),
                                         entry("index", Map.of("type", "integer", "minimum", -1))),
-                                List.of("operation", "kind", "id", "parent")),
+                                List.of("operation", "expectedState", "kind", "id", "parent")),
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("reparent_part_meshes"))),
+                                        entry("expectedState", state),
                                         entry("partIds", nonEmptyBoundedArray(stringSchema(), 128)),
                                         entry("parent", parentSchema(parentKindSchema())),
                                         entry("includeDescendantParts", booleanSchema()),
                                         entry("index", Map.of("type", "integer", "minimum", -1))),
-                                List.of("operation", "partIds", "parent")),
+                                List.of("operation", "expectedState", "partIds", "parent")),
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("delete"))),
+                                        entry("expectedState", state),
                                         entry("kind", modelObjectKindSchema()),
                                         entry("id", stringSchema()),
-                                        entry("policy", enumSchema(List.of("reject_referenced", "cascade")))),
-                                List.of("operation", "kind", "id")))));
+                                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                                        entry("confirmDelete", booleanSchema())),
+                                List.of("operation", "expectedState", "kind", "id")))));
     }
 
-    private static Map<String, Object> createPartSchema() {
+    private static Map<String, Object> writeOutputSchema() {
+        final Map<String, Object> applied = McpSchemas.object(
+                linked(
+                        entry("ok", linked(entry("type", "boolean"), entry("const", true))),
+                        entry(
+                                "operation",
+                                enumSchema(List.of("create", "rename", "reparent", "reparent_part_meshes", "delete"))),
+                        entry("outcome", linked(entry("type", "string"), entry("const", "APPLIED"))),
+                        entry("retryable", linked(entry("type", "boolean"), entry("const", false))),
+                        entry("postState", McpExpectedState.schema()),
+                        entry("object", descriptorSchema()),
+                        entry("createdObjectId", stringSchema()),
+                        entry("kind", readKindSchema()),
+                        entry("deleted", booleanSchema()),
+                        entry("target", referenceSchema()),
+                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                        entry("matchedPartCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("reparentedCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("targetParent", referenceSchema())),
+                List.of("ok", "operation", "outcome", "retryable", "postState"));
+        final Map<String, Object> appliedWarning = McpSchemas.object(
+                linked(
+                        entry("ok", linked(entry("type", "boolean"), entry("const", true))),
+                        entry(
+                                "operation",
+                                enumSchema(List.of("create", "rename", "reparent", "reparent_part_meshes", "delete"))),
+                        entry(
+                                "outcome",
+                                linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING"))),
+                        entry("retryable", linked(entry("type", "boolean"), entry("const", false))),
+                        entry("postState", linked(entry("type", "null"))),
+                        entry("readbackWarning", linked(entry("type", "string"), entry("minLength", 1))),
+                        entry("diagnosticId", linked(entry("type", "string"), entry("minLength", 1))),
+                        entry("object", descriptorSchema()),
+                        entry("createdObjectId", stringSchema()),
+                        entry("kind", readKindSchema()),
+                        entry("deleted", booleanSchema()),
+                        entry("target", referenceSchema()),
+                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                        entry("matchedPartCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("reparentedCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("targetParent", referenceSchema())),
+                List.of("ok", "operation", "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
+        final Map<String, Object> failure = McpSchemas.object(
+                linked(
+                        entry("ok", linked(entry("type", "boolean"), entry("const", false))),
+                        entry("operation", linked(entry("type", "string"), entry("minLength", 1))),
+                        entry("outcome", enumSchema(List.of("NOT_APPLIED", "OUTCOME_UNKNOWN"))),
+                        entry("retryable", linked(entry("type", "boolean"), entry("const", false))),
+                        entry("diagnosticId", linked(entry("type", "string"), entry("minLength", 1))),
+                        entry(
+                                "error",
+                                McpSchemas.object(
+                                        linked(
+                                                entry("code", linked(entry("type", "string"), entry("minLength", 1))),
+                                                entry(
+                                                        "message",
+                                                        linked(entry("type", "string"), entry("minLength", 1)))),
+                                        List.of("code", "message")))),
+                List.of("ok", "operation", "outcome", "retryable", "error"));
+        return linked(
+                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
+                entry("oneOf", List.of(applied, appliedWarning, failure)));
+    }
+
+    private static Map<String, Object> descriptorSchema() {
+        return McpSchemas.object(
+                linked(
+                        entry("kind", readKindSchema()),
+                        entry("id", stringSchema()),
+                        entry("name", linked(entry("type", "string"))),
+                        entry("parent", linked(entry("oneOf", List.of(referenceSchema(), Map.of("type", "null")))))),
+                List.of("kind", "id", "name", "parent"));
+    }
+
+    private static Map<String, Object> referenceSchema() {
+        return McpSchemas.object(
+                linked(entry("kind", readKindSchema()), entry("id", stringSchema())), List.of("kind", "id"));
+    }
+
+    private static Map<String, Object> createPartSchema(final Map<String, Object> state) {
         return McpSchemas.object(
                 linked(
                         entry("operation", enumSchema(List.of("create"))),
+                        entry("expectedState", state),
                         entry("kind", enumSchema(List.of("part"))),
                         entry("name", stringSchema()),
-                        entry("tempId", stringSchema()),
                         entry("parent", parentSchema(enumSchema(List.of("part"))))),
-                List.of("operation", "kind", "name"));
+                List.of("operation", "expectedState", "kind", "name"));
     }
 
-    private static Map<String, Object> createArtMeshSchema(final boolean explicitGeometry) {
+    private static Map<String, Object> createArtMeshSchema(
+            final Map<String, Object> state, final boolean explicitGeometry) {
         final LinkedHashMap<String, Object> properties = linked(
                 entry("operation", enumSchema(List.of("create"))),
+                entry("expectedState", state),
                 entry("kind", enumSchema(List.of("art_mesh"))),
                 entry("name", stringSchema()),
-                entry("tempId", stringSchema()),
                 entry("parent", parentSchema(parentKindSchema())));
         if (explicitGeometry) {
             properties.put("positions", pointArraySchema(3));
@@ -382,17 +707,17 @@ final class McpProductionDomainCatalog {
         return McpSchemas.object(
                 properties,
                 explicitGeometry
-                        ? List.of("operation", "kind", "name", "positions", "uvs", "triangleIndices")
-                        : List.of("operation", "kind", "name"));
+                        ? List.of("operation", "expectedState", "kind", "name", "positions", "uvs", "triangleIndices")
+                        : List.of("operation", "expectedState", "kind", "name"));
     }
 
-    private static Map<String, Object> createWarpDeformerSchema() {
+    private static Map<String, Object> createWarpDeformerSchema(final Map<String, Object> state) {
         return McpSchemas.object(
                 linked(
                         entry("operation", enumSchema(List.of("create"))),
+                        entry("expectedState", state),
                         entry("kind", enumSchema(List.of("warp_deformer"))),
                         entry("name", stringSchema()),
-                        entry("tempId", stringSchema()),
                         entry("parent", parentSchema(parentKindSchema())),
                         entry("rows", Map.of("type", "integer", "minimum", 1, "maximum", 64)),
                         entry("columns", Map.of("type", "integer", "minimum", 1, "maximum", 64)),
@@ -414,16 +739,16 @@ final class McpProductionDomainCatalog {
                         entry("fitPartIds", nonEmptyBoundedArray(stringSchema(), 128)),
                         entry("includeDescendantParts", booleanSchema()),
                         entry("paddingRatio", Map.of("type", "number", "minimum", 0, "maximum", 2))),
-                List.of("operation", "kind", "name"));
+                List.of("operation", "expectedState", "kind", "name"));
     }
 
-    private static Map<String, Object> createRotationDeformerSchema() {
+    private static Map<String, Object> createRotationDeformerSchema(final Map<String, Object> state) {
         return McpSchemas.object(
                 linked(
                         entry("operation", enumSchema(List.of("create"))),
+                        entry("expectedState", state),
                         entry("kind", enumSchema(List.of("rotation_deformer"))),
                         entry("name", stringSchema()),
-                        entry("tempId", stringSchema()),
                         entry("parent", parentSchema(parentKindSchema())),
                         entry("originX", Map.of("type", "number")),
                         entry("originY", Map.of("type", "number")),
@@ -436,7 +761,7 @@ final class McpProductionDomainCatalog {
                         entry("paddingRatio", Map.of("type", "number", "minimum", 0, "maximum", 2)),
                         entry("pivotAnchorX", Map.of("type", "number")),
                         entry("pivotAnchorY", Map.of("type", "number"))),
-                List.of("operation", "kind", "name"));
+                List.of("operation", "expectedState", "kind", "name"));
     }
 
     private static Map<String, Object> parentSchema(final Map<String, Object> kind) {
@@ -445,6 +770,10 @@ final class McpProductionDomainCatalog {
 
     private static Map<String, Object> modelObjectKindSchema() {
         return enumSchema(List.of("part", "art_mesh", "warp_deformer", "rotation_deformer"));
+    }
+
+    private static Map<String, Object> readKindSchema() {
+        return enumSchema(List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "glue"));
     }
 
     private static Map<String, Object> parentKindSchema() {
@@ -475,15 +804,6 @@ final class McpProductionDomainCatalog {
         return Map.of("type", "string", "minLength", 1, "maxLength", 256);
     }
 
-    private static boolean optionalBoolean(
-            final Map<String, Object> values, final String key, final boolean defaultValue) {
-        if (!values.containsKey(key) || values.get(key) == null) return defaultValue;
-        if (!(values.get(key) instanceof Boolean value)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return value;
-    }
-
     private static String requiredString(final Map<String, Object> values, final String key) {
         final Object value = values.get(key);
         if (!(value instanceof String text) || text.isBlank()) {
@@ -499,13 +819,6 @@ final class McpProductionDomainCatalog {
         return stringMap(raw, label);
     }
 
-    private static List<Object> array(final Object value, final String label) {
-        if (!(value instanceof List<?> values)) {
-            throw new IllegalArgumentException(label + " must be an array");
-        }
-        return new ArrayList<>(values);
-    }
-
     private static Map<String, Object> stringMap(final Map<?, ?> raw, final String label) {
         final LinkedHashMap<String, Object> values = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : raw.entrySet()) {
@@ -515,14 +828,5 @@ final class McpProductionDomainCatalog {
             values.put(key, entry.getValue());
         }
         return values;
-    }
-
-    private static void only(final Map<String, Object> values, final String... allowed) {
-        final java.util.Set<String> names = java.util.Set.of(allowed);
-        for (String key : values.keySet()) {
-            if (!names.contains(key)) {
-                throw new IllegalArgumentException("unknown argument: " + key);
-            }
-        }
     }
 }

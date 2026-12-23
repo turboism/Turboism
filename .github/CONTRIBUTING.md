@@ -38,7 +38,7 @@ Remote history must never contain:
 - environment-variable values and environment files;
 - local configuration/state;
 - AI instructions, prompts, transcripts, or tool state;
-- assistant attribution trailers in commit messages, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
+- assistant attribution trailers in commit messages naming AI coding assistants or AI vendor email domains, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` or `Co-authored-by: <noreply@anthropic.com>`;
 - agent/task/research artifacts and editor swap files;
 - binary model, animation, and artwork assets (`*.cmo3`, `*.can3`, `*.cmo3.bak`, `*.psd`, `*.moc3`; distributed via release corpus).
 
@@ -48,7 +48,8 @@ Allowed in committed code, and not flagged:
 - source references such as `System.getenv("APPDATA")`;
 - CI secret-name references such as `${{ secrets.NAME }}`;
 - policy/guard code (like this policy) that names the forbidden path classes
-  without any real prompt/transcript/value.
+  without any real prompt/transcript/value;
+- `Co-authored-by:` trailers naming human contributors or accepted workspace automation bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`).
 
 ## Before you push
 
@@ -69,14 +70,26 @@ git config core.hooksPath .githooks
 
 Do not add AI coding agent `Co-authored-by` trailers (such as Claude, Copilot, Codex, Cursor, Devin, DeepSeek, Gemini, Aider, GLM, OpenHands, or Sisyphus) to commit messages. Human `Co-authored-by` trailers and accepted workspace bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`) remain permitted.
 
-**Warning:** `core.hooksPath` overrides `.git/hooks/`, so any scripts placed only in `.git/hooks/` will not run while `core.hooksPath` is set. `.githooks/pre-commit` and `.githooks/pre-push` wrap `scripts/check_remote_hygiene.py --staged` and `--outgoing-stdin` directly so enabling `core.hooksPath` preserves all existing hygiene checks alongside `.githooks/commit-msg`. Avoid bypassing local hooks with `--no-verify` or unsetting `core.hooksPath` without keeping equivalent checks active. If you rely on custom hooks in `.git/hooks/`, you can still install the untracked local `pre-commit` and `pre-push` hooks with:
+**Warning:** `core.hooksPath` overrides `.git/hooks/`, so any scripts placed only in `.git/hooks/` will not run while `core.hooksPath` is set. `.githooks/pre-commit` and `.githooks/pre-push` wrap `scripts/check_remote_hygiene.py --staged` and `--outgoing-stdin` directly so enabling `core.hooksPath` preserves all existing hygiene checks alongside `.githooks/commit-msg`. Avoid bypassing local hooks with `--no-verify` or unsetting `core.hooksPath` without keeping equivalent checks active. If you rely on custom hooks in `.git/hooks/`, you can still install the untracked local `pre-commit`, `commit-msg`, and `pre-push` hooks with:
 
 ```sh
 python3 scripts/check_remote_hygiene.py --install-hooks
 ```
 
-The hooks fail closed: if the checker or `python3` is missing or errors, the commit or
-push is refused.
+To inspect or automatically strip AI co-author trailers from a commit message
+file, use:
+
+```sh
+python3 scripts/check_remote_hygiene.py --commit-msg .git/COMMIT_EDITMSG
+python3 scripts/check_remote_hygiene.py --commit-msg .git/COMMIT_EDITMSG --strip-coauthor
+```
+
+Set `TURBOISM_STRIP_COAUTHOR=1` in your environment if you prefer the
+`--install-hooks` `commit-msg` hook to strip matching AI co-author trailers
+automatically instead of rejecting the commit.
+
+The hooks fail closed: if the checker or `python3` is missing or errors, the
+commit or push is refused.
 
 ## Test corpus
 

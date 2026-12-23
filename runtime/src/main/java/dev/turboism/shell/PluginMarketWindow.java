@@ -16,6 +16,7 @@ import dev.turboism.pluginmanagement.PluginMetricsClient;
 import dev.turboism.pluginmanagement.PluginMetricsClient.MetricCounts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.ui.panel.WrapFlowLayout;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -23,9 +24,14 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.Window;
+import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -38,12 +44,15 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -82,6 +91,7 @@ final class PluginMarketWindow {
     private static final int DETAIL_META_HGAP = 6;
     private static final int DETAIL_META_VGAP = 4;
     private static final int DETAIL_ACTIONS_HGAP = 6;
+    private static final int LIKE_ICON_SIZE = 12;
 
     enum StatusFilter {
         ALL,
@@ -93,6 +103,8 @@ final class PluginMarketWindow {
     private final PluginLocalization i18n;
     private final PluginMarketService marketService;
     private final Locale currentLocale;
+    private final Predicate<String> hasPluginSettings;
+    private final BiConsumer<Window, String> openPluginSettings;
     private JDialog dialog;
     private MarketTableModel tableModel;
     private JTable table;
@@ -134,10 +146,22 @@ final class PluginMarketWindow {
             final PluginMarketService marketService,
             final CorePluginManagement plugins,
             final Locale currentLocale) {
+        this(i18n, marketService, plugins, currentLocale, pluginId -> false, (owner, pluginId) -> {});
+    }
+
+    PluginMarketWindow(
+            final PluginLocalization i18n,
+            final PluginMarketService marketService,
+            final CorePluginManagement plugins,
+            final Locale currentLocale,
+            final Predicate<String> hasPluginSettings,
+            final BiConsumer<Window, String> openPluginSettings) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.marketService = Objects.requireNonNull(marketService, "marketService");
         Objects.requireNonNull(plugins, "plugins");
         this.currentLocale = currentLocale != null ? currentLocale : Locale.getDefault();
+        this.hasPluginSettings = hasPluginSettings != null ? hasPluginSettings : pluginId -> false;
+        this.openPluginSettings = openPluginSettings != null ? openPluginSettings : (owner, pluginId) -> {};
     }
 
     void show() {
@@ -713,14 +737,14 @@ final class PluginMarketWindow {
                 BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
                 BorderFactory.createEmptyBorder(12, 14, 12, 14)));
 
-        final JPanel titleAndActions = new JPanel(new BorderLayout(8, 0));
-        titleAndActions.setOpaque(false);
+        final JPanel titleRow = new JPanel(new BorderLayout(8, 0));
+        titleRow.setOpaque(false);
 
         final JLabel nameLabel = new JLabel(loc.name());
         nameLabel.setFont(nameLabel.getFont().deriveFont(Font.BOLD, 17f));
-        titleAndActions.add(nameLabel, BorderLayout.WEST);
+        titleRow.add(nameLabel, BorderLayout.CENTER);
 
-        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, DETAIL_ACTIONS_HGAP, 0));
+        final JPanel actions = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_ACTIONS_HGAP, DETAIL_META_VGAP));
         actions.setOpaque(false);
 
         final JButton installOrUpdateBtn = new JButton();
@@ -775,26 +799,23 @@ final class PluginMarketWindow {
             toggleBtn.setEnabled(false);
         }
 
-        final boolean isLiked = likedPluginIds.contains(plugin.id());
-        final JButton likeBtn =
-                new JButton((isLiked ? "\u2665 " : "\u2661 ") + PluginMetricsClient.formatCompactCount(counts.likes()));
-        if (isLiked) {
-            final ShellThemeTokens.BadgeColors likeColors = ShellThemeTokens.likeActiveBadge(dark);
-            likeBtn.setForeground(likeColors.foreground());
-            likeBtn.setBackground(likeColors.background());
-        }
-        likeBtn.setEnabled(!togglingLikes.contains(plugin.id()));
-        likeBtn.addActionListener(e -> togglePluginLike(plugin));
+        final JButton likeBtn = createLikeButton(plugin, counts, dark);
 
         if (status.type() == StatusType.NOT_INSTALLED || status.type() == StatusType.UPDATE_AVAILABLE) {
             actions.add(installOrUpdateBtn);
         }
         if (isInstalled) {
+            if (hasPluginSettings.test(plugin.id())) {
+                final JButton settingsBtn = new JButton(i18n.text("market.action.settings"));
+                settingsBtn.setName("market.action.settings");
+                settingsBtn.setEnabled(activeOperations.isEmpty());
+                settingsBtn.addActionListener(e -> openPluginSettings.accept(dialog, plugin.id()));
+                actions.add(settingsBtn);
+            }
             actions.add(toggleBtn);
             actions.add(uninstallBtn);
         }
-        actions.add(likeBtn);
-        titleAndActions.add(actions, BorderLayout.EAST);
+        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
 
         // Semantic Pills Row
         final JPanel metaRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, DETAIL_META_VGAP));
@@ -822,16 +843,21 @@ final class PluginMarketWindow {
         metaRow.add(categoryBadge);
         metaRow.add(hotReloadBadge);
         metaRow.add(downloadsMetricLabel);
+        metaRow.add(likeBtn);
 
         final JLabel summaryLabel =
                 new JLabel("<html><body style='width: 340px;'>" + ShellHtml.escape(loc.summary()) + "</body></html>");
         summaryLabel.setForeground(ShellThemeTokens.mutedForeground(dark));
         summaryLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 2, 2));
 
-        for (final JComponent part : new JComponent[] {titleAndActions, metaRow, summaryLabel}) {
+        for (final JComponent part : new JComponent[] {titleRow, actions, metaRow, summaryLabel}) {
             part.setAlignmentX(Component.LEFT_ALIGNMENT);
         }
-        headerCard.add(titleAndActions);
+        headerCard.add(titleRow);
+        if (actions.getComponentCount() > 0) {
+            headerCard.add(Box.createVerticalStrut(6));
+            headerCard.add(actions);
+        }
         headerCard.add(Box.createVerticalStrut(6));
         headerCard.add(metaRow);
         headerCard.add(summaryLabel);
@@ -989,6 +1015,31 @@ final class PluginMarketWindow {
                 ? readmePane.getBackground()
                 : Objects.requireNonNullElse(UIManager.getColor("EditorPane.background"), Color.WHITE);
         return PluginReadmeRenderer.render(markdown, fg, bg);
+    }
+
+    /**
+     * Builds the like pill shown next to the download counter: a filled heart when this plugin is
+     * liked, an outline heart otherwise, followed by the shared like count.
+     */
+    private JButton createLikeButton(final CatalogPlugin plugin, final MetricCounts counts, final boolean dark) {
+        final boolean isLiked = likedPluginIds.contains(plugin.id());
+        final ShellThemeTokens.BadgeColors colors =
+                isLiked ? ShellThemeTokens.likeActiveBadge(dark) : ShellThemeTokens.neutralBadge(dark);
+
+        final JButton button = new JButton(PluginMetricsClient.formatCompactCount(counts.likes()));
+        button.setIcon(new HeartIcon(LIKE_ICON_SIZE, isLiked));
+        button.setIconTextGap(4);
+        button.setFont(button.getFont().deriveFont(Font.BOLD, 11f));
+        button.setForeground(colors.foreground());
+        button.setBackground(colors.background());
+        button.setOpaque(true);
+        button.setFocusable(false);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(colors.border(), 1), BorderFactory.createEmptyBorder(1, 6, 1, 7)));
+        button.setEnabled(!togglingLikes.contains(plugin.id()));
+        button.addActionListener(e -> togglePluginLike(plugin));
+        return button;
     }
 
     private static JLabel createPill(final String text, final ShellThemeTokens.BadgeColors colors) {
@@ -1295,6 +1346,75 @@ final class PluginMarketWindow {
                 case 6 -> formatStatusText(st);
                 default -> "";
             };
+        }
+    }
+
+    /**
+     * Heart glyph drawn with Java2D so the like affordance does not depend on the platform font
+     * carrying a heart character: filled for a saved like, stroked for an outline.
+     */
+    private static final class HeartIcon implements Icon {
+
+        private static final Path2D.Double SHAPE = heartShape();
+
+        private final int size;
+        private final boolean filled;
+
+        HeartIcon(final int size, final boolean filled) {
+            this.size = size;
+            this.filled = filled;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return size;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return size;
+        }
+
+        @Override
+        public void paintIcon(final Component component, final Graphics graphics, final int x, final int y) {
+            final Graphics2D g2 = (Graphics2D) graphics.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g2.translate(x, y);
+                g2.scale(size, size);
+                g2.setColor(color(component));
+                if (filled) {
+                    g2.fill(SHAPE);
+                } else {
+                    g2.setStroke(new BasicStroke(1.6f / size, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g2.draw(SHAPE);
+                }
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        private static Color color(final Component component) {
+            if (component == null) {
+                return Color.GRAY;
+            }
+            if (component.isEnabled()) {
+                return component.getForeground();
+            }
+            final Color disabled = UIManager.getColor("Button.disabledText");
+            return disabled != null ? disabled : component.getForeground();
+        }
+
+        private static Path2D.Double heartShape() {
+            final Path2D.Double path = new Path2D.Double();
+            path.moveTo(0.50, 0.93);
+            path.curveTo(0.08, 0.66, 0.00, 0.42, 0.14, 0.24);
+            path.curveTo(0.27, 0.06, 0.44, 0.10, 0.50, 0.26);
+            path.curveTo(0.56, 0.10, 0.73, 0.06, 0.86, 0.24);
+            path.curveTo(1.00, 0.42, 0.92, 0.66, 0.50, 0.93);
+            path.closePath();
+            return path;
         }
     }
 }

@@ -53,7 +53,7 @@ Construct the complete deformer tree before authoring any keyforms:
    - **Never squash the entire eye vertically** (`scaleY -> 0` on a shared eye deformer) to close the eyelid. Flattening the whole eye crushes the iris, pupil, highlights, and lash stroke thickness unnaturally.
    - **Sclera mask**. Clip the iris, pupil, iris shadows and all eye highlights to the sclera ArtMesh (`turboism.authoring.masks.write`). Deform the entire sclera with both lashes throughout Open × Smile. Move both edges and interior vertices together from corner to corner. Add a mid-blink key near Open `0.3` for both Smile endpoints. At zero Open, tuck the entire mask behind the lash seam for every Smile value. Show no sclera or eyeball detail during full closure. Preserve iris volume and lash thickness.
    - **Bend, Reverse-Bend & Translate Lashes**: Articulate upper lashes, lower lashes, and eyelid creases through **translation, bending, and reverse-bending** while preserving stroke thickness rather than scaling them flat.
-2. **`2×2` Open × Smile Grid**: Couple `ParamEyeLOpen / ROpen` (`0` closed, `1` normal open, optional `1.2..1.5` wide surprise) with `ParamEyeLSmile / RSmile` (`0` neutral, `1` smiling crescent) via `turboism.parameters.apply` (`combine`):
+2. **`2×2` Open × Smile Grid**: Couple `ParamEyeLOpen / ROpen` (`0` closed, `1` normal open, optional `1.2..1.5` wide surprise) with `ParamEyeLSmile / RSmile` (`0` neutral, `1` smiling crescent) via `turboism.parameters.write` (`combine`):
    - **`(1, 0)` Neutral Open**: Default open artwork; upper lash arches upward, lower lash curves gently downward, and the sclera exposes the full iris.
    - **`(0, 0)` Normal Closed**. Lower the upper lash and crease. Lift the lower lash slightly. Join both lashes in a concave arc (∪) with its midpoint below the line between eye corners.
    - **`(0, 1)` Smiling Closed**. Lift the lower lash further and lower the upper lash less. Join both lashes in a convex arc (∩) with its midpoint above the line between eye corners.
@@ -81,9 +81,9 @@ Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend
 
 | Blink Polish Stage | Target Elements | Recommended Turboism MCP Operations |
 | :--- | :--- | :--- |
-| **Blend Shape Channels** | Orbital follow-through, blush lift, lash rebound, jelly iris | `turboism.parameters.apply` (`type: "blend_shape"`, `range: [-30, 30]` or `[-1, 1]`) |
-| **Lower-Lash Pivots** | 3–4 lower eyelash clusters per eye | `turboism.model_objects.apply` (`kind: "rotation_deformer"`, root pivots) + `keyforms.manage` or `blend_shapes.apply` |
-| **Orbital / Blush / Accent Warps** | Socket warp, blush warp, `2×2` highlight warps | `turboism.model_objects.apply` (`kind: "warp_deformer"`, `quadTransform: true`) + `blend_shapes.apply` (`sculpt`, `translate`, `scale`) |
+| **Blend Shape Channels** | Orbital follow-through, blush lift, lash rebound, jelly iris | `turboism.parameters.write` (`type: "blend_shape"`, `range: [-30, 30]` or `[-1, 1]`) |
+| **Lower-Lash Pivots** | 3–4 lower eyelash clusters per eye | `turboism.model_objects.write` (`kind: "rotation_deformer"`, root pivots) + `keyforms.manage` or `blend_shapes.apply` |
+| **Orbital / Blush / Accent Warps** | Socket warp, blush warp, `2×2` highlight warps | `turboism.model_objects.write` (`kind: "warp_deformer"`, `quadTransform: true`) + `blend_shapes.apply` (`sculpt`, `translate`, `scale`) |
 | **Upper-Lash Arcs** | Main upper lash + wing lash tufts | `turboism.authoring.keyforms.manage` (`create_points` `[0.0, 0.35, 0.7, 1.0]`, `adjust_mesh` / `adjust_warp` with `bend` + `sculpt`) |
 | **Iris Topology & Squash** | Iris, pupil, catchlights | `turboism.authoring.meshes.replace_geometry` (concentric rings) + `blend_shapes.apply` (`wave` `axis: "squash", anchor: "center"`) |
 | **Blink Rebound Physics** | Optional iris, highlights or lash movement | Check the target frame rate and verify complete closure after simulation. |
