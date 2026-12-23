@@ -6,6 +6,7 @@ import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
@@ -14,8 +15,13 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileMode;
+import java.io.File;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -207,8 +213,13 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
             case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
             case IMPORT_SCENE_FROM_ANIMATION, MODELING_TEMPLATE -> CubismOperation.IMPORT_PROJECT;
-            case EXPORT_EMBEDDED_MODEL, EXPORT_AS_TEMPLATE, EXPORT_MOTION, EXPORT_PHYSICS_SETTINGS ->
-                CubismOperation.EXPORT_PROJECT;
+            case EXPORT_EMBEDDED_MODEL,
+                    EXPORT_AS_TEMPLATE,
+                    EXPORT_MOTION,
+                    EXPORT_PHYSICS_SETTINGS,
+                    EXPORT_VIDEO,
+                    EXPORT_ANIMATED_GIF,
+                    EXPORT_PNG_SEQUENCE -> CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case CSV_IMPORT_MODEL_IDS, CSV_EXPORT_MODEL_IDS, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> null;
@@ -237,8 +248,33 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             if (request.command() == EditorParameterizedCommand.EXTERNAL_APP_SETTING) {
                 permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
             }
+            if (request.command() == EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS) {
+                permissions.require(PermissionIds.TURBOISM_FILE_READ, "cubism.editor-command." + request.commandId());
+            }
         } catch (CubismPermissionException exception) {
             return result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED);
+        }
+        if (request instanceof EditorCreateSceneFromSoundsRequest soundsRequest) {
+            final List<File> resolvedFiles =
+                    new ArrayList<>(soundsRequest.soundFiles().size());
+            for (UserFileHandle handle : soundsRequest.soundFiles()) {
+                final Path path;
+                try {
+                    path = fileResolver.resolveReadFile(handle);
+                } catch (RuntimeException exception) {
+                    return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+                }
+                if (path == null) {
+                    return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+                }
+                resolvedFiles.add(path.toFile());
+            }
+            try {
+                return adapter.executeCreateSceneFromSounds(
+                        List.copyOf(resolvedFiles), soundsRequest.targetModelName());
+            } catch (RuntimeException exception) {
+                return result(request.commandId(), EditorCommandResult.Status.FAILED);
+            }
         }
         try {
             return adapter.execute(request);

@@ -6,12 +6,19 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
+import dev.turboism.sdk.cubism.model.AnimationFormPoint;
+import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.ui.UserFileMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -19,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * MCP tool domain exposing animation document reads, implemented scene/keyframe/Bezier-handle writes,
@@ -31,16 +39,28 @@ final class McpAnimationDomain {
     static final String KEYFRAME_WRITE = "turboism.animation.keyframe.write";
     static final String PLAYBACK = "turboism.animation.playback";
     static final String BAKE = "turboism.animation.bake";
+    static final String FORM_READ = "turboism.animation.form.read";
+    static final String FORM_WRITE = "turboism.animation.form.write";
 
     private static final int MAX_RESULTS_PER_SESSION = 128;
+    private static final Set<String> SOUND_EXTENSIONS = Set.of("wav", "mp3", "ogg", "m4a");
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "bmp", "psd", "tga");
+    private static final Set<String> MODEL_EXTENSIONS = Set.of("cmo3");
+    private static final Set<String> MOC3_EXTENSIONS = Set.of("moc3");
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
+    private final McpFileGrantDomain grants;
     private final Map<ResultKey, StoredResult> results = new HashMap<>();
 
     McpAnimationDomain(final CubismFacade cubism, final McpExecutionBridge execution) {
+        this(cubism, execution, null);
+    }
+
+    McpAnimationDomain(final CubismFacade cubism, final McpExecutionBridge execution, final McpFileGrantDomain grants) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
+        this.grants = grants;
     }
 
     McpToolCatalog tools() {
@@ -136,7 +156,43 @@ final class McpAnimationDomain {
                                                 writeVersions,
                                                 "Two-phase evaluated curve baking: samples across frame range, restores playhead, writes in one Undo step."))),
                         execution,
-                        this::bake)));
+                        this::bake),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.formReadDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                readAndPlaybackVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_form_read",
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                readAndPlaybackVersions,
+                                                "Reads Form Animation object tracks, keyframes, and control points on a Live2D model track."))),
+                        execution,
+                        this::formRead),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.formWriteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.write",
+                                writeVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_form_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                writeVersions,
+                                                "Creates, updates, or removes Form Animation keyframes inside a single native Undo envelope."))),
+                        execution,
+                        this::formWrite)));
     }
 
     synchronized void dropSession(final String sessionId) {
@@ -151,12 +207,13 @@ final class McpAnimationDomain {
             final AnimationDocument document = requireAnimationDocument();
             final String sceneGuid = optionalText(args.get("sceneGuid"));
             final boolean includeKeyframes = !Boolean.FALSE.equals(args.get("includeKeyframes"));
+            final boolean includeFormAnimation = Boolean.TRUE.equals(args.get("includeFormAnimation"));
             final List<Map<String, Object>> scenes = new ArrayList<>();
             for (AnimationScene scene : document.scenes()) {
                 if (sceneGuid != null && !sceneGuid.equals(scene.guid())) {
                     continue;
                 }
-                scenes.add(projectScene(scene, includeKeyframes));
+                scenes.add(projectScene(scene, includeKeyframes, includeFormAnimation));
             }
             if (sceneGuid != null && scenes.isEmpty()) {
                 return error("NOT_FOUND");
@@ -270,9 +327,17 @@ final class McpAnimationDomain {
                 }
                 case "addTrack" -> {
                     final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
-                    createdGuid = scene.addTrack(
-                                    parseTrackKind(args.get("trackKind")), requireText(args.get("name"), "name"))
-                            .guid();
+                    final AnimationTrackKind kind = parseTrackKind(args.get("trackKind"));
+                    final String trackName = requireText(args.get("name"), "name");
+                    if (hasAssetBindingArgs(args)) {
+                        createdGuid = withTrackAssetBinding(
+                                kind,
+                                args,
+                                binding ->
+                                        scene.addTrack(kind, trackName, binding).guid());
+                    } else {
+                        createdGuid = scene.addTrack(kind, trackName).guid();
+                    }
                 }
                 case "removeTrack" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
@@ -327,9 +392,25 @@ final class McpAnimationDomain {
                 case "addChildTrack" -> {
                     final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
                     final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
-                    createdGuid = track.addChildTrack(
-                                    parseTrackKind(args.get("trackKind")), requireText(args.get("name"), "name"))
-                            .guid();
+                    final AnimationTrackKind childKind = parseTrackKind(args.get("trackKind"));
+                    final String childName = requireText(args.get("name"), "name");
+                    if (hasAssetBindingArgs(args)) {
+                        createdGuid = withTrackAssetBinding(
+                                childKind,
+                                args,
+                                binding -> track.addChildTrack(childKind, childName, binding)
+                                        .guid());
+                    } else {
+                        createdGuid = track.addChildTrack(childKind, childName).guid();
+                    }
+                }
+                case "bindTrackAsset" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    withTrackAssetBinding(track.kind(), args, binding -> {
+                        track.bindAsset(binding);
+                        return null;
+                    });
                 }
                 case "setTrackUserDataEvent" -> {
                     final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
@@ -501,6 +582,160 @@ final class McpAnimationDomain {
         });
     }
 
+    private Map<String, Object> formRead(final Map<String, Object> args) {
+        try {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+            final AnimationFormAnimation formAnim = track.formAnimation()
+                    .orElseThrow(() ->
+                            new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
+            final AnimationFormScope scopeFilter = args.get("scope") != null ? parseFormScope(args.get("scope")) : null;
+            final String objectGuidFilter = optionalText(args.get("objectGuid"));
+            final List<Map<String, Object>> projectedTracks = new ArrayList<>();
+            final List<AnimationFormObjectTrack> sourceTracks =
+                    scopeFilter != null ? formAnim.tracks(scopeFilter) : formAnim.tracks();
+            for (AnimationFormObjectTrack objectTrack : sourceTracks) {
+                if (objectGuidFilter != null && !objectGuidFilter.equals(objectTrack.objectGuid())) {
+                    continue;
+                }
+                projectedTracks.add(projectFormObjectTrack(objectTrack));
+            }
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("sceneGuid", scene.guid());
+            out.put("trackGuid", track.guid());
+            out.put("tracks", projectedTracks);
+            return McpWriteResults.envelope(out);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+    }
+
+    private Map<String, Object> formWrite(final Map<String, Object> args) {
+        return idempotentWrite(FORM_WRITE, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final String action = requireText(args.get("action"), "action");
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+            final AnimationFormAnimation formAnim = track.formAnimation()
+                    .orElseThrow(() ->
+                            new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
+            final String objectGuid = requireText(args.get("objectGuid"), "objectGuid");
+            final AnimationFormScope scope = parseFormScope(args.get("scope"));
+            final int frame = requireInt(args.get("frame"), "frame");
+            switch (action) {
+                case "createFormKeyframe" -> {
+                    final boolean copyPreviousForm = !Boolean.FALSE.equals(args.get("copyPreviousForm"));
+                    formAnim.createKeyframe(objectGuid, scope, frame, copyPreviousForm);
+                }
+                case "updateFormKeyframe" -> {
+                    final List<AnimationFormPoint> points = parseFormPoints(args.get("points"));
+                    formAnim.updateKeyframePoints(objectGuid, scope, frame, points);
+                }
+                case "removeFormKeyframe" -> formAnim.removeKeyframe(objectGuid, scope, frame);
+                default -> throw new IllegalArgumentException("Unsupported form action: " + action);
+            }
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
+        });
+    }
+
+    private static boolean hasAssetBindingArgs(final Map<String, Object> args) {
+        return args.get("assetGrantId") != null
+                || args.get("textContent") != null
+                || args.get("linkedSceneGuid") != null;
+    }
+
+    private <T> T withTrackAssetBinding(
+            final AnimationTrackKind kind,
+            final Map<String, Object> args,
+            final java.util.function.Function<AnimationTrackAssetBinding, T> consumer) {
+        final String assetGrantId = optionalText(args.get("assetGrantId"));
+        final Object rawTextContent = args.get("textContent");
+        final String linkedSceneGuid = optionalText(args.get("linkedSceneGuid"));
+        int provided =
+                (assetGrantId != null ? 1 : 0) + (rawTextContent != null ? 1 : 0) + (linkedSceneGuid != null ? 1 : 0);
+        if (provided != 1) {
+            throw new IllegalArgumentException("Specify exactly one of assetGrantId, textContent, or linkedSceneGuid");
+        }
+        if (assetGrantId != null) {
+            if (grants == null) {
+                throw new UnsupportedOperationException("File grant service is unavailable.");
+            }
+            final String session = McpRequestRegistry.currentSessionId();
+            if (session.isBlank()) {
+                throw new IllegalStateException("Session is required for file grant resolution.");
+            }
+            final Set<String> allowedExtensions = allowedExtensionsForTrackKind(kind);
+            try (var lease = grants.consume(session, assetGrantId, UserFileMode.READ, allowedExtensions, false)) {
+                return consumer.apply(AnimationTrackAssetBinding.ofFile(lease.handle()));
+            }
+        }
+        if (rawTextContent != null) {
+            return consumer.apply(AnimationTrackAssetBinding.ofText(requireString(rawTextContent, "textContent")));
+        }
+        return consumer.apply(AnimationTrackAssetBinding.ofScene(linkedSceneGuid));
+    }
+
+    private static Set<String> allowedExtensionsForTrackKind(final AnimationTrackKind kind) {
+        return switch (kind) {
+            case SOUND -> SOUND_EXTENSIONS;
+            case IMAGE, GUIDE_IMAGE -> IMAGE_EXTENSIONS;
+            case LIVE2D_MODEL -> MODEL_EXTENSIONS;
+            case MOC3 -> MOC3_EXTENSIONS;
+            default -> throw new IllegalArgumentException("Track kind " + kind + " does not accept a file grant");
+        };
+    }
+
+    private static AnimationFormScope parseFormScope(final Object raw) {
+        final String name = requireText(raw, "scope");
+        try {
+            return AnimationFormScope.valueOf(name);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid scope: " + name, failure);
+        }
+    }
+
+    private static List<AnimationFormPoint> parseFormPoints(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("points must be a non-empty array");
+        }
+        final List<AnimationFormPoint> points = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("points entry must be an object");
+            }
+            final float x = (float) requireDouble(map.get("x"), "point.x");
+            final float y = (float) requireDouble(map.get("y"), "point.y");
+            points.add(new AnimationFormPoint(x, y));
+        }
+        return points;
+    }
+
+    private static Map<String, Object> projectFormObjectTrack(final AnimationFormObjectTrack track) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("objectGuid", track.objectGuid());
+        out.put("objectName", track.objectName());
+        out.put("scope", track.scope().name());
+        out.put(
+                "keyframes",
+                track.keyframes().stream()
+                        .map(McpAnimationDomain::projectFormKeyframe)
+                        .toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectFormKeyframe(final AnimationFormKeyframe keyframe) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("frame", keyframe.frame());
+        out.put(
+                "points",
+                keyframe.points().stream()
+                        .map(pt -> Map.<String, Object>of("x", pt.x(), "y", pt.y()))
+                        .toList());
+        return out;
+    }
+
     private Map<String, Object> idempotentWrite(
             final String tool,
             final Map<String, Object> args,
@@ -618,7 +853,8 @@ final class McpAnimationDomain {
         return null;
     }
 
-    private static Map<String, Object> projectScene(final AnimationScene scene, final boolean includeKeyframes) {
+    private static Map<String, Object> projectScene(
+            final AnimationScene scene, final boolean includeKeyframes, final boolean includeFormAnimation) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("guid", scene.guid());
         out.put("name", scene.name());
@@ -642,12 +878,13 @@ final class McpAnimationDomain {
         out.put(
                 "tracks",
                 scene.tracks().stream()
-                        .map(track -> projectTrack(track, includeKeyframes))
+                        .map(track -> projectTrack(track, includeKeyframes, includeFormAnimation))
                         .toList());
         return out;
     }
 
-    private static Map<String, Object> projectTrack(final AnimationTrack track, final boolean includeKeyframes) {
+    private static Map<String, Object> projectTrack(
+            final AnimationTrack track, final boolean includeKeyframes, final boolean includeFormAnimation) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("guid", track.guid());
         out.put("name", track.name());
@@ -661,11 +898,21 @@ final class McpAnimationDomain {
         out.put("repeat", track.repeat());
         out.put("linkedModelGuid", track.linkedModelGuid().orElse(null));
         out.put("linkedSceneGuid", track.linkedSceneGuid().orElse(null));
+        out.put("textContent", track.textContent().orElse(null));
         final Map<String, String> userDataEvents = new LinkedHashMap<>();
         track.userDataEvents().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> userDataEvents.put(String.valueOf(entry.getKey()), entry.getValue()));
         out.put("userDataEvents", userDataEvents);
+        if (includeFormAnimation) {
+            out.put(
+                    "formAnimation",
+                    track.formAnimation()
+                            .map(formAnim -> formAnim.tracks().stream()
+                                    .map(McpAnimationDomain::projectFormObjectTrack)
+                                    .toList())
+                            .orElse(null));
+        }
         out.put(
                 "attributes",
                 track.attributes().stream()
@@ -674,7 +921,7 @@ final class McpAnimationDomain {
         out.put(
                 "children",
                 track.children().stream()
-                        .map(child -> projectTrack(child, includeKeyframes))
+                        .map(child -> projectTrack(child, includeKeyframes, includeFormAnimation))
                         .toList());
         return out;
     }

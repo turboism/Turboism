@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.edit.EditSession;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
@@ -79,6 +81,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationAttribute.class.getName() + "#scaleKeyframeTimes",
             AnimationDocument.class.getName() + "#createScene",
             AnimationDocument.class.getName() + "#duplicateScene",
+            AnimationFormAnimation.class.getName() + "#createKeyframe",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
             AnimationTrack.class.getName() + "#addChildGroup",
@@ -374,6 +377,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         }
         if (iface == MotionSyncSettings.MappingDetail.class) {
             return new MotionSyncSettings.InfluencyDetail("A", 1.0f, 1.0f, false);
+        }
+        if (iface == AnimationTrackAssetBinding.class) {
+            return new AnimationTrackAssetBinding.TextAsset("test");
         }
         return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null);
     }

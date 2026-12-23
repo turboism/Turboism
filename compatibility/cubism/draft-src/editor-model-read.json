@@ -9604,6 +9604,204 @@
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63
       }
+    ],
+    "cubism.editor-model.track-model.form-animation-set": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-animation-set.form-map": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-key-forms.guid": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-key-forms.name": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-key-forms.keyframes": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-frame.pos": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-frame.target-form": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form.all-point-ref": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.point-ref.pos": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-text.text-layer": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.text": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-animation-set.create-keyframe": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-animation-set.remove-keyframe": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-animation-set.update-track-instance": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.form-animation-set.prepare-undo": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.point-ref.move-to-local": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.vector2.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.param-controllable-guid.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.resource-linked-sound.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-sound.replace-resource": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.resource-linked-image.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-image.replace-resource": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.resource-linked-guide-images.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-guide-image.replace-resource": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.resource-linked-model.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-model.set-model": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.resource-linked-moc3.create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-moc3.set-moc3": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.create-sample": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-text": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-text.set-text-layer": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.scene-guid.from-string": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.replace-scene": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 19
+      }
     ]
   },
   "envelopes": [

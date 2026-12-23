@@ -36,7 +36,13 @@ public enum EditorFileCommand {
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     REPLACE_MODEL(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
-    REPLACE_MODEL_RESOURCE(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
+    REPLACE_MODEL_RESOURCE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /** Export the active animation scene as a video file (MP4, MOV, or WebM). */
+    EXPORT_VIDEO(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Export the active animation scene as an animated GIF file. */
+    EXPORT_ANIMATED_GIF(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Export the active animation scene as a PNG image sequence. */
+    EXPORT_PNG_SEQUENCE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

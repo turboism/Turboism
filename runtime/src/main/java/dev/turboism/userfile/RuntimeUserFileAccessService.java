@@ -2,6 +2,7 @@ package dev.turboism.userfile;
 
 import dev.turboism.adapter.cubism.command.EditorFileCommandResolver;
 import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
+import dev.turboism.adapter.cubism.editor.EditorTrackAssetGrantBridge;
 import dev.turboism.cleanup.CleanupEvidenceCollector;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.DurableWriteException;
@@ -51,6 +52,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Opaque, plugin/session-bound user-file grant service. */
 public final class RuntimeUserFileAccessService
         implements UserFileAccessService, EditorFileCommandResolver, AutoCloseable {
+
+    static {
+        EditorTrackAssetGrantBridge.registerReadFileResolver(UserFileGrantResolver::resolveReadFile);
+    }
 
     private static final int MAX_OPERATION_BYTES = 8 * 1024 * 1024;
     private static final int MAX_BINARY_READ_BYTES = 16 * 1024 * 1024;
@@ -310,6 +315,15 @@ public final class RuntimeUserFileAccessService
                 validated.overwritePolicy(),
                 validated.file().isBundleGrant(),
                 validated.options());
+    }
+
+    @Override
+    public Path resolveReadFile(final UserFileHandle handle) {
+        final UserFileHandle validated = Objects.requireNonNull(handle, "handle");
+        final Authorization authorization = authorize(validated, UserFileMode.READ, PermissionIds.TURBOISM_FILE_READ);
+        if (authorization.error != null) return null;
+        if (!currentPathStillValid(authorization.target, UserFileMode.READ)) return null;
+        return authorization.target;
     }
 
     /**

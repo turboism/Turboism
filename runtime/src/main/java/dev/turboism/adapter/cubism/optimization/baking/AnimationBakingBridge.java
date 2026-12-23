@@ -384,6 +384,17 @@ public final class AnimationBakingBridge {
     }
 
     /**
+     * Invalidates bake-scoped parameter/frame caches after a Form Animation mutation on
+     * {@code trackKey} so subsequent baking evaluations fall back to full evaluation instead of
+     * reusing stale form state.
+     *
+     * @param trackKey Live2D model track source, or {@code null} to invalidate all tracked models
+     */
+    public static void invalidateForFormAnimationMutation(final Object trackKey) {
+        invalidateStructuralState(trackKey);
+    }
+
+    /**
      * Resolves a parameter-to-track mapping using the bake-scoped cache, falling back to
      * {@code linearResolver} once per invariant key during an active bake session.
      *

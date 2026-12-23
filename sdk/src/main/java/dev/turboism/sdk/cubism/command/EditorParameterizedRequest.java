@@ -9,7 +9,8 @@ public sealed interface EditorParameterizedRequest
                 EditorGridSettingsRequest,
                 EditorCanvasSettingsRequest,
                 EditorModelingStatisticsRequest,
-                EditorExternalAppSettingsRequest {
+                EditorExternalAppSettingsRequest,
+                EditorCreateSceneFromSoundsRequest {
 
     /** Returns the parameterized command this request targets. */
     EditorParameterizedCommand command();

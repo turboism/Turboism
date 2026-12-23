@@ -226,7 +226,17 @@ final class VerifiedTypedEditorCommandOperations {
             case MODELING_TEMPLATE -> fileOps.modelingTemplate(command);
             case REPLACE_MODEL -> fileOps.replaceModel(command);
             case REPLACE_MODEL_RESOURCE -> fileOps.replaceModelResource(command);
+            case EXPORT_VIDEO -> fileOps.exportSceneAsVideo(command);
+            case EXPORT_ANIMATED_GIF -> fileOps.exportSceneAsAnimatedGif(command);
+            case EXPORT_PNG_SEQUENCE -> fileOps.exportSceneAsPngSequence(command);
         };
+    }
+
+    EditorCommandResult executeCreateSceneFromSounds(
+            final java.util.List<File> soundFiles, final java.util.Optional<String> targetModelName) {
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.createSceneFromSounds(soundFiles, targetModelName);
     }
 
     private EditorCommandResult externalAppSetting(final EditorExternalAppSettingsRequest request) {

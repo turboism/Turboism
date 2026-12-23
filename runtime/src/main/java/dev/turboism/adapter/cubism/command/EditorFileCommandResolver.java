@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.ui.UserFileHandle;
+import java.nio.file.Path;
 
 /** Runtime-owned authorization seam that resolves an opaque SDK file grant. */
 public interface EditorFileCommandResolver {
@@ -13,6 +15,16 @@ public interface EditorFileCommandResolver {
      *         the caller must fail closed
      */
     ResolvedEditorFileCommand resolve(EditorFileCommandRequest request);
+
+    /**
+     * Resolves a single active READ {@link UserFileHandle} grant into its validated host path.
+     *
+     * @param handle opaque SDK user-file handle
+     * @return validated host path, or {@code null} when the grant cannot be admitted
+     */
+    default Path resolveReadFile(final UserFileHandle handle) {
+        return null;
+    }
 
     /**
      * A resolver for when no authorization seam is attached.

@@ -1199,6 +1199,118 @@ class EditorDocumentReadAccessTest {
         assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
     }
 
+    @Test
+    void formAnimationReadCreateUpdateAndRemoveInsideSingleUndoEnvelope() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final var modelTrack = scene.tracks().get(0);
+        final var formAnim = modelTrack.formAnimation().orElseThrow();
+
+        assertTrue(formAnim.tracks().isEmpty());
+
+        final String objectGuid = "00000000-0000-0000-0000-000000000001";
+        final var created =
+                formAnim.createKeyframe(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 10, false);
+        assertEquals(10, created.frame());
+        assertEquals(2, created.points().size());
+
+        final var readBack = formAnim.track(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL)
+                .orElseThrow();
+        assertEquals(objectGuid, readBack.objectGuid());
+        assertEquals(1, readBack.keyframes().size());
+
+        formAnim.updateKeyframePoints(
+                objectGuid,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL,
+                10,
+                List.of(
+                        new dev.turboism.sdk.cubism.model.AnimationFormPoint(3.5, -4.25),
+                        new dev.turboism.sdk.cubism.model.AnimationFormPoint(7.0, 8.0)));
+        final var updated = formAnim.track(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL)
+                .orElseThrow()
+                .keyframes()
+                .get(0);
+        assertEquals(3.5, updated.points().get(0).x(), 1e-4);
+        assertEquals(-4.25, updated.points().get(0).y(), 1e-4);
+        assertEquals(7.0, updated.points().get(1).x(), 1e-4);
+        assertEquals(8.0, updated.points().get(1).y(), 1e-4);
+
+        formAnim.removeKeyframe(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 10);
+        assertTrue(formAnim.track(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL)
+                .orElseThrow()
+                .keyframes()
+                .isEmpty());
+    }
+
+    @Test
+    void trackAssetBindingBindsTextSceneAndGrantedFile(
+            @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+
+        final var textTrack = scene.addTrack(
+                AnimationTrackKind.TEXT,
+                "Caption",
+                dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("Hello Cubism"));
+        assertEquals("Hello Cubism", textTrack.textContent().orElseThrow());
+        textTrack.bindAsset(dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("Updated Caption"));
+        final var refreshedText = model.animationDocuments().get(0).scenes().get(0).tracks().stream()
+                .filter(t -> t.guid().equals(textTrack.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Updated Caption", refreshedText.textContent().orElseThrow());
+
+        final var sceneTrack = scene.addTrack(
+                AnimationTrackKind.SCENE,
+                "Nested",
+                dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofScene("scene-guid-2"));
+        assertEquals("scene-guid-2", sceneTrack.linkedSceneGuid().orElseThrow());
+
+        final java.nio.file.Path wavFile = tempDir.resolve("voice.wav");
+        java.nio.file.Files.writeString(wavFile, "RIFF");
+        final var scope = new dev.turboism.sdk.plugin.DisposableScope();
+        final var scheduler = new dev.turboism.core.runtime.RuntimeScheduler(
+                new dev.turboism.core.runtime.DefaultWorkBudgetPolicy(),
+                new dev.turboism.core.runtime.work.PluginWorkExecutorRegistry(
+                        1, 32, ignored -> {}, java.time.Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final var fileService = new dev.turboism.userfile.RuntimeUserFileAccessService(
+                    "test.plugin",
+                    java.util.Set.of(
+                            dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                            dev.turboism.sdk.permission.PermissionIds.TURBOISM_FILE_READ),
+                    dev.turboism.userfile.UserFileGrantSource.fixedSelection(wavFile),
+                    new dev.turboism.task.RuntimePluginTaskScheduler("test.plugin", scheduler, scope),
+                    scope);
+            final var readHandle = fileService
+                    .request(new dev.turboism.sdk.ui.UserFileRequest(
+                            "voice",
+                            "Voice",
+                            List.of("wav"),
+                            dev.turboism.sdk.ui.UserFileMode.READ,
+                            dev.turboism.sdk.ui.UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(2, java.util.concurrent.TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            final var fileBinding = dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(readHandle);
+            final var soundTrack = scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding);
+            assertEquals(AnimationTrackKind.SOUND, soundTrack.kind());
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> soundTrack.bindAsset(dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("bad")));
+            readHandle.revoke();
+            assertThrows(IllegalArgumentException.class, () -> soundTrack.bindAsset(fileBinding));
+        } finally {
+            scope.close();
+        }
+    }
+
     private static AnimationAttribute scene1Parameter(final dev.turboism.sdk.cubism.model.CubismModel model) {
         // FLOAT attribute "Angle X" on Scene 1's model track.
         return model.animationDocuments()
@@ -1679,6 +1791,41 @@ class EditorDocumentReadAccessTest {
                 "L" + internal(CurveType.class) + ";",
                 StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
         values.add(method(
+                "cubism.editor-model.track-model.form-animation-set",
+                ModelTrack.class,
+                "formAnimationSet",
+                "()L" + internal(FormAnimationSet.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.form-map",
+                FormAnimationSet.class,
+                "formMap",
+                "(Z)Ljava/util/Map;"));
+        values.add(method(
+                "cubism.editor-model.form-key-forms.guid",
+                FormKeyForms.class,
+                "guid",
+                "()L" + internal(Id.class) + ";"));
+        values.add(
+                method("cubism.editor-model.form-key-forms.name", FormKeyForms.class, "name", "()Ljava/lang/String;"));
+        values.add(method(
+                "cubism.editor-model.form-key-forms.keyframes", FormKeyForms.class, "keyframes", "()Ljava/util/List;"));
+        values.add(method("cubism.editor-model.form-frame.pos", FormFrame.class, "pos", "()I"));
+        values.add(method(
+                "cubism.editor-model.form-frame.target-form",
+                FormFrame.class,
+                "targetForm",
+                "()L" + internal(FormObject.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.form.all-point-ref", FormObject.class, "allPointRef", "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.point-ref.pos", PointRef.class, "pos", "()L" + internal(GVector2.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-text.text-layer",
+                TextTrack.class,
+                "textLayer",
+                "()L" + internal(TextLayer.class) + ";"));
+        values.add(method("cubism.editor-model.text-layer.text", TextLayer.class, "text", "()Ljava/lang/String;"));
+        values.add(method(
                 "cubism.editor-model.animation-file-content.scene-docs",
                 AnimationFileContent.class,
                 "sceneDocs",
@@ -1940,6 +2087,112 @@ class EditorDocumentReadAccessTest {
                 GroupTrack.class,
                 "removeChild",
                 "(L" + internal(TrackSource.class) + ";Z)Z"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.create-keyframe",
+                FormAnimationSet.class,
+                "createKeyFrame",
+                "(L" + internal(ParamControllableGuid.class) + ";IZZZZ)L" + internal(FormObject.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.remove-keyframe",
+                FormAnimationSet.class,
+                "removeKeyFrame",
+                "(L" + internal(ParamControllableGuid.class) + ";IZ)V"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.update-track-instance",
+                FormAnimationSet.class,
+                "updateTrackInstance",
+                "(IZ)V"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.prepare-undo",
+                FormAnimationSet.class,
+                "prepareUndo",
+                "()L" + internal(Undo.class) + ";"));
+        values.add(method("cubism.editor-model.form.set-updated", FormObject.class, "setUpdated", "()V"));
+        values.add(method(
+                "cubism.editor-model.point-ref.move-to-local",
+                PointRef.class,
+                "moveToLocal",
+                "(L" + internal(GVector2.class) + ";F)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.vector2.create", internal(GVector2.class), "(FF)V", StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.param-controllable-guid.create",
+                internal(ParamControllableGuid.class),
+                "(Ljava/util/UUID;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.resource-linked-sound.create",
+                internal(ResourceLinkedSound.class),
+                "(Ljava/io/File;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-sound.replace-resource",
+                SoundTrack.class,
+                "replaceResource",
+                "(L" + internal(ResourceLinkedSound.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.resource-linked-image.create",
+                internal(ResourceLinkedImage.class),
+                "(Ljava/io/File;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-image.replace-resource",
+                ImageTrack.class,
+                "replaceResource",
+                "(L" + internal(ResourceLinkedImage.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.resource-linked-guide-images.create",
+                internal(ResourceLinkedGuideImages.class),
+                "(Ljava/io/File;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-guide-image.replace-resource",
+                GuideImageTrack.class,
+                "replaceResource",
+                "(L" + internal(ResourceLinkedGuideImages.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.resource-linked-model.create",
+                internal(ResourceLinkedModel.class),
+                "(Ljava/io/File;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-model.set-model",
+                ModelTrack.class,
+                "setModel",
+                "(L" + internal(ResourceLinkedModel.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.resource-linked-moc3.create",
+                internal(ResourceLinkedMoc3.class),
+                "(Ljava/io/File;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-moc3.set-moc3",
+                Moc3Track.class,
+                "setMoc3",
+                "(L" + internal(ResourceLinkedMoc3.class) + ";)V"));
+        values.add(StaticSelector.staticMethod(
+                "cubism.editor-model.text-layer.create-sample",
+                internal(TextLayer.class),
+                "createSample",
+                "(Ljava/lang/String;)L" + internal(TextLayer.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(
+                method("cubism.editor-model.text-layer.set-text", TextLayer.class, "setText", "(Ljava/lang/String;)V"));
+        values.add(method(
+                "cubism.editor-model.track-text.set-text-layer",
+                TextTrack.class,
+                "setTextLayer",
+                "(L" + internal(TextLayer.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.scene-guid.from-string",
+                internal(Id.class),
+                "(Ljava/lang/String;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-scene.replace-scene",
+                SceneTrack.class,
+                "replaceScene",
+                "(L" + internal(Id.class) + ";Z)V"));
         values.add(method(
                 "cubism.editor-model.scene-source.set-tag", SceneSource.class, "setTag", "(Ljava/lang/String;)V"));
         values.add(method(

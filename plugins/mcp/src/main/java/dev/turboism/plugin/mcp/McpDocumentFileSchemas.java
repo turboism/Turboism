@@ -205,6 +205,58 @@ final class McpDocumentFileSchemas {
                 description =
                         "Invokes typed REPLACE_MODEL_RESOURCE on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT, no Undo. No raw paths/handles.";
             }
+            case McpDocumentFileDomain.EXPORT_SCENE_VIDEO -> {
+                input.put("grantId", text(128));
+                input.put("documentSnapshotId", text(128));
+                input.put("overwritePolicy", overwritePolicy());
+                input.put("width", nonNegativeInteger());
+                input.put("height", nonNegativeInteger());
+                input.put("fps", Map.of("type", "number", "minimum", 0));
+                input.put("startFrame", nonNegativeInteger());
+                input.put("endFrame", nonNegativeInteger());
+                input.put("transparentBackground", booleanSchema());
+                input.put("quality", integer(1, 100));
+                input.put("includeAudio", booleanSchema());
+                input.put("format", enumSchema(List.of("MP4", "MOV", "WEBM")));
+                required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
+                title = "Export active animation scene as video";
+                description =
+                        "Invokes typed EXPORT_VIDEO on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[mp4, mov, webm] and a current documents.read snapshot. Optional fields configure EditorVideoExportOptions. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+            }
+            case McpDocumentFileDomain.EXPORT_SCENE_GIF -> {
+                input.put("grantId", text(128));
+                input.put("documentSnapshotId", text(128));
+                input.put("overwritePolicy", overwritePolicy());
+                input.put("width", nonNegativeInteger());
+                input.put("height", nonNegativeInteger());
+                input.put("fps", Map.of("type", "number", "minimum", 0));
+                input.put("startFrame", nonNegativeInteger());
+                input.put("endFrame", nonNegativeInteger());
+                input.put("transparentBackground", booleanSchema());
+                input.put("loop", booleanSchema());
+                input.put("quality", integer(1, 100));
+                required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
+                title = "Export active animation scene as animated GIF";
+                description =
+                        "Invokes typed EXPORT_ANIMATED_GIF on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[gif] and a current documents.read snapshot. Optional fields configure EditorAnimatedGifExportOptions. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+            }
+            case McpDocumentFileDomain.EXPORT_SCENE_PNG_SEQUENCE -> {
+                input.put("grantId", text(128));
+                input.put("documentSnapshotId", text(128));
+                input.put("overwritePolicy", overwritePolicy());
+                input.put("width", nonNegativeInteger());
+                input.put("height", nonNegativeInteger());
+                input.put("fps", Map.of("type", "number", "minimum", 0));
+                input.put("startFrame", nonNegativeInteger());
+                input.put("endFrame", nonNegativeInteger());
+                input.put("transparentBackground", booleanSchema());
+                input.put("quality", integer(1, 100));
+                input.put("zeroPadDigits", integer(1, 8));
+                required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
+                title = "Export active animation scene as PNG image sequence";
+                description =
+                        "Invokes typed EXPORT_PNG_SEQUENCE on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[png] and a current documents.read snapshot. Optional fields configure EditorPngSequenceExportOptions. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+            }
             default -> {
                 title = "Read document file operation result";
                 description =

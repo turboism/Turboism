@@ -19,6 +19,7 @@ class EditorParameterizedCommandCatalogTest {
                 .anyMatch(command -> command.id().startsWith("CMD_")));
         assertFalse(EditorParameterizedCommand.FADE_SETTING.supports("5.2.03"));
         Set<EditorParameterizedCommand> verified = Set.of(
+                EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS,
                 EditorParameterizedCommand.EXTERNAL_APP_SETTING,
                 EditorParameterizedCommand.GRID_SETTING,
                 EditorParameterizedCommand.MODEL_SETTING,
