@@ -803,6 +803,7 @@ final class BackupPluginTest {
             applyConfig(context, plugin, autoConfig());
             assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
             plugin.scanOnce();
+            assertTrue(awaitHistorySize(plugin, 4), "all 4 artifacts must record an outcome");
 
             final var snapshot = plugin.syncHistory().snapshot();
             assertEquals(4, snapshot.size(), "all 4 artifacts must record an outcome");
@@ -1288,6 +1289,19 @@ final class BackupPluginTest {
             Thread.sleep(HISTORY_POLL_INTERVAL_MS);
         }
         return !ui.notifications.isEmpty();
+    }
+
+    // Wait for async batch uploads started by the auto-backup scanner to record all outcomes.
+    private static boolean awaitHistorySize(final BackupPlugin plugin, final int expectedSize)
+            throws InterruptedException {
+        final long deadline = System.nanoTime() + ASYNC_LOG_WAIT.toNanos();
+        while (System.nanoTime() < deadline) {
+            if (plugin.syncHistory().snapshot().size() >= expectedSize) {
+                return true;
+            }
+            Thread.sleep(HISTORY_POLL_INTERVAL_MS);
+        }
+        return plugin.syncHistory().snapshot().size() >= expectedSize;
     }
 
     /** UI host that accepts settings contributions and records runtime dialogs. */
