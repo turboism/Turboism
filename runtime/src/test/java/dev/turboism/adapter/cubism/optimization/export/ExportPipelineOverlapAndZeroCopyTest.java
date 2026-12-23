@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -14,6 +16,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,12 +29,16 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -60,9 +68,13 @@ final class ExportPipelineOverlapAndZeroCopyTest {
     private static final String FINISH_BYTES_METHOD = "finishPngByteArray";
     private static final String ENTER_METHOD = "enterAndPrepare";
     private static final String PRESTART_METHOD = "prestartFromSourceModel";
+    private static final String CANCEL_SPECULATIVE_METHOD = "cancelSpeculative";
     private static final String WRITE_PNG_METHOD = "writeImageAsPng";
     private static final String TO_BYTE_ARRAY_METHOD = "toByteArray";
     private static final String TO_MOC_SETTING_METHOD = "toMocSetting";
+    private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
+    private static final String PROGRESS_INTERNAL = "com/live2d/util/a/a";
+    private static final String MOC_SETTING_INTERNAL = "com/live2d/cubism/doc/model/exporter/CMocExportSetting";
     private static final String WRITABLE_IMAGE_INTERNAL = "com/live2d/graphics/CWritableImage";
     private static final String BYTE_ARRAY_STREAM_INTERNAL = "java/io/ByteArrayOutputStream";
     private static final String CHILD_VERIFIER_CLASS =
@@ -122,6 +134,18 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             final ModelEntryCalls calls = scanModelExporter(patched);
             assertEquals(1, calls.prestartCalls, version + " unexpected prestart count: " + calls);
             assertTrue(calls.prestartBeforeMoc, version + " prestart runs after the MOC3 build started: " + calls);
+            assertTrue(calls.returnCount > 0, version + " missing ARETURN in exporter/b: " + calls);
+            assertEquals(
+                    calls.returnCount,
+                    calls.cancelBeforeReturn,
+                    version + " cancelSpeculative must run before every ARETURN: " + calls);
+            assertEquals(1, calls.cancelBeforeThrow, version + " cancelSpeculative must run before ATHROW: " + calls);
+            assertEquals(
+                    calls.returnCount + 1,
+                    calls.cancelCalls,
+                    version + " unexpected cancelSpeculative call count: " + calls);
+            assertTrue(
+                    calls.catchAllHandlers > 0, version + " missing catch-all cleanup handler in exporter/b: " + calls);
 
             writePatchedClass(tempDir, version, MODEL_EXPORTER_CLASS, patched);
             manifestLines.add(manifestLine(version, release.getValue(), tempDir, MODEL_EXPORTER_CLASS));
@@ -193,6 +217,250 @@ final class ExportPipelineOverlapAndZeroCopyTest {
         assertDoesNotThrow(() -> FastPngExporter.enterAndPrepare(null, 2, true));
         assertDoesNotThrow(FastPngExporter::exit);
         assertFalse(FastPngExporter.isCurrentPagePrepared());
+    }
+
+    @Test
+    void patchedModelExporterCancelsSpeculativeBatchOnEarlyReturn() throws Exception {
+        final SyntheticModelExporter exporter = loadPatchedSyntheticModelExporter();
+        final CompletableFuture<byte[]> pendingPage = new CompletableFuture<>();
+        try {
+            final Object result = exporter.invoke(() -> {
+                installSpeculativeBatch(pendingPage);
+                return null;
+            });
+            assertNull(result);
+            assertNull(speculativeBatch().get(), "early return must clear SPECULATIVE_BATCH");
+            assertTrue(pendingPage.isCancelled(), "early return must cancel pending speculative futures");
+        } finally {
+            FastPngExporter.exit();
+        }
+    }
+
+    @Test
+    void patchedModelExporterCancelsSpeculativeBatchOnThrownException() throws Exception {
+        final SyntheticModelExporter exporter = loadPatchedSyntheticModelExporter();
+        final CompletableFuture<byte[]> pendingPage = new CompletableFuture<>();
+        final IllegalStateException failure = new IllegalStateException("moc3 build failed");
+        try {
+            final IllegalStateException thrown = assertThrows(
+                    IllegalStateException.class,
+                    () -> exporter.invoke(() -> {
+                        installSpeculativeBatch(pendingPage);
+                        throw failure;
+                    }));
+            assertSame(failure, thrown);
+            assertNull(speculativeBatch().get(), "exception path must clear SPECULATIVE_BATCH");
+            assertTrue(pendingPage.isCancelled(), "exception path must cancel pending speculative futures");
+        } finally {
+            FastPngExporter.exit();
+        }
+    }
+
+    @Test
+    void patchedModelExporterPreservesNormalSpeculativeHandoff() throws Exception {
+        final SyntheticModelExporter exporter = loadPatchedSyntheticModelExporter();
+        final byte[] encoded = pageBytes("speculative-handoff");
+        final CompletableFuture<byte[]> completedPage = CompletableFuture.completedFuture(encoded);
+        try {
+            final Object result = exporter.invoke(() -> {
+                installSpeculativeBatch(completedPage);
+                final FastPngExporter.SpeculativeBatch batch =
+                        speculativeBatch().get();
+                speculativeBatch().remove();
+                return batch == null ? null : batch.tryJoin();
+            });
+            final byte[][] joined = (byte[][]) result;
+            assertNotNull(joined);
+            assertArrayEquals(encoded, joined[0]);
+            assertFalse(completedPage.isCancelled(), "consumed speculative future must not be cancelled");
+            assertNull(speculativeBatch().get());
+        } finally {
+            FastPngExporter.exit();
+        }
+    }
+
+    @Test
+    void patchedModelExporterCleanupPreservesOuterActiveBatch() throws Exception {
+        final SyntheticModelExporter exporter = loadPatchedSyntheticModelExporter();
+        final byte[] outerPage = pageBytes("outer-active-page");
+        installPreparedPages(outerPage);
+        final FastPngExporter.PreparedBatch outerBatch = activeBatch().get();
+        try {
+            final CompletableFuture<byte[]> earlyReturnPage = new CompletableFuture<>();
+            assertNull(exporter.invoke(() -> {
+                installSpeculativeBatch(earlyReturnPage);
+                return null;
+            }));
+            assertNull(speculativeBatch().get());
+            assertTrue(earlyReturnPage.isCancelled());
+            assertSame(outerBatch, activeBatch().get(), "early return must not clear outer ACTIVE_BATCH");
+            assertTrue(FastPngExporter.isCurrentPagePrepared());
+
+            final CompletableFuture<byte[]> thrownPage = new CompletableFuture<>();
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> exporter.invoke(() -> {
+                        installSpeculativeBatch(thrownPage);
+                        throw new IllegalStateException("nested export failed");
+                    }));
+            assertNull(speculativeBatch().get());
+            assertTrue(thrownPage.isCancelled());
+            assertSame(outerBatch, activeBatch().get(), "exception cleanup must not clear outer ACTIVE_BATCH");
+            assertTrue(FastPngExporter.isCurrentPagePrepared());
+        } finally {
+            FastPngExporter.exit();
+        }
+        assertNull(activeBatch().get());
+    }
+
+    private static void installSpeculativeBatch(final Future<byte[]> future) {
+        speculativeBatch()
+                .set(new FastPngExporter.SpeculativeBatch(
+                        new BufferedImage[] {solidPage(OPAQUE_WHITE)}, 1, false, List.of(future)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ThreadLocal<FastPngExporter.SpeculativeBatch> speculativeBatch() {
+        try {
+            final Field field = FastPngExporter.class.getDeclaredField("SPECULATIVE_BATCH");
+            field.setAccessible(true);
+            return (ThreadLocal<FastPngExporter.SpeculativeBatch>) field.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Failed to access SPECULATIVE_BATCH", e);
+        }
+    }
+
+    private static SyntheticModelExporter loadPatchedSyntheticModelExporter() throws Exception {
+        final byte[] raw = generateSyntheticModelExporterBytes();
+        final byte[] patched = PngExportPatcher.patchModelExporter(raw);
+        assertNotNull(patched, "synthetic exporter/b should be patched");
+        assertNull(PngExportPatcher.patchModelExporter(patched), "synthetic exporter/b patch must be idempotent");
+
+        final Map<String, byte[]> classes = new LinkedHashMap<>();
+        classes.put(MODEL_SOURCE_INTERNAL.replace('/', '.'), generateEmptyPublicClassBytes(MODEL_SOURCE_INTERNAL));
+        classes.put(PROGRESS_INTERNAL.replace('/', '.'), generateEmptyPublicClassBytes(PROGRESS_INTERNAL));
+        classes.put(MOC_SETTING_INTERNAL.replace('/', '.'), generateEmptyPublicClassBytes(MOC_SETTING_INTERNAL));
+        classes.put(MODEL_EXPORTER_CLASS.replace('/', '.'), patched);
+
+        final ClassLoader loader = new ClassLoader(ExportPipelineOverlapAndZeroCopyTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                final byte[] bytes = classes.get(name);
+                if (bytes != null) {
+                    return defineClass(name, bytes, 0, bytes.length);
+                }
+                return super.findClass(name);
+            }
+        };
+
+        final Class<?> modelSourceClass = Class.forName(MODEL_SOURCE_INTERNAL.replace('/', '.'), true, loader);
+        final Class<?> progressClass = Class.forName(PROGRESS_INTERNAL.replace('/', '.'), true, loader);
+        final Class<?> exporterClass = Class.forName(MODEL_EXPORTER_CLASS.replace('/', '.'), true, loader);
+        final Object instance = exporterClass.getDeclaredConstructor().newInstance();
+        final Field actionField = exporterClass.getDeclaredField("action");
+        final Method exportMethod = exporterClass.getDeclaredMethod("a", modelSourceClass, progressClass);
+        return new SyntheticModelExporter(instance, actionField, exportMethod);
+    }
+
+    private static byte[] generateEmptyPublicClassBytes(final String internalName) {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] generateSyntheticModelExporterBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                MODEL_EXPORTER_CLASS,
+                null,
+                "java/lang/Object",
+                null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "action", "Ljava/util/function/Supplier;", null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor toMocSetting = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, TO_MOC_SETTING_METHOD, "()L" + MOC_SETTING_INTERNAL + ";", null, null);
+        toMocSetting.visitCode();
+        toMocSetting.visitInsn(Opcodes.ACONST_NULL);
+        toMocSetting.visitInsn(Opcodes.ARETURN);
+        toMocSetting.visitMaxs(0, 0);
+        toMocSetting.visitEnd();
+
+        final String exportDesc = "(L" + MODEL_SOURCE_INTERNAL + ";L" + PROGRESS_INTERNAL + ";)Ljava/lang/Object;";
+        final MethodVisitor export = cw.visitMethod(Opcodes.ACC_PUBLIC, "a", exportDesc, null, null);
+        export.visitCode();
+        export.visitVarInsn(Opcodes.ALOAD, 0);
+        export.visitFieldInsn(Opcodes.GETFIELD, MODEL_EXPORTER_CLASS, "action", "Ljava/util/function/Supplier;");
+        export.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE, "java/util/function/Supplier", "get", "()Ljava/lang/Object;", true);
+        export.visitVarInsn(Opcodes.ASTORE, 3);
+        export.visitVarInsn(Opcodes.ALOAD, 3);
+        final Label normalReturn = new Label();
+        export.visitJumpInsn(Opcodes.IFNONNULL, normalReturn);
+        export.visitInsn(Opcodes.ACONST_NULL);
+        export.visitInsn(Opcodes.ARETURN);
+        export.visitLabel(normalReturn);
+        export.visitVarInsn(Opcodes.ALOAD, 0);
+        export.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                MODEL_EXPORTER_CLASS,
+                TO_MOC_SETTING_METHOD,
+                "()L" + MOC_SETTING_INTERNAL + ";",
+                false);
+        export.visitInsn(Opcodes.POP);
+        export.visitVarInsn(Opcodes.ALOAD, 3);
+        export.visitInsn(Opcodes.ARETURN);
+        export.visitMaxs(0, 0);
+        export.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static final class SyntheticModelExporter {
+        private final Object instance;
+        private final Field actionField;
+        private final Method exportMethod;
+
+        SyntheticModelExporter(final Object instance, final Field actionField, final Method exportMethod) {
+            this.instance = instance;
+            this.actionField = actionField;
+            this.exportMethod = exportMethod;
+        }
+
+        Object invoke(final Supplier<Object> action) throws Exception {
+            actionField.set(instance, action);
+            try {
+                return exportMethod.invoke(instance, null, null);
+            } catch (InvocationTargetException e) {
+                final Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                if (cause instanceof Error error) {
+                    throw error;
+                }
+                throw e;
+            }
+        }
     }
 
     private static void installPreparedPages(final byte[]... pages) throws Exception {
@@ -300,6 +568,18 @@ final class ExportPipelineOverlapAndZeroCopyTest {
                                 }
                                 return new MethodVisitor(Opcodes.ASM9) {
                                     private int index;
+                                    private boolean prevWasCancel;
+
+                                    @Override
+                                    public void visitTryCatchBlock(
+                                            final Label start,
+                                            final Label end,
+                                            final Label handler,
+                                            final String type) {
+                                        if (type == null) {
+                                            calls.catchAllHandlers++;
+                                        }
+                                    }
 
                                     @Override
                                     public void visitMethodInsn(
@@ -316,6 +596,90 @@ final class ExportPipelineOverlapAndZeroCopyTest {
                                         if (TO_MOC_SETTING_METHOD.equals(mName)) {
                                             calls.mocSettingIndex = index;
                                         }
+                                        if (HELPER_INTERNAL.equals(owner) && CANCEL_SPECULATIVE_METHOD.equals(mName)) {
+                                            calls.cancelCalls++;
+                                            prevWasCancel = true;
+                                            return;
+                                        }
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitInsn(final int opcode) {
+                                        if (opcode == Opcodes.ARETURN) {
+                                            calls.returnCount++;
+                                            if (prevWasCancel) {
+                                                calls.cancelBeforeReturn++;
+                                            }
+                                        } else if (opcode == Opcodes.ATHROW && prevWasCancel) {
+                                            calls.cancelBeforeThrow++;
+                                        }
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitIntInsn(final int opcode, final int operand) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitVarInsn(final int opcode, final int varIndex) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitTypeInsn(final int opcode, final String type) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitFieldInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String fName,
+                                            final String fDesc) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitInvokeDynamicInsn(
+                                            final String dName,
+                                            final String dDesc,
+                                            final Handle bsm,
+                                            final Object... bsmArgs) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitJumpInsn(final int opcode, final Label label) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitLdcInsn(final Object value) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitIincInsn(final int varIndex, final int increment) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitTableSwitchInsn(
+                                            final int min, final int max, final Label dflt, final Label... labels) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitLookupSwitchInsn(
+                                            final Label dflt, final int[] keys, final Label[] labels) {
+                                        prevWasCancel = false;
+                                    }
+
+                                    @Override
+                                    public void visitMultiANewArrayInsn(final String aDesc, final int numDimensions) {
+                                        prevWasCancel = false;
                                     }
                                 };
                             }
@@ -442,13 +806,23 @@ final class ExportPipelineOverlapAndZeroCopyTest {
         private int prestartIndex = -1;
         private int mocSettingIndex = -1;
         private boolean prestartBeforeMoc;
+        private int returnCount;
+        private int cancelCalls;
+        private int cancelBeforeReturn;
+        private int cancelBeforeThrow;
+        private int catchAllHandlers;
 
         @Override
         public String toString() {
             return "prestart=" + prestartCalls
                     + ", prestartIndex=" + prestartIndex
                     + ", mocSettingIndex=" + mocSettingIndex
-                    + ", prestartBeforeMoc=" + prestartBeforeMoc;
+                    + ", prestartBeforeMoc=" + prestartBeforeMoc
+                    + ", returns=" + returnCount
+                    + ", cancel=" + cancelCalls
+                    + ", cancelBeforeReturn=" + cancelBeforeReturn
+                    + ", cancelBeforeThrow=" + cancelBeforeThrow
+                    + ", catchAllHandlers=" + catchAllHandlers;
         }
     }
 }
