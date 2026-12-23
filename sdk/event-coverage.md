@@ -144,13 +144,35 @@ observer share **one source and one version domain**: whichever path reads a
 newer snapshot commits the baseline and publishes the transition, so a query
 and the observer never double-publish and a stale read can never regress a
 newer baseline. The observer runs on the shared bounded host-read lane — no
-per-subscription thread — and advances on a subscriber-driven schedule.
+per-subscription thread, no periodic timer, and zero idle EDT reads — and
+reacts exclusively to push invalidation signals when at least one subscriber
+has demand:
+
+- **Verified native selection hook (`CEUpdateManager`)**: fail-closed,
+  descriptor-verified bytecode instrumentation on `CEUpdateManager.setSelection`
+  and `CEUpdateManager.updateSelectionBySelectorSelected` notifies
+  `NativeSelectionChangeBridge` fail-open on normal return.
+- **Parameter-palette selection bridge**: `NativeParameterAppearanceBridge`
+  signals after recording a verified parameter-row selection change.
+- **Active-view / document-switch listener**: `NativeViewChangeSelectionBridge`
+  attaches to `CEAppCtrl.getCurrentViewContextChangedListeners`.
+- **Host & SDK lifecycle signals**: `ProjectFileLifecycleCoordinator`
+  completions, `NativeEditIngressSession` drains, `HostConnectionBinding`
+  commit/release transitions, `RuntimeEditorCommandService` executions, and
+  `EditSessionOps.writeSelection`.
+
+Signals arriving on the Swing EDT are deferred via `SwingUtilities.invokeLater`
+so Cubism completes its outer update envelope before the host-read lane reads
+the settled state, and rapid signal bursts coalesce through an `AtomicBoolean`
+pending flag so at most one physical host read is ever in flight.
 
 The production `KernelPluginServicesFactory` wires the live session snapshot
-source into `SelectionObservationPublisher`, and `CorePluginContextComposition`
-exposes the same source to plugin queries. Modeling objects and
-parameter-palette rows therefore report real host selections through the shared
-commit path.
+source and invalidation listeners into `SelectionObservationPublisher`, and
+`CorePluginContextComposition` exposes the same source to plugin queries.
+Modeling objects and parameter-palette rows therefore report real host
+selections through the shared commit path, with per-model-source GUID lookup
+caching in `EditorSelectionReadAccess` to avoid repeated `O(N)` reflective
+scans on large models.
 
 Document and model identity transitions produce events through that same commit
 path, and an active-document identity change also publishes

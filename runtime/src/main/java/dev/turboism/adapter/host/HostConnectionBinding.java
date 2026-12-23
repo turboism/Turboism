@@ -100,6 +100,7 @@ final class HostConnectionBinding {
         coordinators.paletteAppearanceCoordinator().replaceHostGeneration(editorUiGeneration);
         bindTextureAtlasEditorSession(editorUiGeneration, candidate);
         bindNativeEditIngress(editorUiGeneration, candidate);
+        bindViewChangeSelectionBridge(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
         coordinators.dynamicEditorCommands().connect(candidate.editorCommands());
         coordinators
@@ -211,6 +212,7 @@ final class HostConnectionBinding {
         if (candidate.workspaceProvider() != null) {
             coordinators.workspaceCoordinator().connect(candidate.workspaceProvider());
         }
+        coordinators.notifySelectionInvalidation();
     }
 
     /**
@@ -298,6 +300,7 @@ final class HostConnectionBinding {
                 outcome = outcome.combine(HostSessionCoordinators.Outcome.failed(throwable));
             }
         }
+        coordinators.notifySelectionInvalidation();
         return outcome;
     }
 
@@ -491,6 +494,14 @@ final class HostConnectionBinding {
                     NATIVE_EDIT_INGRESS_UNBINDABLE
                             + unavailable.getClass().getName()
                             + (unavailable.getMessage() == null ? "" : FAILURE_SEPARATOR + unavailable.getMessage()));
+        }
+    }
+
+    private void bindViewChangeSelectionBridge(final long generation, final HostAdapterConnection connection) {
+        try {
+            coordinators.viewChangeSelectionBridge().connect(connection.editorModelResolver(), generation);
+        } catch (RuntimeException unavailable) {
+            coordinators.viewChangeSelectionBridge().disconnect();
         }
     }
 

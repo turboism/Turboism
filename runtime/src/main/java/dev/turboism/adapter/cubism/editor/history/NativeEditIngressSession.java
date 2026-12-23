@@ -61,6 +61,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final AtomicBoolean rebindScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final RetryPolicy retry;
+    private volatile Runnable onDrainListener = () -> {};
 
     private final Object bindLock = new Object();
     private volatile BindingRequest requested;
@@ -364,6 +365,15 @@ public final class NativeEditIngressSession implements AutoCloseable {
     }
 
     /**
+     * Registers a non-blocking listener notified after each completed native edit drain.
+     *
+     * @param listener callback invoked on the host event thread after drain; must not be {@code null}
+     */
+    public void setOnDrainListener(final Runnable listener) {
+        this.onDrainListener = Objects.requireNonNull(listener, "listener");
+    }
+
+    /**
      * Classifies and publishes everything observed since the previous drain.
      *
      * <p>Runs on the host event thread and never throws: a publication failure is counted by the
@@ -386,8 +396,17 @@ public final class NativeEditIngressSession implements AutoCloseable {
             synchronized (bindLock) {
                 drainCount++;
             }
+            notifyDrainListener();
         } catch (RuntimeException ignored) {
             // A drain failure must not escape onto the host event thread.
+        }
+    }
+
+    private void notifyDrainListener() {
+        try {
+            onDrainListener.run();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 

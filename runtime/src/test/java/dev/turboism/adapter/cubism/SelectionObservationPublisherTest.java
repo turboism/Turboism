@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,20 +40,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Bounded session-driven selection observation: subscriber demand starts a fixed-interval
- * poll whose host reads run on the shared host-read lane, never on the scheduler timer.
- *
- * <p>These tests drive the observer machinery over mutable fixtures; per the production
- * source review they prove plumbing only — {@link HostSessionSnapshotSource#selection()}
- * is currently a constant empty read, so live native object-selection ids are not covered
- * here (documented limitation). The real composition path is exercised through
- * {@link HostSessionSnapshotSource} over a mutable {@link ProjectWorkspaceAdapter} in
- * {@link #sessionSourceObservesDocumentCloseToEmpty()}.</p>
+ * Event-driven session selection observation: subscriber demand establishes one initial baseline
+ * and subsequent host reads are triggered exclusively by push invalidation signals on the shared
+ * host-read lane with zero periodic timers.
  */
 class SelectionObservationPublisherTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-08-23T00:00:00Z"), ZoneOffset.UTC);
-    private static final Duration FAST = Duration.ofMillis(10);
 
     private RuntimeScheduler scheduler;
     private SharedAsyncHostReadLane lane;
@@ -84,6 +78,7 @@ class SelectionObservationPublisherTest {
         // first observation may already see the new state and stay silent.
         awaitBaselineCommit();
         source.replaceSelection(List.of("mesh-face"));
+        publisher.requestObservation();
 
         assertTrue(delivered.await(5, TimeUnit.SECONDS));
         assertTrue(events.get(0).currentSelection().selectedModelObjectIds().contains(new ModelObjectId("mesh-face")));
@@ -101,6 +96,7 @@ class SelectionObservationPublisherTest {
 
         awaitBaselineCommit();
         source.replaceSelection(List.of("param-angle-x"));
+        publisher.requestObservation();
 
         assertTrue(delivered.await(5, TimeUnit.SECONDS));
         assertEquals(1, first.size());
@@ -112,6 +108,7 @@ class SelectionObservationPublisherTest {
     void noSubscriptionMeansNoHostReads() throws Exception {
         final MutableHostSource source = new MutableHostSource();
         harness(source);
+        publisher.requestObservation();
 
         // Intentionally assert nothing happens: idle observer must not read the host within 60ms.
         Thread.sleep(60);
@@ -222,6 +219,7 @@ class SelectionObservationPublisherTest {
         source.releaseReads.countDown();
         source.replaceSelection(List.of("mesh-face"));
         publisher.signalDemand();
+        publisher.requestObservation();
 
         // Intentionally assert nothing happens: a read fenced by close must not publish.
         Thread.sleep(60);
@@ -256,7 +254,12 @@ class SelectionObservationPublisherTest {
         harness(source);
         subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
 
-        Await.condition("demand must produce periodic reads", () -> source.reads.get() >= 2, Duration.ofSeconds(2));
+        awaitBaselineCommit();
+        for (int i = 0; i < 25; i++) {
+            source.replaceSelection(List.of("mesh-" + i));
+            publisher.requestObservation();
+        }
+        Await.condition("push signals must produce reads", () -> source.reads.get() >= 2, Duration.ofSeconds(2));
         assertEquals(1, source.maxConcurrentReads.get(), "reads must not overlap");
     }
 
@@ -276,6 +279,7 @@ class SelectionObservationPublisherTest {
         // Wait for the initial (silent) baseline commit before mutating.
         awaitBaselineCommit();
         workspace.closeDocument();
+        publisher.requestObservation();
 
         assertTrue(delivered.await(5, TimeUnit.SECONDS));
         final SelectionChangedEvent event = events.get(0);
@@ -320,6 +324,7 @@ class SelectionObservationPublisherTest {
 
         awaitBaselineCommit();
         source.replaceDocument("doc-2");
+        publisher.requestObservation();
 
         assertTrue(
                 switched.await(5, TimeUnit.SECONDS),
@@ -351,12 +356,15 @@ class SelectionObservationPublisherTest {
         assertTrue(observed.isEmpty(), "empty startup baseline must not emit a spurious switch");
 
         source.replaceDocument("doc-1");
+        publisher.requestObservation();
         assertTrue(firstOpen.await(5, TimeUnit.SECONDS), "opening first document after empty startup must publish");
         assertEquals(List.of(Optional.of("doc-1")), List.copyOf(observed));
 
         source.replaceDocument(null);
+        publisher.requestObservation();
         Await.condition("close transition not observed", () -> observed.size() == 2, Duration.ofSeconds(5));
         source.replaceDocument("doc-2");
+        publisher.requestObservation();
         assertTrue(
                 reopenAfterClose.await(5, TimeUnit.SECONDS),
                 "opening a document after closing the last document must publish");
@@ -387,6 +395,7 @@ class SelectionObservationPublisherTest {
 
         awaitBaselineCommit();
         source.replaceSelection(List.of("mesh-face"));
+        publisher.requestObservation();
 
         assertTrue(
                 delivered.await(5, TimeUnit.SECONDS),
@@ -420,6 +429,7 @@ class SelectionObservationPublisherTest {
 
         awaitBaselineCommit();
         source.replaceDocument("doc-1", "content-1", "model-2");
+        publisher.requestObservation();
 
         assertTrue(
                 delivered.await(5, TimeUnit.SECONDS),
@@ -457,10 +467,12 @@ class SelectionObservationPublisherTest {
         awaitBaselineCommit();
         // Same contentId with a new documentId represents a host-side reload.
         source.replaceDocument("doc-2", "content-1", "model-2");
+        publisher.requestObservation();
         assertTrue(firstReload.await(5, TimeUnit.SECONDS), "same-content document reload must emit RELOAD_DOCUMENT");
 
         // Same documentId returning after transient absence also represents a reload.
         source.replaceDocument(null);
+        publisher.requestObservation();
         Await.condition(
                 "transient detach not observed",
                 () -> broker.observationBaseline(SelectionObservation.class)
@@ -470,13 +482,14 @@ class SelectionObservationPublisherTest {
                         .isEmpty(),
                 Duration.ofSeconds(5));
         source.replaceDocument("doc-2", "content-1", "model-2");
+        publisher.requestObservation();
         assertTrue(
                 secondReload.await(5, TimeUnit.SECONDS), "same-document return after detach must emit RELOAD_DOCUMENT");
         assertEquals(List.of("ON:doc-2", "AFTER:true:doc-2", "ON:doc-2", "AFTER:true:doc-2"), phases);
     }
 
     @Test
-    void sessionSourcePollTicksInvokeActiveDocumentOnceAndNeverActiveProject() throws Exception {
+    void sessionSourceObservationReadsInvokeActiveDocumentOnceAndNeverActiveProject() throws Exception {
         final MutableProjectWorkspace workspace = new MutableProjectWorkspace();
         workspace.openDocument(modelDocument("doc-1", "model-1"));
         final AtomicInteger selectionCalls = new AtomicInteger();
@@ -487,21 +500,233 @@ class SelectionObservationPublisherTest {
         harness(source);
         subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
 
-        // Wait for several idle poll ticks to complete.
-        Await.condition("expected multiple document reads", () -> selectionCalls.get() >= 3, Duration.ofSeconds(5));
+        awaitBaselineCommit();
+        Await.condition("baseline read must complete", () -> selectionCalls.get() == 1, Duration.ofSeconds(2));
+        publisher.requestObservation();
+        Await.condition("second read must complete", () -> selectionCalls.get() == 2, Duration.ofSeconds(2));
+        publisher.requestObservation();
+        Await.condition("third read must complete", () -> selectionCalls.get() == 3, Duration.ofSeconds(2));
         publisher.close();
         lane.close();
 
-        assertTrue(selectionCalls.get() >= 3);
+        assertEquals(3, selectionCalls.get());
         assertEquals(
                 selectionCalls.get(),
                 workspace.activeDocumentCalls.get(),
-                "each poll tick must invoke activeDocument() exactly once");
-        assertEquals(0, workspace.activeProjectCalls.get(), "poll ticks must not call activeProject()");
+                "each observation read must invoke activeDocument() exactly once");
+        assertEquals(0, workspace.activeProjectCalls.get(), "observation reads must not call activeProject()");
         assertEquals(
                 0,
                 workspace.activeProjectAndDocumentCalls.get(),
-                "poll ticks must not call activeProjectAndDocument()");
+                "observation reads must not call activeProjectAndDocument()");
+    }
+
+    @Test
+    void publisherDeclaresZeroTimersOrPollingFields() {
+        for (final java.lang.reflect.Field field : SelectionObservationPublisher.class.getDeclaredFields()) {
+            final Class<?> type = field.getType();
+            assertFalse(
+                    RuntimeScheduler.class.isAssignableFrom(type)
+                            || dev.turboism.core.runtime.RuntimeTimerHandle.class.isAssignableFrom(type)
+                            || Duration.class.isAssignableFrom(type)
+                            || javax.swing.Timer.class.isAssignableFrom(type)
+                            || java.util.Timer.class.isAssignableFrom(type)
+                            || java.util.concurrent.ScheduledExecutorService.class.isAssignableFrom(type),
+                    "SelectionObservationPublisher must not retain timer or polling field: " + field.getName());
+        }
+        for (final java.lang.reflect.Constructor<?> ctor :
+                SelectionObservationPublisher.class.getDeclaredConstructors()) {
+            for (final Class<?> param : ctor.getParameterTypes()) {
+                assertFalse(
+                        RuntimeScheduler.class.isAssignableFrom(param) || Duration.class.isAssignableFrom(param),
+                        "SelectionObservationPublisher constructor must not accept timer/interval parameters");
+            }
+        }
+    }
+
+    @Test
+    void idleObserverPerformsZeroEdtReadsOverTwoSecondsOnLargeFixture() throws Exception {
+        final List<HostSnapshotSource.HostArtMesh> meshes = new ArrayList<>(2_000);
+        for (int i = 0; i < 2_000; i++) {
+            meshes.add(new HostSnapshotSource.HostArtMesh("mesh-" + i, "Mesh " + i, Optional.empty(), true, true));
+        }
+        final HostSnapshotSource.HostModel largeModel =
+                new HostSnapshotSource.HostModel("large-model", "Large Model", List.of(), meshes, List.of());
+        final AtomicInteger edtReads = new AtomicInteger();
+        final AtomicLong token = new AtomicLong(1);
+        final AtomicReference<List<String>> selected = new AtomicReference<>(List.of());
+        final HostSnapshotSource edtLargeSource = new HostSnapshotSource() {
+            @Override
+            public Optional<HostProject> activeProject() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<HostDocument> activeDocument() {
+                return Optional.of(new HostDocument(
+                        "doc-large",
+                        "doc-large",
+                        DocumentKind.MODEL,
+                        "large.cmo3",
+                        Optional.empty(),
+                        Optional.of("content-large"),
+                        Optional.of(largeModel),
+                        Optional.empty()));
+            }
+
+            @Override
+            public Optional<HostModel> activeModel() {
+                return Optional.of(largeModel);
+            }
+
+            @Override
+            public HostSelection selection() {
+                try {
+                    javax.swing.SwingUtilities.invokeAndWait(edtReads::incrementAndGet);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return new HostSelection(selected.get(), Optional.empty(), Optional.empty(), Optional.empty());
+            }
+
+            @Override
+            public boolean isHostPresent() {
+                return true;
+            }
+
+            @Override
+            public long invalidationToken() {
+                return token.get();
+            }
+        };
+        harness(edtLargeSource);
+        final List<SelectionChangedEvent> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch delivered = new CountDownLatch(1);
+        subscribe("plugin.idle-bench", events, delivered);
+
+        awaitBaselineCommit();
+        assertEquals(1, edtReads.get(), "initial subscription demand must perform exactly one baseline EDT read");
+
+        // Remain completely idle for 2 seconds with an active subscriber: zero EDT reads must occur.
+        Thread.sleep(2_000);
+        assertEquals(1, edtReads.get(), "2-second idle window must perform zero additional EDT reads");
+        assertTrue(events.isEmpty(), "idle window must not publish spurious events");
+
+        // Trigger one push invalidation and verify it still observes immediately.
+        selected.set(List.of("mesh-1999"));
+        token.incrementAndGet();
+        publisher.requestObservation();
+        assertTrue(delivered.await(5, TimeUnit.SECONDS), "push signal after idle must publish promptly");
+        assertEquals(2, edtReads.get());
+        assertEquals(
+                List.of(new ModelObjectId("mesh-1999")),
+                events.get(0).currentSelection().selectedModelObjectIds());
+    }
+
+    @Test
+    void burstRequestsCoalesceIntoBoundedReadsAndObserveFinalState() throws Exception {
+        final AtomicInteger selectionReads = new AtomicInteger();
+        final CountDownLatch postBaselineReadEntered = new CountDownLatch(1);
+        final CountDownLatch releasePostBaselineRead = new CountDownLatch(1);
+        final AtomicReference<List<String>> selected = new AtomicReference<>(List.of());
+        final AtomicLong token = new AtomicLong(1);
+        final AtomicBoolean blockReads = new AtomicBoolean(false);
+        final HostSnapshotSource source = new HostSnapshotSource() {
+            @Override
+            public Optional<HostProject> activeProject() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<HostDocument> activeDocument() {
+                if (blockReads.get()) {
+                    postBaselineReadEntered.countDown();
+                    awaitQuietly(releasePostBaselineRead);
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<HostModel> activeModel() {
+                return Optional.empty();
+            }
+
+            @Override
+            public HostSelection selection() {
+                selectionReads.incrementAndGet();
+                return new HostSelection(selected.get(), Optional.empty(), Optional.empty(), Optional.empty());
+            }
+
+            @Override
+            public boolean isHostPresent() {
+                return true;
+            }
+
+            @Override
+            public long invalidationToken() {
+                return token.get();
+            }
+        };
+        harness(source);
+        final List<SelectionChangedEvent> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch delivered = new CountDownLatch(1);
+        subscribe("plugin.burst", events, delivered);
+        awaitBaselineCommit();
+        final int baselineReads = selectionReads.get();
+
+        // Arm blocking on the first post-baseline read, trigger it, then burst 50 signals while it is in-flight.
+        blockReads.set(true);
+        selected.set(List.of("mesh-0"));
+        token.incrementAndGet();
+        publisher.requestObservation();
+        assertTrue(postBaselineReadEntered.await(5, TimeUnit.SECONDS));
+
+        for (int i = 1; i < 50; i++) {
+            selected.set(List.of("mesh-" + i));
+            token.incrementAndGet();
+            publisher.requestObservation();
+        }
+        blockReads.set(false);
+        releasePostBaselineRead.countDown();
+
+        assertTrue(delivered.await(5, TimeUnit.SECONDS), "coalesced burst must observe the final selection");
+        // Wait briefly for any single coalesced trailing read to settle.
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!List.of(new ModelObjectId("mesh-49"))
+                .equals(events.get(events.size() - 1).currentSelection().selectedModelObjectIds())) {
+            if (System.nanoTime() > deadline) {
+                break;
+            }
+            Thread.sleep(10);
+        }
+        assertEquals(
+                List.of(new ModelObjectId("mesh-49")),
+                events.get(events.size() - 1).currentSelection().selectedModelObjectIds());
+        final int postBaselineReads = selectionReads.get() - baselineReads;
+        assertTrue(
+                postBaselineReads <= 2, "50 burst signals must coalesce to at most 2 reads, got " + postBaselineReads);
+    }
+
+    @Test
+    void edtRequestDefersUntilCurrentEventCompletes() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        harness(source);
+        final List<SelectionChangedEvent> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch delivered = new CountDownLatch(1);
+        subscribe("plugin.edt-defer", events, delivered);
+        awaitBaselineCommit();
+
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            // Signal before mutating inside the same EDT event: deferral via invokeLater ensures
+            // the read observes the state after the outer EDT envelope finishes.
+            publisher.requestObservation();
+            source.replaceSelection(List.of("mesh-face"));
+        });
+
+        assertTrue(delivered.await(5, TimeUnit.SECONDS), "EDT-deferred request must observe settled state");
+        assertEquals(
+                List.of(new ModelObjectId("mesh-face")),
+                events.get(0).currentSelection().selectedModelObjectIds());
     }
 
     // -- harness ------------------------------------------------------------
@@ -511,7 +736,7 @@ class SelectionObservationPublisherTest {
         lane = new SharedAsyncHostReadLane(16);
         broker = new RuntimeEventBroker(scheduler);
         publisher = new SelectionObservationPublisher(
-                source, lane, scheduler, broker, broker.observationBaseline(SelectionObservation.class), FAST);
+                source, lane, broker, broker.observationBaseline(SelectionObservation.class));
         publisher.signalDemand();
     }
 
@@ -669,10 +894,13 @@ class SelectionObservationPublisherTest {
 
         final CountDownLatch readEntered = new CountDownLatch(1);
         final CountDownLatch releaseReads = new CountDownLatch(1);
+        final AtomicInteger selectionCalls = new AtomicInteger();
+        private final AtomicLong token = new AtomicLong(1);
         private volatile List<String> selectedObjectIds = List.of();
 
         void replaceSelection(final List<String> next) {
             selectedObjectIds = List.copyOf(next);
+            token.incrementAndGet();
         }
 
         private <T> T block(final T value) {
@@ -698,6 +926,7 @@ class SelectionObservationPublisherTest {
 
         @Override
         public HostSelection selection() {
+            selectionCalls.incrementAndGet();
             return block(new HostSelection(selectedObjectIds, Optional.empty(), Optional.empty(), Optional.empty()));
         }
 
@@ -710,7 +939,7 @@ class SelectionObservationPublisherTest {
         public long invalidationToken() {
             readEntered.countDown();
             awaitQuietly(releaseReads);
-            return 0L;
+            return token.get();
         }
     }
 

@@ -9,8 +9,23 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Fail-closed ingress from exact parameter-row constructor and selection hooks. */
 public final class NativeParameterAppearanceBridge {
     private static final AtomicReference<Installed> INSTALLED = new AtomicReference<>();
+    private static final java.util.concurrent.CopyOnWriteArrayList<Runnable> SELECTION_LISTENERS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private NativeParameterAppearanceBridge() {}
+
+    /**
+     * Registers a non-blocking listener notified after a verified parameter-palette row selection
+     * change is recorded on the Swing EDT.
+     *
+     * @param listener non-blocking invalidation callback; must not be {@code null}
+     * @return closeable handle that removes the listener
+     */
+    public static AutoCloseable addSelectionListener(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        SELECTION_LISTENERS.add(listener);
+        return () -> SELECTION_LISTENERS.remove(listener);
+    }
 
     /**
      * Entry point the instrumented host parameter-row constructor calls once the row is built, binding
@@ -41,6 +56,17 @@ public final class NativeParameterAppearanceBridge {
         if (!installed.selectors().parameterRow(row)) return;
         if (selected) installed.selectedRows().put(row, Boolean.TRUE);
         else installed.selectedRows().remove(row);
+        notifySelectionListeners();
+    }
+
+    private static void notifySelectionListeners() {
+        for (final Runnable listener : SELECTION_LISTENERS) {
+            try {
+                listener.run();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
     }
 
     /**

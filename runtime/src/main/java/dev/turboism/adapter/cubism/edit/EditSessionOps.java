@@ -666,6 +666,7 @@ final class EditSessionOps {
                 List.copyOf(guids),
                 Boolean.FALSE,
                 Boolean.TRUE);
+        dev.turboism.adapter.cubism.editor.NativeSelectionChangeBridge.notifySelectionChanged();
     }
 
     // ------------------------------------------------------------------

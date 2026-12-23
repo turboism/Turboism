@@ -32,6 +32,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     private final EditorFileCommandResolver fileResolver;
     private final BooleanSupplier active;
     private final SemanticOperationLifecycleCoordinator semanticLifecycle;
+    private final Runnable onCommandExecuted;
 
     public RuntimeEditorCommandService(final EditorCommandAdapter adapter, final CubismPermissionGate permissions) {
         this(adapter, permissions, EditorFileCommandResolver.unavailable());
@@ -49,7 +50,14 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final CubismPermissionGate permissions,
             final EditorFileCommandResolver fileResolver,
             final BooleanSupplier active) {
-        this(adapter, permissions, fileResolver, active, null, false);
+        this(
+                adapter,
+                permissions,
+                fileResolver,
+                active,
+                null,
+                dev.turboism.adapter.cubism.editor.NativeSelectionChangeBridge::notifySelectionChanged,
+                false);
     }
 
     /**
@@ -73,7 +81,35 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 permissions,
                 fileResolver,
                 active,
+                semanticLifecycle,
+                dev.turboism.adapter.cubism.editor.NativeSelectionChangeBridge::notifySelectionChanged);
+    }
+
+    /**
+     * Creates a command service wired to a semantic lifecycle coordinator and a post-execution
+     * invalidation listener.
+     *
+     * @param adapter host command adapter
+     * @param permissions plugin permission gate
+     * @param fileResolver resolver for file-command handles
+     * @param active supplier indicating whether the plugin scope is active
+     * @param semanticLifecycle coordinator publishing semantic operation lifecycle events
+     * @param onCommandExecuted non-blocking callback invoked when a command executes
+     */
+    public RuntimeEditorCommandService(
+            final EditorCommandAdapter adapter,
+            final CubismPermissionGate permissions,
+            final EditorFileCommandResolver fileResolver,
+            final BooleanSupplier active,
+            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final Runnable onCommandExecuted) {
+        this(
+                adapter,
+                permissions,
+                fileResolver,
+                active,
                 Objects.requireNonNull(semanticLifecycle, "semanticLifecycle"),
+                Objects.requireNonNull(onCommandExecuted, "onCommandExecuted"),
                 true);
     }
 
@@ -83,12 +119,14 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final EditorFileCommandResolver fileResolver,
             final BooleanSupplier active,
             final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final Runnable onCommandExecuted,
             final boolean ignored) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.fileResolver = Objects.requireNonNull(fileResolver, "fileResolver");
         this.active = Objects.requireNonNull(active, "active");
         this.semanticLifecycle = semanticLifecycle;
+        this.onCommandExecuted = Objects.requireNonNull(onCommandExecuted, "onCommandExecuted");
     }
 
     @Override
@@ -167,7 +205,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
 
     private EditorCommandResult executeCommand(final EditorCommand command) {
         try {
-            return adapter.execute(command);
+            return notifyIfExecuted(adapter.execute(command));
         } catch (RuntimeException exception) {
             return result(command, EditorCommandResult.Status.FAILED);
         }
@@ -176,10 +214,21 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     private EditorCommandResult executeResolvedFileCommand(
             final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
         try {
-            return adapter.execute(resolved);
+            return notifyIfExecuted(adapter.execute(resolved));
         } catch (RuntimeException exception) {
             return result(request.commandId(), EditorCommandResult.Status.FAILED);
         }
+    }
+
+    private EditorCommandResult notifyIfExecuted(final EditorCommandResult commandResult) {
+        if (commandResult != null && commandResult.executed()) {
+            try {
+                onCommandExecuted.run();
+            } catch (Throwable failure) {
+                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+        return commandResult;
     }
 
     private EditorCommandResult publishRejectedIfMapped(
@@ -241,7 +290,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             return result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED);
         }
         try {
-            return adapter.execute(request);
+            return notifyIfExecuted(adapter.execute(request));
         } catch (RuntimeException exception) {
             return result(request.commandId(), EditorCommandResult.Status.FAILED);
         }

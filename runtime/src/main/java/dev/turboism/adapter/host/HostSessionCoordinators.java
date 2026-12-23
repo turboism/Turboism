@@ -124,6 +124,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.service.log.CubismLogServiceHost();
     private final dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator =
             new dev.turboism.ui.workspace.WorkspaceCoordinator();
+    private final dev.turboism.adapter.cubism.editor.NativeViewChangeSelectionBridge viewChangeSelectionBridge =
+            new dev.turboism.adapter.cubism.editor.NativeViewChangeSelectionBridge(this::notifySelectionInvalidation);
 
     /**
      * @param textureAtlasSelectionPersistence persistent store for the runtime-owned texture-atlas
@@ -141,6 +143,7 @@ final class HostSessionCoordinators {
         this.textureAtlasAutoLayoutDispatch =
                 new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher(
                         textureAtlasAlgorithms, textureAtlasSelection, runtimeTextureAtlasLayouts());
+        this.nativeEditIngress.setOnDrainListener(this::notifySelectionInvalidation);
         registerProjectContentCleanup();
     }
 
@@ -324,6 +327,14 @@ final class HostSessionCoordinators {
         return workspaceCoordinator;
     }
 
+    dev.turboism.adapter.cubism.editor.NativeViewChangeSelectionBridge viewChangeSelectionBridge() {
+        return viewChangeSelectionBridge;
+    }
+
+    void notifySelectionInvalidation() {
+        dev.turboism.adapter.cubism.editor.NativeSelectionChangeBridge.notifySelectionChanged();
+    }
+
     /**
      * Drops every surface binding the previous connection installed while keeping the coordinators
      * alive. Each step is idempotent, so a teardown that failed midway can run again.
@@ -344,6 +355,8 @@ final class HostSessionCoordinators {
         recordDetachStep(timeline, mark, "textureAtlasUi");
         nativeEditIngress.deactivate();
         recordDetachStep(timeline, mark, "nativeEditIngress");
+        viewChangeSelectionBridge.disconnect();
+        recordDetachStep(timeline, mark, "viewChangeSelection");
         meshEditUiService.resetSession();
         recordDetachStep(timeline, mark, "meshEditUi");
         meshMirrorAxisService.resetSession();
@@ -431,6 +444,7 @@ final class HostSessionCoordinators {
         outcome = outcome.combine(Outcome.attempt(projectFileLifecycle::close));
         outcome = outcome.combine(Outcome.attempt(editorObjectLifecycle::close));
         outcome = outcome.combine(Outcome.attempt(nativeEditIngress::close));
+        outcome = outcome.combine(Outcome.attempt(viewChangeSelectionBridge::close));
         outcome = outcome.combine(Outcome.attempt(partLifecycle::close));
         outcome = outcome.combine(Outcome.attempt(textureAtlasLayouts::close));
         outcome = outcome.combine(Outcome.attempt(textureAtlasNativeInvocations::close));
@@ -506,6 +520,10 @@ final class HostSessionCoordinators {
                 // may now expose its native undo manager. The session posts and coalesces the
                 // actual resolver/ listener work so this synchronous host callback stays bounded.
                 nativeEditIngress.retryBinding();
+                viewChangeSelectionBridge.retryConnect();
+            }
+            if (result.succeeded()) {
+                notifySelectionInvalidation();
             }
             if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) return;
             result.content().ifPresent(content -> {

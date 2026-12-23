@@ -1,9 +1,6 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.RuntimeTimerHandle;
-import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
@@ -18,24 +15,24 @@ import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
-import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 
 /**
- * Session-owned, query-independent publisher of {@link SelectionChangedEvent}.
+ * Session-owned, query-independent, strictly event-driven publisher of {@link SelectionChangedEvent}.
  *
- * <p>The publisher schedules a fixed {@link #DEFAULT_INTERVAL interval} tick on the shared
- * {@link RuntimeScheduler} — no thread is created per subscription. A tick never touches the
- * host itself: it dispatches one observation onto the bounded serialized
- * {@link SharedAsyncHostReadLane} every plugin-scoped host read already uses, so a slow or
- * unresponsive host read cannot stall unrelated runtime timers or session close. At most one
- * physical observation is in flight at any time; a lane that is saturated or closed simply
- * skips the interval.</p>
+ * <p>The publisher owns zero timers and zero polling loops. Observations are triggered exclusively
+ * by push invalidation signals through {@link #requestObservation()} (plus one initial baseline
+ * observation when subscriber demand transitions from {@code false} to {@code true}). Signals
+ * arriving on the Swing EDT are coalesced and deferred via {@link SwingUtilities#invokeLater} so
+ * Cubism finishes its outer update envelope before the snapshot read runs on the bounded serialized
+ * {@link SharedAsyncHostReadLane}. Bursts arriving while a read is already in flight coalesce via
+ * an {@link AtomicBoolean} pending flag so at most one physical observation runs at a time.</p>
  *
  * <p>Each completed observation commits through the runtime-owned baseline
  * ({@link RuntimeEventBroker#observationBaseline}) shared with the query path, via
@@ -44,30 +41,25 @@ import java.util.concurrent.atomic.AtomicReference;
  * strictly older same-source revision cannot regress a newer committed baseline. The observed
  * identity excludes {@code activeProjectId} — see {@link SelectionSummaries#observedIdentity}.</p>
  *
- * <p>Demand gating: the poll chain runs only while the broker reports at least one active
- * subscription capable of receiving {@link SelectionChangedEvent}. When the last subscription
- * closes the chain parks itself; a later subscription re-activates it through
- * {@link #signalDemand()}, which the broker invokes from its subscription-demand hook.
- * {@link #close()} stops the loop for session teardown and fences any in-flight read from
- * committing or publishing afterwards.</p>
+ * <p>Demand gating: observations run only while the broker reports at least one active
+ * subscription capable of receiving selection, document-switch, or operation lifecycle events.
+ * {@link #close()} stops all future observations for session teardown and fences any in-flight
+ * read from committing or publishing afterwards.</p>
  */
 public final class SelectionObservationPublisher implements AutoCloseable {
-
-    /** Fixed interval between completed observations while demand exists. */
-    public static final Duration DEFAULT_INTERVAL = Duration.ofMillis(250);
 
     private static final SelectionSnapshot EMPTY_SELECTION =
             new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
     private final HostSnapshotSource source;
     private final SharedAsyncHostReadLane hostReads;
-    private final RuntimeScheduler scheduler;
     private final RuntimeEventBroker eventBroker;
     private final AtomicReference<SelectionObservation> observedSelection;
-    private final Duration interval;
     private final Object lifecycle = new Object();
     private final ImmutableSnapshotFactory snapshots = new ImmutableSnapshotFactory();
     private final AtomicBoolean readInFlight = new AtomicBoolean();
+    private final AtomicBoolean pending = new AtomicBoolean();
+    private final AtomicBoolean edtFlushScheduled = new AtomicBoolean();
     private final dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents documentEvents =
             new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
     private final AtomicLong operationSequence = new AtomicLong();
@@ -78,51 +70,79 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private String lastNonNullModelId;
     private boolean documentBaselineEstablished;
 
-    private RuntimeTimerHandle pendingTimer;
     private SelectionProbe lastProbe;
     private long lastProbeVersion = -1L;
+    private boolean demandActive;
     private boolean closed;
 
     public SelectionObservationPublisher(
             final HostSnapshotSource source,
             final SharedAsyncHostReadLane hostReads,
-            final RuntimeScheduler scheduler,
             final RuntimeEventBroker eventBroker,
             final AtomicReference<SelectionObservation> observedSelection) {
-        this(source, hostReads, scheduler, eventBroker, observedSelection, DEFAULT_INTERVAL);
-    }
-
-    SelectionObservationPublisher(
-            final HostSnapshotSource source,
-            final SharedAsyncHostReadLane hostReads,
-            final RuntimeScheduler scheduler,
-            final RuntimeEventBroker eventBroker,
-            final AtomicReference<SelectionObservation> observedSelection,
-            final Duration interval) {
         this.source = Objects.requireNonNull(source, "source");
         this.hostReads = Objects.requireNonNull(hostReads, "hostReads");
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
         this.observedSelection = Objects.requireNonNull(observedSelection, "observedSelection");
-        this.interval = Objects.requireNonNull(interval, "interval");
-        if (interval.isZero() || interval.isNegative()) {
-            throw new IllegalArgumentException("interval must be positive");
-        }
         this.eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
         this.documentEvents.attachEventBroker(this.eventBroker);
     }
 
     /**
-     * Re-evaluates demand and starts the poll chain when subscriptions exist. Idempotent;
-     * invoked when a relevant subscription is added and once at session wiring time.
+     * Re-evaluates demand and triggers one initial baseline observation when demand transitions
+     * from {@code false} to {@code true}. Idempotent; performs no further observations until a
+     * host invalidation signal arrives via {@link #requestObservation()}.
      */
     public void signalDemand() {
+        final boolean becameActive;
         synchronized (lifecycle) {
-            if (closed || pendingTimer != null || readInFlight.get() || !hasDemand()) {
+            if (closed) {
                 return;
             }
-            scheduleNext();
+            if (!hasDemand()) {
+                demandActive = false;
+                return;
+            }
+            if (demandActive) {
+                return;
+            }
+            demandActive = true;
+            becameActive = true;
         }
+        if (becameActive) {
+            requestObservation();
+        }
+    }
+
+    /**
+     * Requests one coalesced host observation on {@link SharedAsyncHostReadLane}.
+     *
+     * <p>When invoked on the Swing EDT (for example from a verified host hook or view listener),
+     * the handoff is coalesced and deferred via {@link SwingUtilities#invokeLater} so Cubism
+     * completes its outer update envelope before the snapshot read executes. Calls while no
+     * subscriber has demand or after {@link #close()} are cheap no-ops.</p>
+     */
+    public void requestObservation() {
+        synchronized (lifecycle) {
+            if (closed) {
+                return;
+            }
+            if (!hasDemand()) {
+                demandActive = false;
+                return;
+            }
+            demandActive = true;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            if (edtFlushScheduled.compareAndSet(false, true)) {
+                SwingUtilities.invokeLater(() -> {
+                    edtFlushScheduled.set(false);
+                    enqueueObservation();
+                });
+            }
+            return;
+        }
+        enqueueObservation();
     }
 
     private void onSubscriptionDemand(final Class<?> subscribedType) {
@@ -143,37 +163,47 @@ public final class SelectionObservationPublisher implements AutoCloseable {
                 || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.After.class);
     }
 
-    private void scheduleNext() {
-        final RuntimeTimerSubmission submission = scheduler.schedule(interval, this::tick);
-        if (submission.accepted()) {
-            pendingTimer = submission.handle();
-        }
-        // A rejected submission (closed scheduler / exhausted timer budget) leaves
-        // pendingTimer null: the loop stays parked until the next demand signal.
-    }
-
-    private void tick() {
+    private void enqueueObservation() {
         synchronized (lifecycle) {
-            pendingTimer = null;
-            if (closed || !hasDemand()) {
-                // Park: no active subscription can receive the event. The next
-                // relevant subscription re-arms the loop via signalDemand().
+            if (closed) {
+                return;
+            }
+            if (!hasDemand()) {
+                demandActive = false;
                 return;
             }
         }
-        dispatchObservation();
+        pending.set(true);
+        dispatchIfPending();
     }
 
-    private void dispatchObservation() {
-        if (!readInFlight.compareAndSet(false, true)) {
-            // The previous read has not finished; wait one interval rather than
-            // queueing host work — the lane serializes anyway.
-            armNext();
+    private void dispatchIfPending() {
+        while (true) {
+            synchronized (lifecycle) {
+                if (closed || !hasDemand()) {
+                    pending.set(false);
+                    if (!closed) {
+                        demandActive = false;
+                    }
+                    return;
+                }
+            }
+            if (!readInFlight.compareAndSet(false, true)) {
+                // Another physical read is running; it will re-check pending in its finally block.
+                return;
+            }
+            if (!pending.compareAndSet(true, false)) {
+                readInFlight.set(false);
+                if (pending.get()) {
+                    continue;
+                }
+                return;
+            }
+            if (!hostReads.offerSessionObservation(this::observeSafely)) {
+                readInFlight.set(false);
+                return;
+            }
             return;
-        }
-        if (!hostReads.offerSessionObservation(this::observeSafely)) {
-            readInFlight.set(false);
-            armNext();
         }
     }
 
@@ -183,19 +213,12 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // A detached or mid-transition host must not kill the observer;
-            // the probe retries on the next interval.
+            // the next host invalidation signal will observe the settled state.
         } finally {
             readInFlight.set(false);
-            armNext();
-        }
-    }
-
-    private void armNext() {
-        synchronized (lifecycle) {
-            if (closed || pendingTimer != null || !hasDemand()) {
-                return;
+            if (pending.get()) {
+                dispatchIfPending();
             }
-            scheduleNext();
         }
     }
 
@@ -381,18 +404,15 @@ public final class SelectionObservationPublisher implements AutoCloseable {
 
     @Override
     public void close() {
-        final RuntimeTimerHandle timer;
         synchronized (lifecycle) {
             if (closed) {
                 return;
             }
             closed = true;
-            timer = pendingTimer;
-            pendingTimer = null;
+            demandActive = false;
         }
-        if (timer != null) {
-            timer.cancel();
-        }
+        pending.set(false);
+        edtFlushScheduled.set(false);
     }
 
     /** Cheap raw host probe compared before any snapshot classification work runs. */

@@ -57,6 +57,8 @@ final class KernelPluginServicesFactory implements AutoCloseable {
     private final RuntimePerformanceEventPublisher performanceEvents;
     private final dev.turboism.adapter.cubism.HostSnapshotSource sessionSnapshotSource;
     private final dev.turboism.adapter.cubism.SelectionObservationPublisher selectionObserver;
+    private final AutoCloseable nativeSelectionBridgeHandle;
+    private final AutoCloseable parameterSelectionBridgeHandle;
     private final dev.turboism.worktime.RuntimeProjectWorkTimeService projectWorkTime;
     private dev.turboism.cleanup.RetryableCleanup cleanup;
     private final dev.turboism.mcp.McpConnectionRegistry mcpConnections = new dev.turboism.mcp.McpConnectionRegistry();
@@ -183,13 +185,18 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                 hostAccess.adapters().projectWorkspace(),
                 hostAccess::currentHostSelection,
                 dev.turboism.adapter.cubism.EditorForegroundState::isForeground);
-        // Session-scoped selection observation on the bounded host-read lane.
+        // Session-scoped event-driven selection observation on the bounded host-read lane (zero timers).
         this.selectionObserver = new dev.turboism.adapter.cubism.SelectionObservationPublisher(
                 sessionSnapshotSource,
                 hostReadLane,
-                scheduler,
                 eventBroker,
                 eventBroker.observationBaseline(dev.turboism.adapter.cubism.SelectionObservation.class));
+        this.nativeSelectionBridgeHandle =
+                dev.turboism.adapter.cubism.editor.NativeSelectionChangeBridge.registerListener(
+                        this.selectionObserver::requestObservation);
+        this.parameterSelectionBridgeHandle =
+                dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge.addSelectionListener(
+                        this.selectionObserver::requestObservation);
         this.selectionObserver.signalDemand();
         this.projectWorkTime = new dev.turboism.worktime.RuntimeProjectWorkTimeService(
                 sessionSnapshotSource,
@@ -230,6 +237,8 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         if (cleanup == null) {
             cleanup = new dev.turboism.cleanup.RetryableCleanup(
                     "Shared plugin service cleanup failed",
+                    nativeSelectionBridgeHandle::close,
+                    parameterSelectionBridgeHandle::close,
                     selectionObserver::close,
                     projectWorkTime::close,
                     performanceEvents::close,
