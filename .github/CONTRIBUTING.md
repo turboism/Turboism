@@ -70,7 +70,7 @@ git config core.hooksPath .githooks
 
 Do not add AI coding agent `Co-authored-by` trailers (such as Claude, Copilot, Codex, Cursor, Devin, DeepSeek, Gemini, Aider, GLM, OpenHands, or Sisyphus) to commit messages. Human `Co-authored-by` trailers and accepted workspace bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`) remain permitted.
 
-**Warning:** `core.hooksPath` overrides `.git/hooks/`, so any scripts placed only in `.git/hooks/` will not run while `core.hooksPath` is set. `.githooks/pre-commit` and `.githooks/pre-push` wrap `scripts/check_remote_hygiene.py --staged` and `--outgoing-stdin` directly so enabling `core.hooksPath` preserves all existing hygiene checks alongside `.githooks/commit-msg`. Avoid bypassing local hooks with `--no-verify` or unsetting `core.hooksPath` without keeping equivalent checks active. If you rely on custom hooks in `.git/hooks/`, you can still install the untracked local `pre-commit`, `commit-msg`, and `pre-push` hooks with:
+**Warning:** `core.hooksPath` overrides `.git/hooks/`, so any scripts placed only in `.git/hooks/` will not run while `core.hooksPath` is set. `.githooks/pre-commit`, `.githooks/commit-msg`, and `.githooks/pre-push` wrap `scripts/check_remote_hygiene.py --staged`, `--commit-msg`, and `--outgoing-stdin` directly so enabling `core.hooksPath` preserves all existing hygiene checks through a single checker. Avoid bypassing local hooks with `--no-verify` or unsetting `core.hooksPath` without keeping equivalent checks active. If you rely on custom hooks in `.git/hooks/`, you can still install the untracked local `pre-commit`, `commit-msg`, and `pre-push` hooks with:
 
 ```sh
 python3 scripts/check_remote_hygiene.py --install-hooks
@@ -84,9 +84,9 @@ python3 scripts/check_remote_hygiene.py --commit-msg .git/COMMIT_EDITMSG
 python3 scripts/check_remote_hygiene.py --commit-msg .git/COMMIT_EDITMSG --strip-coauthor
 ```
 
-Set `TURBOISM_STRIP_COAUTHOR=1` in your environment if you prefer the
-`--install-hooks` `commit-msg` hook to strip matching AI co-author trailers
-automatically instead of rejecting the commit.
+Set `TURBOISM_STRIP_COAUTHOR=1` in your environment if you prefer either
+`.githooks/commit-msg` or the `--install-hooks` `commit-msg` hook to strip
+matching AI co-author trailers automatically instead of rejecting the commit.
 
 The hooks fail closed: if the checker or `python3` is missing or errors, the
 commit or push is refused.
