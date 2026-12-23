@@ -19,7 +19,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -123,7 +122,7 @@ final class McpEvaluatedWarpDomain {
             final McpStoredAuthoringDomain.Context current = contextSupplier.get();
             if (!documentId.equals(current.binding().get("documentId"))
                     || !modelId.equals(current.binding().get("modelId"))) {
-                throw new Stale("Requested document/model is not active");
+                throw new McpDomainSupport.Stale("Requested document/model is not active");
             }
 
             final String sessionId = McpRequestRegistry.currentSessionId();
@@ -133,7 +132,7 @@ final class McpEvaluatedWarpDomain {
                 if (!entry.kind().equals(SNAPSHOT_KIND)
                         || !entry.objectId().equals(objectId)
                         || !entry.binding().equals(current.binding())) {
-                    throw new Stale("Snapshot target or history changed");
+                    throw new McpDomainSupport.Stale("Snapshot target or history changed");
                 }
             } else {
                 if (offset != 0) {
@@ -165,7 +164,7 @@ final class McpEvaluatedWarpDomain {
                     break;
                 }
                 if (end - offset <= 1) {
-                    throw new Budget("Single evaluated Warp row exceeds page budget");
+                    throw new McpDomainSupport.Budget("Single evaluated Warp row exceeds page budget");
                 }
                 end = offset + (end - offset) / 2;
             }
@@ -214,7 +213,7 @@ final class McpEvaluatedWarpDomain {
             final McpStoredAuthoringDomain.Context current = contextSupplier.get();
             if (!documentId.equals(current.binding().get("documentId"))
                     || !modelId.equals(current.binding().get("modelId"))) {
-                throw new Stale("Requested document/model is not active");
+                throw new McpDomainSupport.Stale("Requested document/model is not active");
             }
 
             final McpAuthoringSnapshotStore.Entry entry = snapshots.get(snapshotId, sessionId);
@@ -222,7 +221,7 @@ final class McpEvaluatedWarpDomain {
                     || !entry.objectId().equals(objectId)
                     || !entry.binding().equals(current.binding())
                     || !(entry.nativeSnapshot() instanceof WarpEvaluationSnapshot expected)) {
-                throw new Stale("Snapshot target or history changed");
+                throw new McpDomainSupport.Stale("Snapshot target or history changed");
             }
             if (targetCanvas.size() != expected.canvasControlPoints().size()) {
                 throw new IllegalArgumentException("Canvas control point count does not match Warp grid");
@@ -324,15 +323,15 @@ final class McpEvaluatedWarpDomain {
         final WarpDeformer warp = findWarp(current, objectId);
         final WarpEvaluationSnapshot snapshot = warp.evaluationSnapshot();
         if (!snapshot.deformerId().value().equals(objectId)) {
-            throw new Stale("Warp identity changed during evaluation read");
+            throw new McpDomainSupport.Stale("Warp identity changed during evaluation read");
         }
         final List<Map<String, Object>> rows = projectRows(current, warp, snapshot);
         final int bytes = Json.stringify(rows).getBytes(StandardCharsets.UTF_8).length;
         if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) {
-            throw new Budget("Evaluated Warp snapshot exceeds byte budget");
+            throw new McpDomainSupport.Budget("Evaluated Warp snapshot exceeds byte budget");
         }
         if (!current.binding().equals(contextSupplier.get().binding())) {
-            throw new Stale("Document history changed during evaluation read");
+            throw new McpDomainSupport.Stale("Document history changed during evaluation read");
         }
         return snapshots.put(
                 sessionId, current.binding(), SNAPSHOT_KIND, objectId, snapshot.sourceGuid(), snapshot, rows, bytes);
@@ -486,32 +485,8 @@ final class McpEvaluatedWarpDomain {
     }
 
     private static String errorCode(final RuntimeException failure, final String fallback) {
-        if (failure instanceof Stale || failure instanceof McpStoredAuthoringDomain.Stale) {
-            return "STALE_STATE";
-        }
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) {
-            return "NO_ACTIVE_MODEL";
-        }
-        if (failure instanceof NoSuchElementException) {
-            return "NOT_FOUND";
-        }
-        if (failure instanceof Budget) {
-            return "BUDGET_EXCEEDED";
-        }
-        if (failure instanceof SecurityException
-                || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) {
-            return "PERMISSION_DENIED";
-        }
-        if (failure instanceof UnsupportedOperationException) {
-            return "UNAVAILABLE";
-        }
-        if (failure instanceof IllegalArgumentException) {
-            return "INVALID_ARGUMENT";
-        }
-        if (failure instanceof IllegalStateException) {
-            return "PREFLIGHT_FAILED";
-        }
-        return fallback;
+        return McpDomainSupport.errorCode(
+                failure, failure instanceof IllegalStateException ? "PREFLIGHT_FAILED" : fallback);
     }
 
     private static String safeMessage(final RuntimeException failure) {
@@ -529,16 +504,4 @@ final class McpEvaluatedWarpDomain {
     private record OperationKey(String sessionId, String operationId) {}
 
     private record Operation(String fingerprint, Map<String, Object> output) {}
-
-    private static final class Stale extends IllegalStateException {
-        Stale(final String message) {
-            super(message);
-        }
-    }
-
-    private static final class Budget extends IllegalArgumentException {
-        Budget(final String message) {
-            super(message);
-        }
-    }
 }

@@ -185,7 +185,7 @@ final class McpVisualInspectDomain {
 
             final McpRenderDomain.Context after = render.context();
             if (!before.state().equals(after.state())) {
-                throw new StaleState("Document, history, or pose changed during ArtMesh capture");
+                throw new McpDomainSupport.Stale("Document, history, or pose changed during ArtMesh capture");
             }
             return new ArtMeshSnapshot(
                     request,
@@ -362,7 +362,7 @@ final class McpVisualInspectDomain {
 
             final McpRenderDomain.Context after = render.context();
             if (!before.state().equals(after.state())) {
-                throw new StaleState("Document, history, or pose changed during texture atlas capture");
+                throw new McpDomainSupport.Stale("Document, history, or pose changed during texture atlas capture");
             }
             return new TextureAtlasSnapshot(
                     request,
@@ -567,7 +567,7 @@ final class McpVisualInspectDomain {
 
             final McpRenderDomain.Context after = render.context();
             if (!before.state().equals(after.state())) {
-                throw new StaleState("Document, history, or pose changed during deformer capture");
+                throw new McpDomainSupport.Stale("Document, history, or pose changed during deformer capture");
             }
             return new DeformerSnapshot(
                     request,
@@ -804,28 +804,15 @@ final class McpVisualInspectDomain {
     }
 
     private static Map<String, Object> failure(final RuntimeException failure) {
-        final String code;
-        if (failure instanceof NoSuchElementException) {
-            code = "NOT_FOUND";
-        } else if (failure instanceof UnavailablePixels) {
-            code = "TEXTURE_PIXELS_UNAVAILABLE";
-        } else if (failure instanceof StaleState) {
-            code = "STALE_STATE";
-        } else if (failure instanceof SecurityException
-                || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) {
-            code = "PERMISSION_DENIED";
-        } else if (failure instanceof UnsupportedOperationException
-                || failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) {
-            code = "UNAVAILABLE";
-        } else if (failure instanceof IllegalArgumentException) {
-            code = "INVALID_ARGUMENT";
-        } else {
-            code = "RENDER_FAILED";
-        }
+        final String code = failure instanceof UnavailablePixels
+                ? "TEXTURE_PIXELS_UNAVAILABLE"
+                : failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException
+                        ? "UNAVAILABLE"
+                        : McpDomainSupport.errorCode(failure, "RENDER_FAILED");
         final String message = failure instanceof IllegalArgumentException
                         || failure instanceof NoSuchElementException
                         || failure instanceof UnavailablePixels
-                        || failure instanceof StaleState
+                        || failure instanceof McpDomainSupport.Stale
                 ? Objects.requireNonNullElse(failure.getMessage(), code)
                 : "Visual inspection failed";
         return error(code, message);
@@ -925,12 +912,6 @@ final class McpVisualInspectDomain {
             Map<String, Object> error) {
         static DeformerSnapshot failed(final Map<String, Object> error) {
             return new DeformerSnapshot(null, null, null, null, null, null, List.of(), 0, 0, 0, List.of(), error);
-        }
-    }
-
-    private static final class StaleState extends IllegalStateException {
-        StaleState(final String message) {
-            super(message);
         }
     }
 

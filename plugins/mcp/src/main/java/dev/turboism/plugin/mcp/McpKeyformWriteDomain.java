@@ -154,7 +154,8 @@ final class McpKeyformWriteDomain {
         identity(current.binding().get("historyDocumentBinding"), 4096);
         identity(current.binding().get("historyManagerBinding"), 4096);
         if (!identity(args.get("documentId"), 4096).equals(current.binding().get("documentId"))
-                || !identity(args.get("modelId"), 4096).equals(current.binding().get("modelId"))) throw new Stale();
+                || !identity(args.get("modelId"), 4096).equals(current.binding().get("modelId")))
+            throw new McpDomainSupport.Stale();
         if (!(args.get("targets") instanceof List<?> rawTargets)
                 || rawTargets.isEmpty()
                 || rawTargets.size() > MAX_TARGETS) throw new IllegalArgumentException("Target budget");
@@ -175,7 +176,7 @@ final class McpKeyformWriteDomain {
                     ? McpDomainSupport.sameScope(snapshot.binding(), current.binding())
                     : snapshot.binding().equals(current.binding());
             if (!snapshot.kind().equals(kind) || !snapshot.objectId().equals(objectId) || !bindingValid)
-                throw new Stale();
+                throw new McpDomainSupport.Stale();
             identity(snapshot.sourceGuid(), 4096);
             var plan = McpKeyformWritePlan.prepare(snapshot.nativeSnapshot(), target.get("edits"));
             if (plan instanceof McpKeyformWritePlan.Mesh m) {
@@ -212,7 +213,7 @@ final class McpKeyformWriteDomain {
         var now = context.get();
         if (history
                 ? !initial.binding().equals(now.binding())
-                : !McpDomainSupport.sameScope(initial.binding(), now.binding())) throw new Stale();
+                : !McpDomainSupport.sameScope(initial.binding(), now.binding())) throw new McpDomainSupport.Stale();
         for (var target : plans) {
             var snapshot = target.snapshot();
             Object actual;
@@ -228,23 +229,20 @@ final class McpKeyformWriteDomain {
                     actual = warp.authoringSnapshot();
                 else if (target.plan() instanceof McpKeyformWritePlan.Rotation
                         && object instanceof RotationDeformer rotation) actual = rotation.authoringSnapshot();
-                else throw new Stale();
+                else throw new McpDomainSupport.Stale();
                 parentPart = object.parentPartId().map(v -> v.value());
                 parentDeformer = object.parentDeformerId().map(v -> v.value());
             }
-            if (!Objects.equals(after ? target.plan().after() : target.plan().before(), actual)) throw new Stale();
-            var parent = snapshot.rows().stream()
-                    .filter(r -> "parent_space".equals(r.get("kind")))
-                    .findFirst()
-                    .orElseThrow(Stale::new);
-            if (!Objects.equals(parent.get("parentPartId"), parentPart.orElse(null))
-                    || !Objects.equals(parent.get("parentDeformerId"), parentDeformer.orElse(null))) throw new Stale();
+            if (!Objects.equals(after ? target.plan().after() : target.plan().before(), actual))
+                throw new McpDomainSupport.Stale();
+            McpStoredSnapshotVerification.verifyParentSpace(
+                    snapshot, parentPart.orElse(null), parentDeformer.orElse(null));
         }
         var end = context.get();
-        if (!now.binding().equals(end.binding())) throw new Stale();
+        if (!now.binding().equals(end.binding())) throw new McpDomainSupport.Stale();
         if (history
                 ? !initial.binding().equals(end.binding())
-                : !McpDomainSupport.sameScope(initial.binding(), end.binding())) throw new Stale();
+                : !McpDomainSupport.sameScope(initial.binding(), end.binding())) throw new McpDomainSupport.Stale();
     }
 
     private static void apply(CubismModel model, McpKeyformWritePlan.Plan plan) {
@@ -368,14 +366,7 @@ final class McpKeyformWriteDomain {
     }
 
     private static String classify(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "PREFLIGHT_FAILED";
+        return McpDomainSupport.errorCode(e, "PREFLIGHT_FAILED");
     }
 
     private static Map<String, Object> fields(Object raw, String... fields) {
@@ -2178,6 +2169,4 @@ final class McpKeyformWriteDomain {
     private record OperationKey(String session, String id) {}
 
     private record Operation(String fingerprint, Map<String, Object> output) {}
-
-    private static final class Stale extends IllegalStateException {}
 }
