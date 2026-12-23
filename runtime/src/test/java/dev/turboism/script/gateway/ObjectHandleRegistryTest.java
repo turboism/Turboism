@@ -63,6 +63,35 @@ final class ObjectHandleRegistryTest {
     }
 
     @Test
+    void storesAndDeterministicallyReleasesCapabilityScopes() throws Exception {
+        final ObjectHandleRegistry registry = new ObjectHandleRegistry();
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+
+        registry.openBucket("owner-a", scopeA);
+        registry.openBucket("owner-b", scopeB);
+
+        final HandleCapabilityScope capScope =
+                HandleCapabilityScope.full(java.util.Set.of("turboism.ui.panel.contribute"), java.util.Set.of());
+        final long h1 = registry.register("owner-a", new Object(), "dev.turboism.sdk.ui.HostViewPanelHandle", capScope);
+        final long h2 = registry.register("owner-a", new Object(), "dev.turboism.sdk.ui.HostViewPanelHandle", capScope);
+        final long hUnscoped = registry.register("owner-a", new Object(), "dev.turboism.sdk.Sample");
+
+        assertEquals(capScope, registry.capabilityScopeOf("owner-a", h1));
+        assertNull(registry.capabilityScopeOf("owner-a", hUnscoped));
+        assertThrows(IllegalArgumentException.class, () -> registry.capabilityScopeOf("owner-b", h1));
+
+        registry.releaseMany("owner-a", List.of(h1));
+        assertThrows(IllegalArgumentException.class, () -> registry.capabilityScopeOf("owner-a", h1));
+        assertEquals(capScope, registry.capabilityScopeOf("owner-a", h2));
+
+        scopeA.close();
+        assertThrows(IllegalArgumentException.class, () -> registry.capabilityScopeOf("owner-a", h2));
+        scopeB.close();
+        assertEquals(0, registry.liveHandleCount());
+    }
+
+    @Test
     void enforcesMaxHandlesPerOwnerAtomicallyUnderConcurrency() throws Exception {
         final ObjectHandleRegistry registry = new ObjectHandleRegistry();
         final DisposableScope scope = new DisposableScope();

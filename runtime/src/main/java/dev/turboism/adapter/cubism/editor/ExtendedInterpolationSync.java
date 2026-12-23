@@ -35,6 +35,14 @@ final class ExtendedInterpolationSync {
     }
 
     /**
+     * Returns whether {@code controllableSource} carries a supported
+     * {@code CExtendedInterpolationExtension} that can participate in Undo and cache rebuilds.
+     */
+    static boolean isSupported(final VerifiedMemberResolver resolver, final Object controllableSource) {
+        return findExtension(resolver, controllableSource) != null;
+    }
+
+    /**
      * Rebuilds the extended-interpolation form structure and interpolated forms for one
      * controllable source, consulting verified selectors when standard reflective lookup
      * does not expose {@code getExtensions()}.
