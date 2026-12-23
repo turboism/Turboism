@@ -70,6 +70,10 @@ public final class PerformanceProbeRecorder {
         }
     }
 
+    ProcessMemorySampler memorySampler() {
+        return memorySampler;
+    }
+
     /**
      * Begins a capture window only after the previous window has drained, clearing metrics
      * and failures before publishing admission. The cumulative renderScene count is not reset.
@@ -186,7 +190,7 @@ public final class PerformanceProbeRecorder {
         if ((call - 1L) % metric.sampleEvery() != 0L) return Long.MIN_VALUE;
         state.sampled.increment();
         if (metric.isCoreWorkflow()) {
-            final ActiveWorkflowFrame frame = new ActiveWorkflowFrame(metric, memorySampler.sample());
+            final ActiveWorkflowFrame frame = new ActiveWorkflowFrame(metric, memorySampler.sampleNonBlocking());
             activeWorkflows.add(frame);
             threadWorkflowStack.get().push(frame);
         }
@@ -216,7 +220,7 @@ public final class PerformanceProbeRecorder {
         long peakDeltaBytes = 0L;
         if (frame != null) {
             activeWorkflows.remove(frame);
-            frame.observe(memorySampler.sample());
+            frame.observe(memorySampler.sampleNonBlocking());
             peakDeltaBytes = frame.peakDeltaBytes();
         }
         if (stack.isEmpty()) {
