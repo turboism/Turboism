@@ -493,12 +493,12 @@ final class McpMaskDomain {
         if (args.containsKey("documentId")
                 && !McpDomainSupport.text(args.get("documentId"), 4096)
                         .equals(current.binding().get("documentId"))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
         if (args.containsKey("modelId")
                 && !McpDomainSupport.text(args.get("modelId"), 4096)
                         .equals(current.binding().get("modelId"))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
     }
 
@@ -512,7 +512,7 @@ final class McpMaskDomain {
             var masks = mesh.maskIds().stream()
                     .map(v -> McpDomainSupport.text(v.value(), 4096))
                     .toList();
-            if (masks.size() > MAX_EXPANDED_OBJECTS) throw new Budget(SOURCE_LIMIT);
+            if (masks.size() > MAX_EXPANDED_OBJECTS) throw new McpDomainSupport.Budget(SOURCE_LIMIT);
             if (new HashSet<>(masks).size() != masks.size())
                 throw new IllegalArgumentException("Duplicate mask sources for " + id);
             objects.add(new Mask(
@@ -529,11 +529,11 @@ final class McpMaskDomain {
             if (closure)
                 for (String mask : masks)
                     if (scope.add(mask)) {
-                        if (scope.size() > MAX_EXPANDED_OBJECTS) throw new Budget(DEPENDENCY_LIMIT);
+                        if (scope.size() > MAX_EXPANDED_OBJECTS) throw new McpDomainSupport.Budget(DEPENDENCY_LIMIT);
                         pending.add(mask);
                     }
         }
-        if (!current.binding().equals(context.get().binding())) throw new Stale();
+        if (!current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
         return List.copyOf(objects);
     }
 
@@ -545,15 +545,7 @@ final class McpMaskDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_OR_PREFLIGHT_FAILED";
+        return McpDomainSupport.errorCode(e, "READ_OR_PREFLIGHT_FAILED");
     }
 
     private static List<?> list(Object raw, int max, boolean empty) {
@@ -586,14 +578,6 @@ final class McpMaskDomain {
             m.put("maskIds", maskIds);
             m.put("inverted", inverted);
             return Collections.unmodifiableMap(m);
-        }
-    }
-
-    private static final class Stale extends IllegalStateException {}
-
-    private static final class Budget extends IllegalArgumentException {
-        private Budget(final String message) {
-            super(message);
         }
     }
 }

@@ -15,6 +15,8 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -48,6 +50,8 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
     private final java.util.function.Consumer<String> diagnostics;
     private final java.util.concurrent.ExecutorService uploadWorkers;
     private final java.util.concurrent.ExecutorService ownedWorkers;
+    private final Set<URI> verifiedCollections = ConcurrentHashMap.newKeySet();
+    private final Object collectionLock = new Object();
 
     public WebDavSyncTarget(final WebDavConfig config) {
         this(config, reason -> {});
@@ -144,22 +148,31 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
      * Probes the configured endpoint (MKCOL + PROPFIND on the remote
      * collection), independent of the {@code enabled} flag, and fails closed
      * with the failing HTTP status (or a sanitized network reason) when the
-     * endpoint is unreachable or unauthenticated. Credentials never appear in
-     * the failure message.
+     * endpoint is unreachable or unauthenticated. Always bypasses the
+     * collection cache to probe the server live, and records the collection URI
+     * in the cache on success. Credentials never appear in the failure message.
      */
     public void verify() {
-        ensureCollection(config.remotePath());
+        final URI collectionUri = targetUri(config.remotePath(), null);
+        try {
+            ensureCollection(collectionUri);
+            verifiedCollections.add(collectionUri);
+        } catch (RuntimeException failure) {
+            verifiedCollections.remove(collectionUri);
+            throw failure;
+        }
     }
 
-    /** Uploads one artifact (MKCOL + PROPFIND + PUT with retry); fails closed on error. */
+    /** Uploads one artifact (cached MKCOL + PROPFIND + PUT with retry); fails closed on error. */
     public void upload(final BackupArtifactHandle artifact) {
         Objects.requireNonNull(artifact, "artifact");
         if (artifact.sizeBytes() <= 0) {
             throw new IllegalStateException("backup artifact is empty: " + artifact.fileName());
         }
         final String collection = config.remotePath();
-        ensureCollection(collection);
-        putWithRetry(artifact, targetUri(collection, artifact.fileName()));
+        final URI collectionUri = targetUri(collection, null);
+        final boolean usedCachedCollection = ensureCollectionCached(collectionUri);
+        putWithRetry(artifact, collectionUri, targetUri(collection, artifact.fileName()), usedCachedCollection);
     }
 
     /**
@@ -186,8 +199,38 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         }
     }
 
-    private void ensureCollection(final String collection) {
-        final int created = send(request("MKCOL", targetUri(collection, null), HttpRequest.BodyPublishers.noBody())
+    /**
+     * Ensures the remote collection exists, returning {@code true} when served
+     * from the instance-scoped cache without contacting the server.
+     */
+    private boolean ensureCollectionCached(final URI collectionUri) {
+        if (verifiedCollections.contains(collectionUri)) {
+            return true;
+        }
+        synchronized (collectionLock) {
+            if (verifiedCollections.contains(collectionUri)) {
+                return true;
+            }
+            ensureCollection(collectionUri);
+            verifiedCollections.add(collectionUri);
+            return false;
+        }
+    }
+
+    /**
+     * Invalidates a stale cached collection entry and recreates/verifies the
+     * collection live before retrying a failed PUT.
+     */
+    private void recreateCollection(final URI collectionUri) {
+        synchronized (collectionLock) {
+            verifiedCollections.remove(collectionUri);
+            ensureCollection(collectionUri);
+            verifiedCollections.add(collectionUri);
+        }
+    }
+
+    private void ensureCollection(final URI collectionUri) {
+        final int created = send(request("MKCOL", collectionUri, HttpRequest.BodyPublishers.noBody())
                         .build())
                 .statusCode();
         if (created == 201) {
@@ -199,10 +242,7 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         // 405 (already exists) and other 4xx codes are confirmed with a PROPFIND
         // probe before uploading (RFC 4918 servers may answer 409/403 for an
         // existing collection).
-        final int probed = send(request(
-                                "PROPFIND",
-                                targetUri(collection, null),
-                                HttpRequest.BodyPublishers.ofString(DAV_DEPTH_1))
+        final int probed = send(request("PROPFIND", collectionUri, HttpRequest.BodyPublishers.ofString(DAV_DEPTH_1))
                         .header("Depth", "0")
                         .header("Content-Type", "application/xml")
                         .build())
@@ -212,11 +252,18 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         }
     }
 
-    private void putWithRetry(final BackupArtifactHandle artifact, final URI target) {
+    private void putWithRetry(
+            final BackupArtifactHandle artifact,
+            final URI collectionUri,
+            final URI target,
+            final boolean usedCachedCollection) {
         final String fileName = artifact.fileName();
         final int maxAttempts = 1 + config.retryMax();
+        boolean collectionRecreated = false;
+        int putAttempts = 0;
         IOException lastNetwork = null;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            putAttempts++;
             try {
                 // Stream the artifact through the bounded demand-driven
                 // publisher: a fixed Content-Length keeps the request honest
@@ -238,17 +285,29 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
                                 .header("Content-Type", "application/octet-stream")
                                 .build(),
                         HttpResponse.BodyHandlers.discarding());
-                if (response.statusCode() == 200 || response.statusCode() == 201) {
+                final int status = response.statusCode();
+                if (status == 200 || status == 201) {
                     diagnostics.accept("webdav:put-ok file=" + fileName + " remote=" + target + " bytes="
-                            + artifact.sizeBytes() + " attempts=" + attempt);
+                            + artifact.sizeBytes() + " attempts=" + putAttempts);
                     return;
                 }
                 rejectRedirect("PUT", response);
-                if (response.statusCode() / 100 != 5 && response.statusCode() != 429) {
-                    throw new IllegalStateException(
-                            "webdav put failed: " + response.statusCode() + " file=" + fileName);
+                if ((status == 404 || status == 409) && !collectionRecreated) {
+                    verifiedCollections.remove(collectionUri);
+                    if (attempt < maxAttempts || usedCachedCollection) {
+                        collectionRecreated = true;
+                        recreateCollection(collectionUri);
+                        if (attempt == maxAttempts) {
+                            // Stale cache hit with retryMax == 0: allow the single post-MKCOL retry.
+                            attempt--;
+                        }
+                        continue;
+                    }
                 }
-                lastNetwork = new IOException("webdav put status " + response.statusCode());
+                if (status / 100 != 5 && status != 429) {
+                    throw new IllegalStateException("webdav put failed: " + status + " file=" + fileName);
+                }
+                lastNetwork = new IOException("webdav put status " + status);
             } catch (java.io.UncheckedIOException failure) {
                 // An artifact that fails to open mid-upload surfaces here: fold
                 // it into the same retry/failure path as a network error.

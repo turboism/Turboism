@@ -495,12 +495,12 @@ final class McpSourcePropertiesDomain {
         if (args.containsKey("documentId")
                 && !McpDomainSupport.text(args.get("documentId"), ID_LIMIT)
                         .equals(current.binding().get("documentId"))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
         if (args.containsKey("modelId")
                 && !McpDomainSupport.text(args.get("modelId"), ID_LIMIT)
                         .equals(current.binding().get("modelId"))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
         return current;
     }
@@ -577,20 +577,7 @@ final class McpSourcePropertiesDomain {
     }
 
     private static Map<String, Object> errorEnvelope(final RuntimeException e) {
-        final String code = e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale
-                ? "STALE_STATE"
-                : e instanceof McpStoredAuthoringDomain.NoModel
-                        ? "NO_ACTIVE_MODEL"
-                        : e instanceof NoSuchElementException
-                                ? "NOT_FOUND"
-                                : e instanceof SecurityException
-                                                || e instanceof dev.turboism.sdk.permission.CubismPermissionException
-                                        ? "PERMISSION_DENIED"
-                                        : e instanceof UnsupportedOperationException
-                                                ? "UNAVAILABLE"
-                                                : e instanceof IllegalArgumentException
-                                                        ? "INVALID_ARGUMENT"
-                                                        : "WRITE_FAILED";
+        final String code = McpDomainSupport.errorCode(e, "WRITE_FAILED");
         final String message = e.getMessage() == null ? code : e.getMessage();
         return envelope(Map.of("ok", false, "error", code, "message", message));
     }
@@ -606,6 +593,4 @@ final class McpSourcePropertiesDomain {
 
     private record ResolvedTextColor(
             String paletteKey, String objectId, Optional<PaletteEntry> entry, Optional<UiColor> color) {}
-
-    private static final class Stale extends IllegalStateException {}
 }

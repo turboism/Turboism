@@ -656,7 +656,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         try {
                             var afterContext = context.get();
                             if (!McpDomainSupport.sameScope(snapshot.binding, afterContext.binding()))
-                                throw new Stale();
+                                throw new McpDomainSupport.Stale();
                             var after = capture(afterContext.binding());
                             String actual = McpWriteResults.digest(McpAtlasLayout.project(after.currentPlan()));
                             synchronized (this) {
@@ -669,8 +669,9 @@ final class McpAtlasDomain implements AutoCloseable {
                                     || snapshot.nativeState.constraints().itemPadding()
                                             != after.constraints().itemPadding()
                                     || snapshot.nativeState.constraints().maxPages()
-                                            != after.constraints().maxPages()) throw new Stale();
-                            if (!afterContext.binding().equals(context.get().binding())) throw new Stale();
+                                            != after.constraints().maxPages()) throw new McpDomainSupport.Stale();
+                            if (!afterContext.binding().equals(context.get().binding()))
+                                throw new McpDomainSupport.Stale();
                             synchronized (this) {
                                 job.readbackVerified = true;
                                 job.historyAfter = afterContext.binding();
@@ -701,7 +702,7 @@ final class McpAtlasDomain implements AutoCloseable {
 
     private void verify(Map<String, Object> binding, TextureAtlasLayoutSnapshot expected) {
         var before = context.get();
-        if (!binding.equals(before.binding())) throw new Stale();
+        if (!binding.equals(before.binding())) throw new McpDomainSupport.Stale();
         var actual = capture(binding);
         if (!expected.documentId().equals(actual.documentId())
                 || !expected.modelId().equals(actual.modelId())
@@ -709,8 +710,8 @@ final class McpAtlasDomain implements AutoCloseable {
                 || !expected.constraints().equals(actual.constraints())
                 || !expected.items().equals(actual.items())
                 || !McpAtlasLayout.project(expected.currentPlan()).equals(McpAtlasLayout.project(actual.currentPlan())))
-            throw new Stale();
-        if (!binding.equals(context.get().binding())) throw new Stale();
+            throw new McpDomainSupport.Stale();
+        if (!binding.equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }
 
     private synchronized Snapshot get(Map<String, Object> args) {
@@ -730,7 +731,8 @@ final class McpAtlasDomain implements AutoCloseable {
 
     private static void scope(Map<String, Object> args, Map<String, Object> binding) {
         if (!McpDomainSupport.text(args.get("documentId"), 4096).equals(binding.get("documentId"))
-                || !McpDomainSupport.text(args.get("modelId"), 4096).equals(binding.get("modelId"))) throw new Stale();
+                || !McpDomainSupport.text(args.get("modelId"), 4096).equals(binding.get("modelId")))
+            throw new McpDomainSupport.Stale();
         McpDomainSupport.text(binding.get("historyDocumentBinding"), 4096);
         McpDomainSupport.text(binding.get("historyManagerBinding"), 4096);
     }
@@ -817,18 +819,12 @@ final class McpAtlasDomain implements AutoCloseable {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
         if (e instanceof AlgorithmUnsupported) return "ALGORITHM_UNSUPPORTED";
         if (e instanceof McpAtlasLayout.Budget) return "BUDGET_EXCEEDED";
         if (e instanceof McpAtlasLayout.DoesNotFit) return "SHELF_DID_NOT_FIT";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException
-                || e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException || e instanceof ArithmeticException) return "INVALID_ARGUMENT";
-        return "READ_FAILED";
+        if (e instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
+        if (e instanceof ArithmeticException) return "INVALID_ARGUMENT";
+        return McpDomainSupport.errorCode(e, "READ_FAILED");
     }
 
     private record Snapshot(
@@ -840,8 +836,6 @@ final class McpAtlasDomain implements AutoCloseable {
             long created) {}
 
     private record Key(String session, String id) {}
-
-    private static final class Stale extends RuntimeException {}
 
     private static final class AlgorithmUnsupported extends RuntimeException {}
 
