@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
@@ -108,48 +109,64 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("artPath.setName");
-        delegate.setName(name);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ART_PATH_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override
     public void setId(final ArtPathId id) {
         facade.requireModelWrite("artPath.setId");
-        delegate.setId(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ART_PATH_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override
     public void setVisible(final boolean visible) {
         facade.requireModelWrite("artPath.setVisible");
-        delegate.setVisible(visible);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ART_PATH_PROPERTIES, delegate.id().value(), () -> delegate.setVisible(visible));
     }
 
     @Override
     public void setLocked(final boolean locked) {
         facade.requireModelWrite("artPath.setLocked");
-        delegate.setLocked(locked);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ART_PATH_PROPERTIES, delegate.id().value(), () -> delegate.setLocked(locked));
     }
 
     @Override
     public void setOpacity(final float opacity) {
         facade.requireModelWrite("artPath.setOpacity");
-        delegate.setOpacity(opacity);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ART_PATH_PROPERTIES, delegate.id().value(), () -> delegate.setOpacity(opacity));
     }
 
     @Override
     public void setDrawOrder(final int drawOrder) {
         facade.requireModelWrite("artPath.setDrawOrder");
-        delegate.setDrawOrder(drawOrder);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ART_PATH_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setDrawOrder(drawOrder));
     }
 
     @Override
     public void setParent(final Part parent, final int index) {
         facade.requireModelWrite("artPath.setParentPart");
-        delegate.setParent(facade.unwrapPart(wrapperOwner, parent), index);
+        final Part unwrapped = facade.unwrapPart(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override
     public void setParent(final Deformer parent, final int index) {
         facade.requireModelWrite("artPath.setParentDeformer");
-        delegate.setParent(facade.unwrapDeformer(wrapperOwner, parent), index);
+        final Deformer unwrapped = facade.unwrapDeformer(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 }

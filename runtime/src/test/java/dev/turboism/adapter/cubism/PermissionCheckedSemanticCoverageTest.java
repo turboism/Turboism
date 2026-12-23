@@ -1,0 +1,931 @@
+package dev.turboism.adapter.cubism;
+
+import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.FIXED_CLOCK;
+import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.descriptor;
+import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.emptySource;
+import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.readPermission;
+import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.writePermission;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.sdk.cubism.DeformerType;
+import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AlphaComposition;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.AutoYure;
+import dev.turboism.sdk.cubism.model.BlendShapeOperations;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.DeformerRename;
+import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.EffectParameterGroups;
+import dev.turboism.sdk.cubism.model.Glue;
+import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.model.Glues;
+import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.MotionSyncSettings;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterBindingOperations;
+import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.model.ParameterGroup;
+import dev.turboism.sdk.cubism.model.ParameterGroups;
+import dev.turboism.sdk.cubism.model.ParameterInterpolation;
+import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.test.Stubs;
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies semantic operation lifecycle coverage, error isolation, ordinal stability,
+ * and wrapper instrumentation invariants across all {@code PermissionChecked*} wrappers.
+ */
+class PermissionCheckedSemanticCoverageTest {
+
+    private static final Set<String> READ_ONLY_WRITE_PROBE_ALLOWLIST = Set.of(
+            "PermissionCheckedDrawable.ordinaryKeyformWriteSupport",
+            "PermissionCheckedDeformer.ordinaryKeyformWriteSupport");
+
+    private static final List<String> SEMANTIC_DISPATCH_MARKERS = List.of(
+            "facade.runSemantic(",
+            "facade.runSemanticComparingTo(",
+            "facade.runSemanticConfirmed(",
+            "facade.runSemanticWithOutcome(",
+            "write(CubismOperation.");
+
+    @Test
+    void preservesAllOriginalCubismOperationOrdinalsAndUniqueIds() {
+        final List<CubismOperation> originalPrefix = List.of(
+                CubismOperation.SET_MODEL_DEFAULT_KEYFORM_LOCKED,
+                CubismOperation.UPDATE_MODEL,
+                CubismOperation.SET_PARAMETER_GROUP_LABEL_COLOR,
+                CubismOperation.COMBINE_PARAMETER,
+                CubismOperation.UNCOMBINE_PARAMETER,
+                CubismOperation.RESET_PARAMETER_TO_DEFAULT,
+                CubismOperation.SET_PARAMETER_VALUE,
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                CubismOperation.BIND_PARAMETER,
+                CubismOperation.CREATE_PARAMETER_BINDING_POINT,
+                CubismOperation.MOVE_PARAMETER_BINDING_POINT,
+                CubismOperation.DELETE_PARAMETER_BINDING_POINT,
+                CubismOperation.UNBIND_PARAMETER,
+                CubismOperation.INVERT_PARAMETER_BINDINGS,
+                CubismOperation.TRANSFER_PARAMETER_BINDINGS,
+                CubismOperation.SET_PART_NAME,
+                CubismOperation.SET_PART_OPACITY,
+                CubismOperation.SET_DRAWABLE_OPACITY,
+                CubismOperation.SET_DRAWABLE_VISIBLE,
+                CubismOperation.SET_DRAWABLE_LOCKED,
+                CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
+                CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS,
+                CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS_BATCH,
+                CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER,
+                CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
+                CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
+                CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
+                CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
+                CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_POSITIONS,
+                CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_DRAW_ORDER,
+                CubismOperation.SET_DEFORMER_OPACITY,
+                CubismOperation.SET_DEFORMER_VISIBLE,
+                CubismOperation.SET_DEFORMER_LOCKED,
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID,
+                CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
+                CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
+                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
+                CubismOperation.REPLACE_ROTATION_DEFORMER_FORM,
+                CubismOperation.OPEN_PROJECT,
+                CubismOperation.CLOSE_PROJECT,
+                CubismOperation.IMPORT_PROJECT,
+                CubismOperation.EXPORT_PROJECT,
+                CubismOperation.OPEN_DOCUMENT,
+                CubismOperation.SAVE_DOCUMENT,
+                CubismOperation.SAVE_DOCUMENT_AS,
+                CubismOperation.CLOSE_DOCUMENT,
+                CubismOperation.SWITCH_DOCUMENT,
+                CubismOperation.RELOAD_DOCUMENT,
+                CubismOperation.CHANGE_SELECTION,
+                CubismOperation.UNDO,
+                CubismOperation.REDO,
+                CubismOperation.IMPORT_PARAMETER_VALUES,
+                CubismOperation.EXPORT_PARAMETER_VALUES,
+                CubismOperation.REINITIALIZE_MODEL,
+                CubismOperation.REINITIALIZE_TEXTURE_ATLAS,
+                CubismOperation.REGISTER_MODEL_IMAGE,
+                CubismOperation.BIND_MODEL_IMAGE,
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                CubismOperation.OPEN_CONTEXT_MENU,
+                CubismOperation.SET_HIERARCHY_PARENT,
+                CubismOperation.DETACH_HIERARCHY_PARENT,
+                CubismOperation.MOVE_DRAWABLE,
+                CubismOperation.MOVE_DEFORMER,
+                CubismOperation.SET_DRAWABLE_COLOR,
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
+                CubismOperation.UPDATE_PHYSICS_SETTINGS);
+
+        assertEquals(68, originalPrefix.size());
+        for (int i = 0; i < originalPrefix.size(); i++) {
+            assertEquals(i, originalPrefix.get(i).ordinal(), "Ordinal changed for " + originalPrefix.get(i));
+        }
+        assertEquals(97, CubismOperation.values().length);
+
+        final Set<String> ids = new HashSet<>();
+        for (final CubismOperation op : CubismOperation.values()) {
+            assertFalse(op.id().isBlank(), "Blank id for " + op);
+            assertTrue(ids.add(op.id()), "Duplicate id: " + op.id());
+        }
+    }
+
+    @Test
+    void emitsSemanticLifecycleEventsAcrossAllElevenPermissionCheckedWrappers() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        try {
+            final AtomicBoolean meshGenResult = new AtomicBoolean(true);
+            final AtomicInteger offsetKeyCount = new AtomicInteger(2);
+            final FixtureGraph graph = new FixtureGraph(meshGenResult, offsetKeyCount);
+            final CubismFacadeImpl facade = newFacade(graph.model, lifecycle);
+            final CubismModel model = facade.model().active();
+
+            // 1. PermissionCheckedPart
+            final Part part = model.parts().find(new PartId("PartA"));
+            final Part parentPart = model.parts().find(new PartId("PartParent"));
+            part.setShortName(Optional.of("HeadShort"));
+            part.setAlphaComposition(AlphaComposition.OVER);
+            part.setParent(parentPart, 0);
+            assertTrio(events, lifecycle, CubismOperation.UPDATE_PART_PROPERTIES, "PartA");
+            assertTrio(events, lifecycle, CubismOperation.UPDATE_PART_COMPOSITING, "PartA");
+            assertTrio(events, lifecycle, CubismOperation.SET_HIERARCHY_PARENT, "PartA");
+            events.clear();
+
+            // 2. PermissionCheckedDrawable (reused ops + properties + conditional autoGenerateMesh)
+            final Drawable drawable = model.drawables().find(new ArtMeshId("MeshA"));
+            final WarpDeformer warp = (WarpDeformer) model.deformers().find(new DeformerId("WarpA"));
+            runAndAwait(lifecycle, () -> drawable.setMultiplyColor(new Color(1f, 1f, 1f, 1f)));
+            runAndAwait(lifecycle, () -> drawable.setScreenColor(new Color(0f, 0f, 0f, 1f)));
+            runAndAwait(lifecycle, () -> drawable.setParent(parentPart, 0));
+            runAndAwait(lifecycle, () -> drawable.setParent(warp, 0));
+            runAndAwait(lifecycle, () -> drawable.setTargetDeformer(Optional.of(new DeformerId("WarpA"))));
+            runAndAwait(lifecycle, () -> drawable.setName("MeshRenamed"));
+            assertTrue(drawable.autoGenerateMesh("standard"));
+            lifecycle.semantic().awaitIdle();
+            meshGenResult.set(false);
+            assertFalse(drawable.autoGenerateMesh("standard"));
+            lifecycle.semantic().awaitIdle();
+            assertEquals(
+                    List.of(
+                            "before:SET_DRAWABLE_COLOR:MeshA",
+                            "on:SET_DRAWABLE_COLOR:MeshA",
+                            "after:SET_DRAWABLE_COLOR:MeshA",
+                            "before:SET_DRAWABLE_COLOR:MeshA",
+                            "on:SET_DRAWABLE_COLOR:MeshA",
+                            "after:SET_DRAWABLE_COLOR:MeshA",
+                            "before:SET_HIERARCHY_PARENT:MeshA",
+                            "on:SET_HIERARCHY_PARENT:MeshA",
+                            "after:SET_HIERARCHY_PARENT:MeshA",
+                            "before:SET_HIERARCHY_PARENT:MeshA",
+                            "on:SET_HIERARCHY_PARENT:MeshA",
+                            "after:SET_HIERARCHY_PARENT:MeshA",
+                            "before:SET_HIERARCHY_PARENT:MeshA",
+                            "on:SET_HIERARCHY_PARENT:MeshA",
+                            "after:SET_HIERARCHY_PARENT:MeshA",
+                            "before:UPDATE_DRAWABLE_PROPERTIES:MeshA",
+                            "on:UPDATE_DRAWABLE_PROPERTIES:MeshA",
+                            "after:UPDATE_DRAWABLE_PROPERTIES:MeshA",
+                            "before:AUTO_GENERATE_DRAWABLE_MESH:MeshA",
+                            "on:AUTO_GENERATE_DRAWABLE_MESH:MeshA",
+                            "after:AUTO_GENERATE_DRAWABLE_MESH:MeshA",
+                            "before:AUTO_GENERATE_DRAWABLE_MESH:MeshA",
+                            "after:AUTO_GENERATE_DRAWABLE_MESH:MeshA"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+            events.clear();
+
+            // 3. PermissionCheckedGlue
+            final Glue glue = model.glues().find(new GlueId("GlueA"));
+            runAndAwait(lifecycle, () -> glue.setName("GlueRenamed"));
+            runAndAwait(lifecycle, () -> glue.setIntensity(0.5f));
+            assertTrio(events, lifecycle, CubismOperation.UPDATE_GLUE_PROPERTIES, "GlueA");
+            events.clear();
+
+            // 4. PermissionCheckedArtPath
+            final ArtPath artPath = model.artPaths().find(new ArtPathId("ArtPathA"));
+            runAndAwait(lifecycle, () -> artPath.setName("PathRenamed"));
+            runAndAwait(lifecycle, () -> artPath.setParent(parentPart, 0));
+            runAndAwait(lifecycle, () -> artPath.setParent(warp, 0));
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ART_PATH_PROPERTIES:ArtPathA",
+                            "on:UPDATE_ART_PATH_PROPERTIES:ArtPathA",
+                            "after:UPDATE_ART_PATH_PROPERTIES:ArtPathA",
+                            "before:SET_HIERARCHY_PARENT:ArtPathA",
+                            "on:SET_HIERARCHY_PARENT:ArtPathA",
+                            "after:SET_HIERARCHY_PARENT:ArtPathA",
+                            "before:SET_HIERARCHY_PARENT:ArtPathA",
+                            "on:SET_HIERARCHY_PARENT:ArtPathA",
+                            "after:SET_HIERARCHY_PARENT:ArtPathA"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+            events.clear();
+
+            // 5. PermissionCheckedDeformer & PermissionCheckedWarpDeformer
+            runAndAwait(lifecycle, () -> warp.setName("WarpRenamed"));
+            runAndAwait(lifecycle, () -> warp.setParent(parentPart, 0));
+            runAndAwait(lifecycle, () -> warp.setParent(warp, 0));
+            runAndAwait(lifecycle, () -> warp.setTargetDeformer(Optional.of(new DeformerId("WarpParent"))));
+            runAndAwait(lifecycle, () -> warp.setGlobalBezierEditType(WarpDeformer.BezierEditType.SMOOTH_1));
+            runAndAwait(
+                    lifecycle,
+                    () -> warp.replaceBezierGrid(new WarpDeformer.BezierGrid(WarpDeformer.BezierGrid.PRIMARY, 2, 2)));
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_DEFORMER_PROPERTIES:WarpA",
+                            "on:UPDATE_DEFORMER_PROPERTIES:WarpA",
+                            "after:UPDATE_DEFORMER_PROPERTIES:WarpA",
+                            "before:SET_HIERARCHY_PARENT:WarpA",
+                            "on:SET_HIERARCHY_PARENT:WarpA",
+                            "after:SET_HIERARCHY_PARENT:WarpA",
+                            "before:SET_HIERARCHY_PARENT:WarpA",
+                            "on:SET_HIERARCHY_PARENT:WarpA",
+                            "after:SET_HIERARCHY_PARENT:WarpA",
+                            "before:SET_HIERARCHY_PARENT:WarpA",
+                            "on:SET_HIERARCHY_PARENT:WarpA",
+                            "after:SET_HIERARCHY_PARENT:WarpA",
+                            "before:UPDATE_DEFORMER_PROPERTIES:WarpA",
+                            "on:UPDATE_DEFORMER_PROPERTIES:WarpA",
+                            "after:UPDATE_DEFORMER_PROPERTIES:WarpA",
+                            "before:REPLACE_WARP_DEFORMER_GRID:WarpA",
+                            "on:REPLACE_WARP_DEFORMER_GRID:WarpA",
+                            "after:REPLACE_WARP_DEFORMER_GRID:WarpA"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+            events.clear();
+
+            // 6. PermissionCheckedParameterGroup
+            final ParameterGroup paramGroup = model.parameterGroups().find(new ParameterGroupId("GroupA"));
+            runAndAwait(lifecycle, () -> paramGroup.rename("GroupRenamed"));
+            assertTrio(events, lifecycle, CubismOperation.RENAME_PARAMETER_GROUP, "GroupA");
+            events.clear();
+
+            // 7. PermissionCheckedModel (direct + nested collections)
+            model.setName("ModelRenamed");
+            model.replacePhysicsSettings(graph.physicsSpec);
+            model.replaceEffectParameterGroups(graph.effectSpec);
+            model.replaceMotionSyncSettings(graph.motionSyncSpec);
+            model.bakeMotionSync(graph.bakeRequest);
+            model.replaceArtMeshClipMasks(List.of(new ClipMaskReplacement(
+                    new ArtMeshId("MeshA"), List.of(), false, List.of(new ArtMeshId("MaskA")), false)));
+            model.renameDeformers(List.of(new DeformerRename(new DeformerId("WarpA"), "WarpA", "WarpRenamed2")));
+            model.autoYure().removeBinding(new DeformerId("WarpA"), new ParameterId("ParamA"));
+            model.textures().addModelImageGroup("Group1");
+            model.parameters().remove(new ParameterId("ParamDel"));
+            model.parameterGroups().addGroup("NewGroup");
+            model.parameterBindings(new ParameterId("ParamA"))
+                    .setInterpolation(
+                            ParameterBindingTarget.artMesh(new ArtMeshId("MeshA")),
+                            new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 6, 1));
+            final BlendShapeOperations blend = model.parameterBindings(new ParameterId("ParamBlend"))
+                    .blendShapes(ParameterBindingTarget.artMesh(new ArtMeshId("MeshA")));
+            blend.bind(List.of(0f, 1f));
+            blend.writeOpacity(1f, 0.5f);
+            model.parts().create("PartNew");
+            model.drawables().select(List.of(new ArtMeshId("MeshA")));
+            model.drawables().remove(drawable);
+            model.deformers().remove(warp);
+            model.glues().create("GlueNew", new ArtMeshId("MeshA"), new ArtMeshId("MeshB"));
+            model.artPaths().remove(new ArtPathId("PathDel"));
+            lifecycle.semantic().awaitIdle();
+            assertContainsTrio(events, CubismOperation.UPDATE_MODEL_SETTINGS, "ModelA");
+            assertContainsTrio(events, CubismOperation.UPDATE_PHYSICS_SETTINGS, "ModelA");
+            assertContainsTrio(events, CubismOperation.REPLACE_EFFECT_PARAMETER_GROUPS, "ModelA");
+            assertContainsTrio(events, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS, "ModelA");
+            assertContainsTrio(events, CubismOperation.BAKE_MOTION_SYNC, "ModelA");
+            assertContainsTrio(events, CubismOperation.REPLACE_CLIP_MASKS, "ModelA");
+            assertContainsTrio(events, CubismOperation.MANAGE_DEFORMERS, "ModelA");
+            assertContainsTrio(events, CubismOperation.UPDATE_AUTO_YURE_BINDING, "WarpA:ParamA");
+            assertContainsTrio(events, CubismOperation.UPDATE_MODEL_TEXTURES, "ModelA");
+            assertContainsTrio(events, CubismOperation.MANAGE_PARAMETERS, "ParamDel");
+            assertContainsTrio(events, CubismOperation.MANAGE_PARAMETER_GROUPS, "ModelA");
+            assertContainsTrio(events, CubismOperation.SET_PARAMETER_INTERPOLATION, "ParamA");
+            assertContainsTrio(events, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "ParamBlend:MeshA");
+            assertContainsTrio(events, CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM, "ParamBlend:MeshA");
+            assertContainsTrio(events, CubismOperation.MANAGE_PARTS, "ModelA");
+            assertContainsTrio(events, CubismOperation.CHANGE_SELECTION, "ModelA");
+            assertContainsTrio(events, CubismOperation.MANAGE_DRAWABLES, "MeshA");
+            assertContainsTrio(events, CubismOperation.MANAGE_DEFORMERS, "WarpA");
+            assertContainsTrio(events, CubismOperation.MANAGE_GLUES, "ModelA");
+            assertContainsTrio(events, CubismOperation.MANAGE_ART_PATHS, "PathDel");
+            assertAllTurboismApiOrigin(events);
+            events.clear();
+
+            // 8-11. PermissionCheckedAnimationDocument / Scene / Track / Attribute
+            final AnimationDocument doc = model.animationDocuments().get(0);
+            final AnimationScene scene = doc.createScene("SceneNew");
+            lifecycle.semantic().awaitIdle();
+            runAndAwait(lifecycle, () -> scene.rename("SceneRenamed"));
+            runAndAwait(lifecycle, scene::activate);
+            final AnimationTrack track = scene.tracks().get(0);
+            runAndAwait(lifecycle, () -> track.setVisible(false));
+            final AnimationAttribute attr = track.attributes().get(0);
+            runAndAwait(lifecycle, () -> attr.setActive(true));
+            assertEquals(2, attr.offsetKeyframes(5));
+            lifecycle.semantic().awaitIdle();
+            offsetKeyCount.set(0);
+            assertEquals(0, attr.offsetKeyframes(5));
+            lifecycle.semantic().awaitIdle();
+            assertEquals(
+                    List.of(
+                            "before:MANAGE_ANIMATION_SCENES:AnimDocA",
+                            "on:MANAGE_ANIMATION_SCENES:AnimDocA",
+                            "after:MANAGE_ANIMATION_SCENES:AnimDocA",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "on:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "on:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "on:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "after:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "before:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "on:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "before:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "on:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "before:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void valueReturningOperationsIsolateThrowingSubscribersAndPreserveReturnValues() {
+        final AtomicInteger beforeThrows = new AtomicInteger();
+        final AtomicInteger onThrows = new AtomicInteger();
+        final AtomicInteger afterThrows = new AtomicInteger();
+        final SemanticOperationHooks throwingHooks = new SemanticOperationHooks() {
+            @Override
+            public void beforeCubismOperation(final CubismOperationEvent event) {
+                beforeThrows.incrementAndGet();
+                throw new IllegalStateException("before boom");
+            }
+
+            @Override
+            public void onCubismOperationConfirmed(final CubismOperationEvent event) {
+                onThrows.incrementAndGet();
+                throw new IllegalStateException("on boom");
+            }
+
+            @Override
+            public void afterCubismOperation(final CubismOperationEvent event) {
+                afterThrows.incrementAndGet();
+                throw new IllegalStateException("after boom");
+            }
+        };
+
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.throwing"), List.of(throwingHooks), noopLogger()));
+        try {
+            final FixtureGraph graph = new FixtureGraph(new AtomicBoolean(true), new AtomicInteger(1));
+            final CubismModel model = newFacade(graph.model, lifecycle).model().active();
+
+            final EffectParameterGroups effectResult = model.replaceEffectParameterGroups(graph.effectSpec);
+            final MotionSyncSettings motionSyncResult = model.replaceMotionSyncSettings(graph.motionSyncSpec);
+            final MotionSyncSettings.BakeResult bakeResult = model.bakeMotionSync(graph.bakeRequest);
+            final Glue createdGlue = model.glues().create("GlueIso", new ArtMeshId("MeshA"), new ArtMeshId("MeshB"));
+
+            lifecycle.semantic().awaitIdle();
+            assertSame(graph.effectResult, effectResult);
+            assertSame(graph.motionSyncResult, motionSyncResult);
+            assertSame(graph.bakeResult, bakeResult);
+            assertEquals(new GlueId("GlueA"), createdGlue.id());
+            assertEquals(4, beforeThrows.get());
+            assertEquals(4, onThrows.get());
+            assertEquals(4, afterThrows.get());
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void everyPermissionCheckedWriteMethodDispatchesThroughSemanticLifecycle() throws IOException {
+        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism");
+        assertTrue(
+                Files.isDirectory(cubismDir),
+                "Expected adapter/cubism source directory at " + cubismDir.toAbsolutePath());
+
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.list(cubismDir)) {
+            final List<Path> wrappers = files.filter(
+                            p -> p.getFileName().toString().startsWith("PermissionChecked")
+                                    && p.getFileName().toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            assertFalse(wrappers.isEmpty(), "Expected PermissionChecked*.java wrapper sources");
+            for (final Path wrapper : wrappers) {
+                final String fileName = wrapper.getFileName().toString();
+                final String className = fileName.substring(0, fileName.length() - ".java".length());
+                violations.addAll(findUninstrumentedWriteMethods(className, Files.readString(wrapper)));
+            }
+        }
+        assertEquals(
+                List.of(), violations, "Found PermissionChecked* write methods bypassing semantic lifecycle dispatch");
+    }
+
+    @Test
+    void coverageGuardDetectsUninstrumentedWriteMethod() {
+        final String uninstrumentedSource = """
+                final class PermissionCheckedFake {
+                    void mutate() {
+                        facade.requireModelWrite("fake.mutate");
+                        delegate.mutate();
+                    }
+
+                    void instrumented() {
+                        facade.requireModelWrite("fake.instrumented");
+                        facade.runSemanticConfirmed(CubismOperation.UPDATE_MODEL_SETTINGS, "id", delegate::instrumented);
+                    }
+                }
+                """;
+        final List<String> violations = findUninstrumentedWriteMethods("PermissionCheckedFake", uninstrumentedSource);
+        assertEquals(List.of("PermissionCheckedFake.mutate"), violations);
+    }
+
+    private static List<String> findUninstrumentedWriteMethods(final String fileClassName, final String source) {
+        final String stripped = stripCommentsAndStrings(source);
+        final List<MethodSlice> methods = extractMethodOwnBodies(stripped);
+        final List<String> violations = new ArrayList<>();
+        for (final MethodSlice method : methods) {
+            if (!method.ownBody().contains("requireModelWrite(")) {
+                continue;
+            }
+            final String qualified = fileClassName + "." + method.name();
+            if (READ_ONLY_WRITE_PROBE_ALLOWLIST.contains(qualified)) {
+                continue;
+            }
+            final boolean dispatches = SEMANTIC_DISPATCH_MARKERS.stream().anyMatch(method.ownBody()::contains);
+            if (!dispatches) {
+                violations.add(qualified);
+            }
+        }
+        return violations;
+    }
+
+    private record MethodSlice(String name, String ownBody) {}
+
+    private static List<MethodSlice> extractMethodOwnBodies(final String source) {
+        final Pattern methodHeader = Pattern.compile(
+                "(?:^|[;{}])\\s*(?:@[A-Za-z0-9_$.]+(?:\\([^)]*\\))?\\s*)*(?:(?:public|protected|private|static|final|synchronized|default)\\s+)*(?:<[^>]+>\\s+)?[A-Za-z0-9_$.<>\\[\\], ?]+\\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*\\([^;{}]*\\)\\s*(?:throws\\s+[^{]+)?\\{");
+        final Set<String> controlKeywords = Set.of("if", "for", "while", "switch", "catch", "synchronized", "try");
+        final List<int[]> ranges = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        final Matcher matcher = methodHeader.matcher(source);
+        while (matcher.find()) {
+            final String name = matcher.group(1);
+            if (controlKeywords.contains(name)) {
+                continue;
+            }
+            final int openBrace = matcher.end() - 1;
+            final int closeBrace = findMatchingBrace(source, openBrace);
+            if (closeBrace > openBrace) {
+                ranges.add(new int[] {openBrace, closeBrace});
+                names.add(name);
+            }
+        }
+        final List<MethodSlice> result = new ArrayList<>(ranges.size());
+        for (int i = 0; i < ranges.size(); i++) {
+            final int start = ranges.get(i)[0];
+            final int end = ranges.get(i)[1];
+            final StringBuilder own = new StringBuilder(source.substring(start, end + 1));
+            for (int j = 0; j < ranges.size(); j++) {
+                if (i == j) {
+                    continue;
+                }
+                final int nestedStart = ranges.get(j)[0];
+                final int nestedEnd = ranges.get(j)[1];
+                if (nestedStart > start && nestedEnd < end) {
+                    for (int k = nestedStart - start; k <= nestedEnd - start; k++) {
+                        own.setCharAt(k, ' ');
+                    }
+                }
+            }
+            result.add(new MethodSlice(names.get(i), own.toString()));
+        }
+        return result;
+    }
+
+    private static int findMatchingBrace(final String source, final int openBraceIndex) {
+        int depth = 0;
+        for (int i = openBraceIndex; i < source.length(); i++) {
+            final char c = source.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static String stripCommentsAndStrings(final String source) {
+        final StringBuilder out = new StringBuilder(source.length());
+        int i = 0;
+        final int n = source.length();
+        while (i < n) {
+            final char c = source.charAt(i);
+            if (c == '/' && i + 1 < n && source.charAt(i + 1) == '/') {
+                while (i < n && source.charAt(i) != '\n') {
+                    out.append(' ');
+                    i++;
+                }
+            } else if (c == '/' && i + 1 < n && source.charAt(i + 1) == '*') {
+                out.append("  ");
+                i += 2;
+                while (i < n && !(source.charAt(i) == '*' && i + 1 < n && source.charAt(i + 1) == '/')) {
+                    out.append(source.charAt(i) == '\n' ? '\n' : ' ');
+                    i++;
+                }
+                if (i + 1 < n) {
+                    out.append("  ");
+                    i += 2;
+                }
+            } else if (c == '"' && i + 2 < n && source.charAt(i + 1) == '"' && source.charAt(i + 2) == '"') {
+                out.append("   ");
+                i += 3;
+                while (i < n
+                        && !(source.charAt(i) == '"'
+                                && i + 2 < n
+                                && source.charAt(i + 1) == '"'
+                                && source.charAt(i + 2) == '"')) {
+                    out.append(source.charAt(i) == '\n' ? '\n' : ' ');
+                    i++;
+                }
+                if (i + 2 < n) {
+                    out.append("   ");
+                    i += 3;
+                }
+            } else if (c == '"' || c == '\'') {
+                final char quote = c;
+                out.append(' ');
+                i++;
+                while (i < n && source.charAt(i) != quote) {
+                    if (source.charAt(i) == '\\' && i + 1 < n) {
+                        out.append("  ");
+                        i += 2;
+                    } else {
+                        out.append(' ');
+                        i++;
+                    }
+                }
+                if (i < n) {
+                    out.append(' ');
+                    i++;
+                }
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
+    private static CubismFacadeImpl newFacade(
+            final CubismModel delegate, final EditorObjectLifecycleCoordinator lifecycle) {
+        return new CubismFacadeImpl(
+                emptySource(),
+                new CubismPermissionGate(
+                        "plugin.semantic",
+                        List.of(readPermission(true), writePermission(true)),
+                        ignored -> {},
+                        FIXED_CLOCK),
+                (CubismModelAccess) () -> delegate,
+                new ParameterLifecycleCoordinator(),
+                new PartLifecycleCoordinator(),
+                new TextureAtlasLayoutCoordinator(),
+                lifecycle,
+                () -> true);
+    }
+
+    private static PluginLogger noopLogger() {
+        return Stubs.noopLogger();
+    }
+
+    private record RecordedEvent(
+            String phase, CubismOperation operation, CubismOperationOrigin origin, String subjectId) {
+        String key() {
+            return phase + ":" + operation + ":" + subjectId;
+        }
+    }
+
+    private static SemanticOperationHooks recordingHooks(final List<RecordedEvent> events) {
+        return new SemanticOperationHooks() {
+            @Override
+            public void beforeCubismOperation(final CubismOperationEvent event) {
+                events.add(new RecordedEvent(
+                        "before",
+                        event.operation(),
+                        event.origin(),
+                        event.subjectId().orElse("")));
+            }
+
+            @Override
+            public void onCubismOperationConfirmed(final CubismOperationEvent event) {
+                events.add(new RecordedEvent(
+                        "on",
+                        event.operation(),
+                        event.origin(),
+                        event.subjectId().orElse("")));
+            }
+
+            @Override
+            public void afterCubismOperation(final CubismOperationEvent event) {
+                events.add(new RecordedEvent(
+                        "after",
+                        event.operation(),
+                        event.origin(),
+                        event.subjectId().orElse("")));
+            }
+        };
+    }
+
+    private static void runAndAwait(final EditorObjectLifecycleCoordinator lifecycle, final Runnable action) {
+        action.run();
+        lifecycle.semantic().awaitIdle();
+    }
+
+    private static List<String> render(final List<RecordedEvent> events) {
+        return events.stream().map(RecordedEvent::key).toList();
+    }
+
+    private static void assertAllTurboismApiOrigin(final List<RecordedEvent> events) {
+        for (final RecordedEvent event : events) {
+            assertEquals(CubismOperationOrigin.TURBOISM_API, event.origin(), "Unexpected origin for " + event.key());
+        }
+    }
+
+    private static void assertTrio(
+            final List<RecordedEvent> events,
+            final EditorObjectLifecycleCoordinator lifecycle,
+            final CubismOperation operation,
+            final String subjectId) {
+        lifecycle.semantic().awaitIdle();
+        assertContainsTrio(events, operation, subjectId);
+        assertAllTurboismApiOrigin(events);
+    }
+
+    private static void assertContainsTrio(
+            final List<RecordedEvent> events, final CubismOperation operation, final String subjectId) {
+        final List<String> rendered = render(events);
+        assertTrue(rendered.contains("before:" + operation + ":" + subjectId), "Missing before in " + rendered);
+        assertTrue(rendered.contains("on:" + operation + ":" + subjectId), "Missing on in " + rendered);
+        assertTrue(rendered.contains("after:" + operation + ":" + subjectId), "Missing after in " + rendered);
+    }
+
+    /** Dynamic proxy graph backing all 11 PermissionChecked* wrappers for behavioral verification. */
+    private static final class FixtureGraph {
+        final PhysicsSettings.DocumentSpec physicsSpec =
+                new PhysicsSettings.DocumentSpec(0f, -1f, 0f, 0f, 60, List.of());
+        final EffectParameterGroups.DocumentSpec effectSpec =
+                new EffectParameterGroups.DocumentSpec(List.of(), List.of());
+        final MotionSyncSettings.DocumentSpec motionSyncSpec = new MotionSyncSettings.DocumentSpec(List.of());
+        final MotionSyncSettings.BakeRequest bakeRequest = new MotionSyncSettings.BakeRequest(
+                "setting-1",
+                Path.of("voice.wav"),
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, false, 0.0f, 1.0f),
+                Optional.empty());
+        final EffectParameterGroups effectResult =
+                proxy(EffectParameterGroups.class, (m, args) -> defaultReturn(m.getReturnType()));
+        final MotionSyncSettings motionSyncResult =
+                proxy(MotionSyncSettings.class, (m, args) -> defaultReturn(m.getReturnType()));
+        final MotionSyncSettings.BakeResult bakeResult =
+                new MotionSyncSettings.BakeResult("setting-1", 30.0, 0, 10, 1, Map.of());
+        final CubismModel model;
+
+        FixtureGraph(final AtomicBoolean meshGenResult, final AtomicInteger offsetKeyCount) {
+            final Part partA = proxy(Part.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new PartId("PartA");
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Part partParent = proxy(Part.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new PartId("PartParent");
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Drawable meshA = proxy(Drawable.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new ArtMeshId("MeshA");
+                case "autoGenerateMesh" -> meshGenResult.get();
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Glue glueA = proxy(Glue.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new GlueId("GlueA");
+                default -> defaultReturn(m.getReturnType());
+            });
+            final ArtPath artPathA = proxy(ArtPath.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new ArtPathId("ArtPathA");
+                default -> defaultReturn(m.getReturnType());
+            });
+            final WarpDeformer warpA = proxy(WarpDeformer.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new DeformerId("WarpA");
+                case "type" -> DeformerType.WARP;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final ParameterGroup groupA = proxy(ParameterGroup.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new ParameterGroupId("GroupA");
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationAttribute attr = proxy(AnimationAttribute.class, (m, args) -> switch (m.getName()) {
+                case "guid" -> "attr-guid-1";
+                case "offsetKeyframes" -> offsetKeyCount.get();
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationTrack track = proxy(AnimationTrack.class, (m, args) -> switch (m.getName()) {
+                case "guid" -> "track-guid-1";
+                case "attributes" -> List.of(attr);
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationScene scene = proxy(AnimationScene.class, (m, args) -> switch (m.getName()) {
+                case "guid" -> "scene-guid-1";
+                case "tracks" -> List.of(track);
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationDocument animDoc = proxy(AnimationDocument.class, (m, args) -> switch (m.getName()) {
+                case "animationName" -> "AnimDocA";
+                case "scenes" -> List.of(scene);
+                case "createScene", "duplicateScene" -> scene;
+                default -> defaultReturn(m.getReturnType());
+            });
+
+            final Parts parts = proxy(Parts.class, (m, args) -> switch (m.getName()) {
+                case "find" -> new PartId("PartParent").equals(args[0]) ? partParent : partA;
+                case "create" -> partA;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Drawables drawables = proxy(Drawables.class, (m, args) -> switch (m.getName()) {
+                case "find", "create" -> meshA;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Glues glues = proxy(Glues.class, (m, args) -> switch (m.getName()) {
+                case "find", "create" -> glueA;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final ArtPaths artPaths = proxy(ArtPaths.class, (m, args) -> switch (m.getName()) {
+                case "find" -> artPathA;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Deformers deformers = proxy(Deformers.class, (m, args) -> switch (m.getName()) {
+                case "find", "createWarp" -> warpA;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final Parameters parameters = proxy(Parameters.class, (m, args) -> switch (m.getName()) {
+                case "create" -> proxy(Parameter.class, (pm, pa) -> defaultReturn(pm.getReturnType()));
+                default -> defaultReturn(m.getReturnType());
+            });
+            final ParameterGroups parameterGroups = proxy(ParameterGroups.class, (m, args) -> switch (m.getName()) {
+                case "find", "addGroup" -> groupA;
+                default -> defaultReturn(m.getReturnType());
+            });
+            final BlendShapeOperations blendShapes =
+                    proxy(BlendShapeOperations.class, (m, args) -> defaultReturn(m.getReturnType()));
+            final ParameterBindingOperations bindingOps =
+                    proxy(ParameterBindingOperations.class, (m, args) -> switch (m.getName()) {
+                        case "blendShapes" -> blendShapes;
+                        default -> defaultReturn(m.getReturnType());
+                    });
+            final AutoYure autoYure = proxy(AutoYure.class, (m, args) -> defaultReturn(m.getReturnType()));
+            final ModelTextures textures = proxy(ModelTextures.class, (m, args) -> defaultReturn(m.getReturnType()));
+
+            this.model = proxy(CubismModel.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new ModelId("ModelA");
+                case "parts" -> parts;
+                case "drawables" -> drawables;
+                case "glues" -> glues;
+                case "artPaths" -> artPaths;
+                case "deformers" -> deformers;
+                case "parameters" -> parameters;
+                case "parameterGroups" -> parameterGroups;
+                case "parameterBindings" -> bindingOps;
+                case "autoYure" -> autoYure;
+                case "textures" -> textures;
+                case "animationDocuments" -> List.of(animDoc);
+                case "replaceEffectParameterGroups" -> effectResult;
+                case "replaceMotionSyncSettings" -> motionSyncResult;
+                case "bakeMotionSync" -> bakeResult;
+                default -> defaultReturn(m.getReturnType());
+            });
+        }
+
+        @FunctionalInterface
+        private interface Handler {
+            Object invoke(java.lang.reflect.Method method, Object[] args);
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> T proxy(final Class<T> iface, final Handler handler) {
+            return (T) Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (p, method, args) -> {
+                if (method.getDeclaringClass() == Object.class) {
+                    return switch (method.getName()) {
+                        case "toString" -> iface.getSimpleName() + "Proxy";
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == args[0];
+                        default -> null;
+                    };
+                }
+                return handler.invoke(method, args);
+            });
+        }
+
+        private static Object defaultReturn(final Class<?> returnType) {
+            if (returnType == void.class) {
+                return null;
+            }
+            if (returnType == boolean.class) {
+                return false;
+            }
+            if (returnType == int.class) {
+                return 0;
+            }
+            if (returnType == long.class) {
+                return 0L;
+            }
+            if (returnType == float.class) {
+                return 0f;
+            }
+            if (returnType == double.class) {
+                return 0d;
+            }
+            if (returnType == List.class) {
+                return List.of();
+            }
+            if (returnType == Optional.class) {
+                return Optional.empty();
+            }
+            if (returnType == Map.class) {
+                return Map.of();
+            }
+            return null;
+        }
+    }
+}
