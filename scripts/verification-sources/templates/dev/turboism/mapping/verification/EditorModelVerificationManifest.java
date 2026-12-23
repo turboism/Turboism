@@ -1046,10 +1046,13 @@ public final class EditorModelVerificationManifest {
                     union(
                         EditorObjectHierarchyEditSelectorContract.ART_MESH_CREATE_REQUIRED_ALIASES,
                         union(
-                            TEXTURE_ATLAS_ALIASES,
+                            EditorObjectHierarchyEditSelectorContract.GLUE_CREATE_REQUIRED_ALIASES,
                             union(
-                                EditorIntegrationWebSocketSelectorContract.REQUIRED_ALIASES,
-                                EditorIntegrationSettingsDialogSelectorContract.BOUND_ALIASES
+                                TEXTURE_ATLAS_ALIASES,
+                                union(
+                                    EditorIntegrationWebSocketSelectorContract.REQUIRED_ALIASES,
+                                    EditorIntegrationSettingsDialogSelectorContract.BOUND_ALIASES
+                                )
                             )
                         )
                     )
@@ -1667,10 +1670,13 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.form.set-guid",
             "cubism.editor-model.form.set-updated",
             "cubism.editor-model.glue-form.class",
+            "cubism.editor-model.glue-form.create",
             "cubism.editor-model.glue-form.intensity",
             "cubism.editor-model.glue-form.set-intensity",
             "cubism.editor-model.glue-id.create",
             "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.glue-source.create",
+            "cubism.editor-model.glue-source.keyforms",
             "cubism.editor-model.glue-source.local-name",
             "cubism.editor-model.glue-source.set-id",
             "cubism.editor-model.glue-source.set-local-name",

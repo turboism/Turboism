@@ -1,18 +1,16 @@
 package dev.turboism.shell;
 
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 import java.awt.Component;
-import javax.swing.UIManager;
 
 /**
  * Dynamic semantic color tokens for runtime-owned shell windows.
  *
- * <p>Resolves dark and light palettes on demand from the active {@link UIManager} surface luminance
- * so live look-and-feel switches update cleanly without hardcoded single-theme RGB palettes.</p>
+ * <p>Delegates shared semantic colors and polarity resolution to {@link TurboismThemeTokens} while
+ * keeping runtime-only log level and marketplace badge palettes local.</p>
  */
 final class ShellThemeTokens {
-
-    private static final int DARK_LUMA_THRESHOLD = 128;
 
     // Log level & metadata colors
     private static final Color LOG_TRACE_LIGHT = new Color(0x5F6368);
@@ -29,34 +27,6 @@ final class ShellThemeTokens {
     private static final Color LOG_TIMESTAMP_DARK = new Color(0x8B949E);
     private static final Color LOG_SOURCE_LIGHT = new Color(0x0969DA);
     private static final Color LOG_SOURCE_DARK = new Color(0x79C0FF);
-
-    // Semantic foregrounds
-    private static final Color MUTED_LIGHT = new Color(0x5F6368);
-    private static final Color MUTED_DARK = new Color(0x9AA0A6);
-    private static final Color SUCCESS_LIGHT = new Color(0x1A7F37);
-    private static final Color SUCCESS_DARK = new Color(0x93D69A);
-    private static final Color WARNING_LIGHT = new Color(0x8A5A00);
-    private static final Color WARNING_DARK = new Color(0xFFD166);
-    private static final Color ERROR_LIGHT = new Color(0xB00020);
-    private static final Color ERROR_DARK = new Color(0xFFB4AB);
-    private static final Color LINK_LIGHT = new Color(0x155DFC);
-    private static final Color LINK_DARK = new Color(0x8AB4F8);
-
-    // Surfaces & borders
-    private static final Color CARD_BG_LIGHT = new Color(0xF8F9FA);
-    private static final Color CARD_BG_DARK = new Color(0x292A2D);
-    private static final Color CARD_SUBTLE_BG_LIGHT = new Color(0xF1F3F5);
-    private static final Color CARD_SUBTLE_BG_DARK = new Color(0x1F2024);
-    private static final Color BORDER_LIGHT = new Color(0xD0D5DD);
-    private static final Color BORDER_DARK = new Color(0x44474F);
-
-    // Action accents
-    private static final Color PRIMARY_BG_LIGHT = new Color(0x155DFC);
-    private static final Color PRIMARY_FG_LIGHT = Color.WHITE;
-    private static final Color PRIMARY_BG_DARK = new Color(0x0166BC);
-    private static final Color PRIMARY_FG_DARK = new Color(0xD7E5FF);
-    private static final Color DESTRUCTIVE_BORDER_LIGHT = new Color(0xF1B0B7);
-    private static final Color DESTRUCTIVE_BORDER_DARK = new Color(0x93000A);
 
     // Semantic badge pills
     private static final BadgeColors OFFICIAL_LIGHT =
@@ -94,43 +64,23 @@ final class ShellThemeTokens {
     private static final BadgeColors SEGMENT_ACTIVE_DARK =
             new BadgeColors(new Color(0x2E436E), new Color(0xD8E2FF), new Color(0x495E8B));
 
-    // README HTML CSS hex constants
-    private static final String CODE_BG_LIGHT_HEX = "#f3f4f6";
-    private static final String CODE_BG_DARK_HEX = "#34373b";
-    private static final String TABLE_BORDER_LIGHT_HEX = "#d0d5dd";
-    private static final String TABLE_BORDER_DARK_HEX = "#636870";
-    private static final String BLOCKQUOTE_LIGHT_HEX = "#5f6368";
-    private static final String BLOCKQUOTE_DARK_HEX = "#c3c7cc";
-    private static final String LINK_LIGHT_HEX = "#155dfc";
-    private static final String LINK_DARK_HEX = "#8ab4f8";
-
     record BadgeColors(Color background, Color foreground, Color border) {}
 
     private ShellThemeTokens() {}
 
     /** Reports whether the active Look and Feel surface background is dark. */
     static boolean isDark() {
-        Color surface = UIManager.getColor("Panel.background");
-        if (surface == null) {
-            surface = UIManager.getColor("TextPane.background");
-        }
-        return isDark(surface);
+        return TurboismThemeTokens.isDark();
     }
 
     /** Reports whether a component's current surface background is dark. */
     static boolean isDark(final Component component) {
-        if (component != null && component.getBackground() != null) {
-            return isDark(component.getBackground());
-        }
-        return isDark();
+        return TurboismThemeTokens.isDark(component);
     }
 
     /** Reports whether the given color has perceived luminance below the dark threshold. */
     static boolean isDark(final Color color) {
-        if (color == null) {
-            return false;
-        }
-        return (color.getRed() * 299 + color.getGreen() * 587 + color.getBlue() * 114) / 1_000 < DARK_LUMA_THRESHOLD;
+        return TurboismThemeTokens.isDark(color);
     }
 
     static Color logTrace(final boolean dark) {
@@ -162,91 +112,91 @@ final class ShellThemeTokens {
     }
 
     static Color mutedForeground() {
-        return mutedForeground(isDark());
+        return TurboismThemeTokens.textMuted();
     }
 
     static Color mutedForeground(final boolean dark) {
-        return dark ? MUTED_DARK : MUTED_LIGHT;
+        return TurboismThemeTokens.textMuted(dark);
     }
 
     static Color successForeground() {
-        return successForeground(isDark());
+        return TurboismThemeTokens.successForeground();
     }
 
     static Color successForeground(final boolean dark) {
-        return dark ? SUCCESS_DARK : SUCCESS_LIGHT;
+        return TurboismThemeTokens.successForeground(dark);
     }
 
     static Color warningForeground() {
-        return warningForeground(isDark());
+        return TurboismThemeTokens.warningForeground();
     }
 
     static Color warningForeground(final boolean dark) {
-        return dark ? WARNING_DARK : WARNING_LIGHT;
+        return TurboismThemeTokens.warningForeground(dark);
     }
 
     static Color errorForeground() {
-        return errorForeground(isDark());
+        return TurboismThemeTokens.errorForeground();
     }
 
     static Color errorForeground(final boolean dark) {
-        return dark ? ERROR_DARK : ERROR_LIGHT;
+        return TurboismThemeTokens.errorForeground(dark);
     }
 
     static Color linkForeground() {
-        return linkForeground(isDark());
+        return TurboismThemeTokens.linkForeground();
     }
 
     static Color linkForeground(final boolean dark) {
-        return dark ? LINK_DARK : LINK_LIGHT;
+        return TurboismThemeTokens.linkForeground(dark);
     }
 
     static Color cardBackground() {
-        return cardBackground(isDark());
+        return TurboismThemeTokens.cardBackground();
     }
 
     static Color cardBackground(final boolean dark) {
-        return dark ? CARD_BG_DARK : CARD_BG_LIGHT;
+        return TurboismThemeTokens.cardBackground(dark);
     }
 
     static Color cardSubtleBackground() {
-        return cardSubtleBackground(isDark());
+        return TurboismThemeTokens.cardSubtleBackground();
     }
 
     static Color cardSubtleBackground(final boolean dark) {
-        return dark ? CARD_SUBTLE_BG_DARK : CARD_SUBTLE_BG_LIGHT;
+        return TurboismThemeTokens.cardSubtleBackground(dark);
     }
 
     static Color borderColor() {
-        return borderColor(isDark());
+        return TurboismThemeTokens.borderColor();
     }
 
     static Color borderColor(final boolean dark) {
-        return dark ? BORDER_DARK : BORDER_LIGHT;
+        return TurboismThemeTokens.borderColor(dark);
     }
 
     static Color primaryActionBackground() {
-        return primaryActionBackground(isDark());
+        return TurboismThemeTokens.primaryActionBackground();
     }
 
     static Color primaryActionBackground(final boolean dark) {
-        return dark ? PRIMARY_BG_DARK : PRIMARY_BG_LIGHT;
+        return TurboismThemeTokens.primaryActionBackground(dark);
     }
 
     static Color primaryActionForeground() {
-        return primaryActionForeground(isDark());
+        return TurboismThemeTokens.primaryActionForeground();
     }
 
     static Color primaryActionForeground(final boolean dark) {
-        return dark ? PRIMARY_FG_DARK : PRIMARY_FG_LIGHT;
+        return TurboismThemeTokens.primaryActionForeground(dark);
     }
 
     static Color destructiveBorder() {
-        return destructiveBorder(isDark());
+        return TurboismThemeTokens.destructiveBorder();
     }
 
     static Color destructiveBorder(final boolean dark) {
-        return dark ? DESTRUCTIVE_BORDER_DARK : DESTRUCTIVE_BORDER_LIGHT;
+        return TurboismThemeTokens.destructiveBorder(dark);
     }
 
     static BadgeColors officialBadge() {
@@ -306,22 +256,22 @@ final class ShellThemeTokens {
     }
 
     static String codeBlockBackgroundHex(final boolean dark) {
-        return dark ? CODE_BG_DARK_HEX : CODE_BG_LIGHT_HEX;
+        return TurboismThemeTokens.codeBlockBackgroundHex(dark);
     }
 
     static String tableBorderHex(final boolean dark) {
-        return dark ? TABLE_BORDER_DARK_HEX : TABLE_BORDER_LIGHT_HEX;
+        return TurboismThemeTokens.tableBorderHex(dark);
     }
 
     static String blockquoteHex(final boolean dark) {
-        return dark ? BLOCKQUOTE_DARK_HEX : BLOCKQUOTE_LIGHT_HEX;
+        return TurboismThemeTokens.blockquoteHex(dark);
     }
 
     static String linkHex(final boolean dark) {
-        return dark ? LINK_DARK_HEX : LINK_LIGHT_HEX;
+        return TurboismThemeTokens.linkHex(dark);
     }
 
     static String toHex(final Color color) {
-        return String.format("#%06x", color.getRGB() & 0xffffff);
+        return TurboismThemeTokens.toHex(color);
     }
 }

@@ -38,7 +38,7 @@ Remote history must never contain:
 - environment-variable values and environment files;
 - local configuration/state;
 - AI instructions, prompts, transcripts, or tool state;
-- assistant attribution trailers in commit messages, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
+- assistant attribution trailers in commit messages naming AI coding assistants or AI vendor email domains, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` or `Co-authored-by: <noreply@anthropic.com>`;
 - agent/task/research artifacts and editor swap files;
 - binary model, animation, and artwork assets (`*.cmo3`, `*.can3`, `*.cmo3.bak`, `*.psd`, `*.moc3`; distributed via release corpus).
 
@@ -48,7 +48,8 @@ Allowed in committed code, and not flagged:
 - source references such as `System.getenv("APPDATA")`;
 - CI secret-name references such as `${{ secrets.NAME }}`;
 - policy/guard code (like this policy) that names the forbidden path classes
-  without any real prompt/transcript/value.
+  without any real prompt/transcript/value;
+- `Co-authored-by:` trailers naming human contributors or accepted workspace automation bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`).
 
 ## Before you push
 

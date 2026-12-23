@@ -863,7 +863,27 @@ class HookTest(unittest.TestCase):
 
 class CommitMessageRuleTest(unittest.TestCase):
     def test_assistant_coauthor_trailer_rejected(self):
-        for identity in ("Copilot", "Devin", "Claude", "DeepSeek V4.1 Flash"):
+        for identity in (
+            "Aider",
+            "Amp",
+            "Claude",
+            "Cline",
+            "Codex",
+            "Copilot",
+            "Cursor",
+            "DeepSeek V4.1 Flash",
+            "Devin",
+            "Gemini",
+            "GLM",
+            "Kiro",
+            "Mistral",
+            "Mistral Vibe",
+            "mistral-vibe",
+            "OpenHands",
+            "Sisyphus",
+            "Vibe",
+            "Windsurf",
+        ):
             message = ("fix(scope): describe the change\n\n"
                        "Co-authored-by: %s <assistant@example.invalid>\n" % identity)
             self.assertEqual(crh.scan_commit_message(message),
@@ -872,18 +892,72 @@ class CommitMessageRuleTest(unittest.TestCase):
             crh.scan_commit_message("fix(scope): x\n\nco-authored-by: GitHub COPILOT <a@b.invalid>"),
             [crh.ASSISTANT_COAUTHOR_RULE])
 
+    def test_vendor_domain_coauthor_trailer_rejected(self):
+        self.assertEqual(
+            crh.scan_commit_message("fix(scope): domain only\n\nCo-authored-by: <noreply@anthropic.com>\n"),
+            [crh.ASSISTANT_COAUTHOR_RULE],
+        )
+        for domain in (
+            "aider.chat",
+            "all-hands.dev",
+            "ampcode.com",
+            "anthropic.com",
+            "cline.bot",
+            "codeium.com",
+            "cognition.ai",
+            "cursor.com",
+            "deepseek.com",
+            "mistral.ai",
+            "openai.com",
+            "zhipuai.cn",
+        ):
+            for trailer in (
+                "Co-authored-by: <noreply@%s>" % domain,
+                "Co-authored-by: Anonymous <noreply@%s>" % domain,
+                "Co-authored-by: Contributor <bot@sub.%s>" % domain,
+            ):
+                message = "fix(scope): describe the change\n\n%s\n" % trailer
+                self.assertEqual(crh.scan_commit_message(message),
+                                 [crh.ASSISTANT_COAUTHOR_RULE], trailer)
+
     def test_human_and_automation_trailers_allowed(self):
         for trailer in (
             "Co-authored-by: 雨困 <raintrap341@gmail.com>",
             "Co-authored-by: Jane Doe <jane@example.com>",
-            "Co-authored-by: google-labs-stitch[bot] <google-labs-stitch[bot]@users.noreply.github.com>",
+            "Co-authored-by: Jane Campbell <jcampbell@example.com>",
+            "Co-authored-by: Alex Champion <achampion@example.com>",
+            "Co-authored-by: Sam Vibes <svibes@example.com>",
+            "Co-authored-by: google-labs-stitch[bot] <315546542+google-labs-stitch[bot]@users.noreply.github.com>",
             "Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
-            "Co-authored-by: turboism-plugin-directory[bot] <bot@turboism.dev>",
-            "Co-authored-by: turboism[bot] <bot@turboism.dev>",
+            "Co-authored-by: turboism-plugin-directory[bot] <12345+turboism-plugin-directory[bot]@users.noreply.github.com>",
+            "Co-authored-by: turboism[bot] <12345+turboism[bot]@users.noreply.github.com>",
             "Co-authored-by: turboism-agent <agent@turboism.dev>",
         ):
             message = "fix(scope): describe the change\n\n%s\n" % trailer
             self.assertEqual(crh.scan_commit_message(message), [], trailer)
+
+        prose_message = (
+            "fix(scope): mention amp, glm, vibe, and noreply@anthropic.com in body\n\n"
+            "Body prose discussing amp, glm, and vibe should not be rejected.\n"
+        )
+        self.assertEqual(crh.scan_commit_message(prose_message), [])
+
+    def test_accepted_bot_combined_with_assistant_trailer_rejected(self):
+        bot_first = (
+            "fix(scope): mixed trailers\n\n"
+            "Co-authored-by: google-labs-stitch[bot] <315546542+google-labs-stitch[bot]@users.noreply.github.com>\n"
+            "Co-authored-by: Claude <noreply@anthropic.com>\n"
+        )
+        self.assertEqual(crh.scan_commit_message(bot_first),
+                         [crh.ASSISTANT_COAUTHOR_RULE])
+
+        assistant_first = (
+            "fix(scope): mixed trailers reverse\n\n"
+            "Co-authored-by: Windsurf <assistant@example.invalid>\n"
+            "Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n"
+        )
+        self.assertEqual(crh.scan_commit_message(assistant_first),
+                         [crh.ASSISTANT_COAUTHOR_RULE])
 
     def test_commit_msg_mode_blocks_ai_and_allows_human_and_workspace_bots(self):
         tmp = tempfile.mkdtemp(prefix="crh-commit-msg-")
@@ -920,16 +994,20 @@ class CommitMessageRuleTest(unittest.TestCase):
             "feat(hooks): add guard\n\n"
             "Detailed explanation.\n\n"
             "Co-authored-by: Jane Doe <jane@example.com>\n"
+            "Co-authored-by: google-labs-stitch[bot] <315546542+google-labs-stitch[bot]@users.noreply.github.com>\n"
             "Co-authored-by: Claude <noreply@anthropic.com>\n"
+            "Co-authored-by: <noreply@openai.com>\n"
             "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\n",
             encoding="utf-8",
         )
         out = run_checker(tmp, "--commit-msg", str(msg_file), "--strip-coauthor")
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertIn("stripped 2", out.stdout)
+        self.assertIn("stripped 3", out.stdout)
         updated = msg_file.read_text(encoding="utf-8")
         self.assertIn("Co-authored-by: Jane Doe <jane@example.com>", updated)
+        self.assertIn("Co-authored-by: google-labs-stitch[bot]", updated)
         self.assertNotIn("Claude", updated)
+        self.assertNotIn("openai.com", updated)
         self.assertNotIn("Copilot", updated)
         self.assertEqual(crh.scan_commit_message(updated), [])
 

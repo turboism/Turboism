@@ -364,6 +364,109 @@ final class WebDavBackupWindowTest {
     }
 
     @Test
+    void paletteResolvesDistinctContrastingLightAndDarkThemesHeadless() {
+        final WebDavBackupWindow.ThemePalette light =
+                WebDavBackupWindow.paletteFor(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+        final WebDavBackupWindow.ThemePalette dark =
+                WebDavBackupWindow.paletteFor(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+
+        assertNotEquals(light.leftBackground(), dark.leftBackground());
+        assertNotEquals(light.rightBackground(), dark.rightBackground());
+        assertNotEquals(light.inputBackground(), dark.inputBackground());
+        assertNotEquals(light.textPrimary(), dark.textPrimary());
+        assertNotEquals(light.border(), dark.border());
+        assertNotEquals(light.errorBanner().background(), dark.errorBanner().background());
+        assertNotEquals(light.successBanner().background(), dark.successBanner().background());
+        assertNotEquals(light.infoBanner().background(), dark.infoBanner().background());
+
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.leftBackground()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(light.textPrimary()));
+        assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.leftBackground()));
+        assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(dark.textPrimary()));
+    }
+
+    @Test
+    void applyThemeSwitchesDialogControlsBetweenLightAndDarkModes() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final WebDavSyncHistory history = new WebDavSyncHistory();
+        history.recordSuccess("miku_rig_02.cmo3", 1024L);
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    history,
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+                            onResult.accept(new WebDavBackupWindow.ProbeResult(true, "Connected"));
+                        }
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            try {
+                final JTextField urlField = find(window.dialogForTests(), "webdav.serverUrl", JTextField.class);
+                final JButton saveBtn = find(window.dialogForTests(), "webdav.saveSettings", JButton.class);
+
+                window.applyTheme(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.surfaceBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        window.dialogForTests().getContentPane().getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.inputBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        urlField.getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.primaryActionBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        saveBtn.getBackground());
+
+                window.applyTheme(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.surfaceBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        window.dialogForTests().getContentPane().getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.inputBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        urlField.getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.primaryActionBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        saveBtn.getBackground());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void saveDisablesButtonPreventsOverlappingSavesAndHandlesFailure() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
 
