@@ -32,54 +32,72 @@ class AsyncReadbackBridgeTest {
     }
 
     @Test
-    void activeCanvasDragBypassesPipelinedDelayAndReprimesCleanlyOnRelease() {
+    void activeCanvasDragPipelinesAndReleaseFlushesSynchronously() {
         final AtomicBoolean dragging = new AtomicBoolean(false);
         AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(dragging::get);
         AsyncReadbackBridge.install();
         final FakeGl gl = new FakeGl();
 
-        final IntBuffer f1 = IntBuffer.allocate(WIDTH * HEIGHT + WIDTH);
-        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f1);
-        assertValues(f1, 1, "initial frame must deliver synchronously");
+        // Discrete non-drag repaints stay synchronous and never allocate PBOs.
+        final IntBuffer discrete1 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, discrete1);
+        assertValues(discrete1, 1, "discrete non-drag repaint must deliver exact current frame");
+        assertEquals(0, gl.genBufferCalls, "discrete repaint must not allocate PBOs");
 
-        final IntBuffer f2 = frameBuffer();
-        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f2);
-        assertValues(f2, 1, "non-drag pipelined frame still delivers N-1");
+        final IntBuffer discrete2 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, discrete2);
+        assertValues(discrete2, 2, "subsequent discrete repaint must deliver exact current frame");
+        assertEquals(0, gl.genBufferCalls, "discrete repaints must not allocate PBOs");
 
-        // Entering active canvas drag bypasses N-1 PBO lag and delivers current frame synchronously.
+        // Entering active canvas drag primes and pipelines asynchronously.
         dragging.set(true);
-        final IntBuffer f3 = frameBuffer();
-        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f3);
-        assertValues(f3, 3, "active drag must deliver current frame instead of N-1");
+        final IntBuffer drag1 = IntBuffer.allocate(WIDTH * HEIGHT + WIDTH);
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, drag1);
+        assertValues(drag1, 3, "first drag frame must prime synchronously");
 
-        final IntBuffer f4 = frameBuffer();
-        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f4);
-        assertValues(f4, 4, "subsequent drag frames stay synchronous with zero lag");
+        final IntBuffer drag2 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, drag2);
+        assertValues(drag2, 3, "second drag frame must deliver pipelined N-1 frame");
 
-        // Releasing drag re-primes PBO cleanly so stale pre-drag buffers are never surfaced.
+        final IntBuffer drag3 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, drag3);
+        assertValues(drag3, 4, "steady drag frames continue 1-frame pipelining");
+
+        // Releasing drag flushes synchronously on the next non-drag repaint with exact frame N.
         dragging.set(false);
-        final IntBuffer f5 = frameBuffer();
-        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f5);
-        assertValues(f5, 5, "first frame after drag release must re-prime synchronously");
+        final IntBuffer release = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, release);
+        assertValues(release, 6, "drag release must deliver exact current frame synchronously");
 
-        final IntBuffer f6 = frameBuffer();
-        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f6);
-        assertValues(f6, 5, "steady playback resumes 1-frame pipelining after re-prime");
+        // Starting another drag re-primes cleanly via savedPrime without reallocating PBOs.
+        dragging.set(true);
+        final IntBuffer nextDrag1 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, nextDrag1);
+        assertValues(nextDrag1, 7, "first frame of next drag must re-prime synchronously");
+
+        final IntBuffer nextDrag2 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, nextDrag2);
+        assertValues(nextDrag2, 7, "second frame of next drag delivers saved re-prime frame");
 
         final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
-        assertEquals(2L, stats.get("dragBypassed"));
-        assertEquals(3L, stats.get("asyncReads"), "release must not queue a second copy of the synchronous frame");
-        assertEquals(1L, stats.get("maps"), "the saved release frame needs no GPU mapping");
+        assertEquals(3L, stats.get("dragBypassed"));
+        assertEquals(4L, stats.get("asyncReads"), "re-prime must not queue a second copy of the synchronous frame");
+        assertEquals(2L, stats.get("maps"), "the saved re-prime frame needs no GPU mapping");
+        assertEquals(1, gl.genBufferCalls, "PBOs must be allocated only once for the context");
+        assertEquals(0, gl.deleteBufferCalls);
+        assertEquals(2, gl.liveBufferCount());
+
         final IntBuffer resumed = frameBuffer();
         AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, resumed);
-        assertValues(resumed, 6, "the next map must deliver the frame queued after release");
+        assertValues(resumed, 8, "the next map must deliver the frame queued after re-prime");
         assertEquals(0L, stats.get("fallbacks"));
         assertEquals(0L, stats.get("failures"));
         assertEquals(0L, stats.get("mismatched"));
     }
 
     @Test
-    void deliversThePreviousFrameAndNeverFallsBack() {
+    void deliversThePreviousFrameDuringDragAndNeverFallsBack() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
         AsyncReadbackBridge.install();
         final FakeGl gl = new FakeGl();
 
@@ -107,15 +125,18 @@ class AsyncReadbackBridgeTest {
 
     @Test
     void inactiveBridgeReadsSynchronously() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
         final FakeGl gl = new FakeGl();
         final IntBuffer first = frameBuffer();
         AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, first);
         assertValues(first, 1, "an inactive bridge must pass the real frame through");
         assertEquals(0L, AsyncReadbackBridge.snapshot().get("asyncReads"));
+        assertEquals(0, gl.genBufferCalls);
     }
 
     @Test
     void resizeReallocatesAndReprimes() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
         AsyncReadbackBridge.install();
         final FakeGl gl = new FakeGl();
         final IntBuffer first = frameBuffer();
@@ -130,6 +151,174 @@ class AsyncReadbackBridgeTest {
         final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
         assertEquals(0L, stats.get("fallbacks"));
         assertEquals(2L, stats.get("syncReads"), "initial prime plus resize prime");
+        assertEquals(2, gl.genBufferCalls, "resize must allocate a fresh pair of PBOs");
+        assertEquals(1, gl.deleteBufferCalls, "resize must delete the previous pair of PBOs");
+        assertEquals(2, gl.liveBufferCount());
+    }
+
+    @Test
+    void multiContextInterleavingIsolatesPboStateWithoutLeaksOrRepriming() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
+        AsyncReadbackBridge.install();
+        final FakeGl glA = new FakeGl();
+        final FakeGl glB = new FakeGl();
+
+        final IntBuffer a1 = frameBuffer();
+        AsyncReadbackBridge.read(glA, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, a1);
+        assertValues(a1, 1, "glA first frame primes synchronously");
+
+        final IntBuffer b1 = frameBuffer();
+        AsyncReadbackBridge.read(glB, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b1);
+        assertValues(b1, 1, "glB first frame primes synchronously");
+
+        final IntBuffer a2 = frameBuffer();
+        AsyncReadbackBridge.read(glA, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, a2);
+        assertValues(a2, 1, "glA second frame must pipeline without re-priming after glB painted");
+
+        final IntBuffer b2 = frameBuffer();
+        AsyncReadbackBridge.read(glB, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b2);
+        assertValues(b2, 1, "glB second frame must pipeline without re-priming after glA painted");
+
+        final IntBuffer a3 = frameBuffer();
+        AsyncReadbackBridge.read(glA, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, a3);
+        assertValues(a3, 2, "glA third frame delivers glA frame 2");
+
+        final IntBuffer b3 = frameBuffer();
+        AsyncReadbackBridge.read(glB, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b3);
+        assertValues(b3, 2, "glB third frame delivers glB frame 2");
+
+        assertEquals(1, glA.genBufferCalls, "glA must allocate PBOs once");
+        assertEquals(0, glA.deleteBufferCalls, "glA must not leak or recreate PBOs on context switch");
+        assertEquals(2, glA.liveBufferCount());
+        assertEquals(1, glB.genBufferCalls, "glB must allocate PBOs once");
+        assertEquals(0, glB.deleteBufferCalls, "glB must not leak or recreate PBOs on context switch");
+        assertEquals(2, glB.liveBufferCount());
+
+        final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
+        assertEquals(2L, stats.get("syncReads"), "only one priming read per GL context");
+        assertEquals(4L, stats.get("maps"));
+        assertEquals(0L, stats.get("fallbacks"));
+        assertEquals(0L, stats.get("failures"));
+    }
+
+    @Test
+    void nullMapBufferPermanentlyFallsBackForFailedContextOnly() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
+        AsyncReadbackBridge.install();
+        final FakeGl broken = new FakeGl();
+        final FakeGl healthy = new FakeGl();
+
+        final IntBuffer b1 = frameBuffer();
+        AsyncReadbackBridge.read(broken, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b1);
+        assertValues(b1, 1, "broken context primes normally on first frame");
+
+        final IntBuffer h1 = frameBuffer();
+        AsyncReadbackBridge.read(healthy, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, h1);
+        assertValues(h1, 1, "healthy context primes normally");
+
+        broken.returnNullOnMap = true;
+        final IntBuffer b2 = frameBuffer();
+        AsyncReadbackBridge.read(broken, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b2);
+        assertValues(b2, 2, "null mapBuffer must fall back to synchronous current frame");
+        assertEquals(0, broken.bound, "pixel-pack buffer must be unbound after null map failure");
+        assertEquals(1, broken.deleteBufferCalls, "allocated PBOs must be deleted once on map failure");
+        assertEquals(0, broken.liveBufferCount(), "no PBOs should remain allocated on failed context");
+
+        // Even if mapBuffer would succeed later, the failed context stays permanently synchronous.
+        broken.returnNullOnMap = false;
+        final IntBuffer b3 = frameBuffer();
+        AsyncReadbackBridge.read(broken, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b3);
+        assertValues(b3, 3, "failed context must remain permanently on synchronous fallback");
+
+        final IntBuffer b4 = frameBuffer();
+        AsyncReadbackBridge.read(broken, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, b4);
+        assertValues(b4, 4, "failed context must never re-enter pipelining");
+
+        assertEquals(1, broken.genBufferCalls, "failed context must never re-allocate PBOs");
+        assertEquals(1, broken.deleteBufferCalls, "failed context must delete PBOs only once");
+        assertEquals(0, broken.liveBufferCount());
+
+        // The other GL context remains completely unaffected and keeps pipelining.
+        final IntBuffer h2 = frameBuffer();
+        AsyncReadbackBridge.read(healthy, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, h2);
+        assertValues(h2, 1, "healthy context must continue pipelining N-1");
+        final IntBuffer h3 = frameBuffer();
+        AsyncReadbackBridge.read(healthy, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, h3);
+        assertValues(h3, 2, "healthy context must continue pipelining frame 2");
+        assertEquals(1, healthy.genBufferCalls);
+        assertEquals(0, healthy.deleteBufferCalls);
+        assertEquals(2, healthy.liveBufferCount());
+
+        final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
+        assertEquals(3L, stats.get("fallbacks"), "initial map failure plus two permanent fallback frames");
+        assertEquals(2L, stats.get("maps"), "only the healthy context mapped buffers");
+    }
+
+    @Test
+    void verificationMismatchPermanentlyFallsBackAndDeletesBuffersOnce() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
+        AsyncReadbackBridge.install();
+        final FakeGl gl = new FakeGl();
+
+        final IntBuffer f1 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f1);
+        assertValues(f1, 1, "first frame primes synchronously");
+
+        gl.corruptMappedPixels = true;
+        final IntBuffer f2 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f2);
+        assertEquals(0, gl.bound, "pixel-pack buffer must be unbound after verification mismatch");
+        assertEquals(1, gl.deleteBufferCalls, "verification mismatch must delete PBOs once");
+        assertEquals(0, gl.liveBufferCount());
+
+        gl.corruptMappedPixels = false;
+        final IntBuffer f3 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f3);
+        assertValues(f3, 3, "mismatched context must permanently read synchronously");
+
+        final IntBuffer f4 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f4);
+        assertValues(f4, 4, "mismatched context must not retry pipelining");
+
+        assertEquals(1, gl.genBufferCalls, "mismatched context must never re-allocate PBOs");
+        assertEquals(1, gl.deleteBufferCalls, "mismatched context must delete PBOs only once");
+        assertEquals(0, gl.liveBufferCount());
+
+        final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
+        assertEquals(1L, stats.get("failures"));
+        assertTrue(stats.get("mismatched") > 0L);
+        assertEquals(2L, stats.get("fallbacks"));
+    }
+
+    @Test
+    void nonFatalExceptionDuringPipeliningCleansUpAndFallsBackPermanently() {
+        AsyncReadbackBridge.setActiveCanvasDragSupplierForTest(() -> true);
+        AsyncReadbackBridge.install();
+        final FakeGl gl = new FakeGl();
+
+        final IntBuffer f1 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f1);
+        assertValues(f1, 1, "first frame primes synchronously");
+
+        gl.throwOnAsyncRead = true;
+        gl.throwOnDeleteBuffers = true;
+        final IntBuffer f2 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f2);
+        assertValues(f2, 2, "exception during pipelining must still deliver current frame synchronously");
+        assertEquals(0, gl.bound, "pixel-pack buffer must be unbound on exception");
+        assertEquals(1, gl.deleteBufferCalls, "cleanup must attempt deleteBuffers once even if it throws");
+
+        gl.throwOnAsyncRead = false;
+        gl.throwOnDeleteBuffers = false;
+        final IntBuffer f3 = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f3);
+        assertValues(f3, 3, "context that threw must remain permanently synchronous");
+        assertEquals(1, gl.genBufferCalls, "context that threw must not re-allocate PBOs");
+        assertEquals(1, gl.deleteBufferCalls, "context that threw must not call deleteBuffers again");
+
+        final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
+        assertEquals(1L, stats.get("failures"));
+        assertEquals(2L, stats.get("fallbacks"));
     }
 
     private static IntBuffer frameBuffer() {
@@ -151,6 +340,16 @@ class AsyncReadbackBridgeTest {
         private int frame;
         private int currentFrame;
         private boolean asyncQueuedForCurrentFrame;
+        private int genBufferCalls;
+        private int deleteBufferCalls;
+        private boolean returnNullOnMap;
+        private boolean corruptMappedPixels;
+        private boolean throwOnAsyncRead;
+        private boolean throwOnDeleteBuffers;
+
+        int liveBufferCount() {
+            return pixelPacks.size();
+        }
 
         public void glBindBuffer(final int target, final int name) {
             bound = name;
@@ -164,6 +363,9 @@ class AsyncReadbackBridgeTest {
                 final int format,
                 final int type,
                 final long offset) {
+            if (throwOnAsyncRead) {
+                throw new IllegalStateException("simulated driver error during async readPixels");
+            }
             currentFrame = ++frame;
             asyncQueuedForCurrentFrame = true;
             final ByteBuffer pixels = pixelPacks.get(bound);
@@ -196,8 +398,17 @@ class AsyncReadbackBridgeTest {
         }
 
         public ByteBuffer glMapBuffer(final int target, final int access) {
+            if (returnNullOnMap) {
+                return null;
+            }
             asyncQueuedForCurrentFrame = false;
-            return pixelPacks.get(bound);
+            final ByteBuffer pixels = pixelPacks.get(bound);
+            if (corruptMappedPixels && pixels != null) {
+                final ByteBuffer corrupted = ByteBuffer.allocateDirect(pixels.capacity());
+                fill(corrupted, 9999);
+                return corrupted;
+            }
+            return pixels;
         }
 
         public boolean glUnmapBuffer(final int target) {
@@ -205,6 +416,7 @@ class AsyncReadbackBridgeTest {
         }
 
         public void glGenBuffers(final int count, final int[] names, final int offset) {
+            genBufferCalls++;
             for (int i = 0; i < count; i++) {
                 names[offset + i] = nextName++;
             }
@@ -217,6 +429,10 @@ class AsyncReadbackBridgeTest {
         }
 
         public void glDeleteBuffers(final int count, final int[] names, final int offset) {
+            deleteBufferCalls++;
+            if (throwOnDeleteBuffers) {
+                throw new IllegalStateException("simulated driver error during glDeleteBuffers");
+            }
             for (int i = 0; i < count; i++) {
                 pixelPacks.remove(names[offset + i]);
             }

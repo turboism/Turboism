@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.readback;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
@@ -60,8 +60,7 @@ public final class AsyncReadbackBridge {
 
     private static volatile BooleanSupplier activeCanvasDragSupplier =
             EditDragResponsivenessBridge::isAnyCanvasDragging;
-    private static volatile WeakReference<Object> boundGl;
-    private static volatile State state = new State();
+    private static final WeakIdentityMap<Object, State> states = new WeakIdentityMap<>();
 
     private AsyncReadbackBridge() {}
 
@@ -95,9 +94,9 @@ public final class AsyncReadbackBridge {
             nativeRead(gl, x, y, width, height, format, type, destination);
             return;
         }
-        if (isCanvasDragging()) {
-            // Active drags require immediate frame N pixels so pipelined PBOs never add 1-frame cursor lag.
-            invalidatePipelinedState();
+        if (!isCanvasDragging()) {
+            // Discrete non-drag repaints and drag releases require immediate frame N pixels.
+            invalidatePipelinedState(gl);
             dragBypassed.increment();
             nativeRead(gl, x, y, width, height, format, type, destination);
             return;
@@ -108,11 +107,11 @@ public final class AsyncReadbackBridge {
             FatalErrors.rethrowIfFatal(problem);
             failures.increment();
             fallbacks.increment();
-            try {
-                GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, 0);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                // The fallback read below is the last resort; a broken unbind must not mask it.
+            final State current = states.get(gl);
+            if (current != null) {
+                failContext(gl, current);
+            } else {
+                unbindPixelPackBuffer(gl);
             }
             nativeRead(gl, x, y, width, height, format, type, destination);
         }
@@ -127,8 +126,11 @@ public final class AsyncReadbackBridge {
         }
     }
 
-    private static void invalidatePipelinedState() {
-        final State current = state;
+    private static void invalidatePipelinedState(final Object gl) {
+        final State current = states.get(gl);
+        if (current == null) {
+            return;
+        }
         current.primed = false;
         current.savedPrime = false;
         current.verifyPending = false;
@@ -143,13 +145,11 @@ public final class AsyncReadbackBridge {
             final int format,
             final int type,
             final Buffer destination) {
-        final WeakReference<Object> reference = boundGl;
-        State current = state;
-        if (reference == null || reference.get() != gl) {
-            current = reset(false);
-            boundGl = new WeakReference<>(gl);
-        } else if (current.failed) {
-            current = reset(true);
+        final State current = states.getOrCompute(gl, State::new);
+        if (current.failed) {
+            fallbacks.increment();
+            nativeRead(gl, x, y, width, height, format, type, destination);
+            return;
         }
         final int expected = width * height * BYTES_PER_PIXEL;
         if (current.names[0] == 0
@@ -165,6 +165,7 @@ public final class AsyncReadbackBridge {
 
         if (!current.primed
                 && current.verified
+                && current.verify != null
                 && destination instanceof IntBuffer ints
                 && ints.limit() >= current.verify.length) {
             nativeRead(gl, x, y, width, height, format, type, destination);
@@ -186,7 +187,9 @@ public final class AsyncReadbackBridge {
             captureVerificationFrame(current, destination);
         } else if (current.savedPrime) {
             current.savedPrime = false;
-            if (destination instanceof IntBuffer ints && ints.limit() >= current.verify.length) {
+            if (current.verify != null
+                    && destination instanceof IntBuffer ints
+                    && ints.limit() >= current.verify.length) {
                 ints.put(0, current.verify);
                 ints.position(0);
             } else {
@@ -196,17 +199,19 @@ public final class AsyncReadbackBridge {
             GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, current.names[1 - current.cur]);
             final ByteBuffer image = GlCalls.mapBuffer(gl, GL_PIXEL_PACK_BUFFER);
             if (image == null) {
-                GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, 0);
-                current.failed = true;
+                failContext(gl, current);
                 fallbacks.increment();
                 nativeRead(gl, x, y, width, height, format, type, destination);
                 return;
             }
-            copy(image, destination, expected);
-            GlCalls.unmapBuffer(gl, GL_PIXEL_PACK_BUFFER);
-            GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, 0);
+            try {
+                copy(image, destination, expected);
+            } finally {
+                GlCalls.unmapBuffer(gl, GL_PIXEL_PACK_BUFFER);
+                GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, 0);
+            }
             mapped.increment();
-            verifyPipelinedFrame(current, destination);
+            verifyPipelinedFrame(gl, current, destination);
         }
         current.cur = 1 - current.cur;
     }
@@ -241,7 +246,7 @@ public final class AsyncReadbackBridge {
         current.verifyPending = true;
     }
 
-    private static void verifyPipelinedFrame(final State current, final Buffer destination) {
+    private static void verifyPipelinedFrame(final Object gl, final State current, final Buffer destination) {
         if (!current.verifyPending || !(destination instanceof IntBuffer ints)) {
             return;
         }
@@ -258,7 +263,7 @@ public final class AsyncReadbackBridge {
             mismatched.add(differences);
             // The pipelined bytes must equal the bytes the synchronous read produced for the same
             // frame. Anything else means the rewrite is not sound here: stop pipelining.
-            current.failed = true;
+            failContext(gl, current);
             failures.increment();
             dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                     "bootstrap",
@@ -267,20 +272,34 @@ public final class AsyncReadbackBridge {
         }
     }
 
-    private static State reset(final boolean sameContext) {
-        final State previous = state;
-        final WeakReference<Object> reference = boundGl;
-        if (sameContext && reference != null && reference.get() != null && previous.names[0] != 0) {
+    private static void failContext(final Object gl, final State current) {
+        current.failed = true;
+        current.primed = false;
+        current.savedPrime = false;
+        current.verifyPending = false;
+        current.verified = false;
+        current.verify = null;
+        unbindPixelPackBuffer(gl);
+        if (current.names[0] != 0 || current.names[1] != 0) {
             try {
-                GlCalls.deleteBuffers(reference.get(), previous.names);
+                GlCalls.deleteBuffers(gl, current.names);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
-                // A context change may already have dropped the names; they are recreated below.
+                // A broken delete must not block synchronous fallback or affect other panels.
             }
+            current.names[0] = 0;
+            current.names[1] = 0;
         }
-        final State fresh = new State();
-        state = fresh;
-        return fresh;
+        current.bytes = 0;
+    }
+
+    private static void unbindPixelPackBuffer(final Object gl) {
+        try {
+            GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, 0);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // The fallback read is the last resort; a broken unbind must not mask it.
+        }
     }
 
     private static void allocate(final Object gl, final State target, final int expected) {
@@ -350,8 +369,7 @@ public final class AsyncReadbackBridge {
         active.set(false);
         resetCounters();
         System.getProperties().remove(STATS_PROPERTY);
-        state = new State();
-        boundGl = null;
+        states.clear();
     }
 
     private static void resetCounters() {
