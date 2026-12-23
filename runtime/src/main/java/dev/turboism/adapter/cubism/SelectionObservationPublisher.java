@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge;
+import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowSelectionSignals;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
@@ -18,6 +20,14 @@ import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import java.awt.AWTEvent;
+import java.awt.EventQueue;
+import java.awt.Frame;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.WindowEvent;
+import java.beans.PropertyChangeListener;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -29,13 +39,15 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Session-owned, query-independent publisher of {@link SelectionChangedEvent}.
  *
- * <p>The publisher schedules a fixed {@link #DEFAULT_INTERVAL interval} tick on the shared
- * {@link RuntimeScheduler} — no thread is created per subscription. A tick never touches the
- * host itself: it dispatches one observation onto the bounded serialized
+ * <p>Observation is demand-driven: a host selection change reported by the woven parameter-row
+ * gate ({@link ParameterRowSelectionSignals}), a relevant plugin subscription, or an explicit
+ * request each queue exactly one observation, and a demand that arrives while a read is in flight
+ * is satisfied by one further read after it completes. Nothing ticks by itself, so an idle session
+ * never touches the host. A read never touches the host on the caller's thread: it is dispatched
+ * onto the bounded serialized
  * {@link SharedAsyncHostReadLane} every plugin-scoped host read already uses, so a slow or
  * unresponsive host read cannot stall unrelated runtime timers or session close. At most one
- * physical observation is in flight at any time; a lane that is saturated or closed simply
- * skips the interval.</p>
+ * physical observation runs at a time. A saturated lane delays the request until a retry.</p>
  *
  * <p>Each completed observation commits through the runtime-owned baseline
  * ({@link RuntimeEventBroker#observationBaseline}) shared with the query path, via
@@ -44,17 +56,30 @@ import java.util.concurrent.atomic.AtomicReference;
  * strictly older same-source revision cannot regress a newer committed baseline. The observed
  * identity excludes {@code activeProjectId} — see {@link SelectionSummaries#observedIdentity}.</p>
  *
- * <p>Demand gating: the poll chain runs only while the broker reports at least one active
+ * <p>Demand gating: an observation runs only while the broker reports at least one active
  * subscription capable of receiving {@link SelectionChangedEvent}. When the last subscription
- * closes the chain parks itself; a later subscription re-activates it through
+ * closes, further demands are ignored; a later subscription re-activates observation through
  * {@link #signalDemand()}, which the broker invokes from its subscription-demand hook.
- * {@link #close()} stops the loop for session teardown and fences any in-flight read from
+ * {@link #close()} stops observation for session teardown and fences any in-flight read from
  * committing or publishing afterwards.</p>
+ *
+ * <p>Safety net: the host gate exists only on hosts whose parameter-palette bytecode was admitted
+ * and rewoven. While it is absent ({@link ParameterRowRepaintBridge#SELECTION_UPDATE_PROPERTY}
+ * unset), the fallback {@link #DEFAULT_INTERVAL interval} stays armed so selection observation
+ * keeps working there. With the gate present, only failed requests need a timer.</p>
  */
 public final class SelectionObservationPublisher implements AutoCloseable {
 
-    /** Fixed interval between completed observations while demand exists. */
+    /**
+     * Fallback cadence used only while the woven host gate is absent.
+     *
+     * <p>On every host whose parameter palette was rewoven the gate triggers observation, so this
+     * interval never runs there; it exists so a host without the gate still reports selection
+     * changes at the historical rate.</p>
+     */
     public static final Duration DEFAULT_INTERVAL = Duration.ofMillis(250);
+
+    private static final String FRAME_TITLE = "title";
 
     private static final SelectionSnapshot EMPTY_SELECTION =
             new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
@@ -64,10 +89,14 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private final RuntimeScheduler scheduler;
     private final RuntimeEventBroker eventBroker;
     private final AtomicReference<SelectionObservation> observedSelection;
-    private final Duration interval;
+    private final Duration fallbackInterval;
+    private final AutoCloseable hostSelectionSignals;
+    private final AtomicBoolean hostUpdateQueued = new AtomicBoolean();
+    private final PropertyChangeListener titleChange = event -> afterHostUpdate();
+    private final AWTEventListener frameChange = this::onFrameChange;
     private final Object lifecycle = new Object();
     private final ImmutableSnapshotFactory snapshots = new ImmutableSnapshotFactory();
-    private final AtomicBoolean readInFlight = new AtomicBoolean();
+    private boolean readInFlight;
     private final dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents documentEvents =
             new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
     private final AtomicLong operationSequence = new AtomicLong();
@@ -81,6 +110,9 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private RuntimeTimerHandle pendingTimer;
     private SelectionProbe lastProbe;
     private long lastProbeVersion = -1L;
+    /** Demand remembered while a read is in flight; consumed by exactly one further read. */
+    private boolean pendingObservation;
+
     private boolean closed;
 
     public SelectionObservationPublisher(
@@ -98,31 +130,65 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             final RuntimeScheduler scheduler,
             final RuntimeEventBroker eventBroker,
             final AtomicReference<SelectionObservation> observedSelection,
-            final Duration interval) {
+            final Duration fallbackInterval) {
         this.source = Objects.requireNonNull(source, "source");
         this.hostReads = Objects.requireNonNull(hostReads, "hostReads");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
         this.observedSelection = Objects.requireNonNull(observedSelection, "observedSelection");
-        this.interval = Objects.requireNonNull(interval, "interval");
-        if (interval.isZero() || interval.isNegative()) {
-            throw new IllegalArgumentException("interval must be positive");
+        this.fallbackInterval = Objects.requireNonNull(fallbackInterval, "fallbackInterval");
+        if (fallbackInterval.isZero() || fallbackInterval.isNegative()) {
+            throw new IllegalArgumentException("fallbackInterval must be positive");
         }
         this.eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
         this.documentEvents.attachEventBroker(this.eventBroker);
+        this.hostSelectionSignals = ParameterRowSelectionSignals.subscribe(this::afterHostUpdate);
+        if (!GraphicsEnvironment.isHeadless()) {
+            Toolkit.getDefaultToolkit().addAWTEventListener(frameChange, AWTEvent.WINDOW_EVENT_MASK);
+            for (final Frame frame : Frame.getFrames()) {
+                watchFrame(frame);
+            }
+        }
+    }
+
+    /** Cubism completes the selection or document mutation after its synchronous callbacks return. */
+    private void afterHostUpdate() {
+        if (hostUpdateQueued.compareAndSet(false, true)) {
+            EventQueue.invokeLater(() -> {
+                hostUpdateQueued.set(false);
+                requestObservation();
+            });
+        }
+    }
+
+    /** Cubism can switch documents before the parameter palette receives its first selection update. */
+    private void onFrameChange(final AWTEvent event) {
+        if (!(event instanceof WindowEvent window) || !(window.getWindow() instanceof Frame frame)) {
+            return;
+        }
+        if (event.getID() == WindowEvent.WINDOW_OPENED) {
+            watchFrame(frame);
+            afterHostUpdate();
+        } else if (event.getID() == WindowEvent.WINDOW_CLOSED) {
+            frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
+        }
+    }
+
+    private void watchFrame(final Frame frame) {
+        synchronized (lifecycle) {
+            if (!closed) {
+                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
+                frame.addPropertyChangeListener(FRAME_TITLE, titleChange);
+            }
+        }
     }
 
     /**
-     * Re-evaluates demand and starts the poll chain when subscriptions exist. Idempotent;
-     * invoked when a relevant subscription is added and once at session wiring time.
+     * Re-evaluates demand and requests one observation. Idempotent; invoked when a relevant
+     * subscription is added and once at session wiring time.
      */
     public void signalDemand() {
-        synchronized (lifecycle) {
-            if (closed || pendingTimer != null || readInFlight.get() || !hasDemand()) {
-                return;
-            }
-            scheduleNext();
-        }
+        requestObservation();
     }
 
     private void onSubscriptionDemand(final Class<?> subscribedType) {
@@ -143,62 +209,77 @@ public final class SelectionObservationPublisher implements AutoCloseable {
                 || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.After.class);
     }
 
-    private void scheduleNext() {
-        final RuntimeTimerSubmission submission = scheduler.schedule(interval, this::tick);
-        if (submission.accepted()) {
-            pendingTimer = submission.handle();
-        }
-        // A rejected submission (closed scheduler / exhausted timer budget) leaves
-        // pendingTimer null: the loop stays parked until the next demand signal.
-    }
-
-    private void tick() {
+    /**
+     * Queues one observation.
+     *
+     * <p>Coalesced: a request that arrives while a read is in flight is remembered and satisfied by
+     * exactly one further read, so a burst of host signals costs one extra host read instead of one
+     * read per signal.</p>
+     */
+    public void requestObservation() {
         synchronized (lifecycle) {
-            pendingTimer = null;
             if (closed || !hasDemand()) {
-                // Park: no active subscription can receive the event. The next
-                // relevant subscription re-arms the loop via signalDemand().
                 return;
             }
-        }
-        dispatchObservation();
-    }
-
-    private void dispatchObservation() {
-        if (!readInFlight.compareAndSet(false, true)) {
-            // The previous read has not finished; wait one interval rather than
-            // queueing host work — the lane serializes anyway.
-            armNext();
-            return;
-        }
-        if (!hostReads.offerSessionObservation(this::observeSafely)) {
-            readInFlight.set(false);
-            armNext();
+            if (readInFlight) {
+                pendingObservation = true;
+                return;
+            }
+            if (pendingTimer != null) {
+                pendingTimer.cancel();
+                pendingTimer = null;
+            }
+            readInFlight = hostReads.offerSessionObservation(this::observeSafely);
+            if (!readInFlight) {
+                scheduleObservation(true);
+            }
         }
     }
 
     private void observeSafely() {
+        boolean retry = false;
         try {
             observeOnce();
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
-            // A detached or mid-transition host must not kill the observer;
-            // the probe retries on the next interval.
+            retry = true;
         } finally {
-            readInFlight.set(false);
-            armNext();
-        }
-    }
-
-    private void armNext() {
-        synchronized (lifecycle) {
-            if (closed || pendingTimer != null || !hasDemand()) {
-                return;
+            synchronized (lifecycle) {
+                readInFlight = false;
+                if (pendingObservation) {
+                    pendingObservation = false;
+                    requestObservation();
+                } else {
+                    scheduleObservation(retry);
+                }
             }
-            scheduleNext();
         }
     }
 
+    /** A failed observation needs a retry even when the host sends no further changes. */
+    private void scheduleObservation(final boolean retry) {
+        if (closed || hostReads.isClosed() || !hasDemand() || (!retry && hostSelectionGateInstalled())) {
+            return;
+        }
+        final RuntimeTimerSubmission submission = scheduler.schedule(fallbackInterval, () -> fallbackTick(retry));
+        if (submission.accepted()) {
+            pendingTimer = submission.handle();
+        }
+    }
+
+    private void fallbackTick(final boolean retry) {
+        synchronized (lifecycle) {
+            pendingTimer = null;
+            if (retry || !hostSelectionGateInstalled()) {
+                requestObservation();
+            }
+        }
+    }
+
+    /** Whether the woven parameter-palette gate published its selection slot. */
+    private static boolean hostSelectionGateInstalled() {
+        return System.getProperties().containsKey(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+    }
     /** Runs on the shared host-read lane worker; never on the scheduler timer. */
     private void observeOnce() {
         synchronized (lifecycle) {
@@ -387,11 +468,23 @@ public final class SelectionObservationPublisher implements AutoCloseable {
                 return;
             }
             closed = true;
+            pendingObservation = false;
             timer = pendingTimer;
             pendingTimer = null;
         }
         if (timer != null) {
             timer.cancel();
+        }
+        if (!GraphicsEnvironment.isHeadless()) {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(frameChange);
+            for (final Frame frame : Frame.getFrames()) {
+                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
+            }
+        }
+        try {
+            hostSelectionSignals.close();
+        } catch (Exception failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 

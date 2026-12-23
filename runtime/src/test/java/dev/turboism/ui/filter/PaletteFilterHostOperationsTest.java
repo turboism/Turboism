@@ -321,6 +321,82 @@ class PaletteFilterHostOperationsTest {
     }
 
     @Test
+    void connectDiscoversAPaletteRootFromHostStructureEvents() throws Exception {
+        final AtomicReference<JComponent> current = new AtomicReference<>();
+        final AtomicReference<JComponent> hostWindow = new AtomicReference<>();
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations(kind -> current.get());
+        try {
+            onEdt(() -> {
+                final JPanel window = new JPanel(new BorderLayout());
+                window.add(new JPanel(), BorderLayout.CENTER);
+                hostWindow.set(window);
+            });
+            host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("log", "LOG")));
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+            assertEquals(
+                    "root-not-found",
+                    host.attachStatus().get(PaletteFilterHostOperations.PaletteKind.LOG),
+                    "no palette exists yet");
+
+            // The palette appears later: only a host container event can announce it.
+            final JPanel paletteRoot = logPaletteRoot();
+            onEdt(() -> {
+                current.set(paletteRoot);
+                hostWindow.get().add(paletteRoot, BorderLayout.EAST);
+            });
+            flushEdt();
+            assertNotNull(findFilterField(paletteRoot), host.attachStatus().toString());
+        } finally {
+            host.close();
+        }
+    }
+
+    @Test
+    void closedHostIgnoresLaterStructureEvents() throws Exception {
+        final JPanel paletteRoot = logPaletteRoot();
+        final AtomicReference<JComponent> hostWindow = new AtomicReference<>();
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations(kind -> paletteRoot);
+        try {
+            onEdt(() -> {
+                final JPanel window = new JPanel(new BorderLayout());
+                window.add(paletteRoot, BorderLayout.WEST);
+                hostWindow.set(window);
+            });
+            host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("log", "LOG")));
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+            assertNotNull(findFilterField(paletteRoot), host.attachStatus().toString());
+
+            host.close();
+            flushEdt();
+            onEdt(() -> hostWindow.get().add(new JPanel(), BorderLayout.SOUTH));
+            flushEdt();
+            assertNull(findFilterField(paletteRoot), "a closed host must not react to host structure events");
+        } finally {
+            host.close();
+        }
+    }
+
+    private static JPanel logPaletteRoot() {
+        final JTextPane source = new JTextPane();
+        source.setEditable(false);
+        source.setText("INFO alpha\nWARN beta");
+        final JPanel parent = new JPanel(new BorderLayout());
+        parent.add(new JScrollPane(source), BorderLayout.CENTER);
+        final JPanel paletteRoot = new JPanel(new BorderLayout());
+        paletteRoot.add(parent, BorderLayout.CENTER);
+        return paletteRoot;
+    }
+
+    /** Drains queued EDT work, including the AWT events a host mutation posts. */
+    private static void flushEdt() throws Exception {
+        for (int pass = 0; pass < 4; pass++) {
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
+    @Test
     void toolbarOnlySurfaceCoversAllFourExistingPaletteIds() throws Exception {
         final java.util.Map<PaletteFilterHostOperations.PaletteKind, JComponent> roots =
                 new java.util.EnumMap<>(PaletteFilterHostOperations.PaletteKind.class);

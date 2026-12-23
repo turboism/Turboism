@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.ParameterSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectResourceSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -32,6 +33,7 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     private final Object invalidationLock = new Object();
     private Optional<ProjectSnapshot> lastProjectObservation = Optional.empty();
     private Optional<DocumentSnapshot> lastDocumentObservation = Optional.empty();
+    private List<String> lastSelection = List.of();
     private long invalidationToken;
 
     private HostSessionSnapshotSource(
@@ -133,7 +135,9 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     @Override
     public long invalidationToken() {
         final ProjectWorkspaceAdapter.ActiveProjectDocument pair = observedPair();
-        return tokenFor(pair.project(), pair.document());
+        synchronized (invalidationLock) {
+            return tokenFor(pair.project(), pair.document(), lastSelection);
+        }
     }
 
     @Override
@@ -158,7 +162,10 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     public long versionOfSdkRuntime(final SdkRuntimeObservation observed) {
         Objects.requireNonNull(observed, "observed");
         if (observed.evidence() instanceof ObservationEvidence evidence) {
-            return tokenFor(evidence.project(), evidence.document());
+            return tokenFor(
+                    evidence.project(),
+                    evidence.document(),
+                    observed.selection().selectedObjectIds());
         }
         if (observed.host() != null) {
             return versionOf(observed.host());
@@ -168,8 +175,10 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
 
     @Override
     public SdkDocumentObservation observeSdkDocument() {
-        final Optional<DocumentSnapshot> document = available(projectWorkspace.activeDocument());
-        final HostSelection selection = selectionReader.get();
+        final AdapterResult<Optional<DocumentSnapshot>> result = projectWorkspace.activeDocument();
+        final Optional<DocumentSnapshot> document = available(result);
+        final HostSelection selection =
+                result.isAvailable() && document.isEmpty() ? HostSelection.empty() : selectionReader.get();
         return new SdkDocumentObservation(
                 null,
                 document.orElse(null),
@@ -185,7 +194,7 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     public long versionOfSdkDocument(final SdkDocumentObservation observed) {
         Objects.requireNonNull(observed, "observed");
         if (observed.evidence() instanceof DocumentObservationEvidence evidence) {
-            return tokenForDocument(evidence.document());
+            return tokenForDocument(evidence.document(), observed.selection().selectedObjectIds());
         }
         if (observed.host() != null) {
             return versionOf(observed.host());
@@ -218,29 +227,32 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
             // Foreign observation: fall back to the source's own fresh read.
             return invalidationToken();
         }
-        return tokenFor(evidence.project(), evidence.document());
+        return tokenFor(
+                evidence.project(), evidence.document(), observation.selection().selectedObjectIds());
     }
 
-    /** Shared token bookkeeping: bump when the observed pair differs from the last one. */
-    private long tokenFor(final Optional<ProjectSnapshot> project, final Optional<DocumentSnapshot> document) {
+    /** Selection changes need a new revision even when the host keeps the same document. */
+    private long tokenFor(
+            final Optional<ProjectSnapshot> project,
+            final Optional<DocumentSnapshot> document,
+            final List<String> selection) {
         synchronized (invalidationLock) {
-            if (!project.equals(lastProjectObservation) || !document.equals(lastDocumentObservation)) {
+            if (!project.equals(lastProjectObservation)
+                    || !document.equals(lastDocumentObservation)
+                    || !selection.equals(lastSelection)) {
                 lastProjectObservation = project;
                 lastDocumentObservation = document;
+                lastSelection = selection;
                 invalidationToken++;
             }
             return invalidationToken;
         }
     }
 
-    /** Document-only token bookkeeping: compares only the document without disturbing the project baseline. */
-    private long tokenForDocument(final Optional<DocumentSnapshot> document) {
+    /** Document reads preserve the project baseline without another host query. */
+    private long tokenForDocument(final Optional<DocumentSnapshot> document, final List<String> selection) {
         synchronized (invalidationLock) {
-            if (!document.equals(lastDocumentObservation)) {
-                lastDocumentObservation = document;
-                invalidationToken++;
-            }
-            return invalidationToken;
+            return tokenFor(lastProjectObservation, document, selection);
         }
     }
 
