@@ -2,7 +2,6 @@ package dev.turboism.shell;
 
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.CorePluginManagement;
-import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
 import dev.turboism.pluginmanagement.PluginMarketService;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
@@ -28,7 +27,6 @@ import java.util.stream.Collectors;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -105,7 +103,6 @@ final class PluginManagementWindows {
     private static final String PLUGINS_CATEGORY_PREFIX = "plugin.category.";
     private static final String MARKET_HOT_RELOAD_SUPPORTED_KEY = "market.hot-reload.supported";
     private static final String MARKET_HOT_RELOAD_RESTART_KEY = "market.hot-reload.restart-required";
-    private static final String PLUGINS_AUTO_UPDATES_KEY = "settings.plugins.automatic-updates";
     private static final String PLUGINS_UPDATES_UNAVAILABLE_KEY = "plugins.updates.unavailable";
     private static final String PLUGINS_UPDATES_CHECKING_KEY = "plugins.updates.checking";
     private static final String PLUGINS_UPDATES_READY_KEY = "plugins.updates.hint.ready";
@@ -353,7 +350,6 @@ final class PluginManagementWindows {
             }
         });
 
-        final JCheckBox autoUpdate = createPluginAutoUpdateCheckBox();
         final JButton checkUpdates = new JButton(text(PLUGINS_UPDATES_CHECK_KEY));
         checkUpdatesButton = checkUpdates;
         checkUpdates.setName(PLUGINS_UPDATES_CHECK_KEY);
@@ -388,7 +384,6 @@ final class PluginManagementWindows {
         filtering.add(new JLabel(text(PLUGINS_FILTER_KEY)));
         filtering.add(filter);
         filtering.add(runtimeFilter);
-        filtering.add(autoUpdate);
         headerRight.add(filtering);
         // Split acquisition and per-selection actions onto separate right-aligned rows to prevent label clipping.
         final JPanel acquire = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
@@ -415,23 +410,6 @@ final class PluginManagementWindows {
         updatePluginCount();
         updateActionButtons();
         return dialog;
-    }
-
-    JCheckBox createPluginAutoUpdateCheckBox() {
-        final PluginAutoUpdateControl control = pluginAutoUpdate();
-        final JCheckBox checkBox =
-                new JCheckBox(text(PLUGINS_AUTO_UPDATES_KEY), control.automaticPluginUpdatesEnabled());
-        checkBox.setName(CoreUpdateSettingsContribution.PLUGIN_UPDATES_CONTRIBUTION_ID);
-        checkBox.setEnabled(control.autoUpdateAvailable());
-        checkBox.addActionListener(ignored -> {
-            final boolean selected = checkBox.isSelected();
-            final CoreUpdateService.PreferenceSaveResult saved = control.saveAutomaticPluginUpdatesEnabled(selected);
-            if (!saved.saved()) {
-                checkBox.setSelected(!selected);
-                CoreDialogs.message(pluginsSlot.current(), text(COMMON_TURBOISM_KEY), saved.message());
-            }
-        });
-        return checkBox;
     }
 
     JDialog createPluginDetailsDialog(final CorePluginManagement.PluginDetails details) {
