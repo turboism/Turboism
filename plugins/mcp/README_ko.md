@@ -118,9 +118,11 @@ url = "http://127.0.0.1:43123/mcp"
 
 | ツール | 目的 |
 |---|---|
-| `turboism.model_objects.apply` | 順序付けられた作成、名前変更、再親子付け、削除操作を適用します。 |
-| `turboism.parameters.apply` | 型付きパラメーター値および定義操作を適用します。 |
-| `turboism.parameter_bindings.apply` | 型付きパラメーターバインディング操作とネイティブのアトミック転送を適用します。 |
+| `turboism.model_objects.read` | アクティブなモデルオブジェクトと書き込み前 CAS 用の `state` を読み取ります。 |
+| `turboism.model_objects.write` | `expectedState` CAS 検証付きで順序付けられた作成、名前変更、再親子付け、削除操作を適用します。 |
+| `turboism.parameters.write` | `expectedState` CAS 検証付きで型付きパラメーター値およびグループ操作を適用します。 |
+| `turboism.parameters.update_definition` | `expectedState` CAS 検証付きで既存パラメーター定義を更新します。 |
+| `turboism.parameter_bindings.write` | `expectedState` CAS 検証付きで型付きパラメーターバインディング操作とネイティブのアトミック転送を適用します。 |
 | `turboism.glues.read` | 正確なバージョンでルーティングされた Glue の編集状態を一覧または取得します。 |
 | `turboism.glues.write` | ネイティブ Undo 対応の Glue 変更を 1 件適用します。 |
 | `turboism.textures.read` | 件数を制限したテクスチャライブラリのメタデータと現在の状態を読み取ります。 |

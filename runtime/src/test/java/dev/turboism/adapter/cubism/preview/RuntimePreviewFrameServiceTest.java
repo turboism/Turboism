@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
@@ -214,6 +215,65 @@ class RuntimePreviewFrameServiceTest {
             flushEdt();
 
             assertSame(nativeControls, north(surface), "withdrawing the strip restores the host chrome in place");
+        }
+    }
+
+    @Test
+    void focusSubscriptionEmitsInitialStateAndSubsequentTransitionsUntilClosed() throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<JPanel> focused =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final AtomicBoolean onScreen = new AtomicBoolean(true);
+        try (var registry = new RuntimePreviewSurfaceRegistry(component -> component == focused.get())) {
+            final DisposableScope scope = new DisposableScope();
+            final RuntimePreviewFrameService service =
+                    new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), scope);
+            final List<PreviewFocusEvent> events = new ArrayList<>();
+
+            final Registration registration = service.subscribeFocusChanges(events::add);
+            assertEquals(1, events.size(), "initial cleared state is delivered immediately");
+            assertEquals(PreviewFocusEvent.Kind.CLEARED, events.get(0).kind());
+
+            final JPanel firstSurface = onScreenSurface(onScreen);
+            focused.set(firstSurface);
+            registry.register(new Panel(firstSurface));
+            flushEdt();
+
+            assertEquals(2, events.size(), "registering a focused preview emits FOCUSED");
+            assertEquals(PreviewFocusEvent.Kind.FOCUSED, events.get(1).kind());
+            final PreviewFrameSource firstSource = events.get(1).source().orElseThrow();
+
+            // Duplicate notification for the same focused source must be suppressed.
+            registry.notifyFocusStateChanged();
+            assertEquals(2, events.size(), "unchanged focused source does not emit duplicate event");
+
+            focused.set(null);
+            onScreen.set(false);
+            registry.notifyFocusStateChanged();
+            assertEquals(3, events.size(), "hiding the preview emits CLEARED");
+            assertEquals(PreviewFocusEvent.Kind.CLEARED, events.get(2).kind());
+            assertTrue(events.get(2).source().isEmpty());
+
+            registration.close();
+            onScreen.set(true);
+            final JPanel secondSurface = onScreenSurface(onScreen);
+            focused.set(secondSurface);
+            registry.register(new Panel(secondSurface));
+            flushEdt();
+            assertEquals(3, events.size(), "closed subscription receives no further focus events");
+            assertNotNull(firstSource.surfaceId());
+        }
+    }
+
+    @Test
+    void focusSubscriptionRequiresViewportReadPermission() {
+        try (var registry = new RuntimePreviewSurfaceRegistry(component -> true)) {
+            final PermissionChecker denyAll = (permissionId, operation) -> {
+                throw new CubismPermissionException(permissionId + " not granted for " + operation);
+            };
+            final RuntimePreviewFrameService service =
+                    new RuntimePreviewFrameService(registry, denyAll, new DisposableScope());
+
+            assertThrows(CubismPermissionException.class, () -> service.subscribeFocusChanges(event -> {}));
         }
     }
 

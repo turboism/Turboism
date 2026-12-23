@@ -1086,6 +1086,54 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ]
       }
+    },
+    "paste-in-place": {
+      "description": "Paste-in-place real-host probe: EditorClipboardLifecycleEvent observation, native Copy/Paste, and parts-tree reparenting.",
+      "command": "scripts/preview/run-paste-in-place-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
+    },
+    "mirror-relation": {
+      "description": "Mirror-relation real-host probe: ProjectDocumentLifecycleEvent observation, active model discovery, and mirror-relation service availability.",
+      "command": "scripts/preview/run-mirror-relation-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
+    },
+    "physics-editor": {
+      "description": "Physics-editor real-host probe: PreviewFrameService.subscribeFocusChanges and PhysicsEditorService availability.",
+      "command": "scripts/preview/run-physics-editor-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
+    },
+    "parameter-sync": {
+      "description": "Parameter-sync real-host probe: ParameterValueEvent.On observation and grouped multi-parameter writes inside AuthoringTransactionService.",
+      "command": "scripts/preview/run-parameter-sync-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
     }
   }
 }

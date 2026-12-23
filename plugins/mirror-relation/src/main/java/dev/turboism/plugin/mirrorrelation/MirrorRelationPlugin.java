@@ -66,7 +66,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /**
  * Official Turboism plugin delivering Glue-inspired bidirectional Mirror Relations for ArtMeshes,
@@ -91,8 +90,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int MENU_PRIORITY_LINK = 211;
     private static final int MENU_PRIORITY_EDIT = 212;
     private static final int MENU_PRIORITY_UNBIND = 213;
-    private static final int RESTORE_RETRY_DELAY_MS = 200;
-    private static final int RESTORE_MAX_RETRIES = 30;
     private static final long SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2L;
     private static final char MODEL_SCOPE_SEPARATOR = '@';
 
@@ -164,11 +161,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         }
         final String documentId = after.documentId().orElse(null);
         switch (after.operation()) {
-            case OPEN, CREATE -> {
-                final String previousActiveGuid = lastKnownActiveModelGuid;
-                dispatchToUi(
-                        () -> restoreActiveModelRelations(documentId, previousActiveGuid, true, RESTORE_MAX_RETRIES));
-            }
+            case OPEN, CREATE -> dispatchToUi(() -> restoreActiveModelRelations(documentId, true));
             case SWITCH_ACTIVE -> dispatchToUi(() -> restoreSwitchedActiveModel(documentId));
             case CLOSE -> handleModelClosed(documentId);
             case SAVE -> dispatchToUi(() -> handleModelSaved(documentId));
@@ -281,38 +274,23 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
     @Override
     public void onEditorStarted(final EditorLifecycleSnapshot editor) {
-        dispatchToUi(() -> restoreActiveModelRelations(null, null, false, RESTORE_MAX_RETRIES));
+        dispatchToUi(() -> restoreActiveModelRelations(null, false));
     }
 
     private void restoreActiveModelRelationsIfNeeded() {
-        restoreActiveModelRelations(null, null, false, 0);
+        restoreActiveModelRelations(null, false);
     }
 
-    private void restoreActiveModelRelations(
-            final String contentId,
-            final String previousActiveGuid,
-            final boolean forceReload,
-            final int retriesRemaining) {
+    private void restoreActiveModelRelations(final String contentId, final boolean forceReload) {
         if (closed.get()) {
             return;
         }
         final CubismModel activeModel = activeModelOrNull();
         if (activeModel == null) {
-            scheduleRestoreRetry(contentId, previousActiveGuid, forceReload, retriesRemaining);
             return;
         }
         final String modelGuid = activeModel.id().value();
         if (modelGuid == null || modelGuid.isBlank()) {
-            scheduleRestoreRetry(contentId, previousActiveGuid, forceReload, retriesRemaining);
-            return;
-        }
-        if (contentId != null
-                && !contentId.isBlank()
-                && previousActiveGuid != null
-                && previousActiveGuid.equals(modelGuid)
-                && !contentIdToModelGuid.containsKey(contentId)
-                && retriesRemaining > 0) {
-            scheduleRestoreRetry(contentId, previousActiveGuid, forceReload, retriesRemaining);
             return;
         }
         if (contentId != null && !contentId.isBlank()) {
@@ -329,22 +307,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 activateInMemory(active.definition);
             }
         }
-    }
-
-    private void scheduleRestoreRetry(
-            final String contentId,
-            final String previousActiveGuid,
-            final boolean forceReload,
-            final int retriesRemaining) {
-        if (closed.get() || retriesRemaining <= 0) {
-            return;
-        }
-        final Timer timer = new Timer(
-                RESTORE_RETRY_DELAY_MS,
-                ignored ->
-                        restoreActiveModelRelations(contentId, previousActiveGuid, forceReload, retriesRemaining - 1));
-        timer.setRepeats(false);
-        timer.start();
     }
 
     @Override
@@ -371,15 +333,13 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     @Override
     public void onModelOpened(final ProjectContentSnapshot model) {
         final String contentId = model == null ? null : model.contentId();
-        final String previousActiveGuid = lastKnownActiveModelGuid;
-        dispatchToUi(() -> restoreActiveModelRelations(contentId, previousActiveGuid, true, RESTORE_MAX_RETRIES));
+        dispatchToUi(() -> restoreActiveModelRelations(contentId, true));
     }
 
     @Override
     public void onModelCreated(final ProjectContentSnapshot model) {
         final String contentId = model == null ? null : model.contentId();
-        final String previousActiveGuid = lastKnownActiveModelGuid;
-        dispatchToUi(() -> restoreActiveModelRelations(contentId, previousActiveGuid, true, RESTORE_MAX_RETRIES));
+        dispatchToUi(() -> restoreActiveModelRelations(contentId, true));
     }
 
     @Override
@@ -402,7 +362,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 lastKnownActiveModelGuid = null;
                 clearAllActiveRelations();
             } else {
-                restoreActiveModelRelations(null, null, false, 0);
+                restoreActiveModelRelations(null, false);
             }
         });
     }

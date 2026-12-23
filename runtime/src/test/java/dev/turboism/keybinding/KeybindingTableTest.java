@@ -247,4 +247,48 @@ class KeybindingTableTest {
         assertEquals(
                 "Ctrl+Alt+S", row(table, KeybindingTable.nativeRowId("save")).nativeStroke());
     }
+
+    @Test
+    void conflictWinnerReportsWinningPluginLabelOnNativeAndPluginRows() {
+        final String secondKey = "dev.other.plugin" + '\0' + "other.run";
+        final KeybindingTable table = new KeybindingTable();
+        table.setPluginRows(Map.of(
+                KEY,
+                new KeybindingTable.PluginRow(KEY, PLUGIN, ACTION, "Example", "Run", ""),
+                secondKey,
+                new KeybindingTable.PluginRow(
+                        secondKey, "dev.other.plugin", "other.run", "Other", "Export", "Ctrl+S")));
+        table.putNativeRow(
+                new KeybindingTable.NativeRow("save", "Save", "Ctrl+S", KeybindingTable.State.UNSET, "", false, 0));
+        table.setPluginBinding(KEY, KeybindingTable.State.BOUND, "Ctrl+S");
+
+        final KeybindingService.Row winner = row(table, KeybindingTable.pluginRowId(KEY));
+        final KeybindingService.Row losingPlugin = row(table, KeybindingTable.pluginRowId(secondKey));
+        final KeybindingService.Row losingNative = row(table, KeybindingTable.nativeRowId("save"));
+
+        assertFalse(winner.conflict());
+        assertEquals("", winner.conflictWinner());
+        assertTrue(losingPlugin.conflict());
+        assertEquals("Example: Run", losingPlugin.conflictWinner());
+        assertTrue(losingNative.conflict());
+        assertEquals("Example: Run", losingNative.conflictWinner());
+    }
+
+    @Test
+    void conflictWinnerReportsWinningNativeLabelWhenNativeRebindShadowsNativePassthrough() {
+        final KeybindingTable table = new KeybindingTable();
+        table.putNativeRow(
+                new KeybindingTable.NativeRow("save", "Save", "Ctrl+S", KeybindingTable.State.UNSET, "", false, 0));
+        table.putNativeRow(new KeybindingTable.NativeRow(
+                "export", "Export Model", "Ctrl+E", KeybindingTable.State.UNSET, "", false, 1));
+        table.setNativeBinding("export", KeybindingTable.State.BOUND, "Ctrl+S");
+
+        final KeybindingService.Row winner = row(table, KeybindingTable.nativeRowId("export"));
+        final KeybindingService.Row loser = row(table, KeybindingTable.nativeRowId("save"));
+
+        assertFalse(winner.conflict());
+        assertEquals("", winner.conflictWinner());
+        assertTrue(loser.conflict());
+        assertEquals("Export Model", loser.conflictWinner());
+    }
 }

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.16,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.2` |
+| 版本 | `0.1.3` |
 | 插件 ID | `dev.turboism.plugin.paste-in-place` |
 | 分类 | `workflow` |
 | 标签 | paste, duplicate, parts, layers |
@@ -38,7 +38,7 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.16,)`。
+- **SDK API 范围：** `[0.70.19,)`。
 - **Cubism：** 5.1.02 至 5.3.05。本插件需要有序的 `GetPartStructure` 面板读取、原生复制/粘贴编辑器命令以及模型对象重设父级能力。
 - **界面模式：** `none`。
 - **插件依赖：** 未声明。

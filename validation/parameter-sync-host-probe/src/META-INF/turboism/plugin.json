@@ -1,0 +1,52 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 2,
+  "id": "dev.turboism.validation.parameter-sync",
+  "name": "Parameter Sync Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for AuthoringTransactionService multi-parameter writes and ParameterValueEvent.On delivery behind Parameter Sync.",
+  "entrypoints": [
+    "dev.turboism.validation.parametersync.ParameterSyncHostValidationPlugin"
+  ],
+  "turboismApi": "[0.70.15,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active model parameters during host validation."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Executes transactional multi-parameter writes and restores original values."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Observes live ParameterValueEvent.On updates."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to ParameterValueEvent.On on the event bus."
+    }
+  ],
+  "capabilities": [],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  }
+}

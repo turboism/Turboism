@@ -9,6 +9,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final DeformerLifecycleCoordinator deformer;
     private final SemanticOperationLifecycleCoordinator semantic;
     private final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+    private final EditorClipboardLifecycleCoordinator clipboardEvents = new EditorClipboardLifecycleCoordinator();
 
     public EditorObjectLifecycleCoordinator() {
         this(
@@ -49,6 +50,11 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return historyEvents;
     }
 
+    /** @return the shared publisher for this editor session's native clipboard lifecycle. */
+    public EditorClipboardLifecycleCoordinator clipboardEvents() {
+        return clipboardEvents;
+    }
+
     /** Attaches the session event broker to every migrated editor-object family. */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         final dev.turboism.core.event.RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
@@ -56,10 +62,12 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         deformer.attachEventBroker(value);
         semantic.attachEventBroker(value);
         historyEvents.attachEventBroker(value);
+        clipboardEvents.attachEventBroker(value);
     }
 
     @Override
     public void close() {
+        clipboardEvents.close();
         semantic.close();
         deformer.close();
         drawable.close();

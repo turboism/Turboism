@@ -163,11 +163,14 @@ class McpDocumentLifecycleDomainTest {
         McpRequestRegistry.inSession("test", () -> {
             var source = refs.requireSource(transferArgs);
             refs.requireTarget(source, transferArgs);
-            var request = McpReferenceTransfers.parameters(source, transferArgs);
+            var request = new LinkedHashMap<>(McpReferenceTransfers.parameters(source, transferArgs));
+            request.put(
+                    "expectedState",
+                    Map.of("documentId", "new", "modelId", "model-new", "historyGeneration", 1, "historyRevision", 0));
             assertTrue(
                     McpJsonSchema.validates(request, (Map<String, Object>) new McpParameterDomain(f.facade, f.execution)
                             .toolCatalog()
-                            .registration(McpParameterDomain.PARAMETERS_APPLY)
+                            .registration(McpParameterDomain.PARAMETERS_WRITE)
                             .publicDefinition()
                             .get("inputSchema")));
             f.revision++;
@@ -213,8 +216,8 @@ class McpDocumentLifecycleDomainTest {
         var grid = Map.of("id", "face", "kind", "warp_deformer", "name", "Face", "rows", 3, "columns", 4);
         var source = new McpReferenceDomain.Reference(
                 "ref", "a", Map.of("deformers", List.of(grid), "artMeshes", List.of(Map.of("id", "eye"))), null);
-        var params = McpReferenceTransfers.deformer(source, Map.of("sourceDeformerId", "face", "targetPartId", "head"));
-        var op = (Map<?, ?>) ((List<?>) params.get("operations")).get(0);
+        var op = McpReferenceTransfers.deformer(source, Map.of("sourceDeformerId", "face", "targetPartId", "head"));
+        assertEquals("create", op.get("operation"));
         assertEquals(List.of("head"), op.get("fitPartIds"));
         assertEquals(4, op.get("columns"));
         var mapping = Map.of("templateArtMeshId", "eye", "targetArtMeshId", "left");
