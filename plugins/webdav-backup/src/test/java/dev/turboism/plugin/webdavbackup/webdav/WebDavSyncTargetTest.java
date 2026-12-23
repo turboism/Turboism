@@ -482,4 +482,154 @@ class WebDavSyncTargetTest {
         Files.writeString(empty, "");
         assertThrows(IllegalStateException.class, () -> target.upload(TestBackupArtifactHandle.of(empty)));
     }
+
+    @Test
+    void cachesVerifiedCollectionAcrossBatchAndSubsequentUploads() throws Exception {
+        WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/turboism-backup", "", ""), diagnostics::add);
+        final List<BackupArtifactHandle> firstBatch = List.of(
+                artifact("batch1_01.cmo3"),
+                artifact("batch1_02.cmo3"),
+                artifact("batch1_03.cmo3"),
+                artifact("batch1_04.cmo3"),
+                artifact("batch1_05.cmo3"));
+        target.sync(firstBatch);
+
+        assertEquals(1, countMethod("MKCOL"), "first batch must send at most 1 MKCOL");
+        assertEquals(1, countMethod("PROPFIND"), "first batch must send at most 1 PROPFIND");
+        assertEquals(5, countMethod("PUT"), "first batch must send 1 PUT per artifact");
+
+        final List<BackupArtifactHandle> secondBatch = List.of(
+                artifact("batch2_01.cmo3"),
+                artifact("batch2_02.cmo3"),
+                artifact("batch2_03.cmo3"),
+                artifact("batch2_04.cmo3"),
+                artifact("batch2_05.cmo3"));
+        target.sync(secondBatch);
+
+        assertEquals(1, countMethod("MKCOL"), "subsequent batch must send 0 additional MKCOL requests");
+        assertEquals(1, countMethod("PROPFIND"), "subsequent batch must send 0 additional PROPFIND requests");
+        assertEquals(10, countMethod("PUT"), "subsequent batch must send N PUT requests");
+    }
+
+    @Test
+    void invalidatesCacheRecreatesCollectionAndSucceedsOn404And409AfterRemoteDeletion() throws Exception {
+        for (int missingStatus : List.of(404, 409)) {
+            for (int retryMax : List.of(0, 2)) {
+                requests.clear();
+                putCalls.set(0);
+                final String remotePath = "/deleted-" + missingStatus + "-r" + retryMax;
+                final java.util.concurrent.atomic.AtomicBoolean collectionDeleted =
+                        new java.util.concurrent.atomic.AtomicBoolean(false);
+                statusOverride = req -> {
+                    if (req.equals("MKCOL " + remotePath) && collectionDeleted.compareAndSet(true, false)) {
+                        return 201; // recreated collection
+                    }
+                    if (req.startsWith("PUT " + remotePath + "/") && collectionDeleted.get()) {
+                        return missingStatus;
+                    }
+                    return null;
+                };
+
+                WebDavSyncTarget target =
+                        new WebDavSyncTarget(config(true, retryMax, 1, remotePath, "", ""), diagnostics::add);
+                target.sync(List.of(artifact("first-" + missingStatus + "-" + retryMax + ".cmo3")));
+                assertEquals(1, countMethod("MKCOL"));
+                assertEquals(1, countMethod("PROPFIND"));
+                assertEquals(1, countMethod("PUT"));
+
+                // Simulate external deletion of the remote collection between syncs.
+                collectionDeleted.set(true);
+                target.sync(List.of(artifact("recovered-" + missingStatus + "-" + retryMax + ".cmo3")));
+                assertEquals(
+                        2,
+                        countMethod("MKCOL"),
+                        "404/409 on PUT must invalidate cache and run MKCOL once (status=" + missingStatus
+                                + ", retryMax=" + retryMax + ")");
+                assertEquals(1, countMethod("PROPFIND"), "201 from recreated MKCOL needs no PROPFIND");
+                assertEquals(
+                        3,
+                        countMethod("PUT"),
+                        "failed PUT followed by retried PUT after MKCOL (status=" + missingStatus + ", retryMax="
+                                + retryMax + ")");
+
+                // Subsequent upload must reuse the re-cached collection without metadata requests.
+                target.sync(List.of(artifact("after-" + missingStatus + "-" + retryMax + ".cmo3")));
+                assertEquals(2, countMethod("MKCOL"), "recreated collection must be cached for subsequent uploads");
+                assertEquals(4, countMethod("PUT"));
+            }
+        }
+    }
+
+    @Test
+    void verifyAlwaysProbesLiveEvenAfterCacheIsPopulatedAndPopulatesCacheOnSuccess() throws Exception {
+        WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/turboism-backup", "", ""), diagnostics::add);
+        target.sync(List.of(artifact("cached_01.cmo3")));
+        assertEquals(1, countMethod("MKCOL"));
+        assertEquals(1, countMethod("PROPFIND"));
+
+        target.verify();
+        assertEquals(2, countMethod("MKCOL"), "verify() must bypass the cache and issue a live MKCOL");
+        assertEquals(2, countMethod("PROPFIND"), "verify() must bypass the cache and issue a live PROPFIND");
+
+        // Fresh target: verify() first should populate the cache for subsequent uploads.
+        requests.clear();
+        WebDavSyncTarget verifiedFirst =
+                new WebDavSyncTarget(config(true, 0, 0, "/verified-first", "", ""), diagnostics::add);
+        verifiedFirst.verify();
+        assertEquals(1, countMethod("MKCOL"));
+        assertEquals(1, countMethod("PROPFIND"));
+
+        verifiedFirst.sync(List.of(artifact("after_verify.cmo3")));
+        assertEquals(1, countMethod("MKCOL"), "upload after verify() must reuse cached collection");
+        assertEquals(1, countMethod("PROPFIND"), "upload after verify() must reuse cached collection");
+        assertEquals(1, countMethod("PUT"));
+    }
+
+    @Test
+    void concurrentFirstUploadsProbeCollectionAtMostOnce() throws Exception {
+        final WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/concurrent-cold", "", ""), diagnostics::add);
+        final int workers = 4;
+        final List<BackupArtifactHandle> handles = new java.util.ArrayList<>();
+        for (int i = 0; i < workers; i++) {
+            handles.add(artifact("concurrent_" + i + ".cmo3"));
+        }
+        final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(workers);
+        final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(workers);
+        try {
+            final List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+            for (BackupArtifactHandle handle : handles) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(interrupted);
+                    }
+                    target.upload(handle);
+                }));
+            }
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            for (java.util.concurrent.Future<?> future : futures) {
+                future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+            target.close();
+        }
+
+        assertEquals(1, countMethod("MKCOL"), "concurrent cold-cache uploads must send at most 1 MKCOL");
+        assertEquals(1, countMethod("PROPFIND"), "concurrent cold-cache uploads must send at most 1 PROPFIND");
+        assertEquals(workers, countMethod("PUT"), "every concurrent upload must send 1 PUT");
+    }
+
+    private long countMethod(final String method) {
+        final String prefix = method + " ";
+        return requests.stream().filter(req -> req.startsWith(prefix)).count();
+    }
 }

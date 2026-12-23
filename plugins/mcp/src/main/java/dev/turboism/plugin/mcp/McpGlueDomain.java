@@ -208,7 +208,7 @@ final class McpGlueDomain {
                                     null,
                                     null);
                     });
-        } catch (StaleState failure) {
+        } catch (McpDomainSupport.Stale failure) {
             return envelope(writeFailure(
                     operation, "REJECTED_STALE", "STALE_STATE", failure.getMessage(), null, safeStateToken()));
         } catch (java.util.NoSuchElementException failure) {
@@ -428,7 +428,7 @@ final class McpGlueDomain {
                 "historyRevision",
                 "providerVersion")) {
             if (!Objects.equals(expected.get(field), current.get(field))) {
-                throw new StaleState("expectedState does not match current " + field);
+                throw new McpDomainSupport.Stale("expectedState does not match current " + field);
             }
         }
     }
@@ -1117,12 +1117,6 @@ final class McpGlueDomain {
             Glues glues,
             String providerVersion,
             HistorySnapshot history) {}
-
-    private static final class StaleState extends IllegalArgumentException {
-        private StaleState(final String message) {
-            super(message);
-        }
-    }
 
     private static final class NoActiveModel extends IllegalStateException {
         private NoActiveModel(final String message) {

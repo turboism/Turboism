@@ -14,16 +14,15 @@ import java.util.Set;
 /**
  * Defines reviewed host classes, methods, and descriptors for animation baking acceleration.
  *
- * <p>Covers Physics-to-Animation baking, Motion Sync baking, scene baking entry points,
- * track/parameter frame-step evaluation, attribute curve writes, and timeline/Graph Editor/viewport
- * repaint suppression across all reviewed Cubism Editor builds.</p>
+ * <p>Covers Physics-to-Animation baking, Motion Sync baking, form-animation structural invalidation,
+ * and timeline/Graph Editor/viewport repaint suppression across all reviewed Cubism Editor
+ * builds.</p>
  */
 public record AnimationBakingTarget(
         HostArtifactDigest digest,
         String version,
         String bakePhysicsMethod,
         String bakeMotionSyncMethod,
-        String sceneBakeMethod,
         String viewportDisplayMethod,
         List<String> targetClasses) {
 
@@ -43,19 +42,9 @@ public record AnimationBakingTarget(
     /** Descriptor of {@code command_BakePhysics} and {@code command_BakeMotionSync}. */
     public static final String BAKE_COMMAND_DESCRIPTOR = "(Lcom/live2d/cubism/CEAppCtrl;)V";
 
-    /** Internal name of {@code CSceneInstance}. */
-    public static final String SCENE_INSTANCE_OWNER = "com/live2d/cubism/doc/animation/CSceneInstance";
-
     /** Internal name of {@code CMvTrack_Group_Instance}. */
     public static final String TRACK_GROUP_INSTANCE_OWNER =
             "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance";
-
-    /** Internal name of {@code CMvTrack_Live2DModel_Instance}. */
-    public static final String TRACK_MODEL_INSTANCE_OWNER =
-            "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance";
-
-    /** Internal name of {@code CMvAttrF}. */
-    public static final String ATTR_F_OWNER = "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF";
 
     /** Internal name of {@code HeaderRowEditPanel}. */
     public static final String HEADER_ROW_EDIT_PANEL_OWNER =
@@ -79,30 +68,11 @@ public record AnimationBakingTarget(
     /** Standard timeline and Graph Editor repaint method name. */
     public static final String PAINT_EXE_METHOD = "paint_exe";
 
-    /** Standard Swing graphics paint descriptor for {@code paint_exe}. */
-    public static final String PAINT_EXE_DESCRIPTOR = "(Ljava/awt/Graphics2D;)V";
-
-    /** Track group frame evaluation method name. */
-    public static final String UPDATE_TRACK_GROUP_METHOD = "updateTrackInstance_testImpl";
-
     /** Track group form-animation evaluation method name. */
     public static final String UPDATE_TRACK_GROUP_FOR_FA_METHOD = "updateTrackInstance_testImpl_forFA";
 
-    /** Attribute keyframe setter method name on {@code CMvAttrF}. */
-    public static final String SET_VALUE_AND_CURVE_TYPE_METHOD = "setValueAndCurveType";
-
-    /** Model-track parameter lookup method name on {@code CMvTrack_Live2DModel_Instance}. */
-    public static final String FIND_PARAMETER_TRACK_METHOD = "findParameterTrack";
-
-    /** Model-track curve-builder lookup method name on {@code CMvTrack_Live2DModel_Instance}. */
-    public static final String FIND_CURVE_BUILDER_METHOD = "findCurveBuilder";
-
-    /** Model-track frame parameter update method name on {@code CMvTrack_Live2DModel_Instance}. */
-    public static final String APPLY_PARAMETER_VALUES_METHOD = "applyParameterValues";
-
     private static final String VALUE_BAKE_PHYSICS_METHOD = "bakePhysicsMethod";
     private static final String VALUE_BAKE_MOTION_SYNC_METHOD = "bakeMotionSyncMethod";
-    private static final String VALUE_SCENE_BAKE_METHOD = "sceneBakeMethod";
     private static final String VALUE_VIEWPORT_DISPLAY_METHOD = "viewportDisplayMethod";
 
     private static final Map<String, List<String>> TARGET_CLASSES = TargetClassTable.load(TARGET_CLASSES_RESOURCE);
@@ -113,7 +83,6 @@ public record AnimationBakingTarget(
         Objects.requireNonNull(version, "version");
         Objects.requireNonNull(bakePhysicsMethod, "bakePhysicsMethod");
         Objects.requireNonNull(bakeMotionSyncMethod, "bakeMotionSyncMethod");
-        Objects.requireNonNull(sceneBakeMethod, "sceneBakeMethod");
         Objects.requireNonNull(viewportDisplayMethod, "viewportDisplayMethod");
         targetClasses = List.copyOf(Objects.requireNonNull(targetClasses, "targetClasses"));
     }
@@ -143,7 +112,7 @@ public record AnimationBakingTarget(
     /**
      * Returns all binary class names across every reviewed Cubism version in the target table.
      *
-     * @return immutable set of binary class names (dot-separated) for premain already-loaded checks
+     * @return immutable set of binary class names (dot-separated)
      */
     public static Set<String> allReviewedTargetClassNames() {
         final Set<String> names = new LinkedHashSet<>();
@@ -153,45 +122,6 @@ public record AnimationBakingTarget(
             }
         }
         return Set.copyOf(names);
-    }
-
-    /**
-     * Returns all internal class names across every reviewed Cubism version in the target table.
-     *
-     * @return immutable set of slash-separated internal class names
-     */
-    public static Set<String> allReviewedTargetOwners() {
-        final Set<String> owners = new LinkedHashSet<>();
-        for (final List<String> list : TARGET_CLASSES.values()) {
-            owners.addAll(list);
-        }
-        return Set.copyOf(owners);
-    }
-
-    /**
-     * Returns the set of all distinct reviewed {@code bakePhysicsMethod} names across versions.
-     *
-     * @return immutable set of reviewed method names
-     */
-    public static Set<String> allReviewedBakePhysicsMethods() {
-        final Set<String> methods = new LinkedHashSet<>();
-        for (final String version : TARGET_CLASSES.keySet()) {
-            methods.add(TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_BAKE_PHYSICS_METHOD));
-        }
-        return Set.copyOf(methods);
-    }
-
-    /**
-     * Returns the set of all distinct reviewed {@code bakeMotionSyncMethod} names across versions.
-     *
-     * @return immutable set of reviewed method names
-     */
-    public static Set<String> allReviewedBakeMotionSyncMethods() {
-        final Set<String> methods = new LinkedHashSet<>();
-        for (final String version : TARGET_CLASSES.keySet()) {
-            methods.add(TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_BAKE_MOTION_SYNC_METHOD));
-        }
-        return Set.copyOf(methods);
     }
 
     /**
@@ -212,9 +142,7 @@ public record AnimationBakingTarget(
     public List<String> rewrittenOwners() {
         return List.of(
                 APP_CTRL_COMMANDS_OWNER,
-                SCENE_INSTANCE_OWNER,
                 TRACK_GROUP_INSTANCE_OWNER,
-                TRACK_MODEL_INSTANCE_OWNER,
                 HEADER_ROW_EDIT_PANEL_OWNER,
                 GRAPH_EDITOR_OWNER,
                 VIEWPORT_DISPLAY_OWNER);
@@ -230,17 +158,9 @@ public record AnimationBakingTarget(
                 TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_BAKE_PHYSICS_METHOD);
         final String bakeMotionSyncMethod =
                 TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_BAKE_MOTION_SYNC_METHOD);
-        final String sceneBakeMethod =
-                TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_SCENE_BAKE_METHOD);
         final String viewportDisplayMethod =
                 TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_VIEWPORT_DISPLAY_METHOD);
         return Optional.of(new AnimationBakingTarget(
-                artifact,
-                version,
-                bakePhysicsMethod,
-                bakeMotionSyncMethod,
-                sceneBakeMethod,
-                viewportDisplayMethod,
-                classes));
+                artifact, version, bakePhysicsMethod, bakeMotionSyncMethod, viewportDisplayMethod, classes));
     }
 }

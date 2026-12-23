@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -8,22 +9,23 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.lang.ref.SoftReference;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.WeakHashMap;
 
 /**
  * Compiles interactive atlas ArtMesh shape lists into deduplicated edge geometries and caches
@@ -65,6 +67,11 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final int FINGERPRINT_NON_SHAPE_TAG = 0x517CC1B7;
     private static final int FINGERPRINT_SHAPE_START_TAG = 0x27D4EB2D;
     private static final int FINGERPRINT_SHAPE_END_TAG = 0x165667B1;
+    private static final int FINGERPRINT_RECT_TAG = 0x3C6EF372;
+    private static final int FINGERPRINT_LINE_TAG = 0x6A09E667;
+    private static final int FINGERPRINT_ELLIPSE_TAG = 0x5BE0CD19;
+    private static final int FINGERPRINT_ROUND_RECT_TAG = 0x1F83D9AB;
+    private static final int LONG_HIGH_WORD_SHIFT = 32;
     private static final int MOVE_OR_LINE_COORD_COUNT = 2;
     private static final int QUAD_COORD_COUNT = 4;
     private static final int CUBIC_COORD_COUNT = 6;
@@ -75,10 +82,9 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final double SUBPIXEL_EPSILON = 1.0e-4d;
     private static final AffineTransform IDENTITY = new AffineTransform();
 
-    private final Map<ArrayList<?>, CompiledEntry> compiledByList = Collections.synchronizedMap(new WeakHashMap<>());
+    private final WeakIdentityMap<ArrayList<?>, CompiledEntry> compiledByList = new WeakIdentityMap<>();
     private final Map<SpriteKey, SoftReference<CachedSprite>> spritesByKey = new LinkedHashMap<>(64, 0.75f, true);
-    private final Map<CompiledOverlay, CachedSprite> latestSpriteByOverlay =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private final WeakIdentityMap<CompiledOverlay, CachedSprite> latestSpriteByOverlay = new WeakIdentityMap<>();
 
     private long totalEstimatedBytes;
 
@@ -95,10 +101,14 @@ final class AtlasInteractiveRenderSpriteCache {
             final boolean isIconPass,
             final boolean activeWheelZoom,
             final RenderMetrics metrics) {
-        if (shapes == null || shapes.isEmpty() || g2d == null || currentTx == null) {
+        if (shapes == null || g2d == null || currentTx == null) {
             return false;
         }
-        final CompiledOverlay compiled = compiledOverlay(shapes);
+        if (shapes.isEmpty()) {
+            evictListEntry(shapes);
+            return false;
+        }
+        final CompiledOverlay compiled = compiledOverlay(shapes, activeWheelZoom);
         if (compiled == null) {
             return false;
         }
@@ -206,70 +216,163 @@ final class AtlasInteractiveRenderSpriteCache {
         }
     }
 
-    private CompiledOverlay compiledOverlay(final ArrayList<?> shapes) {
-        final int size = shapes.size();
-        if (size == 0) {
+    private CompiledOverlay compiledOverlay(final ArrayList<?> shapes, final boolean activeWheelZoom) {
+        if (shapes.isEmpty()) {
+            evictListEntry(shapes);
             return null;
         }
-        final GeometryFingerprint fingerprint = computeFingerprint(shapes);
         final CompiledEntry existing = compiledByList.get(shapes);
-        if (existing != null && existing.fingerprint.equals(fingerprint)) {
-            return existing.overlay;
-        }
-        if (existing != null) {
-            latestSpriteByOverlay.remove(existing.overlay);
+        if (existing != null && referencesMatch(existing.elements, shapes)) {
+            if (activeWheelZoom) {
+                return existing.overlay;
+            }
+            final GeometryFingerprint fingerprint = computeFingerprint(shapes);
+            if (existing.fingerprint.equals(fingerprint)) {
+                return existing.overlay;
+            }
         }
 
-        final CompiledOverlay built = compile(shapes);
+        final CompiledEntry built = compileEntry(shapes);
         if (built == null) {
-            compiledByList.remove(shapes);
+            final CompiledEntry prior = compiledByList.remove(shapes);
+            if (prior != null) {
+                evictOverlaySprites(prior.overlay);
+            }
+            if (existing != null && existing != prior) {
+                evictOverlaySprites(existing.overlay);
+            }
             return null;
         }
-        compiledByList.put(shapes, new CompiledEntry(fingerprint, built));
-        return built;
+        final CompiledEntry prior = compiledByList.put(shapes, built);
+        if (prior != null) {
+            evictOverlaySprites(prior.overlay);
+        }
+        if (existing != null && existing != prior) {
+            evictOverlaySprites(existing.overlay);
+        }
+        return built.overlay;
+    }
+
+    private void evictListEntry(final ArrayList<?> shapes) {
+        final CompiledEntry removed = compiledByList.remove(shapes);
+        if (removed != null) {
+            evictOverlaySprites(removed.overlay);
+        }
+    }
+
+    private void evictOverlaySprites(final CompiledOverlay overlay) {
+        latestSpriteByOverlay.remove(overlay);
+        synchronized (spritesByKey) {
+            boolean sawClearedRef = false;
+            final Iterator<Map.Entry<SpriteKey, SoftReference<CachedSprite>>> it =
+                    spritesByKey.entrySet().iterator();
+            while (it.hasNext()) {
+                final Map.Entry<SpriteKey, SoftReference<CachedSprite>> entry = it.next();
+                if (entry.getKey().overlay.equals(overlay)) {
+                    final CachedSprite removed = entry.getValue().get();
+                    it.remove();
+                    if (removed != null) {
+                        totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - removed.byteCost);
+                    } else {
+                        sawClearedRef = true;
+                    }
+                }
+            }
+            if (sawClearedRef) {
+                recomputeEstimatedBytes();
+            }
+        }
+    }
+
+    private static boolean referencesMatch(final Object[] snapshot, final ArrayList<?> shapes) {
+        final int len = snapshot.length;
+        if (len != shapes.size()) {
+            return false;
+        }
+        for (int i = 0; i < len; i++) {
+            if (snapshot[i] != shapes.get(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static GeometryFingerprint computeFingerprint(final ArrayList<?> shapes) {
         final float[] coords = FINGERPRINT_COORDS.get();
         final int size = shapes.size();
-        long lo = mixLo(FINGERPRINT_SEED_LO, size);
-        long hi = mixHi(FINGERPRINT_SEED_HI, size);
+        final FingerprintHasher hasher = new FingerprintHasher(size);
 
         for (int i = 0; i < size; i++) {
             final Object item = shapes.get(i);
             if (!(item instanceof Shape shape)) {
-                lo = mixLo(lo, FINGERPRINT_NON_SHAPE_TAG);
-                hi = mixHi(hi, FINGERPRINT_NON_SHAPE_TAG);
+                hasher.mixInt(FINGERPRINT_NON_SHAPE_TAG);
                 continue;
             }
-            final PathIterator it = shape.getPathIterator(null);
-            lo = mixLo(lo, FINGERPRINT_SHAPE_START_TAG);
-            hi = mixHi(hi, FINGERPRINT_SHAPE_START_TAG);
-            final int winding = it.getWindingRule();
-            lo = mixLo(lo, winding);
-            hi = mixHi(hi, winding);
-
-            while (!it.isDone()) {
-                final int seg = it.currentSegment(coords);
-                lo = mixLo(lo, seg);
-                hi = mixHi(hi, seg);
-                final int coordCount = segmentCoordCount(seg);
-                for (int c = 0; c < coordCount; c++) {
-                    final float value = coords[c];
-                    final int bits = Float.floatToIntBits(value == 0.0f ? 0.0f : value);
-                    lo = mixLo(lo, bits);
-                    hi = mixHi(hi, bits);
-                }
-                it.next();
+            if (!fingerprintPrimitiveShape(shape, hasher)) {
+                fingerprintGeneralShape(shape, coords, hasher);
             }
-
-            lo = mixLo(lo, FINGERPRINT_SHAPE_END_TAG);
-            hi = mixHi(hi, FINGERPRINT_SHAPE_END_TAG);
         }
 
-        lo = finalize64(lo ^ hi);
-        hi = finalize64(hi ^ lo);
-        return new GeometryFingerprint(lo, hi);
+        return hasher.finish();
+    }
+
+    private static boolean fingerprintPrimitiveShape(final Shape shape, final FingerprintHasher hasher) {
+        if (shape instanceof Rectangle2D rect) {
+            hasher.mixInt(FINGERPRINT_RECT_TAG);
+            hasher.mixDouble(rect.getX());
+            hasher.mixDouble(rect.getY());
+            hasher.mixDouble(rect.getWidth());
+            hasher.mixDouble(rect.getHeight());
+            return true;
+        }
+        if (shape instanceof Line2D line) {
+            hasher.mixInt(FINGERPRINT_LINE_TAG);
+            hasher.mixDouble(line.getX1());
+            hasher.mixDouble(line.getY1());
+            hasher.mixDouble(line.getX2());
+            hasher.mixDouble(line.getY2());
+            return true;
+        }
+        if (shape instanceof Ellipse2D ellipse) {
+            hasher.mixInt(FINGERPRINT_ELLIPSE_TAG);
+            hasher.mixDouble(ellipse.getX());
+            hasher.mixDouble(ellipse.getY());
+            hasher.mixDouble(ellipse.getWidth());
+            hasher.mixDouble(ellipse.getHeight());
+            return true;
+        }
+        if (shape instanceof RoundRectangle2D roundRect) {
+            hasher.mixInt(FINGERPRINT_ROUND_RECT_TAG);
+            hasher.mixDouble(roundRect.getX());
+            hasher.mixDouble(roundRect.getY());
+            hasher.mixDouble(roundRect.getWidth());
+            hasher.mixDouble(roundRect.getHeight());
+            hasher.mixDouble(roundRect.getArcWidth());
+            hasher.mixDouble(roundRect.getArcHeight());
+            return true;
+        }
+        return false;
+    }
+
+    private static void fingerprintGeneralShape(
+            final Shape shape, final float[] coords, final FingerprintHasher hasher) {
+        final PathIterator it = shape.getPathIterator(null);
+        hasher.mixInt(FINGERPRINT_SHAPE_START_TAG);
+        hasher.mixInt(it.getWindingRule());
+        while (!it.isDone()) {
+            final int seg = it.currentSegment(coords);
+            mixSegment(hasher, seg, coords);
+            it.next();
+        }
+        hasher.mixInt(FINGERPRINT_SHAPE_END_TAG);
+    }
+
+    private static void mixSegment(final FingerprintHasher hasher, final int seg, final float[] coords) {
+        hasher.mixInt(seg);
+        final int coordCount = segmentCoordCount(seg);
+        for (int c = 0; c < coordCount; c++) {
+            hasher.mixFloat(coords[c]);
+        }
     }
 
     private static int segmentCoordCount(final int segmentType) {
@@ -299,25 +402,35 @@ final class AtlasInteractiveRenderSpriteCache {
         return z ^ (z >>> FINGERPRINT_FINAL_SHIFT);
     }
 
-    private static CompiledOverlay compile(final ArrayList<?> shapes) {
-        final List<ShapeEntry> shapeEntries = new ArrayList<>(shapes.size());
+    private static CompiledEntry compileEntry(final ArrayList<?> shapes) {
+        final Object[] snapshot = shapes.toArray();
+        final int size = snapshot.length;
+        if (size == 0) {
+            return null;
+        }
+        final List<ShapeEntry> shapeEntries = new ArrayList<>(size);
         final List<Shape> nonSegmentShapes = new ArrayList<>(0);
-        final HashSet<EdgeKey> seenEdges = new HashSet<>(Math.max(16, shapes.size() * 64));
-        final FloatArray edgeCoords = new FloatArray(Math.max(64, shapes.size() * 128));
+        final HashSet<EdgeKey> seenEdges = new HashSet<>(Math.max(16, size * 64));
+        final FloatArray edgeCoords = new FloatArray(Math.max(64, size * 128));
+        final FingerprintHasher hasher = new FingerprintHasher(size);
 
         double unionMinX = Double.POSITIVE_INFINITY;
         double unionMinY = Double.POSITIVE_INFINITY;
         double unionMaxX = Double.NEGATIVE_INFINITY;
         double unionMaxY = Double.NEGATIVE_INFINITY;
 
-        final float[] coords = new float[COORDS_BUFFER_SIZE];
-        for (int i = 0, n = shapes.size(); i < n; i++) {
-            final Object item = shapes.get(i);
+        final float[] coords = FINGERPRINT_COORDS.get();
+        for (final Object item : snapshot) {
             if (!(item instanceof Shape shape)) {
+                hasher.mixInt(FINGERPRINT_NON_SHAPE_TAG);
                 continue;
             }
+            final boolean primitiveFingerprinted = fingerprintPrimitiveShape(shape, hasher);
             final Rectangle2D b = shape.getBounds2D();
             if (b.isEmpty() && b.getWidth() == 0.0d && b.getHeight() == 0.0d) {
+                if (!primitiveFingerprinted) {
+                    fingerprintGeneralShape(shape, coords, hasher);
+                }
                 continue;
             }
             unionMinX = Math.min(unionMinX, b.getMinX());
@@ -326,7 +439,8 @@ final class AtlasInteractiveRenderSpriteCache {
             unionMaxY = Math.max(unionMaxY, b.getMaxY());
             shapeEntries.add(new ShapeEntry(shape, b));
 
-            final boolean segmentsOnly = extractSegments(shape, coords, seenEdges, edgeCoords);
+            final boolean segmentsOnly =
+                    extractSegments(shape, coords, seenEdges, edgeCoords, primitiveFingerprinted ? null : hasher);
             if (!segmentsOnly) {
                 nonSegmentShapes.add(shape);
             }
@@ -341,18 +455,27 @@ final class AtlasInteractiveRenderSpriteCache {
         final Path2D.Float edgePath = buildEdgePath(packedEdges);
         final Rectangle2D.Double unionBounds = new Rectangle2D.Double(
                 unionMinX, unionMinY, Math.max(0.0d, unionMaxX - unionMinX), Math.max(0.0d, unionMaxY - unionMinY));
-        return new CompiledOverlay(
+        final CompiledOverlay overlay = new CompiledOverlay(
                 unionBounds,
                 List.copyOf(shapeEntries),
                 packedEdges,
                 chunkBounds,
                 edgePath,
                 List.copyOf(nonSegmentShapes));
+        return new CompiledEntry(snapshot, hasher.finish(), overlay);
     }
 
     private static boolean extractSegments(
-            final Shape shape, final float[] coords, final HashSet<EdgeKey> seenEdges, final FloatArray edgeCoords) {
+            final Shape shape,
+            final float[] coords,
+            final HashSet<EdgeKey> seenEdges,
+            final FloatArray edgeCoords,
+            final FingerprintHasher hasher) {
         final PathIterator it = shape.getPathIterator(null);
+        if (hasher != null) {
+            hasher.mixInt(FINGERPRINT_SHAPE_START_TAG);
+            hasher.mixInt(it.getWindingRule());
+        }
         float startX = 0.0f;
         float startY = 0.0f;
         float prevX = 0.0f;
@@ -362,6 +485,9 @@ final class AtlasInteractiveRenderSpriteCache {
 
         while (!it.isDone()) {
             final int seg = it.currentSegment(coords);
+            if (hasher != null) {
+                mixSegment(hasher, seg, coords);
+            }
             switch (seg) {
                 case PathIterator.SEG_MOVETO -> {
                     startX = coords[0];
@@ -388,6 +514,9 @@ final class AtlasInteractiveRenderSpriteCache {
                 default -> allLinear = false;
             }
             it.next();
+        }
+        if (hasher != null) {
+            hasher.mixInt(FINGERPRINT_SHAPE_END_TAG);
         }
         return allLinear;
     }
@@ -872,6 +1001,32 @@ final class AtlasInteractiveRenderSpriteCache {
         return Objects.equals(g2d.getRenderingHint(RenderingHints.KEY_ANTIALIASING), RenderingHints.VALUE_ANTIALIAS_ON);
     }
 
+    int compiledListCountForTest() {
+        final List<ArrayList<?>> keys = new ArrayList<>();
+        final List<CompiledEntry> values = new ArrayList<>();
+        compiledByList.collectEntries(keys, values);
+        return keys.size();
+    }
+
+    int latestSpriteCountForTest() {
+        final List<CompiledOverlay> keys = new ArrayList<>();
+        final List<CachedSprite> values = new ArrayList<>();
+        latestSpriteByOverlay.collectEntries(keys, values);
+        return keys.size();
+    }
+
+    int cachedSpriteCountForTest() {
+        synchronized (spritesByKey) {
+            return spritesByKey.size();
+        }
+    }
+
+    long totalEstimatedBytesForTest() {
+        synchronized (spritesByKey) {
+            return totalEstimatedBytes;
+        }
+    }
+
     /** Tracks cache performance counters during overlay rendering. */
     static final class RenderMetrics {
         long spriteHits;
@@ -883,7 +1038,49 @@ final class AtlasInteractiveRenderSpriteCache {
 
     private record GeometryFingerprint(long low, long high) {}
 
-    private record CompiledEntry(GeometryFingerprint fingerprint, CompiledOverlay overlay) {}
+    private static final class FingerprintHasher {
+        private long lo;
+        private long hi;
+
+        private FingerprintHasher(final int size) {
+            this.lo = mixLo(FINGERPRINT_SEED_LO, size);
+            this.hi = mixHi(FINGERPRINT_SEED_HI, size);
+        }
+
+        private void mixInt(final int value) {
+            lo = mixLo(lo, value);
+            hi = mixHi(hi, value);
+        }
+
+        private void mixFloat(final float value) {
+            mixInt(Float.floatToIntBits(value == 0.0f ? 0.0f : value));
+        }
+
+        private void mixDouble(final double value) {
+            final long bits = Double.doubleToLongBits(value == 0.0d ? 0.0d : value);
+            mixInt((int) bits);
+            mixInt((int) (bits >>> LONG_HIGH_WORD_SHIFT));
+        }
+
+        private GeometryFingerprint finish() {
+            final long finalLo = finalize64(lo ^ hi);
+            final long finalHi = finalize64(hi ^ finalLo);
+            return new GeometryFingerprint(finalLo, finalHi);
+        }
+    }
+
+    private static final class CompiledEntry {
+        private final Object[] elements;
+        private final GeometryFingerprint fingerprint;
+        private final CompiledOverlay overlay;
+
+        private CompiledEntry(
+                final Object[] elements, final GeometryFingerprint fingerprint, final CompiledOverlay overlay) {
+            this.elements = elements;
+            this.fingerprint = fingerprint;
+            this.overlay = overlay;
+        }
+    }
 
     private record ShapeEntry(Shape shape, Rectangle2D bounds) {}
 

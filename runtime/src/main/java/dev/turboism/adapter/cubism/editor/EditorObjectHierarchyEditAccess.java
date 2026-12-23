@@ -1029,10 +1029,10 @@ final class EditorObjectHierarchyEditAccess {
         }
         requireEditAuthorized();
         currentGuard.requireCurrent(identity, model);
-        // The native palette refresh immediately after a hierarchy write rebuilds the whole model;
-        // the setup entry uses this window to keep the hierarchy-independent form rebuild.
+        // Reparenting changes ancestor deformer/Part state that updateInterpolatedForms(false)
+        // does not inspect; invalidate the incremental setup window so native setupFormStructure runs.
         dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupBridge
-                .noteNativeEditIntent();
+                .invalidateNativeEditIntent();
         rejectCycle(nodeSource, parentSource, parentIsDeformer);
         if (!relationCaptureAvailable()) {
             writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
