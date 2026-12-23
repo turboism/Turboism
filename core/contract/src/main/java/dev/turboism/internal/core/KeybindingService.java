@@ -106,6 +106,7 @@ public interface KeybindingService {
      * @param disabled whether the user explicitly disabled this row
      * @param conflict whether {@code effectiveStroke} is shadowed by another row's binding
      * @param removable whether {@link #removeRow(String)} accepts this row
+     * @param conflictWinner display label of the higher-priority row shadowing this row, empty when not conflicted
      */
     record Row(
             String id,
@@ -119,7 +120,8 @@ public interface KeybindingService {
             String effectiveStroke,
             boolean disabled,
             boolean conflict,
-            boolean removable) {
+            boolean removable,
+            String conflictWinner) {
         public Row {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(scope, "scope");
@@ -130,6 +132,36 @@ public interface KeybindingService {
             declaredStroke = declaredStroke == null ? "" : declaredStroke;
             nativeStroke = nativeStroke == null ? "" : nativeStroke;
             effectiveStroke = effectiveStroke == null ? "" : effectiveStroke;
+            conflictWinner = conflictWinner == null ? "" : conflictWinner;
+        }
+
+        public Row(
+                final String id,
+                final Scope scope,
+                final String owner,
+                final String label,
+                final String pluginId,
+                final String actionId,
+                final String declaredStroke,
+                final String nativeStroke,
+                final String effectiveStroke,
+                final boolean disabled,
+                final boolean conflict,
+                final boolean removable) {
+            this(
+                    id,
+                    scope,
+                    owner,
+                    label,
+                    pluginId,
+                    actionId,
+                    declaredStroke,
+                    nativeStroke,
+                    effectiveStroke,
+                    disabled,
+                    conflict,
+                    removable,
+                    "");
         }
 
         /** Whether this row currently has a keystroke that fires it. */
