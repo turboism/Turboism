@@ -25,11 +25,11 @@ import java.util.Set;
  * every conversion between declared bounds and the text a compute function receives.</p>
  *
  * <p>The preset list a plugin declares is a starting point, not the user's own list. As soon as the
- * user edits, adds, saves, renames or deletes one preset, the algorithm's list belongs to the user
- * and {@link #presets} answers that list instead. An edit updates the selected preset directly, so
- * there is no separate hand-edited placeholder preset. Every change is written through {@link
- * AutoMeshPresetStore}, because a preset must survive an Editor restart; the constructor restores
- * that persisted state so the Editor loads it at startup.</p>
+ * user saves, renames, deletes, or restores presets, the algorithm's list belongs to the user and
+ * {@link #presets} answers that list instead. Live parameter edits update only the working values
+ * in memory while keeping the selected preset chosen as the overwrite target. Only explicit preset
+ * actions write through {@link AutoMeshPresetStore}; the constructor restores that persisted state
+ * so the Editor loads it at startup.</p>
  *
  * <p>Public methods synchronize on this instance, so the selector row and plugin calls may use
  * the same state from different threads. A change reaches the next confirmation of the native
@@ -123,9 +123,9 @@ public final class AutoMeshSelectionState {
     /**
      * Reports the preset the user selected for {@code algorithmId}.
      *
-     * <p>A parameter edit updates that preset and keeps it selected, so the returned name stays
-     * present while the user tunes its values. The value is empty only when no preset exists or no
-     * preset was chosen yet.</p>
+     * <p>A parameter edit keeps this preset selected in memory without mutating or persisting it
+     * until the user explicitly saves or overwrites a preset. The value is empty only when no
+     * preset exists or no preset was chosen yet.</p>
      *
      * @param algorithmId the algorithm to inspect
      * @return the chosen preset name, or empty when no live preset is selected
@@ -220,14 +220,13 @@ public final class AutoMeshSelectionState {
         lastValues.put(algorithm.id(), Collections.unmodifiableMap(values));
         presetNames.put(algorithm.id(), preset.name());
         overwriteTargetNames.put(algorithm.id(), preset.name());
-        persist();
     }
 
     /**
-     * Records one edited value in the working set and in the selected preset.
+     * Records one edited value in the in-memory working set.
      *
-     * <p>The selected preset stays selected and receives the new complete value set, so a live edit
-     * never falls back to a separate placeholder state. The updated state is persisted at once.</p>
+     * <p>The selected preset stays chosen as the overwrite target, while neither the preset list
+     * nor the preset store is written until the user saves a preset explicitly.</p>
      *
      * @param algorithm the algorithm that declares the parameter
      * @param parameterId the declared parameter to change
@@ -244,10 +243,10 @@ public final class AutoMeshSelectionState {
     }
 
     /**
-     * Records a whole accepted value set and persists it into the selected preset.
+     * Records a whole accepted value set in the in-memory working set.
      *
-     * <p>A dialog session and an inline control both commit the whole set at once, so a preset stays
-     * selected and keeps its values when the user merely reopened the dialog and pressed OK.</p>
+     * <p>Inline controls and dialog confirmations update working values without mutating or
+     * persisting presets until the user saves or overwrites a preset explicitly.</p>
      *
      * @param algorithm the algorithm that declares the parameters
      * @param values the values to store; every id must be declared and every value valid
@@ -264,8 +263,6 @@ public final class AutoMeshSelectionState {
 
     private void recordValues(final AutoMeshAlgorithm algorithm, final Map<String, String> resolved) {
         lastValues.put(algorithm.id(), Collections.unmodifiableMap(new LinkedHashMap<>(resolved)));
-        updateSelectedPreset(algorithm, resolved);
-        persist();
     }
 
     /**
@@ -386,10 +383,10 @@ public final class AutoMeshSelectionState {
         if (algorithm.presets().isEmpty()) {
             presetNames.remove(algorithm.id());
             lastValues.remove(algorithm.id());
-            persist();
         } else {
             selectPreset(algorithm, algorithm.presets().get(0).name());
         }
+        persist();
         return presets(algorithm);
     }
 
@@ -484,34 +481,6 @@ public final class AutoMeshSelectionState {
 
     private static AutoMeshPresetStore.ValueSchema scalarSchema(final AutoMeshPresetStore.ValueType type) {
         return new AutoMeshPresetStore.ValueSchema.ScalarValue(type);
-    }
-
-    /**
-     * Writes one accepted value set into the selected preset while keeping it selected.
-     *
-     * <p>The preset list is materialized once so the user's selected values survive an Editor
-     * restart. An unchanged value set leaves the declared list untouched.</p>
-     */
-    private void updateSelectedPreset(final AutoMeshAlgorithm algorithm, final Map<String, String> resolved) {
-        final String selected = presetNames.get(algorithm.id());
-        if (selected == null) {
-            return;
-        }
-        final List<AlgorithmPreset> current = new ArrayList<>(presets(algorithm));
-        final int index = indexOf(current, selected);
-        if (index < 0) {
-            presetNames.remove(algorithm.id());
-            overwriteTargetNames.remove(algorithm.id());
-            return;
-        }
-        final AutoMeshValueCodec codec = AutoMeshValueCodec.forAlgorithm(algorithm);
-        final Map<String, String> existing =
-                codec.resolve(declaredValues(codec, current.get(index).values()));
-        if (existing.equals(resolved)) {
-            return;
-        }
-        current.set(index, new AlgorithmPreset(selected, resolved));
-        customizedPresets.put(algorithm.id(), List.copyOf(current));
     }
 
     /** Selects the first live preset when {@code algorithm} has no selected preset yet. */

@@ -952,9 +952,9 @@ public final class AutoMeshSelectorRow {
          * time. The control is then rewritten from the model, so what the user sees and what a run
          * would use can never differ.</p>
          *
-         * <p>The accepted set reaches the selection state and the preset store at once, and the
-         * points move in the same callback: an inline control behaves like the native rows, which
-         * apply on every step without a delay of their own.</p>
+         * <p>The accepted set reaches the in-memory selection state immediately without writing to
+         * disk, and the points move in the same callback. Presets persist only on explicit manual
+         * save actions.</p>
          */
         private void applyParameter(final String parameterId, final String value) {
             if (writing || model == null) {

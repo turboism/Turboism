@@ -92,8 +92,13 @@ class AutoMeshSelectorRowInlinePresetTest {
                     selection.selectedPresetName(ALGORITHM_ID),
                     "an edit must stay on the selected preset instead of switching to a custom placeholder");
             assertEquals(0, harness.selectedIndex(presetCombo), "the combo must keep the selected preset");
-            assertEquals("3", presetValues(selection, algorithm(), "Sparse").get("level"));
-            assertEquals("false", presetValues(selection, algorithm(), "Sparse").get("autoSpacing"));
+            assertEquals("3", selection.parameterValues(algorithm()).get("level"));
+            assertEquals("false", selection.parameterValues(algorithm()).get("autoSpacing"));
+            assertEquals(
+                    "1",
+                    presetValues(selection, algorithm(), "Sparse").get("level"),
+                    "an unsaved edit must not mutate the selected preset");
+            assertEquals("true", presetValues(selection, algorithm(), "Sparse").get("autoSpacing"));
 
             // Switch to "Detailed" (index 1) and confirm its values reach the controls and selection.
             SwingUtilities.invokeAndWait(() -> harness.selectCombo(presetCombo, 1));
@@ -235,15 +240,18 @@ class AutoMeshSelectorRowInlinePresetTest {
                     Optional.of("Detailed"),
                     selection.selectedPresetName(ALGORITHM_ID),
                     "an edit keeps the selected preset");
-            final Map<String, String> editedDetailed = presetValues(selection, algorithm, "Detailed");
-            assertFalse(originalDetailed.equals(editedDetailed), "the edit must reach the selected preset");
+            assertEquals("2", selection.parameterValues(algorithm).get("level"));
+            assertEquals(
+                    originalDetailed,
+                    presetValues(selection, algorithm, "Detailed"),
+                    "an unsaved edit must leave the saved preset unchanged");
             final List<Object> pluginButtons = harness.buttons(groups.get(2));
 
             SwingUtilities.invokeAndWait(() -> harness.clickButton(pluginButtons.get(2)));
             assertEquals(
-                    editedDetailed,
+                    originalDetailed,
                     presetValues(selection, algorithm, "Detailed"),
-                    "a cancelled Overwrite must leave the edited preset unchanged");
+                    "a cancelled Overwrite must leave the saved preset unchanged");
             assertEquals(Optional.of("Detailed"), selection.selectedPresetName(ALGORITHM_ID));
 
             SwingUtilities.invokeAndWait(() -> harness.clickButton(pluginButtons.get(1)));
@@ -322,15 +330,15 @@ class AutoMeshSelectorRowInlinePresetTest {
             final Map<String, String> editedValues = selection.parameterValues(algorithm);
             assertEquals("2", editedValues.get("level"));
             assertEquals(
-                    editedValues,
-                    presetValues(selection, algorithm, "Detailed"),
-                    "an edit must write directly into the selected preset");
+                    "3",
+                    presetValues(selection, algorithm, "Detailed").get("level"),
+                    "an unsaved edit must not overwrite the selected preset yet");
             SwingUtilities.invokeAndWait(() -> harness.clickButton(pluginButtons.get(2)));
             assertEquals(Optional.of("Detailed"), selection.selectedPresetName(ALGORITHM_ID));
             assertEquals(
                     editedValues,
                     presetValues(selection, algorithm, "Detailed"),
-                    "Overwrite must keep the edited values in the selected preset");
+                    "Overwrite must save the edited values into the selected preset");
             assertTrue(prompts.isEmpty(), "Overwrite must not open a name prompt");
             assertEquals(
                     List.of(AutoMeshText.format(
