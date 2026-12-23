@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.SubscribeEvent;
@@ -309,29 +310,20 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                 return;
             }
 
-            final AuthoringTransactionService transactions = context.services()
-                    .find(AuthoringTransactionService.class)
-                    .orElseGet(AuthoringTransactionService::unavailable);
+            final AuthoringTransactionService transactions = authoringTransactionsOrNull();
+            if (transactions == null) {
+                applyPendingWrites(writes);
+                return;
+            }
             final AuthoringTransactionResult<Void> result =
                     transactions.execute(AuthoringTransactionOptions.of(SYNC_TRANSACTION_LABEL), () -> {
-                        for (final PendingWrite write : writes) {
-                            lastAppliedValues.put(write.targetId(), write.targetVal());
-                            engine.suppressionGuard().markProgrammaticWrite(write.targetId(), write.targetVal());
-                            try {
-                                write.parameter().setValue(write.targetVal());
-                                final float afterVal = write.parameter().getValue();
-                                if (Float.compare(write.currentVal(), afterVal) == 0) {
-                                    engine.suppressionGuard().clearParameter(write.targetId());
-                                    lastAppliedValues.remove(write.targetId(), write.targetVal());
-                                }
-                            } catch (RuntimeException ignored) {
-                                engine.suppressionGuard().clearParameter(write.targetId());
-                                lastAppliedValues.remove(write.targetId(), write.targetVal());
-                            }
-                        }
+                        applyPendingWrites(writes);
                         return null;
                     });
-            if (!result.successful()) {
+            if (result.outcome() == AuthoringTransactionOutcome.UNAVAILABLE
+                    || result.outcome() == AuthoringTransactionOutcome.REJECTED_SCOPE) {
+                applyPendingWrites(writes);
+            } else if (!result.successful()) {
                 for (final PendingWrite write : writes) {
                     engine.suppressionGuard().clearParameter(write.targetId());
                     lastAppliedValues.remove(write.targetId(), write.targetVal());
@@ -344,6 +336,32 @@ public final class ParameterSyncPlugin implements CubismPlugin {
             syncScheduled.set(false);
             if (!pendingTargetValues.isEmpty() && syncScheduled.compareAndSet(false, true)) {
                 dispatchToUi(this::flushPendingSync);
+            }
+        }
+    }
+
+    private AuthoringTransactionService authoringTransactionsOrNull() {
+        try {
+            return context.cubism().authoringTransactions();
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private void applyPendingWrites(final List<PendingWrite> writes) {
+        for (final PendingWrite write : writes) {
+            lastAppliedValues.put(write.targetId(), write.targetVal());
+            engine.suppressionGuard().markProgrammaticWrite(write.targetId(), write.targetVal());
+            try {
+                write.parameter().setValue(write.targetVal());
+                final float afterVal = write.parameter().getValue();
+                if (Float.compare(write.currentVal(), afterVal) == 0) {
+                    engine.suppressionGuard().clearParameter(write.targetId());
+                    lastAppliedValues.remove(write.targetId(), write.targetVal());
+                }
+            } catch (RuntimeException ignored) {
+                engine.suppressionGuard().clearParameter(write.targetId());
+                lastAppliedValues.remove(write.targetId(), write.targetVal());
             }
         }
     }

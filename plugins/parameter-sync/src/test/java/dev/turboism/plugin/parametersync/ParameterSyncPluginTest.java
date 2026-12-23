@@ -136,8 +136,31 @@ class ParameterSyncPluginTest {
     }
 
     @Test
-    void flushPendingSyncFailsClosedWhenAuthoringTransactionsAreUnavailable() {
+    void flushPendingSyncFallsBackWhenAuthoringTransactionsAreUnavailable() {
         context.transactionService = AuthoringTransactionService.unavailable();
+        final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
+        ruleSet.setSynchronized("ParamA", true);
+        ruleSet.setSynchronized("ParamB", true);
+
+        paramA.setValue(0.75f);
+        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+
+        assertEquals(
+                0.75f,
+                paramB.getValue(),
+                0.001f,
+                "sync should fall back to direct writes when authoring transactions are unavailable");
+    }
+
+    @Test
+    void flushPendingSyncFailsClosedWhenAuthoringTransactionIsRejected() {
+        context.transactionService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                return AuthoringTransactionResult.rejectedStale(Optional.empty(), "test-stale");
+            }
+        };
         final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
         ruleSet.setSynchronized("ParamA", true);
         ruleSet.setSynchronized("ParamB", true);
@@ -149,7 +172,8 @@ class ParameterSyncPluginTest {
                 0.0f,
                 paramB.getValue(),
                 0.001f,
-                "sync must fail closed without writing parameters when transactions are unavailable");
+                "sync must fail closed without writing parameters when a transaction is rejected");
+        assertFalse(plugin.engine().suppressionGuard().shouldSuppress("ParamB", 0.75f));
     }
 
     @Test
@@ -576,6 +600,11 @@ class ParameterSyncPluginTest {
                         }
                     };
                 }
+
+                @Override
+                public AuthoringTransactionService authoringTransactions() {
+                    return transactionService;
+                }
             };
         }
 
@@ -606,7 +635,6 @@ class ParameterSyncPluginTest {
             return PluginServices.builder()
                     .supply(ContextMenuRegistry.class, () -> contextMenuRegistry)
                     .supply(UiHostCapabilityService.class, () -> uiHost)
-                    .supply(AuthoringTransactionService.class, () -> transactionService)
                     .build();
         }
     }

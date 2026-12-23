@@ -118,9 +118,7 @@ public final class ParameterSyncHostValidationPlugin implements TurboismPlugin {
         final float secondTarget = nudge(second, secondOriginal);
 
         final Set<String> observedIds = ConcurrentHashMap.newKeySet();
-        final AuthoringTransactionService transactions = context.services()
-                .find(AuthoringTransactionService.class)
-                .orElseGet(AuthoringTransactionService::unavailable);
+        final AuthoringTransactionService transactions = context.cubism().authoringTransactions();
 
         try (Registration paramSub = context.eventBus().subscribe(ParameterValueEvent.On.class, event -> {
             if (event != null && event.parameter() != null) {
