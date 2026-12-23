@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.declarativemesh.ContourTracer;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
@@ -10,12 +11,9 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,12 +45,7 @@ final class McpArtMeshTextureInspector {
     private static final int ALPHA_SHIFT = 24;
     private static final int BYTE_MASK = 0xFF;
     private static final int TRIANGLE_STRIDE = 3;
-    private static final int MIN_LOOP_VERTICES = 3;
     private static final double MIN_CONTOUR_AREA_PX = 4.0;
-    private static final double SHOELACE_DIVISOR = 2.0;
-    private static final double COLLINEAR_EPSILON = 1.0e-6;
-    private static final int COORD_BIT_SHIFT = 16;
-    private static final int COORD_BIT_MASK = 0xFFFF;
     private static final float OVERLAY_STROKE_WIDTH = 1.0F;
     private static final int OVERLAY_VERTEX_DIAMETER = 3;
     private static final int OVERLAY_VERTEX_RADIUS = 1;
@@ -365,239 +358,27 @@ final class McpArtMeshTextureInspector {
             final int height,
             final double tolerancePx,
             final Affine2x3 imagePixelToCanvas) {
-        final Map<Integer, ArrayDeque<Integer>> outgoing = new HashMap<>();
-        for (int y = 0; y < height; y++) {
-            final int row = y * width;
-            for (int x = 0; x < width; x++) {
-                if (!mask[row + x]) {
-                    continue;
-                }
-                if (y == 0 || !mask[(y - 1) * width + x]) {
-                    addEdge(outgoing, pack(x, y), pack(x + 1, y));
-                }
-                if (x + 1 == width || !mask[row + x + 1]) {
-                    addEdge(outgoing, pack(x + 1, y), pack(x + 1, y + 1));
-                }
-                if (y + 1 == height || !mask[(y + 1) * width + x]) {
-                    addEdge(outgoing, pack(x + 1, y + 1), pack(x, y + 1));
-                }
-                if (x == 0 || !mask[row + x - 1]) {
-                    addEdge(outgoing, pack(x, y + 1), pack(x, y));
-                }
-            }
-        }
-        final List<RawLoop> loops = new ArrayList<>();
-        while (!outgoing.isEmpty()) {
-            final int start = outgoing.keySet().iterator().next();
-            final List<Point2> loop = traceLoop(outgoing, start);
-            final List<Point2> simplified = simplifyClosedRing(removeCollinear(loop), Math.max(0.25, tolerancePx));
-            if (simplified.size() < MIN_LOOP_VERTICES) {
-                continue;
-            }
-            final double signedArea = signedArea(simplified);
-            if (Math.abs(signedArea) < MIN_CONTOUR_AREA_PX) {
-                continue;
-            }
-            loops.add(new RawLoop(signedArea > 0.0 ? CONTOUR_OUTER : CONTOUR_HOLE, Math.abs(signedArea), simplified));
-        }
-        loops.sort(Comparator.comparingDouble(RawLoop::absArea).reversed());
+        final List<ContourTracer.TracedRing> rings =
+                ContourTracer.traceMaskRings(mask, width, height, tolerancePx, MIN_CONTOUR_AREA_PX);
 
         final List<Contour> result = new ArrayList<>();
         int totalPoints = 0;
-        for (RawLoop raw : loops) {
-            if (result.size() >= MAX_CONTOURS || totalPoints + raw.imagePoints().size() > MAX_TOTAL_CONTOUR_POINTS) {
+        for (ContourTracer.TracedRing ring : rings) {
+            final List<Point2> imagePoints = Collections.unmodifiableList(ring.points());
+            if (result.size() >= MAX_CONTOURS || totalPoints + imagePoints.size() > MAX_TOTAL_CONTOUR_POINTS) {
                 break;
             }
-            final List<Point2> canvasPoints = new ArrayList<>(raw.imagePoints().size());
-            for (Point2 pt : raw.imagePoints()) {
+            final List<Point2> canvasPoints = new ArrayList<>(imagePoints.size());
+            for (Point2 pt : imagePoints) {
                 canvasPoints.add(imagePixelToCanvas.map(pt.x(), pt.y()));
             }
-            result.add(new Contour(raw.kind(), Collections.unmodifiableList(canvasPoints), raw.imagePoints()));
-            totalPoints += raw.imagePoints().size();
+            result.add(new Contour(
+                    ring.hole() ? CONTOUR_HOLE : CONTOUR_OUTER,
+                    Collections.unmodifiableList(canvasPoints),
+                    imagePoints));
+            totalPoints += imagePoints.size();
         }
         return Collections.unmodifiableList(result);
-    }
-
-    private static List<Point2> traceLoop(final Map<Integer, ArrayDeque<Integer>> outgoing, final int start) {
-        final List<Point2> points = new ArrayList<>();
-        int current = start;
-        int prevX = unpackX(start);
-        int prevY = unpackY(start);
-        boolean hasPrev = false;
-        while (true) {
-            final ArrayDeque<Integer> edges = outgoing.get(current);
-            if (edges == null || edges.isEmpty()) {
-                break;
-            }
-            final int next = pickNextVertex(edges, current, prevX, prevY, hasPrev);
-            if (edges.isEmpty()) {
-                outgoing.remove(current);
-            }
-            final int cx = unpackX(current);
-            final int cy = unpackY(current);
-            points.add(new Point2(cx, cy));
-            prevX = cx;
-            prevY = cy;
-            hasPrev = true;
-            current = next;
-            if (current == start) {
-                break;
-            }
-        }
-        return points;
-    }
-
-    /** Resolves 4-way saddle vertices by preferring the rightmost turn to prevent self-crossing loops. */
-    private static int pickNextVertex(
-            final ArrayDeque<Integer> edges,
-            final int current,
-            final int prevX,
-            final int prevY,
-            final boolean hasPrev) {
-        if (edges.size() == 1 || !hasPrev) {
-            return edges.removeFirst();
-        }
-        final int cx = unpackX(current);
-        final int cy = unpackY(current);
-        final int inDx = cx - prevX;
-        final int inDy = cy - prevY;
-        Integer best = null;
-        for (Integer candidate : edges) {
-            final int outDx = unpackX(candidate) - cx;
-            final int outDy = unpackY(candidate) - cy;
-            final int cross = inDx * outDy - inDy * outDx;
-            if (cross > 0) {
-                best = candidate;
-                break;
-            }
-        }
-        if (best != null) {
-            edges.remove(best);
-            return best;
-        }
-        return edges.removeFirst();
-    }
-
-    private static List<Point2> removeCollinear(final List<Point2> ring) {
-        final int n = ring.size();
-        if (n < MIN_LOOP_VERTICES) {
-            return ring;
-        }
-        final List<Point2> cleaned = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            final Point2 prev = ring.get((i + n - 1) % n);
-            final Point2 cur = ring.get(i);
-            final Point2 next = ring.get((i + 1) % n);
-            final double cross = (double) (cur.x() - prev.x()) * (next.y() - cur.y())
-                    - (double) (cur.y() - prev.y()) * (next.x() - cur.x());
-            if (Math.abs(cross) > COLLINEAR_EPSILON) {
-                cleaned.add(cur);
-            }
-        }
-        return cleaned;
-    }
-
-    private static List<Point2> simplifyClosedRing(final List<Point2> ring, final double tolerance) {
-        final int n = ring.size();
-        if (n <= MIN_LOOP_VERTICES) {
-            return ring;
-        }
-        int splitIdx = 0;
-        double maxDistSq = -1.0;
-        final Point2 anchor = ring.get(0);
-        for (int i = 1; i < n; i++) {
-            final double dx = ring.get(i).x() - anchor.x();
-            final double dy = ring.get(i).y() - anchor.y();
-            final double dSq = dx * dx + dy * dy;
-            if (dSq > maxDistSq) {
-                maxDistSq = dSq;
-                splitIdx = i;
-            }
-        }
-        if (splitIdx == 0) {
-            return ring;
-        }
-        final List<Point2> firstHalf = new ArrayList<>(splitIdx + 1);
-        for (int i = 0; i <= splitIdx; i++) {
-            firstHalf.add(ring.get(i));
-        }
-        final List<Point2> secondHalf = new ArrayList<>(n - splitIdx + 1);
-        for (int i = splitIdx; i < n; i++) {
-            secondHalf.add(ring.get(i));
-        }
-        secondHalf.add(anchor);
-
-        final List<Point2> simp1 = rdp(firstHalf, tolerance);
-        final List<Point2> simp2 = rdp(secondHalf, tolerance);
-        final List<Point2> merged = new ArrayList<>(simp1.size() + simp2.size() - 2);
-        merged.addAll(simp1.subList(0, simp1.size() - 1));
-        merged.addAll(simp2.subList(0, simp2.size() - 1));
-        return Collections.unmodifiableList(merged);
-    }
-
-    private static List<Point2> rdp(final List<Point2> points, final double tolerance) {
-        final int n = points.size();
-        if (n <= 2) {
-            return points;
-        }
-        final Point2 start = points.get(0);
-        final Point2 end = points.get(n - 1);
-        double maxDist = -1.0;
-        int maxIdx = 0;
-        for (int i = 1; i < n - 1; i++) {
-            final double dist = pointToSegmentDistance(points.get(i), start, end);
-            if (dist > maxDist) {
-                maxDist = dist;
-                maxIdx = i;
-            }
-        }
-        if (maxDist <= tolerance) {
-            return List.of(start, end);
-        }
-        final List<Point2> left = rdp(points.subList(0, maxIdx + 1), tolerance);
-        final List<Point2> right = rdp(points.subList(maxIdx, n), tolerance);
-        final List<Point2> out = new ArrayList<>(left.size() + right.size() - 1);
-        out.addAll(left.subList(0, left.size() - 1));
-        out.addAll(right);
-        return out;
-    }
-
-    private static double pointToSegmentDistance(final Point2 p, final Point2 a, final Point2 b) {
-        final double dx = b.x() - a.x();
-        final double dy = b.y() - a.y();
-        final double lenSq = dx * dx + dy * dy;
-        if (lenSq <= COLLINEAR_EPSILON) {
-            return Math.hypot(p.x() - a.x(), p.y() - a.y());
-        }
-        final double t = Math.max(0.0, Math.min(1.0, ((p.x() - a.x()) * dx + (p.y() - a.y()) * dy) / lenSq));
-        return Math.hypot(p.x() - (a.x() + t * dx), p.y() - (a.y() + t * dy));
-    }
-
-    private static double signedArea(final List<Point2> ring) {
-        double sum = 0.0;
-        final int n = ring.size();
-        for (int i = 0; i < n; i++) {
-            final Point2 a = ring.get(i);
-            final Point2 b = ring.get((i + 1) % n);
-            sum += (double) a.x() * b.y() - (double) b.x() * a.y();
-        }
-        return sum / SHOELACE_DIVISOR;
-    }
-
-    private static void addEdge(final Map<Integer, ArrayDeque<Integer>> outgoing, final int from, final int to) {
-        outgoing.computeIfAbsent(from, ignored -> new ArrayDeque<>()).addLast(to);
-    }
-
-    private static int pack(final int x, final int y) {
-        return ((x & COORD_BIT_MASK) << COORD_BIT_SHIFT) | (y & COORD_BIT_MASK);
-    }
-
-    private static int unpackX(final int packed) {
-        return (packed >>> COORD_BIT_SHIFT) & COORD_BIT_MASK;
-    }
-
-    private static int unpackY(final int packed) {
-        return packed & COORD_BIT_MASK;
     }
 
     private static int clampInt(final int value, final int min, final int max) {
@@ -706,6 +487,4 @@ final class McpArtMeshTextureInspector {
             int triangleCount,
             List<Contour> contours,
             String pngBase64) {}
-
-    private record RawLoop(String kind, double absArea, List<Point2> imagePoints) {}
 }

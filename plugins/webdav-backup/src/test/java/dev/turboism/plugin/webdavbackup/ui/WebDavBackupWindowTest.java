@@ -9,6 +9,9 @@ import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavSyncHistory;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
+import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.config.ConfigReadResult;
+import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
@@ -23,7 +26,11 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -110,12 +117,13 @@ final class WebDavBackupWindowTest {
                     history,
                     new WebDavBackupWindow.HostActions() {
                         @Override
-                        public WebDavConfig loadConfig() {
-                            return writer.readConfig();
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            writer.readConfigAsync()
+                                    .whenComplete((cfg, err) -> onLoaded.accept(err == null ? cfg : null));
                         }
 
                         @Override
-                        public boolean saveConfig(
+                        public void saveConfig(
                                 final boolean enabled,
                                 final String url,
                                 final String username,
@@ -124,17 +132,19 @@ final class WebDavBackupWindowTest {
                                 final String remotePath,
                                 final boolean verifyTls,
                                 final WebDavConfig.RemoteTrigger remoteTrigger,
-                                final int timeoutSeconds) {
-                            return writer.saveWindowSettings(
-                                    enabled,
-                                    url,
-                                    username,
-                                    passwordUpdate,
-                                    newPassword,
-                                    remotePath,
-                                    verifyTls,
-                                    remoteTrigger,
-                                    timeoutSeconds);
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            writer.saveWindowSettingsAsync(
+                                            enabled,
+                                            url,
+                                            username,
+                                            passwordUpdate,
+                                            newPassword,
+                                            remotePath,
+                                            verifyTls,
+                                            remoteTrigger,
+                                            timeoutSeconds)
+                                    .whenComplete((ok, err) -> onResult.accept(err == null && Boolean.TRUE.equals(ok)));
                         }
 
                         @Override
@@ -151,6 +161,7 @@ final class WebDavBackupWindowTest {
                     },
                     EDT_SCHEDULER);
             ref.set(window);
+            window.reloadFromHost();
 
             final JPasswordField passwordField = find(window.dialogForTests(), "webdav.password", JPasswordField.class);
             final JButton clearButton = find(window.dialogForTests(), "webdav.clearPassword", JButton.class);
@@ -218,8 +229,8 @@ final class WebDavBackupWindowTest {
                     history,
                     new WebDavBackupWindow.HostActions() {
                         @Override
-                        public WebDavConfig loadConfig() {
-                            return new WebDavConfig(
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(new WebDavConfig(
                                     true,
                                     URI.create("https://dav.studio.example/dav/live2d"),
                                     "studio_artist",
@@ -229,11 +240,11 @@ final class WebDavBackupWindowTest {
                                     3,
                                     500L,
                                     30,
-                                    WebDavConfig.RemoteTrigger.SAVE_TRIGGERED);
+                                    WebDavConfig.RemoteTrigger.SAVE_TRIGGERED));
                         }
 
                         @Override
-                        public boolean saveConfig(
+                        public void saveConfig(
                                 final boolean enabled,
                                 final String url,
                                 final String username,
@@ -242,8 +253,9 @@ final class WebDavBackupWindowTest {
                                 final String remotePath,
                                 final boolean verifyTls,
                                 final WebDavConfig.RemoteTrigger remoteTrigger,
-                                final int timeoutSeconds) {
-                            return true;
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
                         }
 
                         @Override
@@ -277,6 +289,7 @@ final class WebDavBackupWindowTest {
                     },
                     EDT_SCHEDULER);
             ref.set(window);
+            window.reloadFromHost();
             window.dialogForTests().setSize(920, 520);
             window.dialogForTests().doLayout();
 
@@ -384,22 +397,12 @@ final class WebDavBackupWindowTest {
                     history,
                     new WebDavBackupWindow.HostActions() {
                         @Override
-                        public WebDavConfig loadConfig() {
-                            return new WebDavConfig(
-                                    true,
-                                    URI.create("https://dav.studio.example/dav/live2d"),
-                                    "studio_artist",
-                                    "secret",
-                                    "/live2d-backups",
-                                    true,
-                                    3,
-                                    500L,
-                                    30,
-                                    WebDavConfig.RemoteTrigger.SAVE_TRIGGERED);
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "secret"));
                         }
 
                         @Override
-                        public boolean saveConfig(
+                        public void saveConfig(
                                 final boolean enabled,
                                 final String url,
                                 final String username,
@@ -408,8 +411,9 @@ final class WebDavBackupWindowTest {
                                 final String remotePath,
                                 final boolean verifyTls,
                                 final WebDavConfig.RemoteTrigger remoteTrigger,
-                                final int timeoutSeconds) {
-                            return true;
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
                         }
 
                         @Override
@@ -460,6 +464,437 @@ final class WebDavBackupWindowTest {
                 window.dispose();
             }
         });
+    }
+
+    @Test
+    void saveDisablesButtonPreventsOverlappingSavesAndHandlesFailure() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicInteger saveCalls = new AtomicInteger();
+        final AtomicReference<Consumer<Boolean>> pendingSaveCallback = new AtomicReference<>();
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            saveCalls.incrementAndGet();
+                            pendingSaveCallback.set(onResult);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost();
+
+            final JButton saveBtn = find(window.dialogForTests(), "webdav.saveSettings", JButton.class);
+            saveBtn.doClick();
+            assertFalse(saveBtn.isEnabled(), "Save button must disable while save is in flight");
+            // Overlapping click while save is in flight must be ignored.
+            saveBtn.doClick();
+            assertEquals(1, saveCalls.get(), "Overlapping save clicks must not invoke saveConfig twice");
+        });
+
+        // Deliver failure off-EDT and verify button re-enables and error banner renders.
+        pendingSaveCallback.get().accept(false);
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.saveSettings", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            final JButton saveBtn = find(window.dialogForTests(), "webdav.saveSettings", JButton.class);
+            assertTrue(saveBtn.isEnabled(), "Save button must re-enable after save failure");
+            assertTrue(window.statusBannerTextForTests().contains("Could not save"));
+
+            // Trigger a second save and complete with success.
+            saveBtn.doClick();
+            assertFalse(saveBtn.isEnabled());
+            assertEquals(2, saveCalls.get());
+        });
+
+        pendingSaveCallback.get().accept(true);
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.saveSettings", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            assertTrue(window.statusBannerTextForTests().contains("saved"));
+            window.dispose();
+        });
+    }
+
+    @Test
+    void staleAsyncLoadDoesNotOverwriteNewerLoadOrUserEdits() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicReference<Consumer<WebDavConfig>> firstLoad = new AtomicReference<>();
+        final AtomicReference<Consumer<WebDavConfig>> secondLoad = new AtomicReference<>();
+        final AtomicInteger loadCount = new AtomicInteger();
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            final int call = loadCount.incrementAndGet();
+                            if (call == 1) {
+                                firstLoad.set(onLoaded);
+                            } else {
+                                secondLoad.set(onLoaded);
+                            }
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost(); // load #1
+            window.reloadFromHost(); // load #2
+        });
+
+        // Complete load #2 first, then stale load #1.
+        secondLoad.get().accept(sampleConfig("newer_artist", "new-secret"));
+        awaitEdtCondition(() -> "newer_artist"
+                .equals(find(ref.get().dialogForTests(), "webdav.username", JTextField.class)
+                        .getText()));
+
+        firstLoad.get().accept(sampleConfig("stale_artist", "old-secret"));
+        SwingUtilities.invokeAndWait(() -> {
+            final JTextField usernameField = find(ref.get().dialogForTests(), "webdav.username", JTextField.class);
+            assertEquals("newer_artist", usernameField.getText(), "stale load must not overwrite newer load result");
+
+            // Start load #3, then edit username before load #3 completes.
+            ref.get().reloadFromHost();
+            usernameField.setText("user_typed_artist");
+        });
+
+        secondLoad.get().accept(sampleConfig("late_server_artist", "late-secret"));
+        SwingUtilities.invokeAndWait(() -> {
+            final JTextField usernameField = find(ref.get().dialogForTests(), "webdav.username", JTextField.class);
+            assertEquals(
+                    "user_typed_artist",
+                    usernameField.getText(),
+                    "in-flight load must not overwrite newer user form edits");
+            ref.get().dispose();
+        });
+    }
+
+    @Test
+    void disposeDuringInFlightLoadAndSaveIgnoresCallbacksSafely() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicReference<Consumer<WebDavConfig>> pendingLoad = new AtomicReference<>();
+        final AtomicReference<Consumer<Boolean>> pendingSave = new AtomicReference<>();
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            if (pendingLoad.get() == null) {
+                                onLoaded.accept(sampleConfig("initial_artist", "secret"));
+                                pendingLoad.set(ignored -> {});
+                            } else {
+                                pendingLoad.set(onLoaded);
+                            }
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            pendingSave.set(onResult);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost(); // initial sync populate
+            find(window.dialogForTests(), "webdav.saveSettings", JButton.class).doClick();
+            window.reloadFromHost(); // second load left in-flight
+            window.dispose();
+        });
+
+        // Complete both callbacks after dispose() from a non-EDT thread; must not throw or touch disposed UI.
+        pendingLoad.get().accept(sampleConfig("after_dispose_artist", "secret"));
+        pendingSave.get().accept(true);
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(ref.get().dialogForTests().isDisplayable());
+            assertEquals("", ref.get().statusBannerTextForTests());
+        });
+    }
+
+    @Test
+    void delayedConfigRegistryDoesNotBlockSwingEdtOnOpenOrSave() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicInteger completedReads = new AtomicInteger();
+        final AtomicInteger completedWrites = new AtomicInteger();
+        final ScheduledExecutorService ioLane = Executors.newSingleThreadScheduledExecutor(r -> {
+            final Thread t = new Thread(r, "test-webdav-slow-io");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            final InMemoryConfigRegistry delayedRegistry = new InMemoryConfigRegistry() {
+                @Override
+                public <T> CompletionStage<ConfigReadResult<T>> read(final ConfigKey<T> key) {
+                    final CompletionStage<ConfigReadResult<T>> immediate = super.read(key);
+                    final CompletableFuture<ConfigReadResult<T>> delayed = new CompletableFuture<>();
+                    ioLane.schedule(
+                            () -> immediate.whenComplete((v, err) -> {
+                                completedReads.incrementAndGet();
+                                if (err != null) {
+                                    delayed.completeExceptionally(err);
+                                } else {
+                                    delayed.complete(v);
+                                }
+                            }),
+                            100L,
+                            TimeUnit.MILLISECONDS);
+                    return delayed;
+                }
+
+                @Override
+                public <T> CompletionStage<ConfigWriteResult> write(
+                        final ConfigKey<T> key, final T value, final long expectedRevision) {
+                    final CompletableFuture<ConfigWriteResult> delayed = new CompletableFuture<>();
+                    ioLane.schedule(
+                            () -> super.write(key, value, expectedRevision).whenComplete((v, err) -> {
+                                completedWrites.incrementAndGet();
+                                if (err != null) {
+                                    delayed.completeExceptionally(err);
+                                } else {
+                                    delayed.complete(v);
+                                }
+                            }),
+                            100L,
+                            TimeUnit.MILLISECONDS);
+                    return delayed;
+                }
+            };
+            delayedRegistry
+                    .set(WebDavConfigSchema.ENABLED, true)
+                    .set(WebDavConfigSchema.URL, "https://dav.studio.example/dav/live2d")
+                    .set(WebDavConfigSchema.USERNAME, "slow_disk_artist")
+                    .set(WebDavConfigSchema.PASSWORD, "stored-secret")
+                    .set(WebDavConfigSchema.REMOTE_PATH, "/live2d-backups")
+                    .set(WebDavConfigSchema.VERIFY_TLS, true)
+                    .set(WebDavConfigSchema.TIMEOUT_SECONDS, 30)
+                    .set(WebDavConfigSchema.REMOTE_TRIGGER, WebDavConfig.RemoteTrigger.SAVE_TRIGGERED.name());
+
+            final WebDavConfigWriter writer = new WebDavConfigWriter(delayedRegistry);
+            final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+            final AtomicLong openElapsedMs = new AtomicLong();
+
+            final AtomicInteger completedReadsAtOpen = new AtomicInteger(-1);
+            SwingUtilities.invokeAndWait(() -> {
+                final WebDavBackupWindow window = new WebDavBackupWindow(
+                        englishLocalization(),
+                        new WebDavSyncHistory(),
+                        new WebDavBackupWindow.HostActions() {
+                            @Override
+                            public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                                writer.readConfigAsync()
+                                        .whenComplete((cfg, err) -> onLoaded.accept(err == null ? cfg : null));
+                            }
+
+                            @Override
+                            public void saveConfig(
+                                    final boolean enabled,
+                                    final String url,
+                                    final String username,
+                                    final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                    final String newPassword,
+                                    final String remotePath,
+                                    final boolean verifyTls,
+                                    final WebDavConfig.RemoteTrigger remoteTrigger,
+                                    final int timeoutSeconds,
+                                    final Consumer<Boolean> onResult) {
+                                writer.saveWindowSettingsAsync(
+                                                enabled,
+                                                url,
+                                                username,
+                                                passwordUpdate,
+                                                newPassword,
+                                                remotePath,
+                                                verifyTls,
+                                                remoteTrigger,
+                                                timeoutSeconds)
+                                        .whenComplete(
+                                                (ok, err) -> onResult.accept(err == null && Boolean.TRUE.equals(ok)));
+                            }
+
+                            @Override
+                            public void testConnection(
+                                    final WebDavConfig candidate,
+                                    final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                            @Override
+                            public void retryEvent(final long eventId) {}
+
+                            @Override
+                            public void retryAllFailed() {}
+                        },
+                        EDT_SCHEDULER);
+                ref.set(window);
+                final long start = System.nanoTime();
+                window.showAndFront();
+                openElapsedMs.set(Duration.ofNanos(System.nanoTime() - start).toMillis());
+                completedReadsAtOpen.set(completedReads.get());
+            });
+
+            assertEquals(0, completedReadsAtOpen.get(), "showAndFront must not block EDT waiting for config reads");
+            assertTrue(
+                    openElapsedMs.get() < 500L,
+                    "showAndFront must return promptly on EDT under 100ms-per-op I/O, took "
+                            + openElapsedMs.get()
+                            + " ms");
+
+            awaitEdtCondition(() -> "slow_disk_artist"
+                    .equals(find(ref.get().dialogForTests(), "webdav.username", JTextField.class)
+                            .getText()));
+
+            final AtomicLong saveElapsedMs = new AtomicLong();
+            final AtomicInteger completedWritesAtSave = new AtomicInteger(-1);
+            SwingUtilities.invokeAndWait(() -> {
+                final WebDavBackupWindow window = ref.get();
+                find(window.dialogForTests(), "webdav.username", JTextField.class)
+                        .setText("saved_async_artist");
+                final JButton saveBtn = find(window.dialogForTests(), "webdav.saveSettings", JButton.class);
+                final long start = System.nanoTime();
+                saveBtn.doClick();
+                saveElapsedMs.set(Duration.ofNanos(System.nanoTime() - start).toMillis());
+                completedWritesAtSave.set(completedWrites.get());
+                assertFalse(saveBtn.isEnabled(), "Save button must disable while delayed save runs");
+            });
+
+            assertEquals(0, completedWritesAtSave.get(), "Save click must not block EDT waiting for config writes");
+            assertTrue(
+                    saveElapsedMs.get() < 500L,
+                    "Save click must return promptly on EDT under 100ms-per-op I/O, took "
+                            + saveElapsedMs.get()
+                            + " ms");
+
+            awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.saveSettings", JButton.class)
+                    .isEnabled());
+
+            SwingUtilities.invokeAndWait(() -> {
+                final WebDavBackupWindow window = ref.get();
+                assertTrue(window.statusBannerTextForTests().contains("saved"));
+                assertEquals(
+                        "saved_async_artist",
+                        delayedRegistry.get(WebDavConfigSchema.USERNAME).orElseThrow());
+                window.dispose();
+            });
+        } finally {
+            ioLane.shutdownNow();
+        }
+    }
+
+    private static WebDavConfig sampleConfig(final String username, final String password) {
+        return new WebDavConfig(
+                true,
+                URI.create("https://dav.studio.example/dav/live2d"),
+                username,
+                password,
+                "/live2d-backups",
+                true,
+                3,
+                500L,
+                30,
+                WebDavConfig.RemoteTrigger.SAVE_TRIGGERED);
+    }
+
+    private static void awaitEdtCondition(final java.util.function.BooleanSupplier condition) throws Exception {
+        final long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            final AtomicBoolean matched = new AtomicBoolean();
+            SwingUtilities.invokeAndWait(() -> matched.set(condition.getAsBoolean()));
+            if (matched.get()) {
+                return;
+            }
+            Thread.sleep(20L);
+        }
+        final AtomicBoolean matched = new AtomicBoolean();
+        SwingUtilities.invokeAndWait(() -> matched.set(condition.getAsBoolean()));
+        assertTrue(matched.get(), "Timed out waiting for EDT condition");
     }
 
     private static <T extends Component> T find(final Container root, final String name, final Class<T> type) {

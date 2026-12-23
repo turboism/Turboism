@@ -862,7 +862,7 @@ public final class ImageDecodeBridge {
         }
     }
 
-    private static void prepackDecodedImage(final Object writableImage, final int mipmapLevel) {
+    static void prepackDecodedImage(final Object writableImage, final int mipmapLevel) {
         try {
             final MethodHandle getter =
                     BUFFERED_IMAGE_GETTERS.get(writableImage.getClass()).orElse(null);
@@ -879,6 +879,8 @@ public final class ImageDecodeBridge {
             final int dstW = validAlign ? DirectTextureUploadBridge.alignDimensionUp(w, mipmapLevel) : w;
             final int dstH = validAlign ? DirectTextureUploadBridge.alignDimensionUp(h, mipmapLevel) : h;
             DirectTextureUploadBridge.offerPrepackedRgba(buffered, dstW, dstH, false);
+        } catch (final OutOfMemoryError ignored) {
+            DirectTextureUploadBridge.recordPrepackOomSkip();
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

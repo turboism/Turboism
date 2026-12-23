@@ -404,4 +404,118 @@ final class PythonPluginManifestReaderTest {
                 """, StandardCharsets.UTF_8);
         assertThrows(IllegalArgumentException.class, () -> PythonPluginManifestReader.read(pluginsRoot, escapingEntry));
     }
+
+    @Test
+    void validateInMemoryMatchesOnDiskValidationAndRejectsInvalidPaths() throws Exception {
+        final byte[] validManifest = """
+                {
+                  "schemaVersion": 4,
+                  "id": "dev.turboism.test.in-memory",
+                  "name": "In Memory Plugin",
+                  "version": "1.2.3",
+                  "language": "py",
+                  "entry": "pkg/main.py:PluginEntry",
+                  "category": "tools",
+                  "python": {
+                    "requiresPython": ">=3.10",
+                    "vendorDir": "libs/vendor"
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+
+        final PluginDescriptor descriptor = PythonPluginManifestReader.validateInMemory(
+                validManifest,
+                "test.zip!/plugin.json",
+                java.util.Set.of("plugin.json", "pkg/main.py", "libs/vendor/dep.py"),
+                java.util.Set.of("pkg", "libs", "libs/vendor"));
+        assertEquals("dev.turboism.test.in-memory", descriptor.id());
+        assertEquals("1.2.3", descriptor.version());
+        assertEquals(List.of("pkg/main.py:PluginEntry"), descriptor.entrypoints());
+
+        // Missing entry file
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.validateInMemory(
+                        validManifest,
+                        "test.zip!/plugin.json",
+                        java.util.Set.of("plugin.json"),
+                        java.util.Set.of("pkg", "libs", "libs/vendor")));
+
+        // Entry pointing to a directory instead of a regular file
+        final byte[] dirEntryManifest = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.dir-entry",
+                  "name": "Dir Entry",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "pkg"
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.validateInMemory(
+                        dirEntryManifest,
+                        "test.zip!/plugin.json",
+                        java.util.Set.of("plugin.json"),
+                        java.util.Set.of("pkg")));
+
+        // Escaping entry path
+        final byte[] escapingEntryManifest = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.escape-entry",
+                  "name": "Escape Entry",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "../outside.py"
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.validateInMemory(
+                        escapingEntryManifest,
+                        "test.zip!/plugin.json",
+                        java.util.Set.of("plugin.json", "outside.py"),
+                        java.util.Set.of()));
+
+        // Missing explicit vendorDir
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.validateInMemory(
+                        validManifest,
+                        "test.zip!/plugin.json",
+                        java.util.Set.of("plugin.json", "pkg/main.py"),
+                        java.util.Set.of("pkg", "libs")));
+
+        // Default vendor path present as a file instead of a directory
+        final byte[] defaultVendorManifest = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.default-vendor-file",
+                  "name": "Default Vendor File",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "python": {
+                    "requiresPython": ">=3.10"
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.validateInMemory(
+                        defaultVendorManifest,
+                        "test.zip!/plugin.json",
+                        java.util.Set.of("plugin.json", "main.py", "vendor"),
+                        java.util.Set.of()));
+
+        // Oversized manifest bytes
+        final byte[] oversized =
+                " ".repeat(PythonPluginManifestReader.MAX_MANIFEST_BYTES + 1).getBytes(StandardCharsets.UTF_8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.validateInMemory(
+                        oversized, "test.zip!/plugin.json", java.util.Set.of("plugin.json"), java.util.Set.of()));
+    }
 }

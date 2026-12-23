@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -72,11 +73,11 @@ public final class WebDavBackupWindow {
 
     /** Host operations invoked by {@link WebDavBackupWindow}. */
     public interface HostActions {
-        /** Loads the current persisted WebDAV configuration. */
-        WebDavConfig loadConfig();
+        /** Loads the current persisted WebDAV configuration asynchronously. */
+        void loadConfig(Consumer<WebDavConfig> onLoaded);
 
-        /** Persists updated WebDAV configuration values and returns whether saving succeeded. */
-        boolean saveConfig(
+        /** Persists updated WebDAV configuration values asynchronously and delivers whether saving succeeded. */
+        void saveConfig(
                 boolean enabled,
                 String url,
                 String username,
@@ -85,7 +86,8 @@ public final class WebDavBackupWindow {
                 String remotePath,
                 boolean verifyTls,
                 WebDavConfig.RemoteTrigger remoteTrigger,
-                int timeoutSeconds);
+                int timeoutSeconds,
+                Consumer<Boolean> onResult);
 
         /** Tests connectivity against the given candidate configuration and delivers the result asynchronously. */
         void testConnection(WebDavConfig candidate, Consumer<ProbeResult> onResult);
@@ -140,6 +142,7 @@ public final class WebDavBackupWindow {
     private JScrollPane activityScrollPane;
     private ThemePalette activePalette = paletteFor(TurboismThemeTokens.currentColorMode());
     private BannerKind activeBannerKind = BannerKind.NONE;
+    private final AtomicLong loadGeneration = new AtomicLong();
 
     // Settings controls
     private final JCheckBox enableSyncCheck = new JCheckBox();
@@ -171,6 +174,7 @@ public final class WebDavBackupWindow {
     private boolean passwordModified;
     private boolean passwordCleared;
     private boolean updatingForm;
+    private boolean saveInFlight;
     private WebDavConfig lastLoadedConfig;
 
     public WebDavBackupWindow(
@@ -191,7 +195,6 @@ public final class WebDavBackupWindow {
         buildLayout();
         applyTheme();
         this.historyRegistration = history.addListener(this::scheduleHistoryRefresh);
-        reloadFromHost();
         refreshActivityList();
     }
 
@@ -292,6 +295,7 @@ public final class WebDavBackupWindow {
         if (!disposed.compareAndSet(false, true)) {
             return;
         }
+        loadGeneration.incrementAndGet();
         historyRegistration.close();
         dialog.setVisible(false);
         dialog.dispose();
@@ -307,12 +311,21 @@ public final class WebDavBackupWindow {
         return statusBanner.isVisible() ? statusBannerText.getText() : "";
     }
 
-    /** Reloads settings fields from the host configuration. */
+    /** Reloads settings fields from the host configuration asynchronously. */
     public void reloadFromHost() {
-        final WebDavConfig config = actions.loadConfig();
-        if (config == null) {
+        if (disposed.get()) {
             return;
         }
+        final long generation = loadGeneration.incrementAndGet();
+        actions.loadConfig(config -> runOnEdt(() -> {
+            if (disposed.get() || loadGeneration.get() != generation || config == null) {
+                return;
+            }
+            applyLoadedConfig(config);
+        }));
+    }
+
+    private void applyLoadedConfig(final WebDavConfig config) {
         lastLoadedConfig = config;
         updatingForm = true;
         try {
@@ -343,12 +356,15 @@ public final class WebDavBackupWindow {
         enableSyncCheck.setName("webdav.enableSync");
         enableSyncCheck.setText(localization.text("settings.enabled", "Enable sync"));
         styleCheckBox(enableSyncCheck, activePalette);
+        enableSyncCheck.addItemListener(ignored -> onUserFormEdit());
 
         serverUrlField.setName("webdav.serverUrl");
         styleTextField(serverUrlField, activePalette);
+        attachFormEditListener(serverUrlField);
 
         usernameField.setName("webdav.username");
         styleTextField(usernameField, activePalette);
+        attachFormEditListener(usernameField);
 
         passwordField.setName("webdav.password");
         passwordField.setEchoChar('\u2022');
@@ -382,14 +398,17 @@ public final class WebDavBackupWindow {
 
         remotePathField.setName("webdav.remotePath");
         styleTextField(remotePathField, activePalette);
+        attachFormEditListener(remotePathField);
 
         verifyTlsCheck.setName("webdav.verifyTls");
         verifyTlsCheck.setText(localization.text("settings.verify-tls", "Verify TLS certificate"));
         styleCheckBox(verifyTlsCheck, activePalette);
+        verifyTlsCheck.addItemListener(ignored -> onUserFormEdit());
 
         triggerCombo.setName("webdav.remoteTrigger");
         triggerCombo.setBackground(activePalette.inputBackground());
         triggerCombo.setForeground(activePalette.textPrimary());
+        triggerCombo.addItemListener(ignored -> onUserFormEdit());
         triggerCombo.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(
@@ -412,6 +431,7 @@ public final class WebDavBackupWindow {
         timeoutField.setHorizontalAlignment(SwingConstants.RIGHT);
         timeoutField.setColumns(5);
         styleTextField(timeoutField, activePalette);
+        attachFormEditListener(timeoutField);
 
         testConnectionButton.setName("webdav.testConnection");
         testConnectionButton.setText(localization.text("window.button.test-connection", "Test connection"));
@@ -663,10 +683,36 @@ public final class WebDavBackupWindow {
         form.add(field, fieldGbc);
     }
 
+    private void attachFormEditListener(final JTextField field) {
+        field.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(final DocumentEvent e) {
+                onUserFormEdit();
+            }
+
+            @Override
+            public void removeUpdate(final DocumentEvent e) {
+                onUserFormEdit();
+            }
+
+            @Override
+            public void changedUpdate(final DocumentEvent e) {
+                onUserFormEdit();
+            }
+        });
+    }
+
+    private void onUserFormEdit() {
+        if (!updatingForm) {
+            loadGeneration.incrementAndGet();
+        }
+    }
+
     private void onPasswordEdited() {
         if (updatingForm) {
             return;
         }
+        loadGeneration.incrementAndGet();
         passwordModified = true;
         final char[] chars = passwordField.getPassword();
         try {
@@ -677,6 +723,7 @@ public final class WebDavBackupWindow {
     }
 
     private void onClearPassword() {
+        loadGeneration.incrementAndGet();
         updatingForm = true;
         try {
             passwordField.setText("");
@@ -702,6 +749,9 @@ public final class WebDavBackupWindow {
     }
 
     private void onSaveSettings() {
+        if (saveInFlight || disposed.get()) {
+            return;
+        }
         final ValidatedForm validated = validateForm();
         if (validated == null) {
             return;
@@ -729,35 +779,53 @@ public final class WebDavBackupWindow {
             newPassword = null;
         }
 
-        final boolean saved = actions.saveConfig(
-                validated.enabled,
-                validated.url,
-                validated.username,
-                passwordUpdate,
-                newPassword,
-                validated.remotePath,
-                validated.verifyTls,
-                validated.trigger,
-                validated.timeoutSeconds);
-        if (saved) {
-            if (passwordUpdate == WebDavConfigWriter.PasswordUpdate.CLEAR) {
-                loadedPassword = "";
-                hasStoredPassword = false;
-            } else if (passwordUpdate == WebDavConfigWriter.PasswordUpdate.REPLACE) {
-                loadedPassword = newPassword;
-                hasStoredPassword = !newPassword.isEmpty();
-            }
-            passwordModified = false;
-            passwordCleared = false;
-            updatingForm = true;
-            try {
-                passwordField.setText("");
-                updatePasswordHint();
-            } finally {
-                updatingForm = false;
-            }
-            showSuccessBanner(localization.text("window.status.saved", "WebDAV settings saved."));
-        } else {
+        saveInFlight = true;
+        saveSettingsButton.setEnabled(false);
+        loadGeneration.incrementAndGet();
+
+        try {
+            actions.saveConfig(
+                    validated.enabled,
+                    validated.url,
+                    validated.username,
+                    passwordUpdate,
+                    newPassword,
+                    validated.remotePath,
+                    validated.verifyTls,
+                    validated.trigger,
+                    validated.timeoutSeconds,
+                    saved -> runOnEdt(() -> {
+                        if (disposed.get()) {
+                            return;
+                        }
+                        saveInFlight = false;
+                        saveSettingsButton.setEnabled(true);
+                        if (Boolean.TRUE.equals(saved)) {
+                            if (passwordUpdate == WebDavConfigWriter.PasswordUpdate.CLEAR) {
+                                loadedPassword = "";
+                                hasStoredPassword = false;
+                            } else if (passwordUpdate == WebDavConfigWriter.PasswordUpdate.REPLACE) {
+                                loadedPassword = newPassword;
+                                hasStoredPassword = !newPassword.isEmpty();
+                            }
+                            passwordModified = false;
+                            passwordCleared = false;
+                            updatingForm = true;
+                            try {
+                                passwordField.setText("");
+                                updatePasswordHint();
+                            } finally {
+                                updatingForm = false;
+                            }
+                            showSuccessBanner(localization.text("window.status.saved", "WebDAV settings saved."));
+                        } else {
+                            showErrorBanner(localization.text(
+                                    "window.status.save-failed", "Could not save WebDAV settings. Please try again."));
+                        }
+                    }));
+        } catch (RuntimeException failure) {
+            saveInFlight = false;
+            saveSettingsButton.setEnabled(true);
             showErrorBanner(localization.text(
                     "window.status.save-failed", "Could not save WebDAV settings. Please try again."));
         }
@@ -790,30 +858,33 @@ public final class WebDavBackupWindow {
         testSpinner.setVisible(true);
         showInfoBanner(localization.text("window.status.testing", "Testing connection..."));
 
-        actions.testConnection(candidate, result -> {
-            final Runnable apply = () -> {
-                if (disposed.get()) {
-                    return;
-                }
-                testConnectionButton.setEnabled(true);
-                testSpinner.setVisible(false);
-                if (result != null && result.success()) {
-                    showSuccessBanner(result.message());
-                } else {
-                    showErrorBanner(
-                            result == null || result.message().isBlank()
-                                    ? localization.text(
-                                            "error.generic",
-                                            "Operation failed. Check your WebDAV settings and try again.")
-                                    : result.message());
-                }
-            };
-            if (SwingUtilities.isEventDispatchThread()) {
-                apply.run();
-            } else {
-                uiScheduler.runOnUiThread(apply);
-            }
-        });
+        actions.testConnection(
+                candidate,
+                result -> runOnEdt(() -> {
+                    if (disposed.get()) {
+                        return;
+                    }
+                    testConnectionButton.setEnabled(true);
+                    testSpinner.setVisible(false);
+                    if (result != null && result.success()) {
+                        showSuccessBanner(result.message());
+                    } else {
+                        showErrorBanner(
+                                result == null || result.message().isBlank()
+                                        ? localization.text(
+                                                "error.generic",
+                                                "Operation failed. Check your WebDAV settings and try again.")
+                                        : result.message());
+                    }
+                }));
+    }
+
+    private void runOnEdt(final Runnable action) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            action.run();
+        } else {
+            uiScheduler.runOnUiThread(action);
+        }
     }
 
     private String resolveEffectivePassword() {

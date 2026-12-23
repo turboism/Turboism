@@ -200,7 +200,7 @@ class WeaveSpecTest {
                 VerifiedEditDragResponsivenessInstaller.HOOK_ID);
         assertEquals(
                 1, VerifiedPhysicsAccelerationInstaller.EXPECTED_OWNERS, VerifiedPhysicsAccelerationInstaller.HOOK_ID);
-        assertEquals(7, VerifiedAnimationBakingInstaller.EXPECTED_OWNERS, VerifiedAnimationBakingInstaller.HOOK_ID);
+        assertEquals(5, VerifiedAnimationBakingInstaller.EXPECTED_OWNERS, VerifiedAnimationBakingInstaller.HOOK_ID);
     }
 
     @Test
