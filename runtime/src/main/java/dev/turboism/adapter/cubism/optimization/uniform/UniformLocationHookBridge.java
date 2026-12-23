@@ -67,7 +67,10 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * frame-end deferred check armed (host-equivalent error reporting), or null.
      */
     public static final String DEFER_REPORT_PROPERTY = "turboism.deferred-error.report";
-    /** Published {@link AtomicReference} holding {@code {ownerThread, frameGl}} to guard the inline fast path. */
+    /**
+     * Published {@link AtomicReference} holding {@code {ownerThread, frameGl, throwArmed}} to guard the inline fast
+     * path.
+     */
     public static final String DEFER_ACTIVE_PROPERTY = "turboism.deferred-error.active";
     /** Loader-neutral supplier of scalar diagnostics. */
     public static final String STATS_PROPERTY = "turboism.uniform-location.stats";
@@ -80,8 +83,8 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * {@code GL.glGetError} for frame-end queries, the host
      * error logger and the host {@code GLException(String)} constructor so the
      * frame-end report reproduces {@code shader/A.a(GL,String,Z)}'s semantics —
-     * known codes log through {@code util/log/a.b} and throw only when the
-     * first deferred checkpoint passed {@code z=true}; unmapped codes arm
+     * known codes log through {@code util/log/a.b} and throw only when any
+     * deferred checkpoint in the frame passed {@code z=true}; unmapped codes arm
      * {@code IllegalStateException("Not impl : " + code)} exactly like the
      * host's default branch. {@code null} keeps deferred checkpoints inert:
      * {@link #deferQuery} returns {@link #DEFERRED_FALLBACK} for the emitted
@@ -623,7 +626,8 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /**
      * Deferred error-check checkpoint emitted by the deferred-GL-error
      * transform. Inside the owned render frame it records the checkpoint —
-     * first call wins the report context — and returns {@code GL_NO_ERROR}
+     * promoting throw state and replacing the report context if a later
+     * checkpoint passes {@code throwing=true} — and returns {@code GL_NO_ERROR}
      * without a native query. The returned zero still flows through the
      * uniform lifecycle transform's emitted error callback, but the bridge
      * suppresses that synthetic confirmation — pending locations are promoted
@@ -652,12 +656,15 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         deferredChecks++;
         deferredQueries++;
         deferredMode = true;
-        if (deferredContext == null) {
+        if (deferredQueries == 1) {
             deferredContext = context;
             deferredThrowSite = throwing;
+        } else if (throwing && !deferredThrowSite) {
+            deferredContext = context;
+            deferredThrowSite = true;
         }
         // Enable inline fast-path deferral after the first checkpoint opens this frame.
-        deferredActive.set(new Object[] {frameOwner, frameGl});
+        deferredActive.set(new Object[] {frameOwner, frameGl, deferredThrowSite ? Boolean.TRUE : null});
         return 0;
     }
     /**
@@ -671,9 +678,9 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     }
     /**
      * Reports the frame-end error through the host-equivalent path: known
-     * codes log through {@code util/log/a.b} with the first deferred
-     * checkpoint's message and throw {@code GLException} only when that
-     * checkpoint passed {@code z=true}; unmapped codes arm
+     * codes log through {@code util/log/a.b} with the recorded checkpoint
+     * message and throw {@code GLException} if any deferred checkpoint in the
+     * frame passed {@code z=true}; unmapped codes arm
      * {@code IllegalStateException("Not impl : " + error)} without logging —
      * exactly the host method's branches. The exact error location is lost by
      * design; the error itself is never swallowed.

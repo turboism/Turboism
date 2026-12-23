@@ -18,8 +18,13 @@ import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
@@ -74,6 +79,13 @@ final class EditorObjectReadCore {
     private final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin;
     private final java.util.function.Function<String, Boolean> lazyPublish;
     private final EditorAuthoringTransactionCoordinator coordinator;
+    private final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
+
+    /** Thread-confined read-snapshot scope handle closed with try-with-resources. */
+    interface ReadSnapshotScope extends AutoCloseable {
+        @Override
+        void close();
+    }
 
     EditorObjectReadCore(
             final VerifiedMemberResolver resolver,
@@ -101,6 +113,43 @@ final class EditorObjectReadCore {
         this.currentGuard = currentGuard;
         this.evaluatedJoin = evaluatedJoin;
         this.lazyPublish = lazyPublish;
+    }
+
+    /**
+     * Opens a thread-confined read-snapshot scope for synchronous read projections on the calling
+     * thread. Nested scopes stack and close independently; any write invalidates cached snapshots
+     * immediately.
+     */
+    ReadSnapshotScope openReadSnapshotScope() {
+        final ExplicitScope parent = explicitScope.get();
+        final ExplicitScope frame = new ExplicitScope(parent, HostReadEpoch.writeSequence());
+        explicitScope.set(frame);
+        return frame;
+    }
+
+    /**
+     * Clears any active read-snapshot state on the calling thread and notifies {@link HostReadEpoch}
+     * that model state is mutating.
+     */
+    void invalidateReadSnapshot() {
+        HostReadEpoch.noteHostWrite();
+        for (ExplicitScope frame = explicitScope.get(); frame != null; frame = frame.parent) {
+            frame.clear(HostReadEpoch.writeSequence());
+        }
+    }
+
+    private ReadSnapshotState activeReadSnapshot(final String identity, final Object modelSource, final Object model) {
+        final ExplicitScope frame = explicitScope.get();
+        if (frame != null) {
+            final long sequence = HostReadEpoch.writeSequence();
+            if (frame.observedWriteSequence != sequence) {
+                frame.clear(sequence);
+            }
+            return frame.state.forBinding(identity, modelSource, model);
+        }
+        final ReadSnapshotState epochState =
+                HostReadEpoch.attachment(this, ReadSnapshotState.class, ReadSnapshotState::new);
+        return epochState == null ? null : epochState.forBinding(identity, modelSource, model);
     }
 
     void requireAuthorized() {
@@ -346,7 +395,16 @@ final class EditorObjectReadCore {
         if (coordinator != null && coordinator.sourceBatchActive()) {
             return batchMeshes(identity, source, model).objects();
         }
-        return projectMeshes(artMeshSnapshot(identity, source, model));
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.artMeshes != null) {
+            currentGuard.requireCurrent(identity, model);
+            return scope.artMeshes;
+        }
+        final List<ObjectRef> projected = projectMeshes(artMeshSnapshot(identity, source, model));
+        if (scope != null) {
+            scope.artMeshes = projected;
+        }
+        return projected;
     }
 
     private record BatchMeshes(ArtMeshSnapshot snapshot, List<ObjectRef> objects) {}
@@ -371,6 +429,11 @@ final class EditorObjectReadCore {
     }
 
     List<DeformerRef> deformerRefs(final String identity, final Object source, final Object model) {
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.deformerRefs != null) {
+            currentGuard.requireCurrent(identity, model);
+            return scope.deformerRefs;
+        }
         final DeformerSnapshot snapshot = deformerSnapshot(identity, source, model);
         final ArrayList<DeformerRef> values = new ArrayList<>(snapshot.sources().size());
         final java.util.HashSet<String> ids = new java.util.HashSet<>();
@@ -379,11 +442,20 @@ final class EditorObjectReadCore {
             if (!ids.add(id)) throw unavailable("Editor Deformer identifiers are not unique.");
             values.add(new DeformerRef(id, objectSource, snapshot.instance(objectSource), snapshot.kind(objectSource)));
         }
-        return List.copyOf(values);
+        final List<DeformerRef> projected = List.copyOf(values);
+        if (scope != null) {
+            scope.deformerRefs = projected;
+        }
+        return projected;
     }
 
     List<GlueRef> glueRefs(final String identity, final Object source, final Object model) {
-        final List<?> sources = glueSources(identity, source, model);
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.glueRefs != null) {
+            currentGuard.requireCurrent(identity, model);
+            return scope.glueRefs;
+        }
+        final List<?> sources = glueSnapshot(identity, source, model).sources();
         final ArrayList<GlueRef> values = new ArrayList<>(sources.size());
         final java.util.HashSet<String> ids = new java.util.HashSet<>();
         for (Object glueSource : sources) {
@@ -391,11 +463,20 @@ final class EditorObjectReadCore {
             if (!ids.add(id)) throw unavailable("Editor Glue identifiers are not unique.");
             values.add(new GlueRef(id, glueSource));
         }
-        return List.copyOf(values);
+        final List<GlueRef> projected = List.copyOf(values);
+        if (scope != null) {
+            scope.glueRefs = projected;
+        }
+        return projected;
     }
 
     List<ArtPathRef> artPathRefs(final String identity, final Object source, final Object model) {
-        final List<?> sources = artPathSources(identity, source, model);
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.artPathRefs != null) {
+            currentGuard.requireCurrent(identity, model);
+            return scope.artPathRefs;
+        }
+        final List<?> sources = artPathSnapshot(identity, source, model).sources();
         final ArrayList<ArtPathRef> values = new ArrayList<>(sources.size());
         final java.util.HashSet<String> ids = new java.util.HashSet<>();
         for (Object artPathSource : sources) {
@@ -403,7 +484,11 @@ final class EditorObjectReadCore {
             if (!ids.add(id)) throw unavailable("Editor ArtPath identifiers are not unique.");
             values.add(new ArtPathRef(id, artPathSource));
         }
-        return List.copyOf(values);
+        final List<ArtPathRef> projected = List.copyOf(values);
+        if (scope != null) {
+            scope.artPathRefs = projected;
+        }
+        return projected;
     }
 
     ObjectRef currentArtMesh(
@@ -448,30 +533,30 @@ final class EditorObjectReadCore {
     GlueRef currentGlue(final String identity, final Object modelSource, final Object model, final GlueRef expected) {
         // Glue has no instance layer, so validate every source type (including duplicate
         // source identities) and resolve only the requested source's ID.
-        final List<?> sources = glueSources(identity, modelSource, model);
-        for (Object glueSource : sources) {
-            if (glueSource == expected.source()) {
-                if (!objectId(glueSource).equals(expected.id())) throw stale("Glue", expected.id());
-                return expected;
-            }
+        final GlueSnapshot snapshot = glueSnapshot(identity, modelSource, model);
+        if (!snapshot.contains(expected.source())
+                || !objectId(expected.source()).equals(expected.id())) {
+            throw stale("Glue", expected.id());
         }
-        throw stale("Glue", expected.id());
+        return expected;
     }
 
     ArtPathRef currentArtPath(
             final String identity, final Object modelSource, final Object model, final ArtPathRef expected) {
-        final List<?> sources = artPathSources(identity, modelSource, model);
-        for (Object artPathSource : sources) {
-            if (artPathSource == expected.source()) {
-                if (!objectId(artPathSource).equals(expected.id())) throw stale("ArtPath", expected.id());
-                return expected;
-            }
+        final ArtPathSnapshot snapshot = artPathSnapshot(identity, modelSource, model);
+        if (!snapshot.contains(expected.source())
+                || !objectId(expected.source()).equals(expected.id())) {
+            throw stale("ArtPath", expected.id());
         }
-        throw stale("ArtPath", expected.id());
+        return expected;
     }
 
     private ArtMeshSnapshot artMeshSnapshot(final String identity, final Object source, final Object model) {
         currentGuard.requireCurrent(identity, model);
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.artMeshSnapshot != null) {
+            return scope.artMeshSnapshot;
+        }
         final List<?> sources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-art-meshes", source),
                 "Editor ArtMesh source collection");
@@ -480,9 +565,9 @@ final class EditorObjectReadCore {
                 "Editor ArtMesh instance collection");
         // Snapshot-local identity membership avoids a source scan per instance. Do not
         // retain this index across native updates: source/instance bindings can change.
-        final java.util.IdentityHashMap<Object, Boolean> sourceIdentities = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Boolean> sourceIdentities = new IdentityHashMap<>();
         for (Object objectSource : sources) sourceIdentities.put(objectSource, Boolean.TRUE);
-        final java.util.IdentityHashMap<Object, Object> instancesBySource = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Object> instancesBySource = new IdentityHashMap<>();
         for (Object instance : instances) {
             if (!resolver.isInstance("cubism.editor-model.art-mesh.class", instance)) {
                 throw unavailable("Editor ArtMesh instance type is invalid.");
@@ -494,7 +579,7 @@ final class EditorObjectReadCore {
                 throw unavailable("Editor ArtMesh source/instance binding is invalid.");
             }
         }
-        final java.util.IdentityHashMap<Object, Boolean> seenSources = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Boolean> seenSources = new IdentityHashMap<>();
         for (Object objectSource : sources) {
             if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", objectSource)) {
                 throw unavailable("Editor ArtMesh source type is invalid.");
@@ -506,11 +591,19 @@ final class EditorObjectReadCore {
         if (instancesBySource.size() != sources.size()) {
             throw unavailable("Editor ArtMesh instance has no source.");
         }
-        return new ArtMeshSnapshot(sources, instancesBySource);
+        final ArtMeshSnapshot snapshot = new ArtMeshSnapshot(sources, instancesBySource);
+        if (scope != null) {
+            scope.artMeshSnapshot = snapshot;
+        }
+        return snapshot;
     }
 
     private DeformerSnapshot deformerSnapshot(final String identity, final Object source, final Object model) {
         currentGuard.requireCurrent(identity, model);
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.deformerSnapshot != null) {
+            return scope.deformerSnapshot;
+        }
         final List<?> sources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-deformers", source),
                 "Editor Deformer source collection");
@@ -520,17 +613,17 @@ final class EditorObjectReadCore {
         // Match the ArtMesh projection: build a snapshot-local identity index rather
         // than scanning every source again for every deformer instance. No index survives
         // a native update, so source replacement and stale references still fail closed.
-        final java.util.IdentityHashMap<Object, Boolean> sourceIdentities = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Boolean> sourceIdentities = new IdentityHashMap<>();
         for (Object objectSource : sources) sourceIdentities.put(objectSource, Boolean.TRUE);
-        final java.util.IdentityHashMap<Object, Object> instancesBySource = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Object> instancesBySource = new IdentityHashMap<>();
         for (Object instance : instances) {
             final Object objectSource = resolver.invoke("cubism.editor-model.deformer.source", instance);
             if (!sourceIdentities.containsKey(objectSource) || instancesBySource.put(objectSource, instance) != null) {
                 throw unavailable("Editor Deformer source/instance binding is invalid.");
             }
         }
-        final java.util.IdentityHashMap<Object, Kind> kindsBySource = new java.util.IdentityHashMap<>();
-        final java.util.IdentityHashMap<Object, Boolean> seenSources = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Kind> kindsBySource = new IdentityHashMap<>();
+        final IdentityHashMap<Object, Boolean> seenSources = new IdentityHashMap<>();
         for (Object objectSource : sources) {
             final Object instance = instancesBySource.get(objectSource);
             if (instance == null || seenSources.put(objectSource, Boolean.TRUE) != null) {
@@ -541,14 +634,22 @@ final class EditorObjectReadCore {
         if (instancesBySource.size() != sources.size()) {
             throw unavailable("Editor Deformer instance has no source.");
         }
-        return new DeformerSnapshot(sources, instancesBySource, kindsBySource);
+        final DeformerSnapshot snapshot = new DeformerSnapshot(sources, instancesBySource, kindsBySource);
+        if (scope != null) {
+            scope.deformerSnapshot = snapshot;
+        }
+        return snapshot;
     }
 
-    private List<?> glueSources(final String identity, final Object source, final Object model) {
+    private GlueSnapshot glueSnapshot(final String identity, final Object source, final Object model) {
         currentGuard.requireCurrent(identity, model);
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.glueSnapshot != null) {
+            return scope.glueSnapshot;
+        }
         final List<?> sources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-glues", source), "Editor Glue source collection");
-        final java.util.IdentityHashMap<Object, Boolean> seenSources = new java.util.IdentityHashMap<>();
+        final IdentityHashMap<Object, Boolean> seenSources = new IdentityHashMap<>();
         for (Object glueSource : sources) {
             if (!resolver.isInstance("cubism.editor-model.glue-source.class", glueSource)) {
                 throw unavailable("Editor Glue source type is invalid.");
@@ -557,30 +658,44 @@ final class EditorObjectReadCore {
                 throw unavailable("Editor Glue identifiers are not unique.");
             }
         }
-        return sources;
+        final GlueSnapshot snapshot = new GlueSnapshot(sources, seenSources);
+        if (scope != null) {
+            scope.glueSnapshot = snapshot;
+        }
+        return snapshot;
     }
 
-    private List<?> artPathSources(final String identity, final Object source, final Object model) {
+    private ArtPathSnapshot artPathSnapshot(final String identity, final Object source, final Object model) {
         currentGuard.requireCurrent(identity, model);
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && scope.artPathSnapshot != null) {
+            return scope.artPathSnapshot;
+        }
         final List<?> sources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-art-paths", source),
                 "Editor ArtPath source collection");
-        final java.util.IdentityHashMap<Object, Boolean> seenSources = new java.util.IdentityHashMap<>();
-        for (Object artPathSource : sources) {
+        final IdentityHashMap<Object, Integer> indexBySource = new IdentityHashMap<>();
+        for (int index = 0; index < sources.size(); index++) {
+            final Object artPathSource = sources.get(index);
             if (!resolver.isInstance("cubism.editor-model.art-path-source.class", artPathSource)) {
                 throw unavailable("Editor ArtPath source type is invalid.");
             }
-            if (seenSources.put(artPathSource, Boolean.TRUE) != null) {
+            if (indexBySource.put(artPathSource, index) != null) {
                 throw unavailable("Editor ArtPath identifiers are not unique.");
             }
         }
-        return sources;
+        final ArtPathSnapshot snapshot = new ArtPathSnapshot(sources, indexBySource);
+        if (scope != null) {
+            scope.artPathSnapshot = snapshot;
+        }
+        return snapshot;
     }
 
     int artPathIndex(final String identity, final Object modelSource, final Object model, final Object artPathSource) {
-        final List<ArtPathRef> values = artPathRefs(identity, modelSource, model);
-        for (int index = 0; index < values.size(); index++) {
-            if (values.get(index).source() == artPathSource) return index;
+        artPathRefs(identity, modelSource, model);
+        final Integer index = artPathSnapshot(identity, modelSource, model).index(artPathSource);
+        if (index != null) {
+            return index;
         }
         throw unavailable("Editor ArtPath is outside the active model.");
     }
@@ -689,10 +804,8 @@ final class EditorObjectReadCore {
             final String identity, final Object modelSource, final Object model, final Object objectSource) {
         final Object target = targetDeformerSource(objectSource);
         if (target == null) return -1;
-        final List<DeformerRef> values = deformerRefs(identity, modelSource, model);
-        for (int index = 0; index < values.size(); index++) {
-            if (values.get(index).source() == target) return index;
-        }
+        final Integer index = lookupDeformerIndex(identity, modelSource, model, target);
+        if (index != null) return index;
         throw unavailable("Editor object target Deformer is outside the active model.");
     }
 
@@ -703,6 +816,13 @@ final class EditorObjectReadCore {
 
     private DeformerRef deformerRef(
             final String identity, final Object modelSource, final Object model, final Object source) {
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            final DeformerRef found = scope.deformerRefBySource(deformerRefs(identity, modelSource, model))
+                    .get(source);
+            if (found != null) return found;
+            throw unavailable("Editor object target Deformer is outside the active model.");
+        }
         return deformerRefs(identity, modelSource, model).stream()
                 .filter(value -> value.source() == source)
                 .findFirst()
@@ -711,17 +831,14 @@ final class EditorObjectReadCore {
 
     List<ArtMeshId> maskIds(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
-        final List<ObjectRef> meshes = artMeshes(identity, modelSource, model);
-        final java.util.HashMap<String, ArtMeshId> idsByGuid = new java.util.HashMap<>();
-        for (ObjectRef mesh : meshes) {
-            final String guid = guidValue(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mesh.source()));
-            if (idsByGuid.put(guid, new ArtMeshId(mesh.id())) != null) {
-                throw unavailable("Editor ArtMesh GUIDs are not unique.");
-            }
-        }
+        currentGuard.requireCurrent(identity, model);
         final List<?> masks = iterable(
                 resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", artMeshSource),
                 "Editor ArtMesh clipping masks");
+        if (masks.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, ArtMeshId> idsByGuid = artMeshIdsByGuid(identity, modelSource, model);
         final ArrayList<ArtMeshId> result = new ArrayList<>(masks.size());
         for (Object mask : masks) {
             final String guid = guidValue(mask);
@@ -730,6 +847,26 @@ final class EditorObjectReadCore {
             result.add(id);
         }
         return List.copyOf(result);
+    }
+
+    private Map<String, ArtMeshId> artMeshIdsByGuid(
+            final String identity, final Object modelSource, final Object model) {
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null && scope.artMeshIdsByGuid != null) {
+            return scope.artMeshIdsByGuid;
+        }
+        final List<ObjectRef> meshes = artMeshes(identity, modelSource, model);
+        final HashMap<String, ArtMeshId> idsByGuid = new HashMap<>(meshes.size());
+        for (ObjectRef mesh : meshes) {
+            final String guid = guidValue(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mesh.source()));
+            if (idsByGuid.put(guid, new ArtMeshId(mesh.id())) != null) {
+                throw unavailable("Editor ArtMesh GUIDs are not unique.");
+            }
+        }
+        if (scope != null) {
+            scope.artMeshIdsByGuid = idsByGuid;
+        }
+        return idsByGuid;
     }
 
     String guidValue(final Object guid) {
@@ -766,6 +903,13 @@ final class EditorObjectReadCore {
     }
 
     int artMeshIndex(final String identity, final Object modelSource, final Object model, final Object source) {
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            final Integer index = scope.artMeshIndexBySource(artMeshes(identity, modelSource, model))
+                    .get(source);
+            if (index != null) return index;
+            throw unavailable("Editor ArtMesh is outside the active model.");
+        }
         final List<ObjectRef> values = artMeshes(identity, modelSource, model);
         for (int index = 0; index < values.size(); index++) {
             if (values.get(index).source() == source) return index;
@@ -774,17 +918,29 @@ final class EditorObjectReadCore {
     }
 
     int deformerIndex(final String identity, final Object modelSource, final Object model, final Object source) {
+        final Integer index = lookupDeformerIndex(identity, modelSource, model, source);
+        if (index != null) return index;
+        throw unavailable("Editor Deformer is outside the active model.");
+    }
+
+    private Integer lookupDeformerIndex(
+            final String identity, final Object modelSource, final Object model, final Object source) {
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            return scope.deformerIndexBySource(deformerRefs(identity, modelSource, model))
+                    .get(source);
+        }
         final List<DeformerRef> values = deformerRefs(identity, modelSource, model);
         for (int index = 0; index < values.size(); index++) {
             if (values.get(index).source() == source) return index;
         }
-        throw unavailable("Editor Deformer is outside the active model.");
+        return null;
     }
 
     List<Integer> artMeshIndices(
             final String identity, final Object modelSource, final Object model, final List<ArtMeshId> ids) {
         final List<ObjectRef> meshes = artMeshes(identity, modelSource, model);
-        final java.util.HashMap<String, Integer> indices = new java.util.HashMap<>();
+        final HashMap<String, Integer> indices = new HashMap<>();
         for (int index = 0; index < meshes.size(); index++)
             indices.put(meshes.get(index).id(), index);
         return ids.stream()
@@ -804,6 +960,13 @@ final class EditorObjectReadCore {
             final String alias) {
         final Object target = resolver.invoke(alias, glue.source());
         if (target == null) throw unavailable("Editor Glue target ArtMesh is unavailable.");
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            final ObjectRef found = scope.artMeshRefBySource(artMeshes(identity, modelSource, model))
+                    .get(target);
+            if (found != null) return found;
+            throw unavailable("Editor Glue target ArtMesh is outside the active model.");
+        }
         return artMeshes(identity, modelSource, model).stream()
                 .filter(value -> value.source() == target)
                 .findFirst()
@@ -1099,7 +1262,7 @@ final class EditorObjectReadCore {
 
     record ArtPathRef(String id, Object source) {}
 
-    private record ArtMeshSnapshot(List<?> sources, java.util.IdentityHashMap<Object, Object> instancesBySource) {
+    private record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
         boolean contains(final Object source) {
             return instancesBySource.containsKey(source);
         }
@@ -1111,8 +1274,8 @@ final class EditorObjectReadCore {
 
     private record DeformerSnapshot(
             List<?> sources,
-            java.util.IdentityHashMap<Object, Object> instancesBySource,
-            java.util.IdentityHashMap<Object, Kind> kindsBySource) {
+            IdentityHashMap<Object, Object> instancesBySource,
+            IdentityHashMap<Object, Kind> kindsBySource) {
         boolean contains(final Object source) {
             return instancesBySource.containsKey(source);
         }
@@ -1123,6 +1286,152 @@ final class EditorObjectReadCore {
 
         Kind kind(final Object source) {
             return kindsBySource.get(source);
+        }
+    }
+
+    private record GlueSnapshot(List<?> sources, IdentityHashMap<Object, Boolean> sourceIdentities) {
+        boolean contains(final Object source) {
+            return sourceIdentities.containsKey(source);
+        }
+    }
+
+    private record ArtPathSnapshot(List<?> sources, IdentityHashMap<Object, Integer> indexBySource) {
+        boolean contains(final Object source) {
+            return indexBySource.containsKey(source);
+        }
+
+        Integer index(final Object source) {
+            return indexBySource.get(source);
+        }
+    }
+
+    private final class ExplicitScope implements ReadSnapshotScope {
+        private final ExplicitScope parent;
+        private final ReadSnapshotState state = new ReadSnapshotState();
+        private long observedWriteSequence;
+        private boolean closed;
+
+        private ExplicitScope(final ExplicitScope parent, final long observedWriteSequence) {
+            this.parent = parent;
+            this.observedWriteSequence = observedWriteSequence;
+        }
+
+        private void clear(final long sequence) {
+            state.clear();
+            observedWriteSequence = sequence;
+        }
+
+        @Override
+        public void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            state.clear();
+            if (parent == null) {
+                explicitScope.remove();
+            } else {
+                explicitScope.set(parent);
+            }
+        }
+    }
+
+    private static final class ReadSnapshotState {
+        private String boundIdentity;
+        private Object boundModelSource;
+        private Object boundModel;
+
+        private ArtMeshSnapshot artMeshSnapshot;
+        private List<ObjectRef> artMeshes;
+        private IdentityHashMap<Object, Integer> artMeshIndexBySource;
+        private IdentityHashMap<Object, ObjectRef> artMeshRefBySource;
+        private Map<String, ArtMeshId> artMeshIdsByGuid;
+
+        private DeformerSnapshot deformerSnapshot;
+        private List<DeformerRef> deformerRefs;
+        private IdentityHashMap<Object, DeformerRef> deformerRefBySource;
+        private IdentityHashMap<Object, Integer> deformerIndexBySource;
+
+        private GlueSnapshot glueSnapshot;
+        private List<GlueRef> glueRefs;
+
+        private ArtPathSnapshot artPathSnapshot;
+        private List<ArtPathRef> artPathRefs;
+
+        private ReadSnapshotState forBinding(final String identity, final Object modelSource, final Object model) {
+            if (boundIdentity == null && boundModelSource == null && boundModel == null) {
+                boundIdentity = identity;
+                boundModelSource = modelSource;
+                boundModel = model;
+                return this;
+            }
+            if (Objects.equals(boundIdentity, identity) && boundModelSource == modelSource && boundModel == model) {
+                return this;
+            }
+            return null;
+        }
+
+        private IdentityHashMap<Object, Integer> artMeshIndexBySource(final List<ObjectRef> meshes) {
+            if (artMeshIndexBySource == null) {
+                final IdentityHashMap<Object, Integer> map = new IdentityHashMap<>(meshes.size());
+                for (int index = 0; index < meshes.size(); index++) {
+                    map.put(meshes.get(index).source(), index);
+                }
+                artMeshIndexBySource = map;
+            }
+            return artMeshIndexBySource;
+        }
+
+        private IdentityHashMap<Object, ObjectRef> artMeshRefBySource(final List<ObjectRef> meshes) {
+            if (artMeshRefBySource == null) {
+                final IdentityHashMap<Object, ObjectRef> map = new IdentityHashMap<>(meshes.size());
+                for (ObjectRef mesh : meshes) {
+                    map.put(mesh.source(), mesh);
+                }
+                artMeshRefBySource = map;
+            }
+            return artMeshRefBySource;
+        }
+
+        private IdentityHashMap<Object, DeformerRef> deformerRefBySource(final List<DeformerRef> refs) {
+            if (deformerRefBySource == null) {
+                final IdentityHashMap<Object, DeformerRef> map = new IdentityHashMap<>(refs.size());
+                for (DeformerRef ref : refs) {
+                    map.put(ref.source(), ref);
+                }
+                deformerRefBySource = map;
+            }
+            return deformerRefBySource;
+        }
+
+        private IdentityHashMap<Object, Integer> deformerIndexBySource(final List<DeformerRef> refs) {
+            if (deformerIndexBySource == null) {
+                final IdentityHashMap<Object, Integer> map = new IdentityHashMap<>(refs.size());
+                for (int index = 0; index < refs.size(); index++) {
+                    map.put(refs.get(index).source(), index);
+                }
+                deformerIndexBySource = map;
+            }
+            return deformerIndexBySource;
+        }
+
+        private void clear() {
+            boundIdentity = null;
+            boundModelSource = null;
+            boundModel = null;
+            artMeshSnapshot = null;
+            artMeshes = null;
+            artMeshIndexBySource = null;
+            artMeshRefBySource = null;
+            artMeshIdsByGuid = null;
+            deformerSnapshot = null;
+            deformerRefs = null;
+            deformerRefBySource = null;
+            deformerIndexBySource = null;
+            glueSnapshot = null;
+            glueRefs = null;
+            artPathSnapshot = null;
+            artPathRefs = null;
         }
     }
 }

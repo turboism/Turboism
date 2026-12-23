@@ -107,6 +107,7 @@ Use these starting ratios:
 - Select the whole Skinning Part folder when you copy a skinned hair or tail.
   Include every split child mesh, Rotation Deformer, and inner Glue.
 - Check roots, joints, and tips at both parameter extremes. Confirm that each cut stays closed.
+- In Turboism MCP, use `turboism.authoring.deform_paths.inspect` and `turboism.authoring.deform_paths.apply` (`targetType: "ART_MESH" | "WARP_DEFORMER"`, optional `coordinates` for keyform curves) inside `turboism.transaction.execute` to author native Deform Paths cleanly.
 
 ## 4. Apply 3D Rotation Expression
 
