@@ -629,7 +629,12 @@ class HookTest(unittest.TestCase):
         self.assertTrue(os.path.exists(
             os.path.join(repo, ".git", "hooks", "pre-commit")))
         self.assertTrue(os.path.exists(
+            os.path.join(repo, ".git", "hooks", "commit-msg")))
+        self.assertTrue(os.path.exists(
             os.path.join(repo, ".git", "hooks", "pre-push")))
+        for hook_name in ("pre-commit", "commit-msg", "pre-push"):
+            hook_path = os.path.join(repo, ".git", "hooks", hook_name)
+            self.assertTrue(os.access(hook_path, os.X_OK), hook_name)
         # nothing may land in the caller cwd
         self.assertEqual(os.listdir(caller), [])
 
@@ -649,6 +654,7 @@ class HookTest(unittest.TestCase):
         with open(path, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), custom)          # bytes preserved
         self.assertEqual(os.stat(path).st_mode, mode_before)  # mode preserved
+        self.assertFalse(os.path.exists(os.path.join(hooks, "commit-msg")))
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-push")))
 
     def test_identical_existing_hook_made_executable_and_stable(self):
@@ -673,7 +679,7 @@ class HookTest(unittest.TestCase):
         with open(path, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), crh.PRE_COMMIT_HOOK)
         self.assertEqual(os.stat(path).st_mode, mode_after)
-        self.assertTrue(os.path.exists(os.path.join(hooks, "pre-push")))
+        self.assertTrue(os.path.exists(os.path.join(hooks, "commit-msg")))
         self.assertTrue(os.path.exists(os.path.join(hooks, "pre-push")))
 
     def test_hook_install_atomic_reverse_order(self):
@@ -692,8 +698,28 @@ class HookTest(unittest.TestCase):
         with open(path, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), custom)              # differing hook preserved
         self.assertEqual(os.stat(path).st_mode, mode_before)  # mode preserved
-        # no partial write: the missing pre-commit must not have been created
+        # no partial write: the missing pre-commit and commit-msg must not have been created
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-commit")))
+        self.assertFalse(os.path.exists(os.path.join(hooks, "commit-msg")))
+
+    def test_hook_install_atomic_existing_commit_msg_differs(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-atomic-cm-"))
+        hooks = os.path.join(repo, ".git", "hooks")
+        os.makedirs(hooks, exist_ok=True)
+        custom = "#!/bin/sh\necho custom-commit-msg\n"
+        path = os.path.join(hooks, "commit-msg")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(custom)
+        os.chmod(path, 0o700)
+        mode_before = os.stat(path).st_mode
+        out = run_checker(repo, "--install-hooks")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("refusing to overwrite", out.stderr)
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), custom)
+        self.assertEqual(os.stat(path).st_mode, mode_before)
+        self.assertFalse(os.path.exists(os.path.join(hooks, "pre-commit")))
+        self.assertFalse(os.path.exists(os.path.join(hooks, "pre-push")))
     def test_hook_dangling_symlink_fails_closed_no_partial_writes(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-sym-"))
         hooks = os.path.join(repo, ".git", "hooks")
@@ -897,6 +923,7 @@ class CommitMessageRuleTest(unittest.TestCase):
     def test_human_and_automation_trailers_allowed(self):
         for trailer in (
             "Co-authored-by: 雨困 <raintrap341@gmail.com>",
+            "Co-authored-by: Jane Doe <jane@example.com>",
             "Co-authored-by: Jane Campbell <jcampbell@example.com>",
             "Co-authored-by: Alex Champion <achampion@example.com>",
             "Co-authored-by: Sam Vibes <svibes@example.com>",
@@ -931,6 +958,127 @@ class CommitMessageRuleTest(unittest.TestCase):
         )
         self.assertEqual(crh.scan_commit_message(assistant_first),
                          [crh.ASSISTANT_COAUTHOR_RULE])
+
+    def test_commit_msg_mode_blocks_ai_and_allows_human_and_workspace_bots(self):
+        tmp = tempfile.mkdtemp(prefix="crh-commit-msg-")
+        bad_file = Path(tmp) / "BAD_MSG"
+        bad_file.write_text(
+            "feat(hooks): add guard\n\n"
+            "Co-authored-by: Claude Opus 4.6 <noreply@anthropic.com>\n",
+            encoding="utf-8",
+        )
+        out = run_checker(tmp, "--commit-msg", str(bad_file))
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        self.assertIn(crh.ASSISTANT_COAUTHOR_RULE, out.stdout)
+
+        for name in (
+            "Jane Doe <jane@example.com>",
+            "google-labs-stitch[bot] <google-labs-stitch[bot]@users.noreply.github.com>",
+            "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+            "turboism-plugin-directory[bot] <bot@turboism.dev>",
+            "turboism[bot] <bot@turboism.dev>",
+            "turboism-agent <agent@turboism.dev>",
+        ):
+            good_file = Path(tmp) / "GOOD_MSG"
+            good_file.write_text(
+                f"feat(hooks): add guard\n\nCo-authored-by: {name}\n",
+                encoding="utf-8",
+            )
+            out = run_checker(tmp, "--commit-msg", str(good_file))
+            self.assertEqual(out.returncode, 0, f"{name}: {out.stdout}{out.stderr}")
+
+    def test_commit_msg_strip_coauthor_removes_ai_and_preserves_human(self):
+        tmp = tempfile.mkdtemp(prefix="crh-strip-")
+        msg_file = Path(tmp) / "COMMIT_EDITMSG"
+        msg_file.write_text(
+            "feat(hooks): add guard\n\n"
+            "Detailed explanation.\n\n"
+            "Co-authored-by: Jane Doe <jane@example.com>\n"
+            "Co-authored-by: google-labs-stitch[bot] <315546542+google-labs-stitch[bot]@users.noreply.github.com>\n"
+            "Co-authored-by: Claude <noreply@anthropic.com>\n"
+            "Co-authored-by: <noreply@openai.com>\n"
+            "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\n",
+            encoding="utf-8",
+        )
+        out = run_checker(tmp, "--commit-msg", str(msg_file), "--strip-coauthor")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("stripped 3", out.stdout)
+        updated = msg_file.read_text(encoding="utf-8")
+        self.assertIn("Co-authored-by: Jane Doe <jane@example.com>", updated)
+        self.assertIn("Co-authored-by: google-labs-stitch[bot]", updated)
+        self.assertNotIn("Claude", updated)
+        self.assertNotIn("openai.com", updated)
+        self.assertNotIn("Copilot", updated)
+        self.assertEqual(crh.scan_commit_message(updated), [])
+
+    def test_commit_msg_missing_file_fails_closed(self):
+        tmp = tempfile.mkdtemp(prefix="crh-missing-msg-")
+        out = run_checker(tmp, "--commit-msg", os.path.join(tmp, "DOES_NOT_EXIST"))
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("refusing (fail closed)", out.stderr)
+
+    def test_strip_coauthor_disallowed_without_commit_msg(self):
+        tmp = tempfile.mkdtemp(prefix="crh-strip-bad-")
+        out = run_checker(tmp, "--staged", "--strip-coauthor")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("--strip-coauthor can only be used with --commit-msg", out.stderr)
+
+    def test_installed_commit_msg_hook_blocks_and_strips_end_to_end(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-e2e-cm-"))
+        scripts_dir = Path(repo) / "scripts"
+        scripts_dir.mkdir(parents=True)
+        # Symlink checker and packaging deny list into the fixture repo so the
+        # generated hook resolves $repo/scripts/check_remote_hygiene.py.
+        os.symlink(crh.__file__, scripts_dir / "check_remote_hygiene.py")
+        packaging_dir = Path(repo) / "packaging"
+        packaging_dir.mkdir(parents=True)
+        os.symlink(
+            str(crh.FORBIDDEN_CUBISM_JAR_LIST),
+            packaging_dir / "forbidden-cubism-jars.txt",
+        )
+        out = run_checker(repo, "--install-hooks")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+        (Path(repo) / "a.txt").write_text("hello\n", encoding="utf-8")
+        run_git(repo, "add", "a.txt")
+
+        # 1. AI co-author trailer is rejected by default.
+        bad_commit = subprocess.run(
+            GIT + ["commit", "-q", "-m",
+                   "feat: blocked\n\nCo-authored-by: Claude <noreply@anthropic.com>"],
+            cwd=repo, capture_output=True, text=True,
+        )
+        self.assertNotEqual(bad_commit.returncode, 0)
+        self.assertIn(crh.ASSISTANT_COAUTHOR_RULE, bad_commit.stdout + bad_commit.stderr)
+
+        # 2. Strip mode strips AI trailer and allows commit to succeed.
+        strip_env = dict(os.environ, TURBOISM_STRIP_COAUTHOR="1")
+        stripped_commit = subprocess.run(
+            GIT + ["commit", "-q", "-m",
+                   "feat: stripped\n\nCo-authored-by: Claude <noreply@anthropic.com>"],
+            cwd=repo, env=strip_env, capture_output=True, text=True,
+        )
+        self.assertEqual(stripped_commit.returncode, 0,
+                         stripped_commit.stdout + stripped_commit.stderr)
+        committed_msg = run_git(repo, "log", "-1", "--pretty=%B").stdout
+        self.assertNotIn("Claude", committed_msg)
+        self.assertIn("feat: stripped", committed_msg)
+
+        # 3. Accepted workspace bots and human co-author succeed in blocking mode.
+        (Path(repo) / "b.txt").write_text("world\n", encoding="utf-8")
+        run_git(repo, "add", "b.txt")
+        bot_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="google-labs-stitch[bot]",
+            GIT_AUTHOR_EMAIL="google-labs-stitch[bot]@users.noreply.github.com",
+        )
+        bot_commit = subprocess.run(
+            GIT + ["commit", "-q", "-m",
+                   "chore: bot commit\n\nCo-authored-by: Jane Doe <jane@example.com>"],
+            cwd=repo, env=bot_env, capture_output=True, text=True,
+        )
+        self.assertEqual(bot_commit.returncode, 0,
+                         bot_commit.stdout + bot_commit.stderr)
 
     def test_outgoing_push_rejects_assistant_trailer(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-coauthor-"))
