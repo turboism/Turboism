@@ -46,6 +46,8 @@ final class McpMultiDomainTransactionTest {
             McpModelTemplateDomain.APPLY,
             McpSkinningDomain.APPLY,
             McpAutoYureDomain.APPLY,
+            McpEffectParameterGroupsDomain.APPLY,
+            McpMotionSyncDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,

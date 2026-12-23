@@ -111,6 +111,34 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.EffectParameterGroups effectParameterGroups() {
+        return host.current(generation, CubismModel::effectParameterGroups, delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.EffectParameterGroups replaceEffectParameterGroups(
+            final dev.turboism.sdk.cubism.model.EffectParameterGroups.DocumentSpec spec) {
+        return host.current(generation, model -> model.replaceEffectParameterGroups(spec), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings motionSyncSettings() {
+        return host.current(generation, CubismModel::motionSyncSettings, delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings replaceMotionSyncSettings(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.DocumentSpec spec) {
+        return host.current(generation, model -> model.replaceMotionSyncSettings(spec), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+        return host.current(generation, model -> model.bakeMotionSync(request), delegate);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         return new SessionAutoYure(host, generation, host.current(generation, CubismModel::autoYure, delegate));
     }
