@@ -576,7 +576,13 @@ final class GatewayPermissionPolicy {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE);
             return;
         }
-        if (memberName.contains("Dialog")) {
+        if (memberName.equals("themeTokens")
+                || memberName.equals("currentColorMode")
+                || memberName.equals("hostLocale")
+                || memberName.equals("isAvailable")) {
+            return;
+        }
+        if (memberName.contains("Dialog") || memberName.contains("CardWindow")) {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
             return;
         }

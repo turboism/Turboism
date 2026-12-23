@@ -9,9 +9,15 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.ui.CardWindowRequest;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
+import dev.turboism.sdk.ui.ProgressDialogRequest;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiThemeTokens;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
+import java.util.List;
 
 /**
  * Reference plugin exercising one contribution of each supported kind.
@@ -99,6 +105,28 @@ public class DemoPlugin implements TurboismPlugin {
     @Override
     public void shutdown() throws Exception {
         logger.info("DemoPlugin shutdown");
+    }
+
+    /**
+     * Exercises the declarative progress, theme-token, and card-window APIs on a supplied UI host.
+     *
+     * @param uiHost host UI capability service
+     */
+    void previewDeclarativeUiApis(final UiHostCapabilityService uiHost) {
+        final UiThemeTokens tokens = uiHost.themeTokens();
+        final ProgressDialogRequest progressRequest =
+                new ProgressDialogRequest("demo.progress", "Demo Progress", tokens.surfaceBackground());
+        try (ProgressDialogHandle handle = uiHost.openProgressDialog(progressRequest)) {
+            handle.setProgress(1, 1);
+        }
+        final CardWindowRequest cardRequest = new CardWindowRequest(
+                "demo.card",
+                "Demo Guide",
+                new CardWindowRequest.NavigationLabels("Close", "Back", "Next", "Done"),
+                List.of(CardWindowRequest.Page.plain("Welcome", List.of("Declarative card window"))));
+        try (Registration card = uiHost.openCardWindow(cardRequest)) {
+            // Closed immediately in reference preview.
+        }
     }
 
     /**
