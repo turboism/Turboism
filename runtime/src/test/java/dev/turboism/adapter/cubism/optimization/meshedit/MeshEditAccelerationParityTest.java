@@ -126,6 +126,111 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void tryTransformBatchSupportsInPlaceAliasedOutputsAndEmptyArrays() {
+        final MeshFixture fixture = buildGridMesh(GRID_COLS, GRID_ROWS, STRIDE_XYZW);
+        final float[] original = new float[] {0.25f, 0.25f, 2.7f, 1.3f, 4.1f, 3.8f};
+        final float[] inPlace = original.clone();
+
+        final float[] returned = PointInTriangleAccelerator.tryTransformBatch(
+                fixture.srcPos, fixture.dstPos, fixture.indices, STRIDE_XYZW, inPlace, inPlace);
+        assertSame(inPlace, returned);
+        for (int i = 0; i < original.length; i += STRIDE_XY) {
+            assertEquals(original[i] + SHIFT_X, inPlace[i], DELTA_TOLERANCE);
+            assertEquals(original[i + 1] + SHIFT_Y, inPlace[i + 1], DELTA_TOLERANCE);
+        }
+
+        final float[] empty = new float[0];
+        assertSame(
+                empty,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        fixture.srcPos, fixture.dstPos, fixture.indices, STRIDE_XYZW, empty, empty));
+    }
+
+    @Test
+    void tryTransformBatchLeavesAliasedBuffersUnchangedOnMidBatchFallback() {
+        // Triangle 0 is non-degenerate; triangle 1 is collinear (zero-area) so isInTriangleInclusive matches
+        // while computeBarycentricDouble returns false, forcing a mid-batch null fallback on vertex 1.
+        final float[] srcPositions = new float[] {
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f,
+            2.0f, 0.0f,
+            3.0f, 0.0f,
+            4.0f, 0.0f
+        };
+        final float[] dstPositions = new float[] {
+            0.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            1.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            0.0f + SHIFT_X, 1.0f + SHIFT_Y,
+            2.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            3.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            4.0f + SHIFT_X, 0.0f + SHIFT_Y
+        };
+        final int[] indices = new int[] {0, 1, 2, 3, 4, 5};
+
+        final float[] aliasedInOut = new float[] {0.25f, 0.25f, 3.0f, 0.0f};
+        final float[] expectedInOut = aliasedInOut.clone();
+        assertNull(PointInTriangleAccelerator.tryTransformBatch(
+                srcPositions, dstPositions, indices, STRIDE_XY, aliasedInOut, aliasedInOut));
+        assertArrayEquals(expectedInOut, aliasedInOut);
+
+        final float[] meshLengthInputs = new float[] {
+            0.25f, 0.25f,
+            3.0f, 0.0f,
+            0.25f, 0.25f,
+            0.25f, 0.25f,
+            0.25f, 0.25f,
+            0.25f, 0.25f
+        };
+
+        final float[] srcCopy = srcPositions.clone();
+        assertNull(PointInTriangleAccelerator.tryTransformBatch(
+                srcCopy, dstPositions, indices, STRIDE_XY, meshLengthInputs, srcCopy));
+        assertArrayEquals(srcPositions, srcCopy);
+
+        final float[] dstCopy = dstPositions.clone();
+        assertNull(PointInTriangleAccelerator.tryTransformBatch(
+                srcPositions, dstCopy, indices, STRIDE_XY, meshLengthInputs, dstCopy));
+        assertArrayEquals(dstPositions, dstCopy);
+    }
+
+    @Test
+    void tryTransformBatchStagesOutputsAliasingSourceOrDestinationMeshBuffers() {
+        final float[] srcPositions = new float[] {
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f
+        };
+        final float[] dstPositions = new float[] {
+            0.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            1.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            0.0f + SHIFT_X, 1.0f + SHIFT_Y
+        };
+        final int[] indices = new int[] {0, 1, 2};
+        final float[] inputs = new float[] {0.25f, 0.25f, 0.5f, 0.25f, 0.25f, 0.5f};
+
+        final float[] expected = new float[inputs.length];
+        assertSame(
+                expected,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        srcPositions, dstPositions, indices, STRIDE_XY, inputs, expected));
+
+        final float[] srcAliased = srcPositions.clone();
+        assertSame(
+                srcAliased,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        srcAliased, dstPositions, indices, STRIDE_XY, inputs, srcAliased));
+        assertArrayEquals(expected, srcAliased, DELTA_TOLERANCE);
+
+        final float[] dstAliased = dstPositions.clone();
+        assertSame(
+                dstAliased,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        srcPositions, dstAliased, indices, STRIDE_XY, inputs, dstAliased));
+        assertArrayEquals(expected, dstAliased, DELTA_TOLERANCE);
+    }
+
+    @Test
     void autoMeshThinningMatchesReferenceZhangSuenBitIdenticallyAcrossShapesAndImageTypes() {
         final int width = 96;
         final int height = 72;
