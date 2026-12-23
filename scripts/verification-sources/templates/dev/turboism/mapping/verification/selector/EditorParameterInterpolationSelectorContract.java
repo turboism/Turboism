@@ -54,6 +54,7 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.texture-atlas.undo.force-redo"
     );
 
+    /** Morph-target cache aliases verified for objects carrying BlendShape morph targets. */
     public static final Set<String> MORPH_CACHE_ALIASES = Set.of(
         "cubism.editor-model.parameter-controllable-source.extended-morph-set",
         "cubism.editor-model.parameter-controllable.morph-target-set",
@@ -63,6 +64,7 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.editor-model.morph-target.key-value"
     );
 
+    /** Target-specific aliases required to inspect and write ArtMesh extended interpolation. */
     public static final Set<String> ART_MESH_REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.art-mesh-source.keyforms",
         "cubism.editor-model.art-mesh-form.positions",
@@ -71,6 +73,7 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.editor-model.complete-pack.update-part-palette"
     );
 
+    /** Target-specific aliases required to inspect and write WarpDeformer extended interpolation. */
     public static final Set<String> WARP_REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.warp-source.keyforms",
         "cubism.editor-model.warp-form.positions",
@@ -78,6 +81,7 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.editor-model.complete-pack.update-deformer-palette"
     );
 
+    /** Target-specific aliases required to inspect and write RotationDeformer extended interpolation. */
     public static final Set<String> ROTATION_REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.rotation-source.keyforms",
         "cubism.editor-model.rotation-form.angle",
