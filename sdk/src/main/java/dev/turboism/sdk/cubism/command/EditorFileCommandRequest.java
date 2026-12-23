@@ -4,15 +4,40 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import java.util.Objects;
+import java.util.Optional;
 
-/** Validated file-backed Editor command without exposing a filesystem path. */
+/**
+ * Validated file-backed Editor command without exposing a filesystem path.
+ *
+ * @param command the typed file command to invoke
+ * @param file active opaque user-file grant matching {@code command.mode()}
+ * @param overwritePolicy overwrite policy applied for write commands
+ * @param options optional command-specific typed options; must match {@code command} when present
+ */
 @CubismEditor
 public record EditorFileCommandRequest(
-        EditorFileCommand command, UserFileHandle file, EditorOverwritePolicy overwritePolicy) {
+        EditorFileCommand command,
+        UserFileHandle file,
+        EditorOverwritePolicy overwritePolicy,
+        Optional<EditorFileCommandOptions> options) {
+
+    /**
+     * Creates a validated file command request using default command options.
+     *
+     * @param command the typed file command to invoke
+     * @param file active opaque user-file grant matching {@code command.mode()}
+     * @param overwritePolicy overwrite policy applied for write commands
+     */
+    public EditorFileCommandRequest(
+            final EditorFileCommand command, final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
+        this(command, file, overwritePolicy, Optional.empty());
+    }
+
     public EditorFileCommandRequest {
         command = Objects.requireNonNull(command, "command");
         file = Objects.requireNonNull(file, "file");
         overwritePolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        options = Objects.requireNonNull(options, "options");
         if (file.state() != UserFileHandleState.ACTIVE) {
             throw new IllegalArgumentException("file grant must be active");
         }
@@ -24,6 +49,10 @@ public record EditorFileCommandRequest(
         }
         if (command != EditorFileCommand.EXPORT_EMBEDDED_MODEL && file.isBundleGrant()) {
             throw new IllegalArgumentException("bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL");
+        }
+        if (options.isPresent() && !options.get().supports(command)) {
+            throw new IllegalArgumentException(
+                    "options " + options.get().getClass().getSimpleName() + " are not valid for command " + command);
         }
     }
 
