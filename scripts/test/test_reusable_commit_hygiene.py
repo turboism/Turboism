@@ -135,6 +135,14 @@ class WorkflowContractTest(unittest.TestCase):
             set(CHECKER["ASSISTANT_COAUTHOR_IDENTITIES"]),
             set(crh.ASSISTANT_COAUTHOR_IDENTITIES),
         )
+        self.assertEqual(
+            set(CHECKER["ASSISTANT_COAUTHOR_DOMAINS"]),
+            set(crh.ASSISTANT_COAUTHOR_DOMAINS),
+        )
+        self.assertEqual(
+            set(CHECKER["ACCEPTED_BOT_IDENTITIES"]),
+            set(crh.ACCEPTED_COAUTHOR_BOTS),
+        )
 
 
 class CommitMessageScannerTest(unittest.TestCase):
@@ -151,6 +159,9 @@ class CommitMessageScannerTest(unittest.TestCase):
             "Co-authored-by: OpenHands <openhands@all-hands.dev>",
             "Co-authored-by: GLM <glm@example.invalid>",
             "Co-authored-by: Sisyphus <sisyphus@example.invalid>",
+            "Co-authored-by: Windsurf <assistant@example.invalid>",
+            "Co-authored-by: <noreply@anthropic.com>",
+            "Co-authored-by: Anonymous <bot@sub.openai.com>",
             "  co-authored-by: CLAUDE <claude@anthropic.com>",
         )
         for trailer in cases:

@@ -48,11 +48,17 @@ jobs:
 
           ZERO_SHA = "0" * 40
 
-          # Single source of truth for disallowed AI coding agent co-author identities.
-          # Matches scripts/check_remote_hygiene.py:ASSISTANT_COAUTHOR_IDENTITIES.
+          # Single source of truth for disallowed AI coding agent co-author identities and domains.
+          # Matches scripts/check_remote_hygiene.py.
           ASSISTANT_COAUTHOR_IDENTITIES = (
-              "aider", "claude", "codex", "copilot", "cursor", "devin", "deepseek",
-              "gemini", "glm", "openhands", "sisyphus",
+              "aider", "amp", "claude", "cline", "codex", "copilot", "cursor",
+              "deepseek", "devin", "gemini", "glm", "kiro", "mistral",
+              "openhands", "sisyphus", "vibe", "windsurf",
+          )
+          ASSISTANT_COAUTHOR_DOMAINS = (
+              "aider.chat", "all-hands.dev", "ampcode.com", "anthropic.com",
+              "cline.bot", "codeium.com", "cognition.ai", "cursor.com",
+              "deepseek.com", "mistral.ai", "openai.com", "zhipuai.cn",
           )
           ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
 
@@ -68,6 +74,12 @@ jobs:
           COAUTHOR_LINE_RE = re.compile(r"^[ \t]*co-authored-by:[ \t]*(.*)$", re.IGNORECASE)
           ASSISTANT_IDENTITY_RE = re.compile(
               r"\b(?:" + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
+              re.IGNORECASE,
+          )
+          ASSISTANT_DOMAIN_RE = re.compile(
+              r"@(?:[a-z0-9-]+\.)*(?:"
+              + "|".join(re.escape(domain) for domain in ASSISTANT_COAUTHOR_DOMAINS)
+              + r")(?=$|[\s>,;])",
               re.IGNORECASE,
           )
           SECRET_REDACT_PATTERNS = (
@@ -92,8 +104,8 @@ jobs:
           def extract_coauthor_name(trailer_value):
               value = trailer_value.strip()
               if "<" in value:
-                  return value.split("<", 1)[0].strip()
-              return value
+                  return value.split("<", 1)[0].strip().strip('"').strip()
+              return value.strip('"').strip()
 
 
           def scan_commit_message(message):
@@ -106,7 +118,8 @@ jobs:
                   name = extract_coauthor_name(trailer_value).lower()
                   if name in ACCEPTED_BOT_IDENTITIES:
                       continue
-                  if ASSISTANT_IDENTITY_RE.search(trailer_value):
+                  if (ASSISTANT_IDENTITY_RE.search(trailer_value)
+                          or ASSISTANT_DOMAIN_RE.search(trailer_value)):
                       return [ASSISTANT_COAUTHOR_RULE]
               return []
 
