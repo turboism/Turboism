@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ProcessMemorySamplerTest {
@@ -62,5 +63,59 @@ class ProcessMemorySamplerTest {
         assertTrue(
                 sample.processRssBytes() == ProcessMemorySampler.UNAVAILABLE_BYTES || sample.processRssBytes() > 0L,
                 "Process RSS must either be positive or UNAVAILABLE_BYTES");
+    }
+
+    @Test
+    void platformSampleNonBlockingStartsUnavailableThenReusesCachedRss() {
+        final ProcessMemorySampler sampler = new ProcessMemorySampler();
+
+        final ProcessMemorySampler.MemorySample beforeWarm = sampler.sampleNonBlocking();
+        assertTrue(beforeWarm.jvmHeapBytes() > 0L, "JVM heap bytes should be positive");
+        assertTrue(beforeWarm.jvmNonHeapBytes() > 0L, "JVM non-heap bytes should be positive");
+        assertEquals(
+                ProcessMemorySampler.UNAVAILABLE_BYTES,
+                beforeWarm.processRssBytes(),
+                "Non-blocking sample must not probe OS RSS before sample() warms the cache");
+
+        final ProcessMemorySampler.MemorySample warmed = sampler.sample();
+        final ProcessMemorySampler.MemorySample afterWarm = sampler.sampleNonBlocking();
+        assertTrue(afterWarm.jvmHeapBytes() > 0L, "JVM heap bytes should be positive");
+        assertTrue(afterWarm.jvmNonHeapBytes() > 0L, "JVM non-heap bytes should be positive");
+        assertEquals(
+                warmed.processRssBytes(),
+                afterWarm.processRssBytes(),
+                "Non-blocking sample should reuse the cached process RSS from sample()");
+    }
+
+    @Test
+    void sampleNonBlockingDelegatesToCustomMemorySourceAndDefaultsToSampleForLambdas() {
+        final AtomicInteger lambdaCalls = new AtomicInteger();
+        final ProcessMemorySampler lambdaSampler = new ProcessMemorySampler(() -> {
+            lambdaCalls.incrementAndGet();
+            return new ProcessMemorySampler.MemorySample(128L, 64L, 256L);
+        });
+        assertEquals(256L, lambdaSampler.sampleNonBlocking().processRssBytes());
+        assertEquals(1, lambdaCalls.get());
+
+        final AtomicInteger blockingCalls = new AtomicInteger();
+        final AtomicInteger nonBlockingCalls = new AtomicInteger();
+        final ProcessMemorySampler splitSampler = new ProcessMemorySampler(new ProcessMemorySampler.MemorySource() {
+            @Override
+            public ProcessMemorySampler.MemorySample sample() {
+                blockingCalls.incrementAndGet();
+                return new ProcessMemorySampler.MemorySample(128L, 64L, 512L);
+            }
+
+            @Override
+            public ProcessMemorySampler.MemorySample sampleNonBlocking() {
+                nonBlockingCalls.incrementAndGet();
+                return new ProcessMemorySampler.MemorySample(128L, 64L, ProcessMemorySampler.UNAVAILABLE_BYTES);
+            }
+        });
+
+        final ProcessMemorySampler.MemorySample sample = splitSampler.sampleNonBlocking();
+        assertEquals(ProcessMemorySampler.UNAVAILABLE_BYTES, sample.processRssBytes());
+        assertEquals(0, blockingCalls.get());
+        assertEquals(1, nonBlockingCalls.get());
     }
 }

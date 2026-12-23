@@ -11,6 +11,7 @@ import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
 import java.lang.invoke.MethodType;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -527,6 +528,209 @@ class ParameterRowRepaintArtifactTest {
         final MorphScenario postClose = new MorphScenario(wovenLoader);
         assertEquals(List.of(0.1f), postClose.collectRowKeys(0));
         assertTrue(postClose.getAllObjectsCalls() >= 1);
+    }
+
+    @Test
+    void morphTargetKeyCacheReleasesClosedModelsWithCyclicBackingLists() throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+        final ParameterRowHostAccess host = new ParameterRowHostAccess(syntheticLoader, target);
+        final MorphTargetKeyCache cache = new MorphTargetKeyCache(syntheticLoader, host);
+        final Object paramGuid = SyntheticPaletteFixture.createGuid(syntheticLoader, "GC_PARAM_0");
+
+        // Populate a model whose backing list strongly references its owning CModelSource and CModel.
+        final CyclicModelRefs sourceSetRefs = populateCyclicModel(syntheticLoader, cache, paramGuid, true);
+        assertEquals(1L, cache.cacheMisses());
+        assertEquals(1L, cache.cacheHits());
+
+        awaitGarbageCollection(sourceSetRefs.modelRef(), sourceSetRefs.modelSourceRef(), sourceSetRefs.listRef());
+        assertNull(sourceSetRefs.modelRef().get(), "closed CModel should be garbage collected");
+        assertNull(sourceSetRefs.modelSourceRef().get(), "closed CModelSource should be garbage collected");
+        assertNull(sourceSetRefs.listRef().get(), "cyclic backing list should be garbage collected");
+
+        // Also verify the CModel.getAllObjects() fallback path when CModelSource is absent.
+        final CyclicModelRefs fallbackRefs = populateCyclicModel(syntheticLoader, cache, paramGuid, false);
+        assertEquals(2L, cache.cacheMisses());
+        assertEquals(2L, cache.cacheHits());
+
+        awaitGarbageCollection(fallbackRefs.modelRef(), fallbackRefs.listRef());
+        assertNull(fallbackRefs.modelRef().get(), "closed fallback CModel should be garbage collected");
+        assertNull(fallbackRefs.listRef().get(), "cyclic fallback backing list should be garbage collected");
+
+        // Subsequent lookup on a live model expunges the cleared entries cleanly.
+        final Object liveModel =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.CModel");
+        final Object liveSource =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.CModelSource");
+        SyntheticPaletteFixture.setField(liveModel, "source", liveSource);
+        final Object liveRow =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue(cache.populateMorphKeys(liveRow, liveModel, paramGuid));
+        final List<?> entries = (List<?>) SyntheticPaletteFixture.getField(cache, "entries");
+        assertEquals(1, entries.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void morphTargetKeyCacheInvalidateClearsRetainedEntries() throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+        final ParameterRowHostAccess host = new ParameterRowHostAccess(syntheticLoader, target);
+        final MorphTargetKeyCache cache = new MorphTargetKeyCache(syntheticLoader, host);
+        final Object paramGuid = SyntheticPaletteFixture.createGuid(syntheticLoader, "INV_PARAM_0");
+
+        final Object model = SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.CModel");
+        final Object modelSource =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.CModelSource");
+        SyntheticPaletteFixture.setField(model, "source", modelSource);
+        final Object drawableSet = SyntheticPaletteFixture.getField(modelSource, "drawableSourceSet");
+        final List<Object> drawableSources = (List<Object>) SyntheticPaletteFixture.getField(drawableSet, "sources");
+        final Object src = SyntheticPaletteFixture.instantiate(
+                syntheticLoader, "com.live2d.cubism.doc.model.ACParameterControllableSource");
+        final Object mset = SyntheticPaletteFixture.instantiate(
+                syntheticLoader, "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTargetSet");
+        final Object mt = SyntheticPaletteFixture.instantiate(
+                syntheticLoader, "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget");
+        SyntheticPaletteFixture.setField(mt, "guid", paramGuid);
+        SyntheticPaletteFixture.setField(mt, "keyValue", 0.5f);
+        mset.getClass()
+                .getMethod(
+                        "add",
+                        Class.forName(
+                                "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget", false, syntheticLoader))
+                .invoke(mset, mt);
+        SyntheticPaletteFixture.setField(src, "morphSet", mset);
+        drawableSources.add(src);
+
+        final Object row1 =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue(cache.populateMorphKeys(row1, model, paramGuid));
+        assertEquals(List.of(0.5f), row1.getClass().getMethod("b").invoke(row1));
+        assertEquals(1L, cache.cacheMisses());
+        assertEquals(0L, cache.cacheHits());
+
+        final Object row2 =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue(cache.populateMorphKeys(row2, model, paramGuid));
+        assertEquals(List.of(0.5f), row2.getClass().getMethod("b").invoke(row2));
+        assertEquals(1L, cache.cacheHits());
+
+        final List<?> entries = (List<?>) SyntheticPaletteFixture.getField(cache, "entries");
+        assertEquals(1, entries.size());
+        assertNotNull(SyntheticPaletteFixture.getField(cache, "lastHit"));
+
+        cache.invalidate();
+
+        assertTrue(entries.isEmpty(), "invalidate() must clear retained cache entries");
+        assertNull(SyntheticPaletteFixture.getField(cache, "lastHit"), "invalidate() must reset lastHit");
+
+        final Object row3 =
+                SyntheticPaletteFixture.instantiate(syntheticLoader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue(cache.populateMorphKeys(row3, model, paramGuid));
+        assertEquals(List.of(0.5f), row3.getClass().getMethod("b").invoke(row3));
+        assertEquals(2L, cache.cacheMisses());
+        assertEquals(1L, cache.cacheHits());
+    }
+
+    private record CyclicModelRefs(
+            WeakReference<Object> modelRef, WeakReference<Object> modelSourceRef, WeakReference<List<?>> listRef) {}
+
+    private static final class CyclicBackingList extends ArrayList<Object> {
+        @SuppressWarnings("unused")
+        private final Object ownerModel;
+
+        @SuppressWarnings("unused")
+        private final Object ownerSource;
+
+        private CyclicBackingList(final Object ownerModel, final Object ownerSource) {
+            this.ownerModel = ownerModel;
+            this.ownerSource = ownerSource;
+        }
+    }
+
+    private static CyclicModelRefs populateCyclicModel(
+            final ClassLoader loader,
+            final MorphTargetKeyCache cache,
+            final Object paramGuid,
+            final boolean useSourceSets)
+            throws Exception {
+        final Object model = SyntheticPaletteFixture.instantiate(loader, "com.live2d.cubism.doc.model.CModel");
+        final Object modelSource = useSourceSets
+                ? SyntheticPaletteFixture.instantiate(loader, "com.live2d.cubism.doc.model.CModelSource")
+                : null;
+        final CyclicBackingList cyclicList = new CyclicBackingList(model, modelSource);
+
+        final Object src = SyntheticPaletteFixture.instantiate(
+                loader, "com.live2d.cubism.doc.model.ACParameterControllableSource");
+        final Object mset = SyntheticPaletteFixture.instantiate(
+                loader, "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTargetSet");
+        final Object mt = SyntheticPaletteFixture.instantiate(
+                loader, "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget");
+        SyntheticPaletteFixture.setField(mt, "guid", paramGuid);
+        SyntheticPaletteFixture.setField(mt, "keyValue", 0.5f);
+        mset.getClass()
+                .getMethod(
+                        "add",
+                        Class.forName("com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget", false, loader))
+                .invoke(mset, mt);
+        SyntheticPaletteFixture.setField(src, "morphSet", mset);
+
+        if (useSourceSets) {
+            SyntheticPaletteFixture.setField(model, "source", modelSource);
+            final Object drawableSet = SyntheticPaletteFixture.getField(modelSource, "drawableSourceSet");
+            cyclicList.add(src);
+            SyntheticPaletteFixture.setField(drawableSet, "sources", cyclicList);
+        } else {
+            final Object controllable =
+                    SyntheticPaletteFixture.instantiate(loader, "com.live2d.cubism.doc.model.StubControllable");
+            SyntheticPaletteFixture.setField(controllable, "source", src);
+            cyclicList.add(controllable);
+            SyntheticPaletteFixture.setField(model, "allObjects", cyclicList);
+        }
+
+        final Object row1 = SyntheticPaletteFixture.instantiate(loader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue(cache.populateMorphKeys(row1, model, paramGuid));
+        assertEquals(List.of(0.5f), row1.getClass().getMethod("b").invoke(row1));
+
+        final Object row2 = SyntheticPaletteFixture.instantiate(loader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue(cache.populateMorphKeys(row2, model, paramGuid));
+        assertEquals(List.of(0.5f), row2.getClass().getMethod("b").invoke(row2));
+
+        return new CyclicModelRefs(
+                new WeakReference<>(model),
+                modelSource == null ? null : new WeakReference<>(modelSource),
+                new WeakReference<>(cyclicList));
+    }
+
+    private static void awaitGarbageCollection(final WeakReference<?>... refs) throws InterruptedException {
+        for (int attempt = 0; attempt < 60; attempt++) {
+            boolean allCleared = true;
+            for (final WeakReference<?> ref : refs) {
+                if (ref != null && ref.get() != null) {
+                    allCleared = false;
+                    break;
+                }
+            }
+            if (allCleared) {
+                return;
+            }
+            System.gc();
+            Thread.sleep(15L);
+        }
     }
 
     @Test

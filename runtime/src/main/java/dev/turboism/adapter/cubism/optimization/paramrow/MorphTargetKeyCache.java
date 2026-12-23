@@ -74,9 +74,9 @@ final class MorphTargetKeyCache {
         this.sourceListGetters = modelGetSource == null ? new MethodHandle[0] : resolveSourceListGetters(hostLoader);
     }
 
-    /** Advances the mutation epoch after a morph-target structural or value change. */
+    /** Advances the mutation epoch and clears retained entries after a morph-target change. */
     void invalidate() {
-        morphEpoch.incrementAndGet();
+        clear();
     }
 
     /** Clears all cached model entries and advances the invalidation epoch. */
@@ -273,15 +273,20 @@ final class MorphTargetKeyCache {
             final Object cacheKey, final CachedEntry entry, final boolean useSourceSets, final Object model)
             throws Throwable {
         if (!useSourceSets) {
+            if (entry.sourceLists.length != 1) {
+                return false;
+            }
             final List<?> objects = host.modelObjects(model);
-            return objects == entry.sourceLists[0] && objects != null && objects.size() == entry.sourceSizes[0];
+            final List<?> cached = entry.sourceLists[0].get();
+            return objects != null && objects == cached && objects.size() == entry.sourceSizes[0];
         }
         if (entry.sourceLists.length != sourceListGetters.length) {
             return false;
         }
         for (int i = 0; i < sourceListGetters.length; i++) {
             final List<?> live = (List<?>) sourceListGetters[i].invokeExact(cacheKey);
-            if (live != entry.sourceLists[i] || live == null || live.size() != entry.sourceSizes[i]) {
+            final List<?> cached = entry.sourceLists[i].get();
+            if (live == null || live != cached || live.size() != entry.sourceSizes[i]) {
                 return false;
             }
         }
@@ -291,7 +296,13 @@ final class MorphTargetKeyCache {
     private void storeEntry(final CachedEntry candidate) {
         synchronized (cacheLock) {
             expungeStaleLocked();
+            if (candidate.epoch != morphEpoch.get()) {
+                return;
+            }
             final Object key = candidate.get();
+            if (key == null) {
+                return;
+            }
             for (int i = 0; i < entries.size(); i++) {
                 if (entries.get(i).matchesKey(key)) {
                     entries.set(i, candidate);
@@ -310,6 +321,19 @@ final class MorphTargetKeyCache {
             entries.remove(stale);
             if (lastHit == stale) {
                 lastHit = null;
+            }
+        }
+        final long currentEpoch = morphEpoch.get();
+        if (lastHit != null && (lastHit.get() == null || lastHit.epoch != currentEpoch)) {
+            lastHit = null;
+        }
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            final CachedEntry entry = entries.get(i);
+            if (entry.get() == null || entry.epoch != currentEpoch) {
+                entries.remove(i);
+                if (lastHit == entry) {
+                    lastHit = null;
+                }
             }
         }
     }
@@ -391,7 +415,7 @@ final class MorphTargetKeyCache {
 
     private static final class CachedEntry extends WeakReference<Object> {
         private final long epoch;
-        private final List<?>[] sourceLists;
+        private final WeakReference<List<?>>[] sourceLists;
         private final int[] sourceSizes;
         private final Map<Object, Float[]> keysByParam;
 
@@ -404,9 +428,18 @@ final class MorphTargetKeyCache {
                 final Map<Object, Float[]> keysByParam) {
             super(key, queue);
             this.epoch = epoch;
-            this.sourceLists = sourceLists;
+            this.sourceLists = toWeakReferences(sourceLists);
             this.sourceSizes = sourceSizes;
             this.keysByParam = keysByParam;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static WeakReference<List<?>>[] toWeakReferences(final List<?>[] lists) {
+            final WeakReference<List<?>>[] refs = (WeakReference<List<?>>[]) new WeakReference<?>[lists.length];
+            for (int i = 0; i < lists.length; i++) {
+                refs[i] = new WeakReference<>(lists[i]);
+            }
+            return refs;
         }
 
         private boolean matchesKey(final Object candidate) {

@@ -5,32 +5,30 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.history.CubismHistory;
-import dev.turboism.sdk.cubism.model.Glue;
-import dev.turboism.sdk.cubism.model.Glues;
-import dev.turboism.sdk.cubism.model.ModelObjectService;
-import dev.turboism.sdk.cubism.model.ModelTextures;
-import dev.turboism.sdk.cubism.model.Parameter;
-import dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations;
-import dev.turboism.sdk.cubism.model.ParameterBindingOperations;
-import dev.turboism.sdk.cubism.model.ParameterDefinitions;
-import dev.turboism.sdk.cubism.model.Parameters;
-import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.ui.UserFileAccessService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 final class McpSdkCoverageGuardTest {
@@ -49,28 +47,8 @@ final class McpSdkCoverageGuardTest {
             "MCP_LEGACY_WRITE",
             "RUNTIME_UNAVAILABLE",
             "EXCLUDED_WITH_REASON");
-    private static final List<Class<?>> REQUIRED_OWNERS = List.of(
-            Glue.class,
-            Glues.class,
-            CubismHistory.class,
-            AuthoringTransactionService.class,
-            SelectionQueryService.class,
-            EditorCommandService.class,
-            ModelObjectService.class,
-            Parameters.class,
-            ParameterDefinitions.class,
-            ParameterBindingOperations.class,
-            ParameterBindingBatchOperations.class,
-            Parameter.class,
-            ModelTextures.class,
-            dev.turboism.sdk.ui.UserFileAccessService.class,
-            dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService.class,
-            dev.turboism.sdk.cubism.model.ParameterGroup.class,
-            dev.turboism.sdk.cubism.model.ParameterGroups.class,
-            dev.turboism.sdk.cubism.model.Drawables.class,
-            dev.turboism.sdk.cubism.model.ArtPath.class,
-            dev.turboism.sdk.cubism.model.ArtPaths.class,
-            dev.turboism.sdk.cubism.model.AutoYure.class);
+    private static final String SDK_CUBISM_PREFIX = "dev/turboism/sdk/cubism/";
+    private static final List<Class<?>> REQUIRED_OWNERS = discoverRequiredOwners();
 
     @Test
     void ledgerClassifiesEveryTrackedPublicSdkMethodExactlyOnce() throws Exception {
@@ -128,6 +106,7 @@ final class McpSdkCoverageGuardTest {
                                 "set_intensity",
                                 "set_drawable_a",
                                 "set_drawable_b",
+                                "set_vertex_bindings",
                                 "create",
                                 "delete"),
                         McpProductionDomainCatalog.WRITE,
@@ -170,7 +149,11 @@ final class McpSdkCoverageGuardTest {
                         McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                         Set.of("update_definition"),
                         McpAutoYureDomain.APPLY,
-                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING));
+                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING),
+                        McpMirrorDomain.WARP,
+                        Set.of(McpMirrorDomain.OP_WARP_MIRROR),
+                        McpMirrorDomain.APPLY,
+                        Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -273,14 +256,99 @@ final class McpSdkCoverageGuardTest {
         assertFalse(semantics.containsKey("glues.create"));
         assertFalse(semantics.containsKey("glues.delete"));
         final List<String> cubism53Versions = List.of("5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05");
-        for (String capability :
+        for (String retired :
                 List.of("part.setUseOffscreen", "part.setInvertClippingMask", "part.setEnableDrawOrderGroup")) {
-            final Map<String, Object> row = semantics.get(capability);
-            assertNotNull(row, "missing semantic capability: " + capability);
+            assertFalse(semantics.containsKey(retired), "manual semanticCapability should be retired: " + retired);
+        }
+
+        final Map<String, Map<String, Object>> byMethod = new LinkedHashMap<>();
+        for (Map<String, Object> row : objects(ledger.get("entries"))) {
+            if (row.get("sdkMethod") instanceof String method) {
+                byMethod.put(method, row);
+            }
+        }
+        for (String method : List.of(
+                "dev.turboism.sdk.cubism.model.Part#setUseOffscreen(Z)V",
+                "dev.turboism.sdk.cubism.model.Part#setInvertClippingMask(Z)V",
+                "dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup(Z)V",
+                "dev.turboism.sdk.cubism.model.Part#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V",
+                "dev.turboism.sdk.cubism.model.Part#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
+                "dev.turboism.sdk.cubism.model.Part#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
+                "dev.turboism.sdk.cubism.model.Part#setMaskIds(Ljava/util/List;)V",
+                "dev.turboism.sdk.cubism.model.Part#setDefaultOrder(I)V",
+                "dev.turboism.sdk.cubism.model.Part#setShortName(Ljava/util/Optional;)V",
+                "dev.turboism.sdk.cubism.model.Part#setEditColor(Ljava/util/Optional;)V",
+                "dev.turboism.sdk.cubism.model.Part#setSketch(Z)V",
+                "dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V")) {
+            final Map<String, Object> row = byMethod.get(method);
+            assertNotNull(row, "missing direct SDK method entry: " + method);
             assertEquals("MCP_TRANSACTION_CONTROL", row.get("classification"));
             assertEquals(McpSourcePropertiesDomain.WRITE, row.get("endpoint"));
             assertEquals("source_properties_batch", row.get("operation"));
             assertEquals(cubism53Versions, strings(row.get("supportedVersions")));
+        }
+
+        assertEquals(
+                "MCP_WRITE_STANDALONE_UNDO",
+                byMethod.get(
+                                "dev.turboism.sdk.cubism.mirror.WarpMirrorService#apply(Ldev/turboism/sdk/cubism/mirror/WarpMirrorRequest;)Ldev/turboism/sdk/cubism/mirror/WarpMirrorResult;")
+                        .get("classification"));
+        for (String excludedMirror : List.of(
+                "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService#activateRelation(Ldev/turboism/sdk/cubism/mirror/MirrorRelationDefinition;Ldev/turboism/sdk/cubism/mirror/MirrorRelationListener;)Ldev/turboism/sdk/plugin/Registration;",
+                "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService#updateRelation(Ldev/turboism/sdk/cubism/mirror/MirrorRelationDefinition;)V",
+                "dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService#participate()Ldev/turboism/sdk/plugin/Registration;")) {
+            final Map<String, Object> row = byMethod.get(excludedMirror);
+            assertNotNull(row, "missing mirror exclusion entry: " + excludedMirror);
+            assertEquals("EXCLUDED_WITH_REASON", row.get("classification"));
+        }
+    }
+
+    private static List<Class<?>> discoverRequiredOwners() {
+        final URL location =
+                CubismFacade.class.getProtectionDomain().getCodeSource().getLocation();
+        final ClassLoader loader = CubismFacade.class.getClassLoader();
+        final List<Class<?>> owners = new ArrayList<>();
+        try {
+            final Path root = Path.of(location.toURI());
+            if (Files.isDirectory(root)) {
+                final Path cubismDir = root.resolve(SDK_CUBISM_PREFIX);
+                try (Stream<Path> paths = Files.walk(cubismDir)) {
+                    paths.filter(Files::isRegularFile)
+                            .filter(path -> path.toString().endsWith(".class"))
+                            .forEach(path -> addIfPublicInterface(
+                                    root.relativize(path).toString().replace('\\', '/'), loader, owners));
+                }
+            } else {
+                try (JarFile jar = new JarFile(root.toFile())) {
+                    final Enumeration<JarEntry> entries = jar.entries();
+                    while (entries.hasMoreElements()) {
+                        final String name = entries.nextElement().getName();
+                        if (name.startsWith(SDK_CUBISM_PREFIX) && name.endsWith(".class")) {
+                            addIfPublicInterface(name, loader, owners);
+                        }
+                    }
+                }
+            }
+        } catch (IOException | URISyntaxException e) {
+            throw new IllegalStateException("Failed to scan dev.turboism.sdk.cubism interfaces", e);
+        }
+        owners.add(UserFileAccessService.class);
+        owners.sort(Comparator.comparing(Class::getName));
+        return List.copyOf(owners);
+    }
+
+    private static void addIfPublicInterface(
+            final String resourceName, final ClassLoader loader, final List<Class<?>> owners) {
+        final String className = resourceName
+                .substring(0, resourceName.length() - ".class".length())
+                .replace('/', '.');
+        try {
+            final Class<?> type = Class.forName(className, false, loader);
+            if (type.isInterface() && Modifier.isPublic(type.getModifiers()) && !type.isAnnotation()) {
+                owners.add(type);
+            }
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("Failed to load SDK interface: " + className, e);
         }
     }
 

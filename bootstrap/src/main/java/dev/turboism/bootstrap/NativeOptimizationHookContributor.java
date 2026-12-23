@@ -25,6 +25,7 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
     private final String protocolId;
     private final String policyId;
     private boolean complete;
+    private AutoCloseable installedHandle;
     private String refusalReason = "not-admitted";
     private static final AutoCloseable NOT_INSTALLED = () -> {};
 
@@ -77,10 +78,12 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
     @Override
     public final AutoCloseable install(final HookEnvironment environment) {
         complete = false;
+        installedHandle = null;
         refusalReason = "not-admitted";
         try {
             final AutoCloseable handle = installAdmitted(environment);
             complete = handle != NOT_INSTALLED;
+            installedHandle = complete ? handle : null;
             dev.turboism.config.NativeOptimizationDiagnostics.installed(
                     protocolId, complete ? "installed" : "not-installed", complete ? "verified" : refusalReason);
             if (complete) log(environment, protocolId + " installation=COMPLETE");
@@ -89,6 +92,7 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
                     handle.close();
                 } finally {
                     complete = false;
+                    installedHandle = null;
                     dev.turboism.config.NativeOptimizationDiagnostics.installed(protocolId, "not-installed", "closed");
                 }
             };
@@ -106,6 +110,9 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
     @Override
     public final void bind(final HookEnvironment environment) {
         if (complete) {
+            if (installedHandle instanceof VerifiedHookInstaller verified) {
+                verified.bind(environment);
+            }
             log(environment, protocolId + " installation=COMPLETE phase=runtime-ready");
         }
     }

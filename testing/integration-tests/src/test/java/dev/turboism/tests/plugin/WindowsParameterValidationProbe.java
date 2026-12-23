@@ -2336,6 +2336,10 @@ public final class WindowsParameterValidationProbe implements CubismPlugin {
                             case ART_MESH -> mesh.geometry();
                             case WARP_DEFORMER -> warp.grid();
                             case ROTATION_DEFORMER -> rotation.form();
+                            case GLUE ->
+                                model.glues()
+                                        .find(new dev.turboism.sdk.cubism.model.GlueId(target.id()))
+                                        .intensity();
                         });
             }
             return java.util.Map.copyOf(states);

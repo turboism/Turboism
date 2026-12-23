@@ -114,7 +114,23 @@ final class SurfaceWarpImagePlan {
 
     private record SourceMesh(List<SourceSlot> slots, List<Integer> indices, List<Point2> defaults) {}
 
+    private record CompiledSource(
+            int width, int height, List<Integer> sourceMaterialTiles, List<MeshInput> inputs, int[] argb) {
+        Plan toPlan() throws IOException {
+            return new Plan(
+                    width,
+                    height,
+                    sourceMaterialTiles,
+                    inputs,
+                    encodePng(width, height, argb, "png", "source atlas encoder unavailable"));
+        }
+    }
+
     static Plan compile(SurfaceWarpChartPlan.Plan geometry) throws IOException {
+        return compilePixels(geometry).toPlan();
+    }
+
+    private static CompiledSource compilePixels(SurfaceWarpChartPlan.Plan geometry) {
         Objects.requireNonNull(geometry);
         var inputs = new ArrayList<SourceMesh>();
         for (var mesh : geometry.meshes()) {
@@ -129,49 +145,47 @@ final class SurfaceWarpImagePlan {
             }
             inputs.add(new SourceMesh(slots, mesh.indices(), mesh.warpLocal()));
         }
-        return compileSources(geometry.sources(), inputs);
+        return compileSourcesPixels(geometry.sources(), inputs);
     }
     /** Editable single-chart planes and original-corner texture baking. This
      * preparation is pure; unsupported chart/material coverage fails before mutation. */
     static Plan compileDerived(SurfaceWarpChartPlan.Plan geometry) throws IOException {
-        var sourcePlan = compile(geometry);
-        var source = ImageIO.read(new ByteArrayInputStream(sourcePlan.png()));
-        if (source == null) throw new IOException("original material decode unavailable");
-        try {
-            var inputs = new ArrayList<MeshInput>();
-            var images = new ArrayList<byte[]>();
-            var mapping = new ArrayList<Integer>();
-            var hashes = new LinkedHashMap<String, Integer>();
-            for (int i = 0; i < geometry.meshes().size(); i++) {
-                var plane = SurfaceDerivedPlanePlan.compile(geometry.meshes().get(i));
-                var texture = SurfaceDerivedTexturePlan.bake(
-                        plane, sourcePlan.inputs.get(i).imageGeometry(), source);
-                byte[] png = texture.png();
-                String hash = ModelImportDigests.sha256Hex(png);
-                Integer image = hashes.get(hash);
-                if (image == null) {
-                    image = images.size();
-                    hashes.put(hash, image);
-                    images.add(png);
-                } else if (!Arrays.equals(images.get(image), png))
-                    throw new IllegalStateException("material image hash collision");
-                if ((long) images.size() * SurfaceDerivedPlanePlan.IMAGE_SIZE * SurfaceDerivedPlanePlan.IMAGE_SIZE
-                        > 33_554_432L)
-                    throw new IllegalArgumentException("derived images exceed two-page export pixel budget");
-                mapping.add(image);
-                inputs.add(new MeshInput(plane.geometry(), plane.defaultLocal()));
-            }
-            return new Plan(
-                    SurfaceDerivedPlanePlan.IMAGE_SIZE,
-                    SurfaceDerivedPlanePlan.IMAGE_SIZE,
-                    sourcePlan.sourceMaterialTiles,
-                    inputs,
-                    images,
-                    mapping,
-                    true);
-        } finally {
-            source.flush();
+        var sourcePlan = compilePixels(geometry);
+        var inputs = new ArrayList<MeshInput>();
+        var images = new ArrayList<byte[]>();
+        var mapping = new ArrayList<Integer>();
+        var hashes = new LinkedHashMap<String, Integer>();
+        for (int i = 0; i < geometry.meshes().size(); i++) {
+            var plane = SurfaceDerivedPlanePlan.compile(geometry.meshes().get(i));
+            var texture = SurfaceDerivedTexturePlan.bake(
+                    plane,
+                    sourcePlan.inputs().get(i).imageGeometry(),
+                    sourcePlan.argb(),
+                    sourcePlan.width(),
+                    sourcePlan.height());
+            byte[] png = texture.png();
+            String hash = ModelImportDigests.sha256Hex(png);
+            Integer image = hashes.get(hash);
+            if (image == null) {
+                image = images.size();
+                hashes.put(hash, image);
+                images.add(png);
+            } else if (!Arrays.equals(images.get(image), png))
+                throw new IllegalStateException("material image hash collision");
+            if ((long) images.size() * SurfaceDerivedPlanePlan.IMAGE_SIZE * SurfaceDerivedPlanePlan.IMAGE_SIZE
+                    > 33_554_432L)
+                throw new IllegalArgumentException("derived images exceed two-page export pixel budget");
+            mapping.add(image);
+            inputs.add(new MeshInput(plane.geometry(), plane.defaultLocal()));
         }
+        return new Plan(
+                SurfaceDerivedPlanePlan.IMAGE_SIZE,
+                SurfaceDerivedPlanePlan.IMAGE_SIZE,
+                sourcePlan.sourceMaterialTiles(),
+                inputs,
+                images,
+                mapping,
+                true);
     }
     /** Reflect both the editable source plane and its bitmap, keeping the rendered
      * material mapping and original 3D forms unchanged. This does not repair mixed
@@ -183,32 +197,16 @@ final class SurfaceWarpImagePlan {
             var image = ImageIO.read(new ByteArrayInputStream(original.png(i)));
             if (image == null || image.getWidth() != original.width || image.getHeight() != original.height)
                 throw new IOException("bounded source reflection dimensions");
-            var reflected = new BufferedImage(original.width, original.height, BufferedImage.TYPE_INT_ARGB);
             try {
-                for (int y = 0; y < original.height; y++)
-                    for (int x = 0; x < original.width; x++)
-                        reflected.setRGB(x, original.height - 1 - y, image.getRGB(x, y));
-                var bytes = new ByteArrayOutputStream();
-                if (!ImageIO.write(reflected, "PNG", bytes))
-                    throw new IOException("reflected image encoder unavailable");
-                pngs.add(bytes.toByteArray());
+                int[] pixels = image.getRGB(0, 0, original.width, original.height, null, 0, original.width);
+                int[] flipped = flipVertically(pixels, original.width, original.height);
+                pngs.add(encodePng(
+                        original.width, original.height, flipped, "PNG", "reflected image encoder unavailable"));
             } finally {
                 image.flush();
-                reflected.flush();
             }
         }
-        var inputs = new ArrayList<MeshInput>();
-        for (var input : original.inputs) {
-            var source = input.imageGeometry();
-            var positions = source.positions().stream()
-                    .map(p -> new Point2(p.x(), original.height - p.y()))
-                    .toList();
-            var uvs = source.uvs().stream()
-                    .map(p -> new Point2(p.x(), 1f - p.y()))
-                    .toList();
-            inputs.add(
-                    new MeshInput(new ArtMeshGeometry(positions, uvs, source.triangleIndices()), input.defaultLocal()));
-        }
+        var inputs = reflectInputs(original.inputs, original.height);
         return new Plan(
                 original.width,
                 original.height,
@@ -217,6 +215,28 @@ final class SurfaceWarpImagePlan {
                 pngs,
                 original.meshImages,
                 original.derived);
+    }
+
+    private static int[] flipVertically(int[] pixels, int width, int height) {
+        int[] flipped = new int[pixels.length];
+        for (int y = 0; y < height; y++) System.arraycopy(pixels, y * width, flipped, (height - 1 - y) * width, width);
+        return flipped;
+    }
+
+    private static List<MeshInput> reflectInputs(List<MeshInput> originalInputs, int height) {
+        var inputs = new ArrayList<MeshInput>(originalInputs.size());
+        for (var input : originalInputs) {
+            var source = input.imageGeometry();
+            var positions = source.positions().stream()
+                    .map(p -> new Point2(p.x(), height - p.y()))
+                    .toList();
+            var uvs = source.uvs().stream()
+                    .map(p -> new Point2(p.x(), 1f - p.y()))
+                    .toList();
+            inputs.add(
+                    new MeshInput(new ArtMeshGeometry(positions, uvs, source.triangleIndices()), input.defaultLocal()));
+        }
+        return inputs;
     }
 
     record EditableVertex(
@@ -295,144 +315,148 @@ final class SurfaceWarpImagePlan {
                         .map(SurfaceNativeSourceWindingPlan.Group::mesh)
                         .toList(),
                 provenance.repeatedSlots());
-        var shared = compileVertex(geometry, camera);
-        var reflected = reflectVertically(shared);
+        var shared = compileVertexPixels(geometry, camera);
         long derived = provenance.groups().stream()
                 .filter(g -> g.plane() == SurfaceNativeSourceWindingPlan.Plane.NEEDS_DERIVED_PLANE)
                 .count();
-        if ((2L + derived) * shared.width * shared.height > 33_554_432L)
+        if ((2L + derived) * shared.width() * shared.height() > 33_554_432L)
             throw new IllegalArgumentException("editable source images exceed decoded pixel budget");
+        var reflectedInputs = reflectInputs(shared.inputs(), shared.height());
         var pngs = new ArrayList<byte[]>();
-        pngs.add(shared.png());
-        pngs.add(reflected.png());
+        pngs.add(encodePng(shared.width(), shared.height(), shared.argb(), "png", "source atlas encoder unavailable"));
+        pngs.add(encodePng(
+                shared.width(),
+                shared.height(),
+                flipVertically(shared.argb(), shared.width(), shared.height()),
+                "PNG",
+                "reflected image encoder unavailable"));
         var mapping = new ArrayList<Integer>();
         var inputs = new ArrayList<MeshInput>();
-        var source = ImageIO.read(new ByteArrayInputStream(shared.png()));
-        if (source == null) throw new IOException("source image unavailable");
-        try {
-            for (int i = 0; i < provenance.groups().size(); i++) {
-                var group = provenance.groups().get(i);
-                var input = shared.inputs.get(i);
-                if (group.plane() == SurfaceNativeSourceWindingPlan.Plane.ORIGINAL_IMAGE) {
-                    inputs.add(input);
-                    mapping.add(0);
-                } else if (group.plane() == SurfaceNativeSourceWindingPlan.Plane.REFLECTED_IMAGE) {
-                    inputs.add(reflected.inputs.get(i));
-                    mapping.add(1);
-                } else {
-                    if (group.mesh().indices().size() != 3
-                            || input.imageGeometry().positions().size() != 3)
-                        throw new IllegalArgumentException(
-                                "one original triangle with three retained corners required");
-                    int border = 4;
-                    float right = shared.width - border, bottom = shared.height - border;
-                    var positions =
-                            List.of(new Point2(border, border), new Point2(right, border), new Point2(border, bottom));
-                    var uvs = positions.stream()
-                            .map(v -> new Point2(v.x() / shared.width, v.y() / shared.height))
-                            .toList();
-                    inputs.add(
-                            new MeshInput(new ArtMeshGeometry(positions, uvs, List.of(0, 1, 2)), input.defaultLocal()));
-                    mapping.add(pngs.size());
-                    pngs.add(bakeTriangleSource(
-                            source, input.imageGeometry().positions(), shared.width, shared.height, border));
-                }
-                var nativePlane = inputs.get(i).imageGeometry();
-                if (new java.util.HashSet<>(nativePlane.positions()).size()
-                        != nativePlane.positions().size())
-                    throw new IllegalArgumentException(
-                            "editable source plane still aliases original corners; finer source partition required");
-                for (int corner = 0; corner < nativePlane.triangleIndices().size(); corner += 3) {
-                    var pa = nativePlane
-                            .positions()
-                            .get(nativePlane.triangleIndices().get(corner));
-                    var pb = nativePlane
-                            .positions()
-                            .get(nativePlane.triangleIndices().get(corner + 1));
-                    var pc = nativePlane
-                            .positions()
-                            .get(nativePlane.triangleIndices().get(corner + 2));
-                    double area = ((double) pb.x() - pa.x()) * ((double) pc.y() - pa.y())
-                            - ((double) pb.y() - pa.y()) * ((double) pc.x() - pa.x());
-                    if (!(area > 0))
-                        throw new IllegalArgumentException(
-                                "editable source plane must preserve positive nonzero native face winding");
-                }
+        for (int i = 0; i < provenance.groups().size(); i++) {
+            var group = provenance.groups().get(i);
+            var input = shared.inputs().get(i);
+            if (group.plane() == SurfaceNativeSourceWindingPlan.Plane.ORIGINAL_IMAGE) {
+                inputs.add(input);
+                mapping.add(0);
+            } else if (group.plane() == SurfaceNativeSourceWindingPlan.Plane.REFLECTED_IMAGE) {
+                inputs.add(reflectedInputs.get(i));
+                mapping.add(1);
+            } else {
+                if (group.mesh().indices().size() != 3
+                        || input.imageGeometry().positions().size() != 3)
+                    throw new IllegalArgumentException("one original triangle with three retained corners required");
+                int border = 4;
+                float right = shared.width() - border, bottom = shared.height() - border;
+                var positions =
+                        List.of(new Point2(border, border), new Point2(right, border), new Point2(border, bottom));
+                var uvs = positions.stream()
+                        .map(v -> new Point2(v.x() / shared.width(), v.y() / shared.height()))
+                        .toList();
+                inputs.add(new MeshInput(new ArtMeshGeometry(positions, uvs, List.of(0, 1, 2)), input.defaultLocal()));
+                mapping.add(pngs.size());
+                pngs.add(bakeTriangleSource(
+                        shared.argb(),
+                        shared.width(),
+                        shared.height(),
+                        input.imageGeometry().positions(),
+                        shared.width(),
+                        shared.height(),
+                        border));
             }
-        } finally {
-            source.flush();
+            var nativePlane = inputs.get(i).imageGeometry();
+            if (new java.util.HashSet<>(nativePlane.positions()).size()
+                    != nativePlane.positions().size())
+                throw new IllegalArgumentException(
+                        "editable source plane still aliases original corners; finer source partition required");
+            for (int corner = 0; corner < nativePlane.triangleIndices().size(); corner += 3) {
+                var pa = nativePlane
+                        .positions()
+                        .get(nativePlane.triangleIndices().get(corner));
+                var pb = nativePlane
+                        .positions()
+                        .get(nativePlane.triangleIndices().get(corner + 1));
+                var pc = nativePlane
+                        .positions()
+                        .get(nativePlane.triangleIndices().get(corner + 2));
+                double area = ((double) pb.x() - pa.x()) * ((double) pc.y() - pa.y())
+                        - ((double) pb.y() - pa.y()) * ((double) pc.x() - pa.x());
+                if (!(area > 0))
+                    throw new IllegalArgumentException(
+                            "editable source plane must preserve positive nonzero native face winding");
+            }
         }
         return new EditableVertex(
                 geometry,
-                new Plan(shared.width, shared.height, shared.sourceMaterialTiles, inputs, pngs, mapping, true),
+                new Plan(shared.width(), shared.height(), shared.sourceMaterialTiles(), inputs, pngs, mapping, true),
                 provenance);
     }
 
     private static byte[] bakeTriangleSource(
-            BufferedImage source, List<Point2> corners, int width, int height, int border) throws IOException {
-        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        try {
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++) {
-                    double v = Math.max(0, Math.min(1, (x + .5 - border) / (width - 2d * border)));
-                    double w = Math.max(0, Math.min(1, (y + .5 - border) / (height - 2d * border)));
-                    // Unused texels and the gutter sample the nearest triangle edge.
-                    // The triangle interior keeps the original affine UV mapping.
-                    if (v + w > 1) {
-                        double sum = v + w;
-                        v /= sum;
-                        w /= sum;
-                    }
-                    double u = 1 - v - w;
-                    double sx = u * corners.get(0).x()
-                            + v * corners.get(1).x()
-                            + w * corners.get(2).x();
-                    double sy = u * corners.get(0).y()
-                            + v * corners.get(1).y()
-                            + w * corners.get(2).y();
-                    int argb = 0;
-                    for (int channel = 0; channel < 4; channel++)
-                        argb |= ((int) Math.rint(sampleChannel(source, sx, sy, 24 - channel * 8)))
-                                << (24 - channel * 8);
-                    image.setRGB(x, y, argb);
+            int[] sourceArgb,
+            int sourceWidth,
+            int sourceHeight,
+            List<Point2> corners,
+            int width,
+            int height,
+            int border)
+            throws IOException {
+        double c0x = corners.get(0).x(), c0y = corners.get(0).y();
+        double c1x = corners.get(1).x(), c1y = corners.get(1).y();
+        double c2x = corners.get(2).x(), c2y = corners.get(2).y();
+        double spanX = width - 2d * border, spanY = height - 2d * border;
+        int maxSrcX = sourceWidth - 1, maxSrcY = sourceHeight - 1;
+        int[] outArgb = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            double rawW = Math.max(0, Math.min(1, (y + .5 - border) / spanY));
+            int dstRow = y * width;
+            for (int x = 0; x < width; x++) {
+                double v = Math.max(0, Math.min(1, (x + .5 - border) / spanX));
+                double w = rawW;
+                // Unused texels and the gutter sample the nearest triangle edge.
+                // The triangle interior keeps the original affine UV mapping.
+                if (v + w > 1) {
+                    double sum = v + w;
+                    v /= sum;
+                    w /= sum;
                 }
-            var bytes = new ByteArrayOutputStream();
-            if (!ImageIO.write(image, "PNG", bytes)) throw new IOException("derived triangle PNG encoder unavailable");
-            return bytes.toByteArray();
-        } finally {
-            image.flush();
+                double u = 1 - v - w;
+                double sx = u * c0x + v * c1x + w * c2x;
+                double sy = u * c0y + v * c1y + w * c2y;
+                double fx = sx - .5, fy = sy - .5;
+                int ix = (int) Math.floor(fx), iy = (int) Math.floor(fy);
+                double dx = fx - ix, dy = fy - iy;
+                double oneMinusX = 1 - dx, oneMinusY = 1 - dy;
+                int x0 = Math.max(0, Math.min(maxSrcX, ix));
+                int x1 = Math.max(0, Math.min(maxSrcX, ix + 1));
+                int y0 = Math.max(0, Math.min(maxSrcY, iy));
+                int y1 = Math.max(0, Math.min(maxSrcY, iy + 1));
+                int row0 = y0 * sourceWidth, row1 = y1 * sourceWidth;
+                int c00 = sourceArgb[row0 + x0];
+                int c10 = sourceArgb[row0 + x1];
+                int c01 = sourceArgb[row1 + x0];
+                int c11 = sourceArgb[row1 + x1];
+                int argb = 0;
+                for (int channel = 0; channel < 4; channel++) {
+                    int shift = 24 - channel * 8;
+                    double a = (c00 >>> shift) & 255;
+                    double b = (c10 >>> shift) & 255;
+                    double c = (c01 >>> shift) & 255;
+                    double d = (c11 >>> shift) & 255;
+                    double value = (a * oneMinusX + b * dx) * oneMinusY + (c * oneMinusX + d * dx) * dy;
+                    argb |= ((int) Math.rint(value)) << shift;
+                }
+                outArgb[dstRow + x] = argb;
+            }
         }
-    }
-
-    private static double sampleChannel(BufferedImage image, double x, double y, int shift) {
-        x -= .5;
-        y -= .5;
-        int ix = (int) Math.floor(x), iy = (int) Math.floor(y);
-        double dx = x - ix, dy = y - iy;
-        double a = (image.getRGB(
-                                Math.max(0, Math.min(image.getWidth() - 1, ix)),
-                                Math.max(0, Math.min(image.getHeight() - 1, iy)))
-                        >>> shift)
-                & 255;
-        double b = (image.getRGB(
-                                Math.max(0, Math.min(image.getWidth() - 1, ix + 1)),
-                                Math.max(0, Math.min(image.getHeight() - 1, iy)))
-                        >>> shift)
-                & 255;
-        double c = (image.getRGB(
-                                Math.max(0, Math.min(image.getWidth() - 1, ix)),
-                                Math.max(0, Math.min(image.getHeight() - 1, iy + 1)))
-                        >>> shift)
-                & 255;
-        double d = (image.getRGB(
-                                Math.max(0, Math.min(image.getWidth() - 1, ix + 1)),
-                                Math.max(0, Math.min(image.getHeight() - 1, iy + 1)))
-                        >>> shift)
-                & 255;
-        return (a * (1 - dx) + b * dx) * (1 - dy) + (c * (1 - dx) + d * dx) * dy;
+        return encodePng(width, height, outArgb, "PNG", "derived triangle PNG encoder unavailable");
     }
 
     static Plan compileVertex(SurfaceVertexPlan.Plan geometry, SurfaceProjection.Camera camera) throws IOException {
+        return compileVertexPixels(geometry, camera).toPlan();
+    }
+
+    private static CompiledSource compileVertexPixels(
+            SurfaceVertexPlan.Plan geometry, SurfaceProjection.Camera camera) {
         Objects.requireNonNull(geometry);
         var inputs = new ArrayList<SourceMesh>();
         for (var mesh : geometry.meshes()) {
@@ -451,11 +475,11 @@ final class SurfaceWarpImagePlan {
                     SurfaceProjection.project(mesh.positions(), camera, new SurfaceProjection.Pose(0, 0))
                             .positions()));
         }
-        return compileSources(geometry.sources(), inputs);
+        return compileSourcesPixels(geometry.sources(), inputs);
     }
 
-    private static Plan compileSources(List<GlbSurfaceReader.Surface> sources, List<SourceMesh> meshes)
-            throws IOException {
+    private static CompiledSource compileSourcesPixels(
+            List<GlbSurfaceReader.Surface> sources, List<SourceMesh> meshes) {
         var materialIndices = new LinkedHashMap<MaterialKey, Integer>();
         var mapping = new ArrayList<Integer>();
         for (var source : sources) {
@@ -477,10 +501,10 @@ final class SurfaceWarpImagePlan {
                 if (uv.x() < 0 || uv.x() > 1 || uv.y() < 0 || uv.y() > 1)
                     throw new IllegalArgumentException("source image UV outside unit domain");
             }
-        var materials = new ArrayList<SurfaceBaseColorPlan.Material>();
+        var materials = new ArrayList<SurfaceBaseColorPlan.MaterialPixels>();
         int tileWidth = TILE_WIDTH, tileHeight = TILE_HEIGHT;
         for (var key : materialIndices.keySet()) {
-            var material = SurfaceBaseColorPlan.sourceMaterial(key.texture(), key.factor());
+            var material = SurfaceBaseColorPlan.sourceMaterialPixels(key.texture(), key.factor());
             materials.add(material);
             tileWidth = Math.max(tileWidth, material.width());
             tileHeight = Math.max(tileHeight, material.height());
@@ -489,18 +513,23 @@ final class SurfaceWarpImagePlan {
         while (width < count * tileWidth) width *= 2;
         if ((long) width * tileHeight > AuthorizedImageContent.MAX_RGBA_BYTES / 4L)
             throw new IllegalArgumentException("power-of-two shared source image exceeds RGBA budget");
-        var image = new BufferedImage(width, tileHeight, BufferedImage.TYPE_INT_ARGB);
+        int[] atlas = new int[width * tileHeight];
         for (var entry : materialIndices.entrySet()) {
-            var material = materials.get(entry.getValue());
-            var tile = ImageIO.read(new ByteArrayInputStream(material.png()));
-            if (tile == null || tile.getWidth() != material.width() || tile.getHeight() != material.height())
-                throw new IOException("source material tile dimensions");
-            for (int y = 0; y < tileHeight; y++)
-                for (int x = 0; x < tileWidth; x++)
-                    image.setRGB(
-                            entry.getValue() * tileWidth + x,
-                            y,
-                            tile.getRGB(Math.min(x, tile.getWidth() - 1), Math.min(y, tile.getHeight() - 1)));
+            int tileIndex = entry.getValue();
+            var material = materials.get(tileIndex);
+            int mw = material.width(), mh = material.height();
+            int[] tilePixels = material.pixels();
+            int copyWidth = Math.min(tileWidth, mw);
+            int tileOffsetX = tileIndex * tileWidth;
+            for (int y = 0; y < tileHeight; y++) {
+                int sy = Math.min(y, mh - 1);
+                int srcRow = sy * mw;
+                int dstRow = y * width + tileOffsetX;
+                System.arraycopy(tilePixels, srcRow, atlas, dstRow, copyWidth);
+                if (copyWidth < tileWidth) {
+                    Arrays.fill(atlas, dstRow + copyWidth, dstRow + tileWidth, tilePixels[srcRow + mw - 1]);
+                }
+            }
         }
         var inputs = new ArrayList<MeshInput>();
         for (var mesh : meshes) {
@@ -527,8 +556,19 @@ final class SurfaceWarpImagePlan {
             }
             inputs.add(new MeshInput(new ArtMeshGeometry(positions, shader, mesh.indices()), mesh.defaults()));
         }
-        var bytes = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", bytes)) throw new IOException("source atlas encoder unavailable");
-        return new Plan(width, tileHeight, mapping, inputs, bytes.toByteArray());
+        return new CompiledSource(width, tileHeight, mapping, inputs, atlas);
+    }
+
+    private static byte[] encodePng(int width, int height, int[] pixels, String format, String errorMessage)
+            throws IOException {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        try {
+            image.setRGB(0, 0, width, height, pixels, 0, width);
+            var bytes = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, format, bytes)) throw new IOException(errorMessage);
+            return bytes.toByteArray();
+        } finally {
+            image.flush();
+        }
     }
 }

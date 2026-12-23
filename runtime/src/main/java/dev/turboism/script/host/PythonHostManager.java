@@ -107,6 +107,7 @@ public final class PythonHostManager implements AutoCloseable {
     private final Map<String, PythonSdkGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
     private final Map<String, PluginSession> pluginSessionsByKey = new ConcurrentHashMap<>();
     private final Map<WorkerSession, PluginSession> pluginSessionsByWorker = new ConcurrentHashMap<>();
+    private final Set<WorkerSession> dedicatedScriptWorkers = ConcurrentHashMap.newKeySet();
     private final ExecutorService callPool = RuntimeThreads.fixedLane(
             CALL_WORKER_THREADS,
             CALL_QUEUE_CAPACITY,
@@ -241,9 +242,18 @@ public final class PythonHostManager implements AutoCloseable {
         final String ownerId = "exec:" + executionId.value();
         handles.openBucket(ownerId, executionScope);
 
+        final PythonWorkerSandbox.SandboxPolicy sandboxPolicy =
+                new PythonWorkerSandbox.SandboxPolicy(Set.copyOf(scriptDescriptor.permissions()), List.of());
+        final boolean dedicatedWorker = sandboxPolicy.hasElevatedOsPermissions();
+
         final WorkerSession worker;
         try {
-            worker = ensureWorkerStarted();
+            if (dedicatedWorker) {
+                worker = spawnWorker(null, sandboxPolicy);
+                dedicatedScriptWorkers.add(worker);
+            } else {
+                worker = ensureWorkerStarted();
+            }
         } catch (IOException | RuntimeException startFailure) {
             closeScopeQuietly(executionScope);
             diagnostics.accept("PYTHON_HOST_START_FAILED: " + safeMessage(startFailure));
@@ -264,11 +274,17 @@ public final class PythonHostManager implements AutoCloseable {
                     createCallbackSender(worker, ownerId),
                     PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
         } catch (CubismPermissionException denied) {
+            if (dedicatedWorker) {
+                shutdownDedicatedScriptWorker(worker);
+            }
             closeScopeQuietly(executionScope);
             future.complete(
                     new TransportResult(Status.REJECTED, "SCRIPT_CALLER_PERMISSION_DENIED", safeMessage(denied), ""));
             return new Execution(executionId, future, () -> false);
         } catch (RuntimeException failure) {
+            if (dedicatedWorker) {
+                shutdownDedicatedScriptWorker(worker);
+            }
             closeScopeQuietly(executionScope);
             future.complete(new TransportResult(Status.FAILED, "PYTHON_SESSION_INIT_FAILED", safeMessage(failure), ""));
             return new Execution(executionId, future, () -> false);
@@ -288,6 +304,9 @@ public final class PythonHostManager implements AutoCloseable {
         final CompletableFuture<TransportResult> completion = future.whenComplete((res, err) -> {
             executions.remove(executionId.value());
             closeScopeQuietly(executionScope);
+            if (dedicatedWorker) {
+                shutdownDedicatedScriptWorker(worker);
+            }
         });
 
         final Map<String, Object> runFrame = new LinkedHashMap<>();
@@ -385,7 +404,10 @@ public final class PythonHostManager implements AutoCloseable {
         final String ownerId = "plugin:" + pluginKey;
         handles.openBucket(ownerId, pluginScope);
 
-        final WorkerSession worker = spawnWorker(normalizedVendorDir);
+        final Path pluginWriteRoot = entryPath.toAbsolutePath().normalize().getParent();
+        final PythonWorkerSandbox.SandboxPolicy sandboxPolicy = new PythonWorkerSandbox.SandboxPolicy(
+                permissions, pluginWriteRoot != null ? List.of(pluginWriteRoot) : List.of());
+        final WorkerSession worker = spawnWorker(normalizedVendorDir, sandboxPolicy);
         final PythonSdkGatewaySession gatewaySession;
         try {
             gatewaySession = new PythonSdkGatewaySession(
@@ -711,6 +733,16 @@ public final class PythonHostManager implements AutoCloseable {
         Path workerSharedMemoryFile() {
             return worker.sharedMemory.path();
         }
+
+        /** Package-private accessor for verifying confirmed OS confinement in tests. */
+        boolean isWorkerOsConfined() {
+            return worker.osConfined;
+        }
+
+        /** Package-private accessor for verifying confirmed OS sandbox backend in tests. */
+        String workerOsSandboxBackend() {
+            return worker.osSandboxBackend;
+        }
     }
 
     private boolean cancelExecution(final ScriptExecutionId id) {
@@ -800,12 +832,25 @@ public final class PythonHostManager implements AutoCloseable {
             activeWorker.closeQuietly();
             activeWorker = null;
         }
-        final WorkerSession session = spawnWorker(null);
+        final WorkerSession session = spawnWorker(null, PythonWorkerSandbox.SandboxPolicy.LEAST_PRIVILEGE);
         activeWorker = session;
         return session;
     }
 
-    private WorkerSession spawnWorker(final Path vendorDir) throws IOException {
+    private void shutdownDedicatedScriptWorker(final WorkerSession worker) {
+        dedicatedScriptWorkers.remove(worker);
+        try {
+            if (worker.isAlive()) {
+                worker.sendFrame(Map.of("t", "SHUTDOWN"));
+            }
+        } catch (IOException ignored) {
+            // Best-effort graceful exit before forcible cleanup
+        }
+        worker.closeQuietly();
+    }
+
+    private WorkerSession spawnWorker(final Path vendorDir, final PythonWorkerSandbox.SandboxPolicy sandboxPolicy)
+            throws IOException {
         if (closed.get()) {
             throw new IOException("Python host manager is closed");
         }
@@ -832,6 +877,7 @@ public final class PythonHostManager implements AutoCloseable {
                     listener.unixSocketDir,
                     listener.endpointUri,
                     configuration.sandboxFailClosed(),
+                    sandboxPolicy,
                     diagnostics);
             final ProcessBuilder pb = new ProcessBuilder(launch.command());
             pb.environment().remove("PYTHONHOME");
@@ -862,7 +908,8 @@ public final class PythonHostManager implements AutoCloseable {
             final OutputStream out = new BufferedOutputStream(new FullDuplexChannelOutputStream(channel));
 
             final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout());
-            validateHelloHandshake(helloRaw, authToken);
+            final HelloHandshakeResult handshake =
+                    validateHelloHandshake(helloRaw, authToken, launch, configuration.sandboxFailClosed(), diagnostics);
 
             final WorkerSession session = new WorkerSession(
                     genId,
@@ -874,7 +921,9 @@ public final class PythonHostManager implements AutoCloseable {
                     listener.unixSocketFile,
                     listener.unixSocketDir,
                     stderrTail,
-                    stderrThread);
+                    stderrThread,
+                    handshake.osConfined(),
+                    handshake.osBackend());
             startReaderLoop(session);
             return session;
         } catch (IOException | RuntimeException failure) {
@@ -922,6 +971,8 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
+    record HelloHandshakeResult(boolean osConfined, String osBackend) {}
+
     static void validateHelloHandshake(final Object helloRaw, final String expectedToken) throws IOException {
         if (!(helloRaw instanceof Map<?, ?> hello)
                 || !"HELLO".equals(hello.get("t"))
@@ -935,6 +986,37 @@ public final class PythonHostManager implements AutoCloseable {
                     + ", got "
                     + rawVersion);
         }
+    }
+
+    static HelloHandshakeResult validateHelloHandshake(
+            final Object helloRaw,
+            final String expectedToken,
+            final PythonWorkerSandbox.PreparedLaunch launch,
+            final boolean failClosed,
+            final Consumer<String> diagnostics)
+            throws IOException {
+        validateHelloHandshake(helloRaw, expectedToken);
+        final Map<?, ?> hello = (Map<?, ?>) helloRaw;
+        final boolean workerReportedConfined = Boolean.TRUE.equals(hello.get("osConfined"));
+        final String workerBackend = hello.get("osBackend") instanceof String s && !s.isBlank() ? s : "audit-hook-only";
+        final boolean verifiedConfined = launch.osConfined() && workerReportedConfined;
+        if (!verifiedConfined) {
+            if (launch.osConfined()) {
+                diagnostics.accept("SECURITY WARNING: Python worker did not confirm active OS confinement (requested="
+                        + launch.backend()
+                        + ", reported="
+                        + workerBackend
+                        + "); enforcing PEP 578 audit hook"
+                        + (failClosed ? " — aborting due to fail-closed policy." : "."));
+            }
+            if (failClosed) {
+                throw new IOException("Python worker did not confirm active OS confinement (backend="
+                        + workerBackend
+                        + ") and fail-closed policy is enabled");
+            }
+            return new HelloHandshakeResult(false, "audit-hook-only");
+        }
+        return new HelloHandshakeResult(true, workerBackend);
     }
 
     private static boolean constantTimeTokenEquals(final String expected, final Object actual) {
@@ -1271,6 +1353,7 @@ public final class PythonHostManager implements AutoCloseable {
                 activeWorker = null;
             }
         }
+        dedicatedScriptWorkers.remove(worker);
         pendingCancels.entrySet().removeIf(entry -> entry.getValue() == worker);
         for (Map.Entry<Long, PendingCallback> entry : pendingCallbacks.entrySet()) {
             if (entry.getValue().worker == worker && pendingCallbacks.remove(entry.getKey(), entry.getValue())) {
@@ -1423,6 +1506,16 @@ public final class PythonHostManager implements AutoCloseable {
                 // Ignore during shutdown
             }
             worker.closeQuietly();
+        }
+        final List<WorkerSession> activeDedicatedScripts = new ArrayList<>(dedicatedScriptWorkers);
+        dedicatedScriptWorkers.clear();
+        for (WorkerSession dedicated : activeDedicatedScripts) {
+            try {
+                dedicated.sendFrame(Map.of("t", "SHUTDOWN"));
+            } catch (IOException ignored) {
+                // Ignore during shutdown
+            }
+            dedicated.closeQuietly();
         }
         final List<PluginSession> activePluginSessions = new ArrayList<>(pluginSessionsByWorker.values());
         pluginSessionsByWorker.clear();
@@ -1652,6 +1745,8 @@ public final class PythonHostManager implements AutoCloseable {
         private final Path unixSocketDir;
         private final StderrTailBuffer stderrTail;
         private final Thread stderrReader;
+        private final boolean osConfined;
+        private final String osSandboxBackend;
         private final AtomicInteger activeRpcCalls = new AtomicInteger(0);
         private final AtomicLong lastShmWriteReqId = new AtomicLong(0L);
         private final AtomicLong lastShmAckedReqId = new AtomicLong(0L);
@@ -1670,7 +1765,9 @@ public final class PythonHostManager implements AutoCloseable {
                 final Path unixSocketFile,
                 final Path unixSocketDir,
                 final StderrTailBuffer stderrTail,
-                final Thread stderrReader) {
+                final Thread stderrReader,
+                final boolean osConfined,
+                final String osSandboxBackend) {
             this.generationId = generationId;
             this.process = process;
             this.channel = channel;
@@ -1681,6 +1778,8 @@ public final class PythonHostManager implements AutoCloseable {
             this.unixSocketDir = unixSocketDir;
             this.stderrTail = stderrTail;
             this.stderrReader = stderrReader;
+            this.osConfined = osConfined;
+            this.osSandboxBackend = osSandboxBackend;
         }
 
         void joinStderrQuietly(final long timeoutMs) {
