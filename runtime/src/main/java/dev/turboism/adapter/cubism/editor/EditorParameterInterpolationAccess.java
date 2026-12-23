@@ -26,7 +26,7 @@ final class EditorParameterInterpolationAccess {
 
     ParameterInterpolation read(ParameterBindingTarget target, Object source, Object parameterGuid) {
         Objects.requireNonNull(target, "target");
-        requireAuthorized(target.type());
+        requireReadAuthorized();
         return settings(requireBinding(source, parameterGuid));
     }
 
@@ -682,6 +682,20 @@ final class EditorParameterInterpolationAccess {
                     case ELLIPSE -> "cubism.editor-model.extended-type.ellipse";
                     case SNS_CURVE -> "cubism.editor-model.extended-type.sns-curve";
                 });
+    }
+
+    private void requireReadAuthorized() {
+        if (!SwingUtilities.isEventDispatchThread())
+            throw new IllegalStateException("Interpolation requires the Editor thread.");
+        if (EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream()
+                        .noneMatch(resolver::isExactCubismVersion)
+                || !resolver.authorizesFeature(
+                        EditorParameterInterpolationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID,
+                        EditorParameterInterpolationSelectorContract.READ_REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException("Native interpolation requires exact verified evidence; Cubism "
+                    + resolver.cubismVersion() + " does not carry it.");
+        }
     }
 
     private void requireAuthorized(ParameterBindingTargetType type) {

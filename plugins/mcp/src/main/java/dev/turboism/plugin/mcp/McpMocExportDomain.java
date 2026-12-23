@@ -73,7 +73,7 @@ final class McpMocExportDomain implements AutoCloseable {
                                         McpVersionSupport.OperationSupport.available(
                                                 "moc_package_plan",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Read bounded source atlas metadata and history; no native export, Core inspection or grant consumption. Export admission remains unchecked."))),

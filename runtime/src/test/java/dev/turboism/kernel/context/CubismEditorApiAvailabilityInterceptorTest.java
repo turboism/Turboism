@@ -193,6 +193,92 @@ class CubismEditorApiAvailabilityInterceptorTest {
         assertEquals(1, fileCalls.get());
     }
 
+    @Test
+    void physicsAndParameterInterpolationEnforceDistinctReadAndWriteCapabilities() {
+        final AtomicReference<Optional<String>> version = new AtomicReference<>(Optional.of("5.3.05"));
+        final AtomicReference<Set<String>> capabilities =
+                new AtomicReference<>(Set.of("cubism.editor-model.read", "cubism.editor-model.physics.read"));
+        final AtomicInteger physicsReads = new AtomicInteger();
+        final AtomicInteger physicsWrites = new AtomicInteger();
+        final var modelDelegate = (dev.turboism.sdk.cubism.model.CubismModel) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {dev.turboism.sdk.cubism.model.CubismModel.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "physicsSettings" -> {
+                        physicsReads.incrementAndGet();
+                        yield null;
+                    }
+                    case "replacePhysicsSettings" -> {
+                        physicsWrites.incrementAndGet();
+                        yield null;
+                    }
+                    default -> throw new AssertionError("Unexpected delegate call: " + method);
+                });
+        final var interceptor = new CubismEditorApiAvailabilityInterceptor(version::get, capabilities::get);
+        final var model = interceptor.wrapForTesting(modelDelegate, dev.turboism.sdk.cubism.model.CubismModel.class);
+
+        // Physics read admitted with physics.read; write refused without physics.write.
+        assertDoesNotThrow(model::physicsSettings);
+        assertThrows(CubismEditorApiUnavailableException.class, () -> model.replacePhysicsSettings(null));
+        assertEquals(1, physicsReads.get());
+        assertEquals(0, physicsWrites.get());
+
+        // Physics write admitted with physics.write; read refused without physics.read.
+        capabilities.set(Set.of("cubism.editor-model.read", "cubism.editor-model.physics.write"));
+        assertDoesNotThrow(() -> model.replacePhysicsSettings(null));
+        assertThrows(CubismEditorApiUnavailableException.class, model::physicsSettings);
+        assertEquals(1, physicsReads.get());
+        assertEquals(1, physicsWrites.get());
+
+        // Parameter interpolation read vs write enforcement.
+        final AtomicInteger interpReads = new AtomicInteger();
+        final AtomicInteger interpWrites = new AtomicInteger();
+        final var bindingOpsDelegate =
+                (dev.turboism.sdk.cubism.model.ParameterBindingOperations) Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.ParameterBindingOperations.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "interpolation" -> {
+                                interpReads.incrementAndGet();
+                                yield null;
+                            }
+                            case "setInterpolation" -> {
+                                interpWrites.incrementAndGet();
+                                yield null;
+                            }
+                            default -> throw new AssertionError("Unexpected delegate call: " + method);
+                        });
+        final var batchOpsDelegate =
+                (dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations) Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations.class},
+                        (proxy, method, args) -> {
+                            if ("setInterpolations".equals(method.getName())) {
+                                interpWrites.incrementAndGet();
+                                return null;
+                            }
+                            throw new AssertionError("Unexpected delegate call: " + method);
+                        });
+        final var bindingOps = interceptor.wrapForTesting(
+                bindingOpsDelegate, dev.turboism.sdk.cubism.model.ParameterBindingOperations.class);
+        final var batchOps = interceptor.wrapForTesting(
+                batchOpsDelegate, dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations.class);
+
+        capabilities.set(Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
+        assertDoesNotThrow(() -> bindingOps.interpolation(null));
+        assertThrows(CubismEditorApiUnavailableException.class, () -> bindingOps.setInterpolation(null, null));
+        assertThrows(CubismEditorApiUnavailableException.class, () -> batchOps.setInterpolations(null, Map.of()));
+        assertEquals(1, interpReads.get());
+        assertEquals(0, interpWrites.get());
+
+        capabilities.set(Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
+        assertDoesNotThrow(() -> bindingOps.setInterpolation(null, null));
+        assertDoesNotThrow(() -> batchOps.setInterpolations(null, Map.of()));
+        assertThrows(CubismEditorApiUnavailableException.class, () -> bindingOps.interpolation(null));
+        assertEquals(1, interpReads.get());
+        assertEquals(2, interpWrites.get());
+    }
+
     private static dev.turboism.sdk.ui.UserFileHandle readableHandle() {
         return new dev.turboism.sdk.ui.UserFileHandle() {
             @Override

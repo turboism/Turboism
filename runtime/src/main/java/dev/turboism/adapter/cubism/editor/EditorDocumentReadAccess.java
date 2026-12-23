@@ -354,8 +354,8 @@ final class EditorDocumentReadAccess {
             final PhysicsSettings.DocumentSpec document) {
         requireAuthorization(
                 EditorPhysicsReadSelectorContract.ADAPTER_SLICE_ID,
-                EditorPhysicsReadSelectorContract.CAPABILITY_ID,
-                EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
+                EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
+                EditorPhysicsReadSelectorContract.WRITE_REQUIRED_ALIASES,
                 "Physics settings document editing");
         NativePhysicsBridge.replace(resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, document);
     }

@@ -479,6 +479,10 @@ final class CapabilitySelectorDependencies {
                 EditorParameterGroupsReadSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
+                EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.READ_REQUIRED_ALIASES);
+        add(
+                result,
                 EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
                 EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         add(
@@ -543,6 +547,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorPhysicsReadSelectorContract.CAPABILITY_ID,
                 EditorPhysicsReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
+                EditorPhysicsReadSelectorContract.WRITE_REQUIRED_ALIASES);
         add(
                 result,
                 EditorPsdSnapshotSelectorContract.CAPABILITY_ID,

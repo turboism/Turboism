@@ -73,7 +73,7 @@ final class McpArtPathDomain {
 
     private static McpVersionSupport readVersionSupport() {
         return McpVersionSupport.exact(
-                ART_PATH_CAPABILITY_ID,
+                "cubism.editor-model.objects.read",
                 SUPPORTED_VERSIONS,
                 List.of(
                         McpVersionSupport.OperationSupport.available(
