@@ -152,14 +152,28 @@ public final class EditorMocExportAccess {
             return Optional.empty();
         }
         // The exporter copy supplies the IDs and names that match the exported MOC.
-        final Object exportedModel = resolver.invoke(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS, result);
+        final var exportedModelSelector =
+                resolver.verifiedSelector(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS);
+        final Object exportedModel =
+                exportedModelSelector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD
+                        ? resolver.readField(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS, result)
+                        : resolver.invoke(EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS, result);
         final Object formatter = resolver.construct(EditorMocExportSelectorContract.DISPLAY_INFO_CREATE_ALIAS);
-        final Object value = resolver.invoke(
-                EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
-                formatter,
-                exportedModel,
-                INCLUDE_ART_MESH_INFO,
-                PRETTY_PRINT_DISPLAY_INFO);
+        final String formatDescriptor = resolver.verifiedSelector(
+                        EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS)
+                .descriptor();
+        final Object value = formatDescriptor != null && formatDescriptor.contains(";ZZ)")
+                ? resolver.invoke(
+                        EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
+                        formatter,
+                        exportedModel,
+                        INCLUDE_ART_MESH_INFO,
+                        PRETTY_PRINT_DISPLAY_INFO)
+                : resolver.invoke(
+                        EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
+                        formatter,
+                        exportedModel,
+                        PRETTY_PRINT_DISPLAY_INFO);
         if (!(value instanceof String json)) {
             throw new IllegalStateException("Official exporter returned no display information.");
         }

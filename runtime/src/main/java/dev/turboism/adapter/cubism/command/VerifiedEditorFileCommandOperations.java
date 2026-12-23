@@ -1,23 +1,38 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
+import dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 
 /**
- * Headless runtime operations for the 12 additional typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
+ * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
  * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
  * validates active document state, and resolves verified native selectors before mutating or writing.
  */
@@ -67,19 +82,58 @@ final class VerifiedEditorFileCommandOperations {
     static final String EXPORT_TEMPLATE_META_CREATE = "cubism.editor-command.file.export-template.meta-create";
     static final String EXPORT_TEMPLATE_EXECUTE = "cubism.editor-command.file.export-template.execute";
 
+    static final String MOTION_EXPORTER_CREATE = "cubism.editor-command.file.motion.exporter-create";
+    static final String MOTION_EXPORT_JSON = "cubism.editor-command.file.motion.export-json";
+    static final String MOTION_RESULT_SUCCESS = "cubism.editor-command.file.motion.result-success";
+    static final String MOTION_RESULT_JSON = "cubism.editor-command.file.motion.result-json";
+
     private static final String MODEL_CURRENT_INSTANCE = "cubism.editor-model.model-source.current-instance";
+    private static final String UNDO_FACTORY_INSTANCE = "cubism.editor-model.undo.local-simple-factory-instance";
+    private static final String UNDO_FACTORY_CREATE = "cubism.editor-model.undo.local-simple-factory-create";
+    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
+    private static final String APP_COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
+    private static final String UPDATE_PART_PALETTE = "cubism.editor-model.complete-pack.update-part-palette";
+    private static final String UPDATE_DEFORMER_PALETTE = "cubism.editor-model.complete-pack.update-deformer-palette";
+    private static final String UPDATE_PARAMETER_PALETTE = "cubism.editor-model.complete-pack.update-parameter";
+    private static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
+    private static final String CSV_MODEL_IDS_OP = "cubism.file.csv-import-model-ids";
+    private static final String CSV_MODEL_IDS_LABEL = "Turboism CSV Import Model IDs";
+    private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
+    private static final String CSV_PARAM_IDS_LABEL = "Turboism CSV Import Parameter IDs";
+    private static final String DEFAULT_BUNDLE_BASE_NAME = "model";
 
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
     private final String appInstanceAlias;
+    private final EditorAuthoringWriter authoringWriter;
+    private final Consumer<File> templateApplier;
 
     VerifiedEditorFileCommandOperations(
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias) {
+        this(resolver, editorModelResolver, appInstanceAlias, null, NativeModelTemplateBridge::applyFile);
+    }
+
+    VerifiedEditorFileCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final EditorAuthoringWriter authoringWriter) {
+        this(resolver, editorModelResolver, appInstanceAlias, authoringWriter, NativeModelTemplateBridge::applyFile);
+    }
+
+    VerifiedEditorFileCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final EditorAuthoringWriter authoringWriter,
+            final Consumer<File> templateApplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
+        this.authoringWriter = authoringWriter;
+        this.templateApplier = Objects.requireNonNull(templateApplier, "templateApplier");
     }
 
     EditorCommandResult csvExportModelIds(final ResolvedEditorFileCommand command) {
@@ -113,15 +167,17 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult csvImportModelIds(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
-                MODEL_ALL_OBJECTS,
-                OBJECT_GET_ID,
-                OBJECT_SET_NAME)) {
+        if (authoringWriter == null
+                || !hasAll(
+                        appInstanceAlias,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
+                        MODEL_ALL_OBJECTS,
+                        OBJECT_GET_ID,
+                        OBJECT_GET_NAME,
+                        OBJECT_SET_NAME)) {
             return unavailable(command);
         }
         final Object source = activeModelSource();
@@ -135,16 +191,63 @@ final class VerifiedEditorFileCommandOperations {
             final Object id = resolver.invoke(OBJECT_GET_ID, obj);
             if (id != null) byId.put(id.toString(), obj);
         }
+        final Map<String, ObjectRenameChange> plannedById = new LinkedHashMap<>();
         for (int i = 0; i < rows.size(); i++) {
             final String[] row = rows.get(i);
             if (row.length < 2) continue;
             if (i == 0 && "Id".equalsIgnoreCase(row[0].trim())) continue;
-            final Object target = byId.get(row[0].trim());
-            if (target != null) {
-                resolver.invoke(OBJECT_SET_NAME, target, row[1]);
+            final String id = row[0].trim();
+            final Object target = byId.get(id);
+            if (target == null) continue;
+            final String beforeName = stringOrEmpty(resolver.invoke(OBJECT_GET_NAME, target));
+            final String afterName = row[1];
+            if (Objects.equals(beforeName, afterName)) {
+                plannedById.remove(id);
+            } else {
+                final ObjectRenameChange existing = plannedById.get(id);
+                final String originalBefore = existing == null ? beforeName : existing.beforeName();
+                if (Objects.equals(originalBefore, afterName)) {
+                    plannedById.remove(id);
+                } else {
+                    plannedById.put(id, new ObjectRenameChange(target, originalBefore, afterName));
+                }
             }
         }
-        return executed(command);
+        if (plannedById.isEmpty()) {
+            return executed(command);
+        }
+        final List<ObjectRenameChange> changes = List.copyOf(plannedById.values());
+        final Runnable applyAll = () -> {
+            for (ObjectRenameChange change : changes) {
+                resolver.invoke(OBJECT_SET_NAME, change.target(), change.afterName());
+            }
+        };
+        final Runnable restoreAll = () -> {
+            for (int i = changes.size() - 1; i >= 0; i--) {
+                final ObjectRenameChange change = changes.get(i);
+                resolver.invoke(OBJECT_SET_NAME, change.target(), change.beforeName());
+            }
+        };
+        try {
+            authoringWriter.apply(EditorAuthoringWrite.of(CSV_MODEL_IDS_OP, CSV_MODEL_IDS_LABEL)
+                    .subject("csv:model-ids")
+                    .refusalLabel(CSV_MODEL_IDS_LABEL)
+                    .admit((edit, label) -> registerSimpleUndoIfSupported(edit, label, applyAll, restoreAll, false))
+                    .mutate(applyAll)
+                    .verifyApplied(() -> allObjectNamesMatch(changes, true))
+                    .compensate(restoreAll)
+                    .restored(() -> allObjectNamesMatch(changes, false))
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.PART_PALETTE,
+                            EditorRefreshRequirement.DEFORMER_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
+            return executed(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
     }
 
     EditorCommandResult csvExportModelIdsParameter(final ResolvedEditorFileCommand command) {
@@ -198,21 +301,28 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult csvImportModelIdsParameter(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
-                MODEL_ALL_PARAMETERS,
-                MODEL_UPDATE_PARAM_INSTANCE,
-                PARAM_GET_ID,
-                PARAM_SET_NAME,
-                PARAM_SET_MIN,
-                PARAM_SET_DEFAULT,
-                PARAM_SET_MAX,
-                PARAM_SET_REPEAT,
-                PARAM_SET_DESCRIPTION)) {
+        if (authoringWriter == null
+                || !hasAll(
+                        appInstanceAlias,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
+                        MODEL_ALL_PARAMETERS,
+                        MODEL_UPDATE_PARAM_INSTANCE,
+                        PARAM_GET_ID,
+                        PARAM_GET_NAME,
+                        PARAM_SET_NAME,
+                        PARAM_GET_MIN,
+                        PARAM_SET_MIN,
+                        PARAM_GET_DEFAULT,
+                        PARAM_SET_DEFAULT,
+                        PARAM_GET_MAX,
+                        PARAM_SET_MAX,
+                        PARAM_IS_REPEAT,
+                        PARAM_SET_REPEAT,
+                        PARAM_GET_DESCRIPTION,
+                        PARAM_SET_DESCRIPTION)) {
             return unavailable(command);
         }
         final Object source = activeModelSource();
@@ -226,29 +336,75 @@ final class VerifiedEditorFileCommandOperations {
             final Object id = resolver.invoke(PARAM_GET_ID, param);
             if (id != null) byId.put(id.toString(), param);
         }
-        boolean mutated = false;
-        for (int i = 0; i < rows.size(); i++) {
-            final String[] row = rows.get(i);
-            if (row.length < 2) continue;
-            if (i == 0 && "Id".equalsIgnoreCase(row[0].trim())) continue;
-            final Object param = byId.get(row[0].trim());
-            if (param == null) continue;
-            resolver.invoke(PARAM_SET_NAME, param, row[1]);
-            if (row.length > 2 && !row[2].isBlank())
-                resolver.invoke(PARAM_SET_MIN, param, Float.parseFloat(row[2].trim()));
-            if (row.length > 3 && !row[3].isBlank())
-                resolver.invoke(PARAM_SET_DEFAULT, param, Float.parseFloat(row[3].trim()));
-            if (row.length > 4 && !row[4].isBlank())
-                resolver.invoke(PARAM_SET_MAX, param, Float.parseFloat(row[4].trim()));
-            if (row.length > 5 && !row[5].isBlank())
-                resolver.invoke(PARAM_SET_REPEAT, param, Boolean.parseBoolean(row[5].trim()));
-            if (row.length > 6) resolver.invoke(PARAM_SET_DESCRIPTION, param, row[6]);
-            mutated = true;
+        final Map<String, ParameterChange> plannedById = new LinkedHashMap<>();
+        try {
+            for (int i = 0; i < rows.size(); i++) {
+                final String[] row = rows.get(i);
+                if (row.length < 2) continue;
+                if (i == 0 && "Id".equalsIgnoreCase(row[0].trim())) continue;
+                final String id = row[0].trim();
+                final Object param = byId.get(id);
+                if (param == null) continue;
+                final ParameterChange existing = plannedById.get(id);
+                final ParameterSnapshot before = existing == null ? snapshotParameter(param) : existing.before();
+                final ParameterSnapshot current = existing == null ? before : existing.after();
+                final String newName = row[1];
+                final float newMin =
+                        row.length > 2 && !row[2].isBlank() ? parseFiniteFloat(row[2].trim()) : current.min();
+                final float newDefault =
+                        row.length > 3 && !row[3].isBlank() ? parseFiniteFloat(row[3].trim()) : current.defaultValue();
+                final float newMax =
+                        row.length > 4 && !row[4].isBlank() ? parseFiniteFloat(row[4].trim()) : current.max();
+                final boolean newRepeat =
+                        row.length > 5 && !row[5].isBlank() ? Boolean.parseBoolean(row[5].trim()) : current.repeat();
+                final String newDesc = row.length > 6 ? row[6] : current.description();
+                final ParameterSnapshot after =
+                        new ParameterSnapshot(newName, newMin, newDefault, newMax, newRepeat, newDesc);
+                if (before.equals(after)) {
+                    plannedById.remove(id);
+                } else {
+                    plannedById.put(id, new ParameterChange(param, before, after));
+                }
+            }
+        } catch (IllegalArgumentException invalidCsv) {
+            return failed(command);
         }
-        if (mutated) {
+        if (plannedById.isEmpty()) {
+            return executed(command);
+        }
+        final List<ParameterChange> changes = List.copyOf(plannedById.values());
+        final Runnable applyAll = () -> {
+            for (ParameterChange change : changes) {
+                applyParameterSnapshot(change.param(), change.after());
+            }
             resolver.invoke(MODEL_UPDATE_PARAM_INSTANCE, source, true);
+        };
+        final Runnable restoreAll = () -> {
+            for (int i = changes.size() - 1; i >= 0; i--) {
+                final ParameterChange change = changes.get(i);
+                applyParameterSnapshot(change.param(), change.before());
+            }
+            resolver.invoke(MODEL_UPDATE_PARAM_INSTANCE, source, true);
+        };
+        try {
+            authoringWriter.apply(EditorAuthoringWrite.of(CSV_PARAM_IDS_OP, CSV_PARAM_IDS_LABEL)
+                    .subject("csv:parameter-ids")
+                    .refusalLabel(CSV_PARAM_IDS_LABEL)
+                    .admit((edit, label) -> registerSimpleUndoIfSupported(edit, label, applyAll, restoreAll, true))
+                    .mutate(applyAll)
+                    .verifyApplied(() -> allParametersMatch(changes, true))
+                    .compensate(restoreAll)
+                    .restored(() -> allParametersMatch(changes, false))
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.PARAMETER_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
+            return executed(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
         }
-        return executed(command);
     }
 
     EditorCommandResult importSceneFromAnimation(final ResolvedEditorFileCommand command) {
@@ -296,7 +452,9 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     EditorCommandResult exportEmbeddedModel(final ResolvedEditorFileCommand command) {
-        if (!admit(command)) return rejected(command);
+        if (!command.bundleScoped() || !admit(command)) return rejected(command);
+        final Path bundleRoot = command.file().getParent();
+        if (bundleRoot == null) return rejected(command);
         if (editorModelResolver == null
                 || !editorModelResolver.authorizesFeature(
                         EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
@@ -315,16 +473,122 @@ final class VerifiedEditorFileCommandOperations {
         final Object currentModel = editorModelResolver.invoke(MODEL_CURRENT_INSTANCE, source);
         if (currentModel == null) return invalidState(command);
         final boolean extendEdge = editorModelResolver.hasAlias(EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS);
-        final CubismMocExportSettings settings =
-                new CubismMocExportSettings(0f, 0f, 100f, false, false, false, false, extendEdge);
+        final boolean includeDisplayInfo = editorModelResolver.authorizesFeature(
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
+                EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES);
+        final boolean includeModelJson =
+                hasAllIn(editorModelResolver, EditorMocExportSelectorContract.MODEL_JSON_ALIASES);
+        final boolean includePhysicsJson =
+                hasAllIn(editorModelResolver, EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES);
+        final String baseName = deriveBundleBaseName(command.file());
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                extendEdge,
+                includeDisplayInfo,
+                Optional.empty(),
+                includeModelJson,
+                includePhysicsJson);
         final EditorMocExportAccess access = new EditorMocExportAccess(editorModelResolver);
-        final CubismMocExport export = access.exportMoc("embedded-model", source, currentModel, settings);
+        final CubismMocExport export = access.exportMoc(baseName, source, currentModel, settings);
+        final Map<Path, byte[]> outputs = new LinkedHashMap<>();
+        outputs.put(command.file(), export.moc3());
+        final List<CubismExportTexture> textures = export.textures();
+        final Path textureDir = bundleRoot.resolve(baseName + ".2048");
         try {
-            Files.write(command.file(), export.moc3());
+            for (int i = 0; i < textures.size(); i++) {
+                final Path textureFile = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
+                outputs.put(textureFile, encodeTexturePng(textures.get(i)));
+            }
+        } catch (IOException failure) {
+            return failed(command);
+        }
+        export.modelJson()
+                .ifPresent(json -> outputs.put(
+                        bundleRoot.resolve(baseName + ".model3.json"), json.getBytes(StandardCharsets.UTF_8)));
+        export.physicsJson()
+                .ifPresent(json -> outputs.put(
+                        bundleRoot.resolve(baseName + ".physics3.json"), json.getBytes(StandardCharsets.UTF_8)));
+        export.displayInfoJson()
+                .ifPresent(json -> outputs.put(
+                        bundleRoot.resolve(baseName + ".cdi3.json"), json.getBytes(StandardCharsets.UTF_8)));
+        for (Path outputPath : outputs.keySet()) {
+            if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
+                    .allowed()) {
+                return rejected(command);
+            }
+        }
+        try {
+            for (Map.Entry<Path, byte[]> entry : outputs.entrySet()) {
+                final Path outputPath = entry.getKey();
+                final Path parent = outputPath.getParent();
+                if (parent != null && !Files.exists(parent)) {
+                    Files.createDirectories(parent);
+                }
+                if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
+                        .allowed()) {
+                    return rejected(command);
+                }
+                Files.write(outputPath, entry.getValue());
+            }
         } catch (IOException failure) {
             return failed(command);
         }
         return executed(command);
+    }
+
+    EditorCommandResult exportMotion(final ResolvedEditorFileCommand command) {
+        if (!admit(command)) return rejected(command);
+        if (!hasAll(
+                appInstanceAlias,
+                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
+                SCENE_ANIMATION,
+                ANIMATION_CURRENT_SCENE,
+                SCENE_ALL_TRACKS,
+                TRACK_LIVE2D_MODEL,
+                MOTION_EXPORTER_CREATE,
+                MOTION_EXPORT_JSON)) {
+            return unavailable(command);
+        }
+        final Object sceneDoc = activeSceneDocument();
+        if (sceneDoc == null) return invalidState(command);
+        final Object modelTrack = firstLive2DModelTrack();
+        if (modelTrack == null) return invalidState(command);
+        final Object exporter = resolver.construct(MOTION_EXPORTER_CREATE);
+        final Object rawResult = resolver.invoke(
+                MOTION_EXPORT_JSON,
+                exporter,
+                sceneDoc,
+                modelTrack,
+                Boolean.FALSE,
+                0,
+                0,
+                0,
+                0,
+                0,
+                Boolean.TRUE,
+                Boolean.FALSE,
+                Boolean.TRUE);
+        final String json;
+        if (rawResult instanceof String text) {
+            json = text;
+        } else if (rawResult != null
+                && hasAll(MOTION_RESULT_SUCCESS, MOTION_RESULT_JSON)
+                && resolver.isInstance(MOTION_RESULT_SUCCESS, rawResult)) {
+            final Object unwrapped = resolver.invoke(MOTION_RESULT_JSON, rawResult);
+            json = unwrapped instanceof String text ? text : null;
+        } else {
+            json = null;
+        }
+        if (json == null || json.isBlank()) return failed(command);
+        return writeUtf8(command, json);
     }
 
     EditorCommandResult exportPhysicsSettings(final ResolvedEditorFileCommand command) {
@@ -355,17 +619,16 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult modelingTemplate(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(appInstanceAlias, VerifiedTypedEditorCommandOperations.Aliases.FILE_OPEN_MODEL)) {
+        try {
+            templateApplier.accept(command.file().toFile());
+            return executed(command);
+        } catch (UnsupportedOperationException unavailable) {
             return unavailable(command);
+        } catch (IllegalStateException invalidState) {
+            return invalidState(command);
+        } catch (IllegalArgumentException invalidFile) {
+            return failed(command);
         }
-        final Object app = appInstance();
-        if (app == null) return invalidState(command);
-        resolver.invoke(
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_OPEN_MODEL,
-                app,
-                command.file().toFile(),
-                false);
-        return executed(command);
     }
 
     EditorCommandResult replaceModel(final ResolvedEditorFileCommand command) {
@@ -477,6 +740,160 @@ final class VerifiedEditorFileCommandOperations {
         }
         return true;
     }
+
+    private static boolean hasAllIn(final VerifiedMemberResolver targetResolver, final Set<String> aliases) {
+        for (String alias : aliases) {
+            if (!targetResolver.hasAlias(alias)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void registerSimpleUndoIfSupported(
+            final Object edit,
+            final String label,
+            final Runnable redoAction,
+            final Runnable undoAction,
+            final boolean isParameterImport) {
+        if (edit == null
+                || editorModelResolver == null
+                || !hasAllIn(editorModelResolver, Set.of(UNDO_FACTORY_INSTANCE, UNDO_FACTORY_CREATE, UNDO_ADD))) {
+            return;
+        }
+        final Object redo = editorModelResolver.createFunctionalArgumentProxy(UNDO_FACTORY_CREATE, 2, ignored -> {
+            redoAction.run();
+            return null;
+        });
+        final Object undo = editorModelResolver.createFunctionalArgumentProxy(UNDO_FACTORY_CREATE, 3, ignored -> {
+            undoAction.run();
+            return null;
+        });
+        final Object updated = editorModelResolver.createFunctionalArgumentProxy(UNDO_FACTORY_CREATE, 4, ignored -> {
+            refreshAfterUndo(isParameterImport);
+            return null;
+        });
+        final Object factory = editorModelResolver.readStaticField(UNDO_FACTORY_INSTANCE);
+        final Object simpleUndo =
+                editorModelResolver.invoke(UNDO_FACTORY_CREATE, factory, label, Boolean.FALSE, redo, undo, updated);
+        final Object accepted = editorModelResolver.invoke(UNDO_ADD, edit, simpleUndo, Boolean.TRUE);
+        EditorAuthoringWrite.requireUndoAccepted(accepted, label);
+    }
+
+    private void refreshAfterUndo(final boolean isParameterImport) {
+        if (editorModelResolver == null || !editorModelResolver.hasAlias(APP_COMPLETE_PACK)) {
+            return;
+        }
+        final Object app = appInstance();
+        if (app == null) return;
+        final Object completePack = editorModelResolver.invoke(APP_COMPLETE_PACK, app);
+        if (completePack == null) return;
+        if (isParameterImport) {
+            if (editorModelResolver.hasAlias(UPDATE_PARAMETER_PALETTE)) {
+                editorModelResolver.invoke(UPDATE_PARAMETER_PALETTE, completePack, Boolean.TRUE);
+            }
+        } else {
+            if (editorModelResolver.hasAlias(UPDATE_PART_PALETTE)) {
+                editorModelResolver.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
+            }
+            if (editorModelResolver.hasAlias(UPDATE_DEFORMER_PALETTE)) {
+                editorModelResolver.invoke(UPDATE_DEFORMER_PALETTE, completePack, Boolean.TRUE);
+            }
+        }
+        if (editorModelResolver.hasAlias(REPAINT_CANVAS)) {
+            editorModelResolver.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+        }
+    }
+
+    private boolean allObjectNamesMatch(final List<ObjectRenameChange> changes, final boolean expectAfter) {
+        for (ObjectRenameChange change : changes) {
+            final String actual = stringOrEmpty(resolver.invoke(OBJECT_GET_NAME, change.target()));
+            final String expected = expectAfter ? change.afterName() : change.beforeName();
+            if (!Objects.equals(actual, expected)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private ParameterSnapshot snapshotParameter(final Object param) {
+        final String name = stringOrEmpty(resolver.invoke(PARAM_GET_NAME, param));
+        final float min = numberOrZero(resolver.invoke(PARAM_GET_MIN, param));
+        final float def = numberOrZero(resolver.invoke(PARAM_GET_DEFAULT, param));
+        final float max = numberOrZero(resolver.invoke(PARAM_GET_MAX, param));
+        final boolean repeat = Boolean.TRUE.equals(resolver.invoke(PARAM_IS_REPEAT, param));
+        final String desc = stringOrEmpty(resolver.invoke(PARAM_GET_DESCRIPTION, param));
+        return new ParameterSnapshot(name, min, def, max, repeat, desc);
+    }
+
+    private void applyParameterSnapshot(final Object param, final ParameterSnapshot snapshot) {
+        resolver.invoke(PARAM_SET_NAME, param, snapshot.name());
+        resolver.invoke(PARAM_SET_MIN, param, snapshot.min());
+        resolver.invoke(PARAM_SET_DEFAULT, param, snapshot.defaultValue());
+        resolver.invoke(PARAM_SET_MAX, param, snapshot.max());
+        resolver.invoke(PARAM_SET_REPEAT, param, snapshot.repeat());
+        resolver.invoke(PARAM_SET_DESCRIPTION, param, snapshot.description());
+    }
+
+    private boolean allParametersMatch(final List<ParameterChange> changes, final boolean expectAfter) {
+        for (ParameterChange change : changes) {
+            final ParameterSnapshot actual = snapshotParameter(change.param());
+            final ParameterSnapshot expected = expectAfter ? change.after() : change.before();
+            if (!actual.equals(expected)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static float parseFiniteFloat(final String value) {
+        final float parsed = Float.parseFloat(value);
+        if (!Float.isFinite(parsed)) {
+            throw new IllegalArgumentException("Non-finite float value in CSV: " + value);
+        }
+        return parsed;
+    }
+
+    private static float numberOrZero(final Object value) {
+        return value instanceof Number number ? number.floatValue() : 0f;
+    }
+
+    private static String stringOrEmpty(final Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    private static String deriveBundleBaseName(final Path targetFile) {
+        final Path fileName = targetFile.getFileName();
+        if (fileName == null) {
+            return DEFAULT_BUNDLE_BASE_NAME;
+        }
+        String name = fileName.toString();
+        if (name.toLowerCase(Locale.ROOT).endsWith(".moc3")) {
+            name = name.substring(0, name.length() - ".moc3".length());
+        }
+        final String cleaned = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (cleaned.isBlank() || ".".equals(cleaned) || "..".equals(cleaned)) {
+            return DEFAULT_BUNDLE_BASE_NAME;
+        }
+        return cleaned;
+    }
+
+    private static byte[] encodeTexturePng(final CubismExportTexture texture) throws IOException {
+        final BufferedImage image = new BufferedImage(texture.width(), texture.height(), BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, texture.width(), texture.height(), texture.argb(), 0, texture.width());
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "png", out)) {
+            throw new IOException("PNG encoder is unavailable");
+        }
+        return out.toByteArray();
+    }
+
+    private record ObjectRenameChange(Object target, String beforeName, String afterName) {}
+
+    private record ParameterSnapshot(
+            String name, float min, float defaultValue, float max, boolean repeat, String description) {}
+
+    private record ParameterChange(Object param, ParameterSnapshot before, ParameterSnapshot after) {}
 
     private static EditorCommandResult writeUtf8(final ResolvedEditorFileCommand command, final String text) {
         try {

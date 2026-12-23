@@ -37,6 +37,25 @@ public interface UserFileAccessService {
     CompletionStage<UserFileRequestResult> request(UserFileRequest request);
 
     /**
+     * Shows the user chooser for a bundle-scoped write {@code request} whose {@link UserFileRequest#mode()}
+     * is {@link UserFileMode#WRITE}. A granted handle reports {@link UserFileHandle#isBundleGrant()}
+     * as {@code true} and authorizes multi-file bundle output (for example {@code EXPORT_EMBEDDED_MODEL})
+     * strictly inside the user-chosen target directory.
+     */
+    default CompletionStage<UserFileRequestResult> requestBundleWrite(final UserFileRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        if (request.mode() != UserFileMode.WRITE) {
+            throw new IllegalArgumentException("bundle write requests require UserFileMode.WRITE");
+        }
+        return CompletableFuture.completedFuture(new UserFileRequestResult(
+                UserFileRequestStatus.UNAVAILABLE,
+                Optional.empty(),
+                Optional.of(new UserFileError(
+                        UserFileErrorCode.RUNTIME_UNAVAILABLE,
+                        "bundle-scoped user file write is not supported by this service"))));
+    }
+
+    /**
      * Reads up to {@code maxBytes} of the handle's file as UTF-8 text, asynchronously.
      */
     CompletionStage<UserFileReadResult<String>> readUtf8(UserFileHandle handle, int maxBytes);
@@ -146,6 +165,16 @@ public interface UserFileAccessService {
 
         @Override
         public CompletionStage<UserFileRequestResult> request(final UserFileRequest request) {
+            return CompletableFuture.completedFuture(new UserFileRequestResult(
+                    UserFileRequestStatus.UNAVAILABLE, Optional.empty(), Optional.of(unavailable())));
+        }
+
+        @Override
+        public CompletionStage<UserFileRequestResult> requestBundleWrite(final UserFileRequest request) {
+            java.util.Objects.requireNonNull(request, "request");
+            if (request.mode() != UserFileMode.WRITE) {
+                throw new IllegalArgumentException("bundle write requests require UserFileMode.WRITE");
+            }
             return CompletableFuture.completedFuture(new UserFileRequestResult(
                     UserFileRequestStatus.UNAVAILABLE, Optional.empty(), Optional.of(unavailable())));
         }

@@ -65,8 +65,8 @@ public final class EditorMocExportSelectorContract {
      * <p>Version-specific capabilities are gated per host:
      * {@code CMocExportSetting.setEnableExtendEdgeColor} is present from {@code 5.0.03} on;
      * {@code CMocExportFormat.V5_03_00} and {@code CMocExportSetting.setExportInvisibleAlias}
-     * are present from {@code 5.3.00} on; ArtMesh display info export is verified from
-     * {@code 5.3.05} on.</p>
+     * are present from {@code 5.3.00} on; ArtMesh display info export is verified across
+     * all reviewed releases from {@code 5.0.00} on.</p>
      */
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS =
         ReviewedVersions.since("5.0.00");

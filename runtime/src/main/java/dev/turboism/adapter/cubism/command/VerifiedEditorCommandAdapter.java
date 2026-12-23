@@ -81,18 +81,29 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final VerifiedMemberResolver editorModelResolver,
             final VerifiedMemberResolver fileCommandResolver,
             final VerifiedMemberResolver externalAppResolver) {
+        this(resolver, editorModelResolver, fileCommandResolver, externalAppResolver, null);
+    }
+
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(
-                        resolver, editorModelResolver, APP_INSTANCE, externalAppResolver);
+                        resolver, editorModelResolver, APP_INSTANCE, externalAppResolver, authoringWriter);
         this.typedFileCommands = fileCommandResolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(
                         fileCommandResolver,
                         editorModelResolver,
-                        VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+                        VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                        null,
+                        authoringWriter);
         final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
         if (resolver != null) {
             for (EditorCommand command : EditorCommand.values()) {

@@ -6,7 +6,13 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /** Runtime-only resolved file command; paths never cross the SDK boundary. */
-public record ResolvedEditorFileCommand(EditorFileCommand command, Path file, EditorOverwritePolicy overwritePolicy) {
+public record ResolvedEditorFileCommand(
+        EditorFileCommand command, Path file, EditorOverwritePolicy overwritePolicy, boolean bundleScoped) {
+    public ResolvedEditorFileCommand(
+            final EditorFileCommand command, final Path file, final EditorOverwritePolicy overwritePolicy) {
+        this(command, file, overwritePolicy, false);
+    }
+
     public ResolvedEditorFileCommand {
         command = Objects.requireNonNull(command, "command");
         file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();

@@ -82,6 +82,8 @@ class EditorWritePostconditionAllowlistTest {
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
+            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",
             "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**
