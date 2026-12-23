@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Objects;
 
@@ -21,7 +22,7 @@ final class ParameterRowVisualSync {
     private static final int ROW_BITS_INDEX = 1;
 
     /** Shared empty reference array, so an empty selection allocates nothing. */
-    static final Object[] EMPTY_REFERENCES = new Object[0];
+    static final WeakReference<Object>[] EMPTY_REFERENCES = newWeakReferenceArray(0);
 
     private final ParameterRowHostAccess host;
 
@@ -30,39 +31,62 @@ final class ParameterRowVisualSync {
     }
 
     /** Returns whether {@code needle} is one of the recorded references. */
-    static boolean containsReference(final Object[] references, final Object needle) {
+    static boolean containsReference(final WeakReference<Object>[] references, final Object needle) {
         for (int index = 0; index < references.length; index++) {
-            if (references[index] == needle) {
+            final WeakReference<Object> ref = references[index];
+            if (needle == null) {
+                if (ref == null) {
+                    return true;
+                }
+            } else if (ref != null && ref.refersTo(needle)) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Returns whether one recorded reference array still matches the live list element by element. */
-    static boolean sameElements(final Object[] recorded, final List<?> live) {
+    /**
+     * Returns whether one recorded weak-reference array still matches the live list element by
+     * element. Cleared non-null entries never match, including against a {@code null} live element.
+     */
+    static boolean sameElements(final WeakReference<Object>[] recorded, final List<?> live) {
         final int liveSize = live == null ? 0 : live.size();
         if (recorded.length != liveSize) {
             return false;
         }
         for (int index = 0; index < liveSize; index++) {
-            if (!Objects.equals(recorded[index], live.get(index))) {
-                return false;
+            final WeakReference<Object> ref = recorded[index];
+            final Object liveElement = live.get(index);
+            if (ref == null) {
+                if (liveElement != null) {
+                    return false;
+                }
+            } else {
+                final Object cached = ref.get();
+                if (cached == null || !Objects.equals(cached, liveElement)) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
-    /** Returns a fixed-size copy of the live list, or the shared empty array for an empty list. */
-    static Object[] copyReferences(final List<?> live) {
+    /** Returns a fixed-size weak-reference copy of the live list, or the shared empty array. */
+    static WeakReference<Object>[] copyReferences(final List<?> live) {
         if (live == null || live.isEmpty()) {
             return EMPTY_REFERENCES;
         }
-        final Object[] copy = new Object[live.size()];
+        final WeakReference<Object>[] copy = newWeakReferenceArray(live.size());
         for (int index = 0; index < copy.length; index++) {
-            copy[index] = live.get(index);
+            final Object element = live.get(index);
+            copy[index] = element == null ? null : new WeakReference<>(element);
         }
         return copy;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static WeakReference<Object>[] newWeakReferenceArray(final int length) {
+        return (WeakReference<Object>[]) new WeakReference<?>[length];
     }
 
     /**
