@@ -15,6 +15,7 @@ import array
 import asyncio
 import contextlib
 import ctypes
+import errno
 import functools
 import importlib.util
 import io
@@ -45,10 +46,53 @@ ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
 ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
 ENV_OS_SANDBOX_BACKEND = "TURBOISM_PYTHON_OS_SANDBOX"
 ENV_SANDBOX_FAIL_CLOSED = "TURBOISM_PYTHON_SANDBOX_FAIL_CLOSED"
+ENV_SANDBOX_PERMISSIONS = "TURBOISM_PYTHON_SANDBOX_PERMISSIONS"
 
 _PERM_FILE_WRITE = "turboism.file.write"
 _PERM_NETWORK_FETCH = "turboism.network.fetch"
 _PERM_PROCESS_RUN = "turboism.process.run"
+
+_NATIVE_LOAD_AUDIT_EVENTS = frozenset(
+    {
+        "ctypes.dlopen",
+        "ctypes.dlsym",
+    }
+)
+
+_PR_SET_NO_NEW_PRIVS = 38
+_SYS_LANDLOCK_CREATE_RULESET = 444
+_SYS_LANDLOCK_ADD_RULE = 445
+_SYS_LANDLOCK_RESTRICT_SELF = 446
+_LANDLOCK_CREATE_RULESET_VERSION = 1 << 0
+_LANDLOCK_RULE_PATH_BENEATH = 1
+_LANDLOCK_ACCESS_FS_EXECUTE = 1 << 0
+_LANDLOCK_ACCESS_FS_WRITE_FILE = 1 << 1
+_LANDLOCK_ACCESS_FS_READ_FILE = 1 << 2
+_LANDLOCK_ACCESS_FS_READ_DIR = 1 << 3
+_LANDLOCK_ACCESS_FS_REMOVE_DIR = 1 << 4
+_LANDLOCK_ACCESS_FS_REMOVE_FILE = 1 << 5
+_LANDLOCK_ACCESS_FS_MAKE_CHAR = 1 << 6
+_LANDLOCK_ACCESS_FS_MAKE_DIR = 1 << 7
+_LANDLOCK_ACCESS_FS_MAKE_REG = 1 << 8
+_LANDLOCK_ACCESS_FS_MAKE_SOCK = 1 << 9
+_LANDLOCK_ACCESS_FS_MAKE_FIFO = 1 << 10
+_LANDLOCK_ACCESS_FS_MAKE_BLOCK = 1 << 11
+_LANDLOCK_ACCESS_FS_MAKE_SYM = 1 << 12
+_LANDLOCK_ACCESS_FS_REFER = 1 << 13
+_LANDLOCK_ACCESS_FS_TRUNCATE = 1 << 14
+_LANDLOCK_ACCESS_FS_FILE_ONLY_MASK = (
+    _LANDLOCK_ACCESS_FS_EXECUTE
+    | _LANDLOCK_ACCESS_FS_WRITE_FILE
+    | _LANDLOCK_ACCESS_FS_READ_FILE
+    | _LANDLOCK_ACCESS_FS_TRUNCATE
+)
+_LANDLOCK_ACCESS_NET_BIND_TCP = 1 << 0
+_LANDLOCK_ACCESS_NET_CONNECT_TCP = 1 << 1
+
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
+_JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+_WINDOWS_JOB_HANDLE: Any = None
 
 _SUBPROCESS_AUDIT_EVENTS = frozenset(
     {
@@ -124,20 +168,317 @@ def _is_within_roots(candidate: Path, roots: tuple[Path, ...]) -> bool:
     return False
 
 
+class _LandlockRulesetAttr(ctypes.Structure):
+    _fields_ = [
+        ("handled_access_fs", ctypes.c_uint64),
+        ("handled_access_net", ctypes.c_uint64),
+    ]
+
+
+class _LandlockPathBeneathAttr(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [
+        ("allowed_access", ctypes.c_uint64),
+        ("parent_fd", ctypes.c_int32),
+    ]
+
+
+class _WinIoCounters(ctypes.Structure):
+    _fields_ = [
+        ("ReadOperationCount", ctypes.c_uint64),
+        ("WriteOperationCount", ctypes.c_uint64),
+        ("OtherOperationCount", ctypes.c_uint64),
+        ("ReadTransferCount", ctypes.c_uint64),
+        ("WriteTransferCount", ctypes.c_uint64),
+        ("OtherTransferCount", ctypes.c_uint64),
+    ]
+
+
+class _WinJobObjectBasicLimitInformation(ctypes.Structure):
+    _fields_ = [
+        ("PerProcessUserTimeLimit", ctypes.c_int64),
+        ("PerJobUserTimeLimit", ctypes.c_int64),
+        ("LimitFlags", ctypes.c_uint32),
+        ("MinimumWorkingSetSize", ctypes.c_size_t),
+        ("MaximumWorkingSetSize", ctypes.c_size_t),
+        ("ActiveProcessLimit", ctypes.c_uint32),
+        ("Affinity", ctypes.c_size_t),
+        ("PriorityClass", ctypes.c_uint32),
+        ("SchedulingClass", ctypes.c_uint32),
+    ]
+
+
+class _WinJobObjectExtendedLimitInformation(ctypes.Structure):
+    _fields_ = [
+        ("BasicLimitInformation", _WinJobObjectBasicLimitInformation),
+        ("IoInfo", _WinIoCounters),
+        ("ProcessMemoryLimit", ctypes.c_size_t),
+        ("JobMemoryLimit", ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed", ctypes.c_size_t),
+    ]
+
+
+def _apply_linux_landlock(
+    allowed_write_roots: tuple[Path, ...],
+    worker_perms: frozenset[str] = frozenset(),
+    *,
+    libc: Any = None,
+    open_fn: Callable[[str, int], int] = os.open,
+    close_fn: Callable[[int], None] = os.close,
+    exists_fn: Callable[[str], bool] = os.path.exists,
+    isdir_fn: Callable[[str], bool] = os.path.isdir,
+) -> int:
+    """Enforces Linux kernel Landlock rulesets and PR_SET_NO_NEW_PRIVS on the current process.
+
+    Returns the active Landlock ABI version (>= 1) on success, or raises OSError on failure.
+    """
+    if libc is None:
+        libc = ctypes.CDLL(None, use_errno=True)
+
+    abi = int(
+        libc.syscall(
+            ctypes.c_long(_SYS_LANDLOCK_CREATE_RULESET),
+            ctypes.c_void_p(0),
+            ctypes.c_size_t(0),
+            ctypes.c_uint32(_LANDLOCK_CREATE_RULESET_VERSION),
+        )
+    )
+    if abi < 1:
+        err = ctypes.get_errno() or errno.ENOSYS
+        raise OSError(err, f"Linux Landlock ABI unavailable (rc={abi})")
+
+    handled_fs = (1 << 13) - 1
+    if abi >= 2:
+        handled_fs |= _LANDLOCK_ACCESS_FS_REFER
+    if abi >= 3:
+        handled_fs |= _LANDLOCK_ACCESS_FS_TRUNCATE
+
+    handled_net = 0
+    if _PERM_NETWORK_FETCH not in worker_perms:
+        if abi >= 4:
+            handled_net = _LANDLOCK_ACCESS_NET_BIND_TCP | _LANDLOCK_ACCESS_NET_CONNECT_TCP
+        else:
+            sys.__stderr__.write(
+                f"[turboism-python] SECURITY WARNING: Linux Landlock ABI v{abi} < v4 does not restrict TCP "
+                "connections; relying on PEP 578 audit hook for network isolation.\n"
+            )
+            sys.__stderr__.flush()
+
+    ruleset_attr = _LandlockRulesetAttr(handled_access_fs=handled_fs, handled_access_net=handled_net)
+    attr_size = ctypes.sizeof(_LandlockRulesetAttr) if abi >= 4 else ctypes.sizeof(ctypes.c_uint64)
+    ruleset_fd = int(
+        libc.syscall(
+            ctypes.c_long(_SYS_LANDLOCK_CREATE_RULESET),
+            ctypes.byref(ruleset_attr),
+            ctypes.c_size_t(attr_size),
+            ctypes.c_uint32(0),
+        )
+    )
+    if ruleset_fd < 0:
+        err = ctypes.get_errno() or errno.EINVAL
+        raise OSError(err, f"landlock_create_ruleset failed (rc={ruleset_fd})")
+
+    open_flags = getattr(os, "O_PATH", 0x200000) | getattr(os, "O_CLOEXEC", 0)
+
+    def _add_path_rule(path_str: str, desired_access: int) -> None:
+        parent_fd = open_fn(path_str, open_flags)
+        try:
+            is_dir = isdir_fn(path_str)
+            if is_dir:
+                allowed = desired_access & handled_fs
+            else:
+                allowed = desired_access & _LANDLOCK_ACCESS_FS_FILE_ONLY_MASK & handled_fs
+            path_attr = _LandlockPathBeneathAttr(allowed_access=allowed, parent_fd=parent_fd)
+            rc = int(
+                libc.syscall(
+                    ctypes.c_long(_SYS_LANDLOCK_ADD_RULE),
+                    ctypes.c_int(ruleset_fd),
+                    ctypes.c_int(_LANDLOCK_RULE_PATH_BENEATH),
+                    ctypes.byref(path_attr),
+                    ctypes.c_uint32(0),
+                )
+            )
+            if rc != 0:
+                err = ctypes.get_errno() or errno.EINVAL
+                raise OSError(err, f"landlock_add_rule failed for {path_str} (rc={rc})")
+        finally:
+            close_fn(parent_fd)
+
+    try:
+        read_access = _LANDLOCK_ACCESS_FS_EXECUTE | _LANDLOCK_ACCESS_FS_READ_FILE | _LANDLOCK_ACCESS_FS_READ_DIR
+        _add_path_rule("/", read_access)
+        if _PERM_FILE_WRITE in worker_perms:
+            _add_path_rule("/", handled_fs)
+        else:
+            seen: set[str] = set()
+            for root in allowed_write_roots:
+                root_str = str(root)
+                if root_str in seen or not exists_fn(root_str):
+                    continue
+                seen.add(root_str)
+                _add_path_rule(root_str, handled_fs)
+            if exists_fn("/dev/null"):
+                _add_path_rule(
+                    "/dev/null",
+                    _LANDLOCK_ACCESS_FS_READ_FILE | _LANDLOCK_ACCESS_FS_WRITE_FILE | _LANDLOCK_ACCESS_FS_TRUNCATE,
+                )
+
+        prctl_rc = int(
+            libc.prctl(
+                ctypes.c_int(_PR_SET_NO_NEW_PRIVS),
+                ctypes.c_ulong(1),
+                ctypes.c_ulong(0),
+                ctypes.c_ulong(0),
+                ctypes.c_ulong(0),
+            )
+        )
+        if prctl_rc != 0:
+            err = ctypes.get_errno() or errno.EPERM
+            raise OSError(err, f"prctl(PR_SET_NO_NEW_PRIVS) failed (rc={prctl_rc})")
+
+        restrict_rc = int(
+            libc.syscall(
+                ctypes.c_long(_SYS_LANDLOCK_RESTRICT_SELF),
+                ctypes.c_int(ruleset_fd),
+                ctypes.c_uint32(0),
+            )
+        )
+        if restrict_rc != 0:
+            err = ctypes.get_errno() or errno.EPERM
+            raise OSError(err, f"landlock_restrict_self failed (rc={restrict_rc})")
+    finally:
+        close_fn(ruleset_fd)
+
+    return abi
+
+
+def _apply_windows_job_object(
+    worker_perms: frozenset[str] = frozenset(),
+    *,
+    kernel32: Any = None,
+) -> Any:
+    """Assigns the current worker process to a restricted Windows Job Object.
+
+    Always sets JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE and sets JOB_OBJECT_LIMIT_ACTIVE_PROCESS=1
+    unless 'turboism.process.run' is declared.
+    """
+    global _WINDOWS_JOB_HANDLE
+    if kernel32 is None:
+        win_dll = getattr(ctypes, "WinDLL", None)
+        if win_dll is None:
+            raise OSError("ctypes.WinDLL is unavailable on this platform")
+        kernel32 = win_dll("kernel32", use_last_error=True)
+        kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p)
+        kernel32.CreateJobObjectW.restype = ctypes.c_void_p
+        kernel32.SetInformationJobObject.argtypes = (
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+        )
+        kernel32.SetInformationJobObject.restype = ctypes.c_int
+        kernel32.GetCurrentProcess.argtypes = ()
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
+        kernel32.AssignProcessToJobObject.restype = ctypes.c_int
+        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
+        kernel32.CloseHandle.restype = ctypes.c_int
+
+    job_handle = kernel32.CreateJobObjectW(None, None)
+    if not job_handle:
+        last_err = getattr(ctypes, "get_last_error", lambda: 0)()
+        raise OSError(last_err, "CreateJobObjectW failed")
+
+    info = _WinJobObjectExtendedLimitInformation()
+    limit_flags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if _PERM_PROCESS_RUN not in worker_perms:
+        limit_flags |= _JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+        info.BasicLimitInformation.ActiveProcessLimit = 1
+    info.BasicLimitInformation.LimitFlags = limit_flags
+
+    set_ok = kernel32.SetInformationJobObject(
+        job_handle,
+        _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+        ctypes.byref(info),
+        ctypes.sizeof(info),
+    )
+    if not set_ok:
+        last_err = getattr(ctypes, "get_last_error", lambda: 0)()
+        kernel32.CloseHandle(job_handle)
+        raise OSError(last_err, "SetInformationJobObject failed")
+
+    current_process = kernel32.GetCurrentProcess()
+    assign_ok = kernel32.AssignProcessToJobObject(job_handle, current_process)
+    if not assign_ok:
+        last_err = getattr(ctypes, "get_last_error", lambda: 0)()
+        kernel32.CloseHandle(job_handle)
+        raise OSError(last_err, "AssignProcessToJobObject failed")
+
+    # Keep the Job Object handle open for the lifetime of the worker process.
+    _WINDOWS_JOB_HANDLE = job_handle
+    return job_handle
+
+
 def _install_runtime_sandbox(
     sandbox_mode: str,
     allowed_write_roots: tuple[Path, ...],
     os_backend: str,
-) -> None:
+    *,
+    fail_closed: bool = False,
+    worker_perms: frozenset[str] = frozenset(),
+) -> tuple[bool, str]:
     global _SANDBOX_INSTALLED
     if _SANDBOX_INSTALLED or sandbox_mode != "enforced":
-        return
+        return (False, "disabled")
     _SANDBOX_INSTALLED = True
 
-    if sys.platform.startswith("linux") and os_backend == "linux-landlock":
-        _apply_linux_no_new_privs()
+    os_confined = False
+    active_backend = "audit-hook-only"
+
+    if os_backend == "linux-landlock":
+        if sys.platform.startswith("linux"):
+            try:
+                _apply_linux_landlock(allowed_write_roots, worker_perms)
+                os_confined = True
+                active_backend = "linux-landlock"
+            except (OSError, AttributeError, RuntimeError) as exc:
+                sys.__stderr__.write(f"[turboism-python] Linux Landlock confinement failed: {exc}\n")
+                sys.__stderr__.flush()
+                if fail_closed:
+                    raise RuntimeError(f"Linux Landlock confinement failed under fail-closed policy: {exc}") from exc
+        elif fail_closed:
+            raise RuntimeError("linux-landlock backend requested on non-Linux platform under fail-closed policy")
+    elif os_backend == "windows-job-acl":
+        if sys.platform == "win32":
+            try:
+                _apply_windows_job_object(worker_perms)
+                os_confined = True
+                active_backend = "windows-job-acl"
+            except (OSError, AttributeError, RuntimeError) as exc:
+                sys.__stderr__.write(f"[turboism-python] Windows Job Object confinement failed: {exc}\n")
+                sys.__stderr__.flush()
+                if fail_closed:
+                    raise RuntimeError(
+                        f"Windows Job Object confinement failed under fail-closed policy: {exc}"
+                    ) from exc
+        elif fail_closed:
+            raise RuntimeError("windows-job-acl backend requested on non-Windows platform under fail-closed policy")
+    elif os_backend in ("macos-seatbelt", "linux-bwrap"):
+        os_confined = True
+        active_backend = os_backend
+    elif fail_closed:
+        raise RuntimeError(
+            f"Python worker OS sandbox backend '{os_backend}' is not confined and fail-closed policy is enabled"
+        )
 
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
+        if event in _NATIVE_LOAD_AUDIT_EVENTS:
+            raise PermissionError(
+                f"Turboism sandbox blocked native library call ({event}): "
+                "ctypes dynamic loading is disabled in confined workers"
+            )
+
         perms: frozenset[str] = getattr(_THREAD_STATE, "permissions", frozenset())
 
         if event in _SUBPROCESS_AUDIT_EVENTS:
@@ -186,15 +527,7 @@ def _install_runtime_sandbox(
                     )
 
     sys.addaudithook(_turboism_audit_hook)
-
-
-def _apply_linux_no_new_privs() -> None:
-    try:
-        libc = ctypes.CDLL(None, use_errno=True)
-        # PR_SET_NO_NEW_PRIVS = 38
-        libc.prctl(38, 1, 0, 0, 0)
-    except (OSError, AttributeError) as exc:
-        sys.stderr.write(f"[turboism-python] PR_SET_NO_NEW_PRIVS skipped: {exc}\n")
+    return (os_confined, active_backend)
 
 try:
     import numpy as _np  # type: ignore[import-not-found]
@@ -1858,7 +2191,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     sandbox_mode = os.environ.pop(ENV_SANDBOX_MODE, "enforced").strip().lower()
     raw_write_roots = os.environ.pop(ENV_ALLOWED_WRITE_ROOTS, "")
     os_backend = os.environ.pop(ENV_OS_SANDBOX_BACKEND, "audit-hook-only").strip().lower()
-    os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, None)
+    fail_closed = os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, "0").strip().lower() in ("1", "true", "yes")
+    raw_worker_perms = os.environ.pop(ENV_SANDBOX_PERMISSIONS, "")
+    worker_perms = frozenset(p.strip() for p in raw_worker_perms.split(",") if p.strip())
     allowed_write_roots = tuple(
         Path(os.path.abspath(p)) for p in raw_write_roots.split(os.pathsep) if p.strip()
     )
@@ -1866,11 +2201,25 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     # Eagerly import top-level turboism package so generated classes register themselves
     import turboism  # noqa: F401
 
+    # Bind PyThreadState_SetAsyncExc before installing the PEP 578 audit hook (which blocks ctypes.dlsym).
+    set_async_exc = ctypes.pythonapi.PyThreadState_SetAsyncExc
+    set_async_exc.argtypes = (ctypes.c_ulong, ctypes.py_object)
+    set_async_exc.restype = ctypes.c_int
+
     reader, writer, resource = _connect_endpoint(endpoint)
     sys.stdout = _ThreadIsolatedStream(sys.__stdout__, "stdout_buf")  # type: ignore[assignment]
     sys.stderr = _ThreadIsolatedStream(sys.__stderr__, "stderr_buf")  # type: ignore[assignment]
     conn = BridgeConnection(reader, writer)
     try:
+        # Apply OS confinement and PEP 578 audit hook after IPC connect and before HELLO / user code.
+        os_confined, active_os_backend = _install_runtime_sandbox(
+            sandbox_mode,
+            allowed_write_roots,
+            os_backend,
+            fail_closed=fail_closed,
+            worker_perms=worker_perms,
+        )
+
         conn.send_frame(
             {
                 "t": "HELLO",
@@ -1878,17 +2227,13 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 "tok": auth_token,
                 "py": sys.version.split()[0],
                 "np": _np is not None,
+                "osConfined": os_confined,
+                "osBackend": active_os_backend,
             }
         )
 
-        # Install PEP 578 audit hook and OS confinement after IPC handshake completes.
-        _install_runtime_sandbox(sandbox_mode, allowed_write_roots, os_backend)
-
         active_exec_threads: dict[str, int] = {}
         active_exec_lock = threading.Lock()
-        set_async_exc = ctypes.pythonapi.PyThreadState_SetAsyncExc
-        set_async_exc.argtypes = (ctypes.c_ulong, ctypes.py_object)
-        set_async_exc.restype = ctypes.c_int
 
         def cancel_run(exec_id: str) -> None:
             with active_exec_lock:

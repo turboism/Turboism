@@ -1033,6 +1033,154 @@ class PermissionCheckedModelForwardingTest {
         }
     }
 
+    @Test
+    void blendShapeExtendedOperationsCheckReadWritePermissionsAndActiveScope() {
+        final var calls = new ArrayList<String>();
+        final boolean[] read = {true}, write = {true}, active = {true};
+        final var color = new dev.turboism.sdk.cubism.model.Color(0.5f, 0.25f, 0.75f, 1f);
+        final var blendDelegate = new dev.turboism.sdk.cubism.model.BlendShapeOperations() {
+            @Override
+            public Snapshot snapshot() {
+                calls.add("snapshot");
+                return null;
+            }
+
+            @Override
+            public void bind(final List<Float> keys) {
+                calls.add("bind");
+            }
+
+            @Override
+            public void deleteKey(final float key) {
+                calls.add("deleteKey:" + key);
+            }
+
+            @Override
+            public void unbind() {
+                calls.add("unbind");
+            }
+
+            @Override
+            public void moveKey(final float fromKey, final float toKey) {
+                calls.add("moveKey:" + fromKey + "->" + toKey);
+            }
+
+            @Override
+            public void write(final float key, final Geometry geometry) {
+                calls.add("write");
+            }
+
+            @Override
+            public void writeDrawOrder(final float key, final int drawOrder) {
+                calls.add("writeDrawOrder:" + key + ":" + drawOrder);
+            }
+
+            @Override
+            public java.util.Map<String, Integer> formDrawOrders() {
+                calls.add("formDrawOrders");
+                return java.util.Map.of("f1", 600);
+            }
+
+            @Override
+            public void writeMultiplyColor(final float key, final dev.turboism.sdk.cubism.model.Color c) {
+                calls.add("writeMultiplyColor:" + key);
+            }
+
+            @Override
+            public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formMultiplyColors() {
+                calls.add("formMultiplyColors");
+                return java.util.Map.of("f1", color);
+            }
+
+            @Override
+            public void writeScreenColor(final float key, final dev.turboism.sdk.cubism.model.Color c) {
+                calls.add("writeScreenColor:" + key);
+            }
+
+            @Override
+            public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
+                calls.add("formScreenColors");
+                return java.util.Map.of("f1", color);
+            }
+
+            @Override
+            public void setWeightLimits(final List<WeightLimit> limits) {
+                calls.add("setWeightLimits");
+            }
+        };
+        final var bindingOps =
+                (dev.turboism.sdk.cubism.model.ParameterBindingOperations) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.model.ParameterBindingOperations.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.ParameterBindingOperations.class},
+                        (p, m, a) -> "blendShapes".equals(m.getName()) ? blendDelegate : null);
+        final var delegateModel = (CubismModel) java.lang.reflect.Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(),
+                new Class<?>[] {CubismModel.class},
+                (p, m, a) -> "parameterBindings".equals(m.getName()) ? bindingOps : null);
+
+        final var model = new CubismFacadeImpl(
+                        emptySource(),
+                        new dev.turboism.permissions.CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(readPermission(read), writePermission(write)),
+                                ignored -> {},
+                                FIXED_CLOCK),
+                        () -> delegateModel,
+                        new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator(),
+                        new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
+                        new dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator(),
+                        new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
+                        () -> active[0])
+                .model()
+                .active();
+        final var target = ParameterBindingTarget.artMesh(new ArtMeshId("ArtMeshA"));
+        final var blend = model.parameterBindings(PARAMETER_ID).blendShapes(target);
+
+        blend.deleteKey(0.5f);
+        blend.unbind();
+        blend.moveKey(0.5f, 0.75f);
+        blend.writeDrawOrder(1f, 600);
+        assertEquals(java.util.Map.of("f1", 600), blend.formDrawOrders());
+        blend.writeMultiplyColor(1f, color);
+        assertEquals(java.util.Map.of("f1", color), blend.formMultiplyColors());
+        blend.writeScreenColor(1f, color);
+        assertEquals(java.util.Map.of("f1", color), blend.formScreenColors());
+        assertEquals(9, calls.size());
+        calls.clear();
+
+        // Revoked write permission blocks every write method without touching delegate
+        write[0] = false;
+        assertThrows(CubismPermissionException.class, () -> blend.deleteKey(0.5f));
+        assertThrows(CubismPermissionException.class, blend::unbind);
+        assertThrows(CubismPermissionException.class, () -> blend.moveKey(0.5f, 0.75f));
+        assertThrows(CubismPermissionException.class, () -> blend.writeDrawOrder(1f, 600));
+        assertThrows(CubismPermissionException.class, () -> blend.writeMultiplyColor(1f, color));
+        assertThrows(CubismPermissionException.class, () -> blend.writeScreenColor(1f, color));
+        assertTrue(calls.isEmpty());
+
+        // Revoked read permission blocks every read method without touching delegate
+        write[0] = true;
+        read[0] = false;
+        assertThrows(CubismPermissionException.class, blend::formDrawOrders);
+        assertThrows(CubismPermissionException.class, blend::formMultiplyColors);
+        assertThrows(CubismPermissionException.class, blend::formScreenColors);
+        assertTrue(calls.isEmpty());
+
+        // Inactive scope rejects every method without touching delegate
+        read[0] = true;
+        active[0] = false;
+        assertThrows(IllegalStateException.class, () -> blend.deleteKey(0.5f));
+        assertThrows(IllegalStateException.class, blend::unbind);
+        assertThrows(IllegalStateException.class, () -> blend.moveKey(0.5f, 0.75f));
+        assertThrows(IllegalStateException.class, () -> blend.writeDrawOrder(1f, 600));
+        assertThrows(IllegalStateException.class, blend::formDrawOrders);
+        assertThrows(IllegalStateException.class, () -> blend.writeMultiplyColor(1f, color));
+        assertThrows(IllegalStateException.class, blend::formMultiplyColors);
+        assertThrows(IllegalStateException.class, () -> blend.writeScreenColor(1f, color));
+        assertThrows(IllegalStateException.class, blend::formScreenColors);
+        assertTrue(calls.isEmpty());
+    }
+
     // ---------------------------------------------------------------- fixtures
 
 }
