@@ -15,7 +15,7 @@ class CardWindowRequestContractTest {
 
     @Test
     void constructsPlainAndMarkdownPagesWithValidatedLinks() {
-        final CardWindowRequest.Link docs = new CardWindowRequest.Link("Docs", "https://turboism.dev/docs");
+        final CardWindowRequest.CardLink docs = new CardWindowRequest.CardLink("Docs", "https://turboism.dev/docs");
         final CardWindowRequest.ClosingSection closing =
                 new CardWindowRequest.ClosingSection("Need help?", "Visit our docs.", docs);
         final CardWindowRequest.Page page1 =
@@ -36,16 +36,18 @@ class CardWindowRequestContractTest {
 
     @Test
     void validatesLinkSchemesAndHosts() {
-        assertTrue(CardWindowRequest.Link.isAllowedHttpUrl("https://turboism.dev/docs"));
-        assertTrue(CardWindowRequest.Link.isAllowedHttpUrl("http://localhost:8080/help"));
-        assertFalse(CardWindowRequest.Link.isAllowedHttpUrl("javascript:alert(1)"));
-        assertFalse(CardWindowRequest.Link.isAllowedHttpUrl("file:///etc/passwd"));
-        assertFalse(CardWindowRequest.Link.isAllowedHttpUrl("https:///no-host"));
-        assertFalse(CardWindowRequest.Link.isAllowedHttpUrl("not a uri"));
+        assertTrue(CardWindowRequest.CardLink.isAllowedHttpUrl("https://turboism.dev/docs"));
+        assertTrue(CardWindowRequest.CardLink.isAllowedHttpUrl("http://localhost:8080/help"));
+        assertFalse(CardWindowRequest.CardLink.isAllowedHttpUrl("javascript:alert(1)"));
+        assertFalse(CardWindowRequest.CardLink.isAllowedHttpUrl("file:///etc/passwd"));
+        assertFalse(CardWindowRequest.CardLink.isAllowedHttpUrl("https:///no-host"));
+        assertFalse(CardWindowRequest.CardLink.isAllowedHttpUrl("not a uri"));
 
-        assertThrows(IllegalArgumentException.class, () -> new CardWindowRequest.Link("Bad", "javascript:alert(1)"));
-        assertThrows(IllegalArgumentException.class, () -> new CardWindowRequest.Link("Bad", "file:///tmp/a"));
-        assertThrows(IllegalArgumentException.class, () -> new CardWindowRequest.Link("Bad", "https:///missing-host"));
+        assertThrows(
+                IllegalArgumentException.class, () -> new CardWindowRequest.CardLink("Bad", "javascript:alert(1)"));
+        assertThrows(IllegalArgumentException.class, () -> new CardWindowRequest.CardLink("Bad", "file:///tmp/a"));
+        assertThrows(
+                IllegalArgumentException.class, () -> new CardWindowRequest.CardLink("Bad", "https:///missing-host"));
     }
 
     @Test

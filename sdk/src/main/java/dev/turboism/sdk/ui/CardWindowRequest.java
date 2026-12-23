@@ -109,7 +109,7 @@ public record CardWindowRequest(
      * @param label visible localized link label
      * @param url absolute {@code http} or {@code https} URL with a non-null host
      */
-    public record Link(String label, String url) {
+    public record CardLink(String label, String url) {
         /**
          * Validates that {@code label} is bounded non-blank text and {@code url} is an allowed
          * {@code http} or {@code https} URL with a non-null host.
@@ -117,7 +117,7 @@ public record CardWindowRequest(
          * @param label visible localized link label
          * @param url absolute {@code http} or {@code https} URL with a non-null host
          */
-        public Link {
+        public CardLink {
             label = UiContracts.requireBoundedText(label, "label", UiContracts.MAX_LABEL_LENGTH);
             url = UiContracts.requireBoundedText(url, "url", UiContracts.MAX_URL_LENGTH);
             if (!isAllowedHttpUrl(url)) {
@@ -152,7 +152,7 @@ public record CardWindowRequest(
      * @param body localized closing section body text
      * @param link link displayed below the closing body
      */
-    public record ClosingSection(String title, String body, Link link) {
+    public record ClosingSection(String title, String body, CardLink link) {
         /**
          * Validates that heading, body, and link are non-null and within bounds.
          *
@@ -183,7 +183,7 @@ public record CardWindowRequest(
             String intro,
             List<String> paragraphs,
             List<String> bullets,
-            List<Link> links,
+            List<CardLink> links,
             ClosingSection closingSection,
             boolean markdown) {
 
@@ -244,7 +244,7 @@ public record CardWindowRequest(
          * @return plain-text card page descriptor
          */
         public static Page plain(
-                final String title, final String intro, final List<String> bullets, final List<Link> links) {
+                final String title, final String intro, final List<String> bullets, final List<CardLink> links) {
             return plain(title, intro, bullets, links, null);
         }
 
@@ -262,7 +262,7 @@ public record CardWindowRequest(
                 final String title,
                 final String intro,
                 final List<String> bullets,
-                final List<Link> links,
+                final List<CardLink> links,
                 final ClosingSection closingSection) {
             return new Page(title, intro, List.of(), bullets, links, closingSection, false);
         }
@@ -297,7 +297,7 @@ public record CardWindowRequest(
                 final String intro,
                 final List<String> paragraphs,
                 final List<String> bullets,
-                final List<Link> links,
+                final List<CardLink> links,
                 final ClosingSection closingSection) {
             return new Page(title, intro, paragraphs, bullets, links, closingSection, true);
         }

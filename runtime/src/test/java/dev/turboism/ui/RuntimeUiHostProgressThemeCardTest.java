@@ -243,11 +243,11 @@ class RuntimeUiHostProgressThemeCardTest {
                                 "Summary",
                                 List.of("Paragraph with `code`."),
                                 List.of("Item 1"),
-                                List.of(new CardWindowRequest.Link("Docs", "https://turboism.dev")),
+                                List.of(new CardWindowRequest.CardLink("Docs", "https://turboism.dev")),
                                 new CardWindowRequest.ClosingSection(
                                         "More",
                                         "Read more online.",
-                                        new CardWindowRequest.Link("Site", "https://turboism.dev"))))));
+                                        new CardWindowRequest.CardLink("Site", "https://turboism.dev"))))));
         card.close();
         scope.close();
     }

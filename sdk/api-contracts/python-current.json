@@ -56731,31 +56731,7 @@
             ]
           }
         },
-        "CardWindowRequest.ClosingSection": {
-          "bases": [
-            "SdkRecord"
-          ],
-          "fields": {
-            "body": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 1
-            },
-            "link": {
-              "annotation": "CardWindowRequest.Link",
-              "has_default": true,
-              "order": 2
-            },
-            "title": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 0
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "CardWindowRequest.Link": {
+        "CardWindowRequest.CardLink": {
           "bases": [
             "SdkRecord"
           ],
@@ -56789,6 +56765,30 @@
               }
             ]
           }
+        },
+        "CardWindowRequest.ClosingSection": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "body": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "link": {
+              "annotation": "CardWindowRequest.CardLink",
+              "has_default": true,
+              "order": 2
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "CardWindowRequest.NavigationLabels": {
           "bases": [
@@ -56840,7 +56840,7 @@
               "order": 1
             },
             "links": {
-              "annotation": "list[CardWindowRequest.Link]",
+              "annotation": "list[CardWindowRequest.CardLink]",
               "has_default": true,
               "order": 4
             },
@@ -56923,7 +56923,7 @@
                     "name": "arg_3"
                   },
                   {
-                    "annotation": "list[CardWindowRequest.Link]",
+                    "annotation": "list[CardWindowRequest.CardLink]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_4"
@@ -56987,7 +56987,7 @@
                     "name": "arg_2"
                   },
                   {
-                    "annotation": "list[CardWindowRequest.Link]",
+                    "annotation": "list[CardWindowRequest.CardLink]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_3"
@@ -57018,7 +57018,7 @@
                     "name": "arg_2"
                   },
                   {
-                    "annotation": "list[CardWindowRequest.Link]",
+                    "annotation": "list[CardWindowRequest.CardLink]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_3"
@@ -62162,6 +62162,9 @@
         "Card": {
           "annotation": null
         },
+        "CardLink": {
+          "annotation": null
+        },
         "Centered": {
           "annotation": null
         },
@@ -62214,6 +62217,9 @@
           "annotation": null
         },
         "LeftRow": {
+          "annotation": null
+        },
+        "Link": {
           "annotation": null
         },
         "NavigationLabels": {
@@ -62282,6 +62288,7 @@
         "CanvasHintNotification",
         "CanvasHintPosition",
         "Card",
+        "CardLink",
         "CardWindowRequest",
         "Centered",
         "Chart",
@@ -62322,6 +62329,7 @@
         "Image",
         "Kind",
         "LeftRow",
+        "Link",
         "NavigationLabels",
         "Option",
         "OverlayContribution",
