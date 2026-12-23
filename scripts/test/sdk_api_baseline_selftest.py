@@ -94,6 +94,7 @@ def verify_plugin_consumer_guard(args: argparse.Namespace) -> None:
     surface.write_text(
         "sdk-api-schema\t1\n"
         "class\tname=dev/sdk/Consumed\tflags=public\n"
+        "class\tname=dev/sdk/SharedConsumed\tflags=public\n"
         "class\tname=dev/sdk/Unconsumed\tflags=public\n"
         "class\tname=dev/sdk/Unconsumed$Nested\tflags=public\n"
         "class\tname=dev/sdk/CommentedOut\tflags=public\n"
@@ -112,6 +113,9 @@ def verify_plugin_consumer_guard(args: argparse.Namespace) -> None:
         "final class Names { static final String TEXT = \"StringOnly\"; }\n",
         encoding="utf-8",
     )
+    shared_source = plugins / "shared" / "common" / "src" / "main" / "java" / "Shared.java"
+    shared_source.parent.mkdir(parents=True, exist_ok=True)
+    shared_source.write_text("final class Shared { SharedConsumed consumed; }\n", encoding="utf-8")
     allow_list = args.tmp / "guard-list.txt"
     allow_list.write_text(
         "# reviewed entries\ndev.sdk.Unconsumed\ndev.sdk.CommentedOut\n"
@@ -130,7 +134,7 @@ def verify_plugin_consumer_guard(args: argparse.Namespace) -> None:
     output = run_failure(args.tool, "verify-current", *arguments)
     if "dev.sdk.Newcomer has no first-party plugin consumer" not in output:
         fail("plugin-consumer guard accepted a public type without a plugin consumer")
-    if "dev.sdk.Consumed" in output:
+    if "dev.sdk.Consumed" in output or "dev.sdk.SharedConsumed" in output:
         fail("plugin-consumer guard reported a type a plugin source names")
     for mentioned in ("CommentedOut", "BlockCommentedOut", "StringOnly"):
         if mentioned in output:

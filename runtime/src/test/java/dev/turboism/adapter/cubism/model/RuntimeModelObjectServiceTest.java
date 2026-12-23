@@ -206,9 +206,10 @@ final class RuntimeModelObjectServiceTest {
         final MutableDrawable meshB = model.addDrawable("MeshB", "Mesh B", root);
         final RuntimeModelObjectService service = service(model, () -> true);
 
-        final var existing = model.addGlue("Glue1", "Seam Glue", meshA.id(), meshB.id());
-        final ModelObjectReference ref =
-                new ModelObjectReference(ModelObjectKind.GLUE, existing.id().value());
+        final var created = service.create(new ModelObjectCreateRequest.Glue("Seam Glue", meshA.id(), meshB.id()));
+        final ModelObjectReference ref = created.reference();
+        assertEquals(ModelObjectKind.GLUE, ref.kind());
+        assertEquals("Seam Glue", created.name());
         assertTrue(service.list().stream().anyMatch(d -> d.reference().equals(ref)));
 
         final var renamed = service.rename(ref, "Renamed Seam Glue");
@@ -412,6 +413,12 @@ final class RuntimeModelObjectServiceTest {
                         .filter(value -> value.id().equals(id))
                         .findFirst()
                         .orElseThrow(() -> new NoSuchElementException(id.value()));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Glue create(
+                    final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+                return addGlue("Glue" + (++sequence), name, drawableA, drawableB);
             }
 
             @Override

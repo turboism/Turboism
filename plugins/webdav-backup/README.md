@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.7
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.10` |
 | Plugin ID | `dev.turboism.plugin.webdav` |
 | Category | `workflow` |
 | Tags | backup, webdav, automation |
@@ -37,7 +37,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.4,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing` (plugin-owned WebDAV Backup window).
 - **Plugin dependencies:** None declared.
@@ -113,6 +113,18 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Two WebDAV entries after an upgrade | The plugin was renamed to `plugins/webdav-backup.jar`; a managed upgrade deletes the stale pre-rename `backup.jar` by its embedded plugin id, and the old id `dev.turboism.plugin.backup` is refused by the runtime. Delete a leftover `backup.jar` manually only if the installer could not remove a locked file. |
 
 ## Changelog
+
+### 0.68.10
+
+- Migrate WebDAV Backup window colors to shared `TurboismThemeTokens` for light and dark host themes and raise the SDK API floor to `[0.70.19,)`.
+
+### 0.68.9
+
+- Extract shared plugin settings binding and revision-chained config bridge into internal `plugins/shared/settings-binding`.
+
+### 0.68.8
+
+- Move WebDAV Backup window configuration reads and writes off the Swing EDT and eliminate the duplicate config load on first open.
 
 ### 0.68.7
 

@@ -2,13 +2,19 @@ package dev.turboism.pluginmanagement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.io.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -218,6 +224,271 @@ final class PythonPluginZipInstallerTest {
         assertEquals(java.util.List.of("assets/"), meta.get().resources());
         assertEquals("i18n/messages", meta.get().i18nBaseName());
         assertEquals(1, meta.get().eventExports().size());
+    }
+
+    @Test
+    void inspectZipPrepareZipAndMatchesPerformZeroDiskExtractionsAndBenchmarkFaster() throws Exception {
+        final Path vendoredZip = tempDir.resolve("vendored-600.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(vendoredZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "__MACOSX/vendored/._plugin.json", "macos-resource-fork");
+            writeEntry(zos, "vendored/plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.vendored-bench",
+                      "name": "Vendored Bench Plugin",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "python": {
+                        "requiresPython": ">=3.10",
+                        "vendorDir": "vendor"
+                      }
+                    }
+                    """);
+            writeEntry(zos, "vendored/main.py", "def init(ctx): pass\n");
+            for (int i = 0; i < 600; i++) {
+                writeEntry(zos, "vendored/vendor/pkg/mod_" + i + ".py", "VAL = " + i + "\n".repeat(4));
+            }
+        }
+
+        final Path sysTmp = Path.of(System.getProperty("java.io.tmpdir"));
+        final Set<String> stagingDirsBefore = listPyStagingDirs(sysTmp);
+
+        final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(vendoredZip);
+        assertTrue(inspected.valid(), inspected.message());
+        assertNotNull(inspected.value());
+        assertEquals(
+                "dev.turboism.test.vendored-bench",
+                inspected.value().descriptor().id());
+        assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
+
+        final Path stagingDir = tempDir.resolve("staging");
+        final PythonPluginZipInstaller.PreparationResult prepared =
+                PythonPluginZipInstaller.prepareZip(vendoredZip, stagingDir);
+        assertTrue(prepared.accepted(), prepared.message());
+        assertNotNull(prepared.prepared());
+        assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
+        try (var stagedEntries = Files.list(stagingDir)) {
+            final List<Path> files = stagedEntries.toList();
+            assertEquals(1, files.size(), "prepareZip must only write the staged ZIP file");
+            assertTrue(Files.isRegularFile(files.get(0)));
+        }
+
+        final Path stagedZip = prepared.prepared().stagedJar();
+        assertTrue(PythonPluginZipInstaller.matches(
+                stagedZip,
+                "dev.turboism.test.vendored-bench",
+                "1.0.0",
+                prepared.prepared().descriptorSha256(),
+                prepared.prepared().jarSha256(),
+                prepared.prepared().jarSize()));
+        assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
+
+        // Warmup + benchmark: in-memory inspectZip must be faster than full disk extractToDirectory
+        PythonPluginZipInstaller.inspectZip(vendoredZip);
+        final Path warmupExtract = tempDir.resolve("extract-warmup");
+        PythonPluginZipInstaller.extractToDirectory(vendoredZip, warmupExtract);
+
+        final int iterations = 5;
+        final long inspectStart = System.nanoTime();
+        for (int i = 0; i < iterations; i++) {
+            assertTrue(PythonPluginZipInstaller.inspectZip(vendoredZip).valid());
+        }
+        final long inspectNanos = System.nanoTime() - inspectStart;
+
+        final long extractStart = System.nanoTime();
+        for (int i = 0; i < iterations; i++) {
+            final Path dir = tempDir.resolve("extract-bench-" + i);
+            PythonPluginZipInstaller.extractToDirectory(vendoredZip, dir);
+        }
+        final long extractNanos = System.nanoTime() - extractStart;
+
+        assertTrue(
+                inspectNanos < extractNanos,
+                "Expected in-memory inspectZip (" + (inspectNanos / 1_000_000) + " ms) to be faster than disk "
+                        + "extractToDirectory (" + (extractNanos / 1_000_000) + " ms)");
+    }
+
+    @Test
+    void matchesFailsFastOnSizeOrHashMismatchWithoutOpeningZipFile() throws Exception {
+        final Path notAZip = tempDir.resolve("corrupt.zip");
+        final byte[] rawBytes = "not-a-valid-zip-payload".getBytes(StandardCharsets.UTF_8);
+        Files.write(notAZip, rawBytes);
+        final String actualSha = Sha256.hex(Sha256.bytes(rawBytes));
+        final String otherSha = Sha256.hex(Sha256.bytes("different".getBytes(StandardCharsets.UTF_8)));
+
+        // Wrong size fails before hashing or opening ZipFile
+        assertFalse(PythonPluginZipInstaller.matches(
+                notAZip, "dev.turboism.test.fake", "1.0.0", actualSha, actualSha, rawBytes.length + 1L));
+        // Wrong SHA-256 fails before opening ZipFile
+        assertFalse(PythonPluginZipInstaller.matches(
+                notAZip, "dev.turboism.test.fake", "1.0.0", actualSha, otherSha, rawBytes.length));
+        // Matching size and SHA-256 still rejects invalid ZIP during in-memory inspection
+        assertFalse(PythonPluginZipInstaller.matches(
+                notAZip, "dev.turboism.test.fake", "1.0.0", actualSha, actualSha, rawBytes.length));
+    }
+
+    @Test
+    void inspectZipRejectsSpoofedZipBombSizesAndInvalidEntryOrVendorDir() throws Exception {
+        // 1. Spoofed zip-bomb: actual deflated stream is 129 MiB, but Central Directory header claims 10 bytes.
+        final Path bombZip = tempDir.resolve("spoofed-bomb.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(bombZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.bomb",
+                      "name": "Bomb",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py"
+                    }
+                    """);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            zos.putNextEntry(new ZipEntry("bomb.bin"));
+            final byte[] zeros = new byte[64 * 1024];
+            final long targetBytes = 129L * 1024L * 1024L;
+            long written = 0L;
+            while (written < targetBytes) {
+                final int chunk = (int) Math.min(zeros.length, targetBytes - written);
+                zos.write(zeros, 0, chunk);
+                written += chunk;
+            }
+            zos.closeEntry();
+        }
+        patchCentralDirectoryUncompressedSize(bombZip, "bomb.bin", 10);
+        try (ZipFile zf = new ZipFile(bombZip.toFile(), StandardCharsets.UTF_8)) {
+            assertEquals(10L, zf.getEntry("bomb.bin").getSize(), "Test setup must spoof ZipEntry.getSize()");
+        }
+        final PythonPluginZipInstaller.InspectionResult bombResult = PythonPluginZipInstaller.inspectZip(bombZip);
+        assertFalse(bombResult.valid());
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", bombResult.code());
+        assertTrue(bombResult.message().contains("134217728"), bombResult.message());
+
+        // 2. Missing entry file
+        final Path missingEntryZip = tempDir.resolve("missing-entry.zip");
+        try (ZipOutputStream zos =
+                new ZipOutputStream(Files.newOutputStream(missingEntryZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.missing-entry",
+                      "name": "Missing Entry",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "missing.py"
+                    }
+                    """);
+        }
+        final PythonPluginZipInstaller.InspectionResult missingEntry =
+                PythonPluginZipInstaller.inspectZip(missingEntryZip);
+        assertFalse(missingEntry.valid());
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", missingEntry.code());
+        assertTrue(missingEntry.message().contains("missing.py"), missingEntry.message());
+
+        // 3. Invalid/missing vendorDir
+        final Path badVendorZip = tempDir.resolve("bad-vendor.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(badVendorZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.bad-vendor",
+                      "name": "Bad Vendor",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "python": {
+                        "vendorDir": "missing-vendor"
+                      }
+                    }
+                    """);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+        }
+        final PythonPluginZipInstaller.InspectionResult badVendor = PythonPluginZipInstaller.inspectZip(badVendorZip);
+        assertFalse(badVendor.valid());
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", badVendor.code());
+        assertTrue(badVendor.message().contains("vendorDir"), badVendor.message());
+
+        // 4. Traversing vendorDir
+        final Path traversingVendorZip = tempDir.resolve("traversing-vendor.zip");
+        try (ZipOutputStream zos =
+                new ZipOutputStream(Files.newOutputStream(traversingVendorZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.traversing-vendor",
+                      "name": "Traversing Vendor",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "python": {
+                        "vendorDir": "../outside"
+                      }
+                    }
+                    """);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+        }
+        final PythonPluginZipInstaller.InspectionResult traversingVendor =
+                PythonPluginZipInstaller.inspectZip(traversingVendorZip);
+        assertFalse(traversingVendor.valid());
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", traversingVendor.code());
+        assertTrue(traversingVendor.message().contains("traverse"), traversingVendor.message());
+
+        // 5. Root plugin.json (unwrapped) is accepted
+        final Path rootZip = tempDir.resolve("root-plugin.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(rootZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.root-plugin",
+                      "name": "Root Plugin",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py"
+                    }
+                    """);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+        }
+        final PythonPluginZipInstaller.InspectionResult rootResult = PythonPluginZipInstaller.inspectZip(rootZip);
+        assertTrue(rootResult.valid(), rootResult.message());
+    }
+
+    private static Set<String> listPyStagingDirs(final Path dir) throws Exception {
+        try (var stream = Files.list(dir)) {
+            return stream.map(p -> p.getFileName().toString())
+                    .filter(name -> name.startsWith(".py-staging-"))
+                    .collect(Collectors.toSet());
+        }
+    }
+
+    private static void patchCentralDirectoryUncompressedSize(
+            final Path zipFile, final String entryName, final int spoofedSize) throws Exception {
+        final byte[] data = Files.readAllBytes(zipFile);
+        final byte[] nameBytes = entryName.getBytes(StandardCharsets.UTF_8);
+        boolean patched = false;
+        for (int i = 0; i <= data.length - 46 - nameBytes.length; i++) {
+            if (data[i] == 0x50 && data[i + 1] == 0x4b && data[i + 2] == 0x01 && data[i + 3] == 0x02) {
+                final int nameLen = (data[i + 28] & 0xff) | ((data[i + 29] & 0xff) << 8);
+                if (nameLen == nameBytes.length) {
+                    boolean matches = true;
+                    for (int j = 0; j < nameLen; j++) {
+                        if (data[i + 46 + j] != nameBytes[j]) {
+                            matches = false;
+                            break;
+                        }
+                    }
+                    if (matches) {
+                        data[i + 24] = (byte) (spoofedSize & 0xff);
+                        data[i + 25] = (byte) ((spoofedSize >>> 8) & 0xff);
+                        data[i + 26] = (byte) ((spoofedSize >>> 16) & 0xff);
+                        data[i + 27] = (byte) ((spoofedSize >>> 24) & 0xff);
+                        patched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        assertTrue(patched, "Failed to locate Central Directory entry for " + entryName);
+        Files.write(zipFile, data);
     }
 
     private static void writeEntry(final ZipOutputStream zos, final String name, final String content)

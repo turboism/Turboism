@@ -117,7 +117,14 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedUndoable = Map.of(
                         McpGlueDomain.GLUES_WRITE,
-                        Set.of("set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b"),
+                        Set.of(
+                                "set_name",
+                                "set_id",
+                                "set_intensity",
+                                "set_drawable_a",
+                                "set_drawable_b",
+                                "create",
+                                "delete"),
                         McpProductionDomainCatalog.WRITE,
                         Set.of("rename", "reparent", "create", "delete"),
                         McpParameterDomain.PARAMETERS_WRITE,
@@ -253,13 +260,17 @@ final class McpSdkCoverageGuardTest {
         final Map<String, Map<String, Object>> semantics = objects(ledger.get("entries")).stream()
                 .filter(row -> row.get("semanticCapability") instanceof String)
                 .collect(java.util.stream.Collectors.toMap(row -> text(row.get("semanticCapability")), row -> row));
-        for (String capability : List.of("glues.create", "glues.delete")) {
+        assertFalse(semantics.containsKey("glues.create"));
+        assertFalse(semantics.containsKey("glues.delete"));
+        final List<String> cubism53Versions = List.of("5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05");
+        for (String capability :
+                List.of("part.setUseOffscreen", "part.setInvertClippingMask", "part.setEnableDrawOrderGroup")) {
             final Map<String, Object> row = semantics.get(capability);
-            assertNotNull(row);
-            assertEquals("RUNTIME_UNAVAILABLE", row.get("classification"));
-            assertEquals(McpGlueDomain.GLUES_WRITE, row.get("endpoint"));
-            assertFalse(flag(row.get("transactionEligible")));
-            assertTrue(text(row.get("reason")).contains("verified Editor provider"));
+            assertNotNull(row, "missing semantic capability: " + capability);
+            assertEquals("MCP_TRANSACTION_CONTROL", row.get("classification"));
+            assertEquals(McpSourcePropertiesDomain.WRITE, row.get("endpoint"));
+            assertEquals("source_properties_batch", row.get("operation"));
+            assertEquals(cubism53Versions, strings(row.get("supportedVersions")));
         }
     }
 

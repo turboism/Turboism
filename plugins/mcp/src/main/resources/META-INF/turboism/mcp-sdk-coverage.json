@@ -792,6 +792,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed as exact provider-version metadata without range inference."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#create(Ljava/lang/String;Ldev/turboism/sdk/cubism/id/ArtMeshId;Ldev/turboism/sdk/cubism/id/ArtMeshId;)Ldev/turboism/sdk/cubism/model/Glue;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.glues.write",
+    "operation": "create",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected by turboism.glues.write create with Runtime-owned native Undo admission."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#remove(Ldev/turboism/sdk/cubism/model/Glue;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -800,17 +810,17 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "Glue removal is routed through ModelObjectService#delete rather than a separate Glues MCP write operation."
+    "reason": "Handle-based Glue removal is represented over MCP by Glues#remove(GlueId) via turboism.glues.write delete and ModelObjectService#delete."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#remove(Ldev/turboism/sdk/cubism/model/GlueId;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.glues.write",
+    "operation": "delete",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Glue removal by ID is routed through ModelObjectService#delete rather than a separate Glues MCP write operation."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected by turboism.glues.write delete with Runtime-owned native Undo admission."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.history.CubismHistory#snapshot()Ldev/turboism/sdk/cubism/history/HistorySnapshot;",
     "classification": "MCP_READ",
@@ -962,25 +972,35 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executes only the closed typed parameterized command contracts advertised by the inventory."
   }, {
-    "semanticCapability": "glues.create",
-    "classification": "RUNTIME_UNAVAILABLE",
-    "endpoint": "turboism.glues.write",
-    "operation": "create",
-    "effect": "UNDOABLE_WRITE",
+    "semanticCapability": "part.setUseOffscreen",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.properties.write",
+    "operation": "source_properties_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "UNVERIFIED",
-    "supportedVersions": [ ],
-    "reason": "No verified Editor provider exists for Glue create."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setUseOffscreen on Cubism 5.3+ inside the batched source-properties transaction."
   }, {
-    "semanticCapability": "glues.delete",
-    "classification": "RUNTIME_UNAVAILABLE",
-    "endpoint": "turboism.glues.write",
-    "operation": "delete",
-    "effect": "UNDOABLE_WRITE",
+    "semanticCapability": "part.setInvertClippingMask",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.properties.write",
+    "operation": "source_properties_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "UNVERIFIED",
-    "supportedVersions": [ ],
-    "reason": "No verified Editor provider exists for Glue delete."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setInvertClippingMask on Cubism 5.3+ inside the batched source-properties transaction."
+  }, {
+    "semanticCapability": "part.setEnableDrawOrderGroup",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.properties.write",
+    "operation": "source_properties_batch",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setEnableDrawOrderGroup on Cubism 5.3+ inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#relations()Ldev/turboism/sdk/cubism/model/TextureRelationsSnapshot;",
     "classification": "MCP_READ",

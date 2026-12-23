@@ -2,21 +2,16 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
-import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /** Adapts legacy Part hook overrides onto the unified Runtime event broker. */
@@ -30,11 +25,18 @@ public final class PartHookRegistry {
             java.util.Set.of(PartHooks.class, TurboismPlugin.class);
 
     private final PartLifecycleCoordinator coordinator;
-    private final Object lifecycleLock = new Object();
-    private final Map<PluginEventOwnerKey, AdapterRegistration> registrations = new HashMap<>();
+    private final HookRegistrySupport<PartLifecycleCoordinator.PluginHooks> support;
 
     public PartHookRegistry(final PartLifecycleCoordinator coordinator) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+        this.support = new HookRegistrySupport<>(
+                "Part hook adapters already registered for ",
+                "Part",
+                PartHookRegistry::overrides,
+                this.coordinator::register,
+                this.coordinator::register,
+                this.coordinator::unregister,
+                this.coordinator::unregister);
     }
 
     /** Returns the shared coordinator that owns Part lifecycle delivery. */
@@ -48,48 +50,15 @@ public final class PartHookRegistry {
             final List<? extends TurboismPlugin> entrypoints,
             final PluginLogger logger,
             final DisposableScope scope) {
-        registerCompatibility(descriptor, entrypoints, logger, scope);
-    }
-
-    private void registerCompatibility(
-            final PluginDescriptor descriptor,
-            final List<? extends TurboismPlugin> entrypoints,
-            final PluginLogger logger,
-            final DisposableScope scope) {
-        final List<PartHooks> hooks = Objects.requireNonNull(entrypoints, "entrypoints").stream()
-                .filter(PartHooks.class::isInstance)
-                .map(PartHooks.class::cast)
-                .toList();
-        if (scope == null && hooks.isEmpty()) {
-            return;
-        }
-        final PluginDescriptor plugin = Objects.requireNonNull(descriptor, "descriptor");
-        synchronized (lifecycleLock) {
-            if (scope != null) {
-                coordinator.unregister(plugin.id());
-            }
-            if (hooks.isEmpty()) {
-                return;
-            }
-            final PartLifecycleCoordinator.PluginHooks value = new PartLifecycleCoordinator.PluginHooks(
-                    plugin,
-                    hooks,
-                    Objects.requireNonNull(logger, "logger"),
-                    hasPermission(plugin, INTERCEPT_PERMISSION),
-                    hasPermission(plugin, OBSERVE_PERMISSION));
-            if (scope == null) {
-                coordinator.register(value);
-                return;
-            }
-            final Object token = new Object();
-            try {
-                coordinator.register(token, value);
-                scope.register(() -> coordinator.unregister(plugin.id(), token));
-            } catch (RuntimeException | Error failure) {
-                coordinator.unregister(plugin.id(), token);
-                throw failure;
-            }
-        }
+        support.registerCompatibility(
+                descriptor,
+                entrypoints,
+                logger,
+                scope,
+                PartHooks.class,
+                INTERCEPT_PERMISSION,
+                OBSERVE_PERMISSION,
+                PartLifecycleCoordinator.PluginHooks::new);
     }
 
     /**
@@ -116,196 +85,89 @@ public final class PartHookRegistry {
                 entrypointOrdinal++;
                 continue;
             }
-            if (hasPermission(plugin, INTERCEPT_PERMISSION)) {
-                adaptBeforeOpacity(runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, hooks, sink, installed);
-                adaptBeforeName(runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, hooks, sink, installed);
+            if (HookEntrypointSupport.hasPermission(plugin, INTERCEPT_PERMISSION)) {
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        0,
+                        entrypoint,
+                        "beforeSetPartOpacity",
+                        PartOpacityEvent.Before.class,
+                        event -> event.setOpacity(hooks.beforeSetPartOpacity(event.part(), event.opacity())),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        3,
+                        entrypoint,
+                        "beforeSetPartName",
+                        PartNameEvent.Before.class,
+                        event -> event.setName(hooks.beforeSetPartName(event.part(), event.name())),
+                        sink,
+                        installed);
             }
-            if (hasPermission(plugin, OBSERVE_PERMISSION)) {
-                adaptOnOpacity(runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, hooks, sink, installed);
-                adaptAfterOpacity(runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, hooks, sink, installed);
-                adaptOnName(runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, hooks, sink, installed);
-                adaptAfterName(runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, hooks, sink, installed);
+            if (HookEntrypointSupport.hasPermission(plugin, OBSERVE_PERMISSION)) {
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        1,
+                        entrypoint,
+                        "onPartOpacityChanged",
+                        PartOpacityEvent.On.class,
+                        event -> hooks.onPartOpacityChanged(event.part(), event.oldOpacity(), event.newOpacity()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        2,
+                        entrypoint,
+                        "afterSetPartOpacity",
+                        PartOpacityEvent.After.class,
+                        event -> hooks.afterSetPartOpacity(event.part(), event.finalOpacity()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        4,
+                        entrypoint,
+                        "onPartNameChanged",
+                        PartNameEvent.On.class,
+                        event -> hooks.onPartNameChanged(event.part(), event.oldName(), event.newName()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        5,
+                        entrypoint,
+                        "afterSetPartName",
+                        PartNameEvent.After.class,
+                        event -> hooks.afterSetPartName(event.part(), event.finalName()),
+                        sink,
+                        installed);
             }
             entrypointOrdinal++;
         }
-        if (installed.isEmpty()) {
-            return;
-        }
-        final AdapterRegistration registration = new AdapterRegistration(installed);
-        synchronized (lifecycleLock) {
-            if (registrations.putIfAbsent(eventOwner, registration) != null) {
-                registration.close();
-                throw new IllegalStateException("Part hook adapters already registered for " + eventOwner);
-            }
-            if (scope != null) {
-                try {
-                    scope.register(() -> unregisterGeneration(eventOwner, registration));
-                } catch (RuntimeException | Error failure) {
-                    unregisterGeneration(eventOwner, registration);
-                    throw failure;
-                }
-            }
-        }
-    }
-
-    private static void adaptBeforeOpacity(
-            final RuntimeEventBroker broker,
-            final PluginEventOwnerKey owner,
-            final int entrypointOrdinal,
-            final TurboismPlugin entrypoint,
-            final PartHooks hooks,
-            final PluginLogger logger,
-            final List<Registration> installed) {
-        if (!overrides(entrypoint, "beforeSetPartOpacity") || subscribes(entrypoint, PartOpacityEvent.Before.class)) {
-            return;
-        }
-        installed.add(broker.subscribeAdapter(owner, PartOpacityEvent.Before.class, entrypointOrdinal, 0, event -> {
-            try {
-                event.setOpacity(hooks.beforeSetPartOpacity(event.part(), event.opacity()));
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw hookFailure(logger, "beforeSetPartOpacity", failure);
-            }
-        }));
-    }
-
-    private static void adaptOnOpacity(
-            final RuntimeEventBroker broker,
-            final PluginEventOwnerKey owner,
-            final int entrypointOrdinal,
-            final TurboismPlugin entrypoint,
-            final PartHooks hooks,
-            final PluginLogger logger,
-            final List<Registration> installed) {
-        if (!overrides(entrypoint, "onPartOpacityChanged") || subscribes(entrypoint, PartOpacityEvent.On.class)) {
-            return;
-        }
-        installed.add(broker.subscribeAdapter(owner, PartOpacityEvent.On.class, entrypointOrdinal, 1, event -> {
-            try {
-                hooks.onPartOpacityChanged(event.part(), event.oldOpacity(), event.newOpacity());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw hookFailure(logger, "onPartOpacityChanged", failure);
-            }
-        }));
-    }
-
-    private static void adaptAfterOpacity(
-            final RuntimeEventBroker broker,
-            final PluginEventOwnerKey owner,
-            final int entrypointOrdinal,
-            final TurboismPlugin entrypoint,
-            final PartHooks hooks,
-            final PluginLogger logger,
-            final List<Registration> installed) {
-        if (!overrides(entrypoint, "afterSetPartOpacity") || subscribes(entrypoint, PartOpacityEvent.After.class)) {
-            return;
-        }
-        installed.add(broker.subscribeAdapter(owner, PartOpacityEvent.After.class, entrypointOrdinal, 2, event -> {
-            try {
-                hooks.afterSetPartOpacity(event.part(), event.finalOpacity());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw hookFailure(logger, "afterSetPartOpacity", failure);
-            }
-        }));
-    }
-
-    private static void adaptBeforeName(
-            final RuntimeEventBroker broker,
-            final PluginEventOwnerKey owner,
-            final int entrypointOrdinal,
-            final TurboismPlugin entrypoint,
-            final PartHooks hooks,
-            final PluginLogger logger,
-            final List<Registration> installed) {
-        if (!overrides(entrypoint, "beforeSetPartName") || subscribes(entrypoint, PartNameEvent.Before.class)) {
-            return;
-        }
-        installed.add(broker.subscribeAdapter(owner, PartNameEvent.Before.class, entrypointOrdinal, 3, event -> {
-            try {
-                event.setName(hooks.beforeSetPartName(event.part(), event.name()));
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw hookFailure(logger, "beforeSetPartName", failure);
-            }
-        }));
-    }
-
-    private static void adaptOnName(
-            final RuntimeEventBroker broker,
-            final PluginEventOwnerKey owner,
-            final int entrypointOrdinal,
-            final TurboismPlugin entrypoint,
-            final PartHooks hooks,
-            final PluginLogger logger,
-            final List<Registration> installed) {
-        if (!overrides(entrypoint, "onPartNameChanged") || subscribes(entrypoint, PartNameEvent.On.class)) {
-            return;
-        }
-        installed.add(broker.subscribeAdapter(owner, PartNameEvent.On.class, entrypointOrdinal, 4, event -> {
-            try {
-                hooks.onPartNameChanged(event.part(), event.oldName(), event.newName());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw hookFailure(logger, "onPartNameChanged", failure);
-            }
-        }));
-    }
-
-    private static void adaptAfterName(
-            final RuntimeEventBroker broker,
-            final PluginEventOwnerKey owner,
-            final int entrypointOrdinal,
-            final TurboismPlugin entrypoint,
-            final PartHooks hooks,
-            final PluginLogger logger,
-            final List<Registration> installed) {
-        if (!overrides(entrypoint, "afterSetPartName") || subscribes(entrypoint, PartNameEvent.After.class)) {
-            return;
-        }
-        installed.add(broker.subscribeAdapter(owner, PartNameEvent.After.class, entrypointOrdinal, 5, event -> {
-            try {
-                hooks.afterSetPartName(event.part(), event.finalName());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw hookFailure(logger, "afterSetPartName", failure);
-            }
-        }));
+        support.registerAdapters(eventOwner, installed, scope);
     }
 
     /** Removes legacy Part hooks registered for the plugin identifier. */
     public void unregister(final String pluginId) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        synchronized (lifecycleLock) {
-            coordinator.unregister(id);
-            registrations.entrySet().removeIf(entry -> {
-                if (!entry.getKey().pluginId().equals(id)) {
-                    return false;
-                }
-                entry.getValue().close();
-                return true;
-            });
-        }
+        support.unregister(pluginId);
     }
 
     /** Removes Part event adapters owned by the exact plugin generation. */
     public void unregister(final PluginEventOwnerKey owner) {
-        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
-        synchronized (lifecycleLock) {
-            final AdapterRegistration registration = registrations.remove(key);
-            if (registration != null) {
-                registration.close();
-            }
-        }
-    }
-
-    private void unregisterGeneration(final PluginEventOwnerKey owner, final AdapterRegistration generation) {
-        synchronized (lifecycleLock) {
-            if (registrations.remove(owner, generation)) {
-                generation.close();
-            }
-        }
+        support.unregister(owner);
     }
 
     private static boolean overrides(final Object entrypoint, final String methodName) {
@@ -325,40 +187,6 @@ public final class PartHookRegistry {
             return HookEntrypointSupport.overrides(entrypoint, methodName, parameterTypes, PART_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Part hook contract is unavailable: " + methodName, failure);
-        }
-    }
-
-    private static boolean subscribes(
-            final Object entrypoint, final Class<? extends EventBus.TurboismEvent> eventType) {
-        return HookEntrypointSupport.subscribes(entrypoint, eventType);
-    }
-
-    private static RuntimeException hookFailure(
-            final PluginLogger logger, final String phase, final Throwable failure) {
-        try {
-            logger.error("Cubism Part lifecycle hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            // Diagnostic failure must not replace the hook failure.
-        }
-        return failure instanceof RuntimeException runtimeFailure
-                ? runtimeFailure
-                : new IllegalStateException("Legacy Part hook failed: " + phase, failure);
-    }
-
-    private static boolean hasPermission(final PluginDescriptor descriptor, final String permissionId) {
-        return HookEntrypointSupport.hasPermission(descriptor, permissionId);
-    }
-
-    private record AdapterRegistration(List<Registration> registrations) {
-        private AdapterRegistration {
-            registrations = List.copyOf(registrations);
-        }
-
-        private void close() {
-            for (int index = registrations.size() - 1; index >= 0; index--) {
-                registrations.get(index).close();
-            }
         }
     }
 }

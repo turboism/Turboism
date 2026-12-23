@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
-import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
@@ -67,7 +66,7 @@ final class McpGeometryValidationDomain {
             if (!McpDomainSupport.text(args.get("documentId"), 4096)
                             .equals(initial.binding().get("documentId"))
                     || !McpDomainSupport.text(args.get("modelId"), 4096)
-                            .equals(initial.binding().get("modelId"))) throw new Stale();
+                            .equals(initial.binding().get("modelId"))) throw new McpDomainSupport.Stale();
             String id = McpDomainSupport.text(args.get("objectId"), 4096),
                     sid = McpDomainSupport.text(args.get("snapshotId"), 4096);
             var snapshot = snapshots.get(sid, McpRequestRegistry.currentSessionId());
@@ -77,7 +76,7 @@ final class McpGeometryValidationDomain {
             if (!snapshot.objectId().equals(id)
                     || !snapshot.binding().equals(initial.binding())
                     || !mesh.artMeshId().value().equals(id)
-                    || !mesh.sourceGuid().equals(snapshot.sourceGuid())) throw new Stale();
+                    || !mesh.sourceGuid().equals(snapshot.sourceGuid())) throw new McpDomainSupport.Stale();
             if (!(args.get("includeSource") instanceof Boolean includeSource)) throw new IllegalArgumentException();
             String reference = args.get("referenceFormGuid") == null
                     ? null
@@ -110,7 +109,7 @@ final class McpGeometryValidationDomain {
             output.put("thresholds", rawThresholds);
             if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length > 64 * 1024)
                 throw new McpGeometryQuality.BudgetExceeded();
-            verify(snapshot, initial);
+            McpStoredSnapshotVerification.verify(snapshot, initial, context);
             ArtMeshAuthoringSnapshot analyzed = mesh;
             List<?> proposed = List.of();
             if (args.containsKey("proposedEdits")) {
@@ -128,7 +127,7 @@ final class McpGeometryValidationDomain {
             output.put("proposedEditCount", proposed.size());
             var report =
                     McpGeometryQuality.analyze(analyzed, includeSource, reference, selected, thresholds, maxFindings);
-            verify(snapshot, initial);
+            McpStoredSnapshotVerification.verify(snapshot, initial, context);
             output.put(
                     "coordinateSpace",
                     "Native source/stored coordinates analyzed separately. Only stored forms of this object are compared; no pixel/evaluated/canvas conversion.");
@@ -167,25 +166,9 @@ final class McpGeometryValidationDomain {
                 throw new McpGeometryQuality.BudgetExceeded();
             return envelope(output);
         } catch (RuntimeException failure) {
-            String code = failure instanceof Stale || failure instanceof McpStoredAuthoringDomain.Stale
-                    ? "STALE_STATE"
-                    : failure instanceof McpStoredAuthoringDomain.NoModel
-                            ? "NO_ACTIVE_MODEL"
-                            : failure instanceof NoSuchElementException
-                                    ? "NOT_FOUND"
-                                    : failure instanceof McpGeometryQuality.BudgetExceeded
-                                            ? "BUDGET_EXCEEDED"
-                                            : failure instanceof SecurityException
-                                                            || failure
-                                                                    instanceof
-                                                                    dev.turboism.sdk.permission
-                                                                            .CubismPermissionException
-                                                    ? "PERMISSION_DENIED"
-                                                    : failure instanceof UnsupportedOperationException
-                                                            ? "UNAVAILABLE"
-                                                            : failure instanceof IllegalArgumentException
-                                                                    ? "INVALID_ARGUMENT"
-                                                                    : "READ_FAILED";
+            String code = failure instanceof McpGeometryQuality.BudgetExceeded
+                    ? "BUDGET_EXCEEDED"
+                    : McpDomainSupport.errorCode(failure, "READ_FAILED");
             return envelope(
                     Map.of(
                             "ok",
@@ -197,24 +180,6 @@ final class McpGeometryValidationDomain {
                                     "message",
                                     "Geometry validation unavailable or rejected; no acceptance verdict was produced. Rediscover scope and snapshots")));
         }
-    }
-
-    private void verify(McpAuthoringSnapshotStore.Entry snapshot, McpStoredAuthoringDomain.Context initial) {
-        var now = context.get();
-        if (!initial.binding().equals(now.binding()) || !snapshot.binding().equals(now.binding())) throw new Stale();
-        var mesh = now.model().drawables().find(new ArtMeshId(snapshot.objectId()));
-        if (!snapshot.nativeSnapshot().equals(mesh.authoringSnapshot())) throw new Stale();
-        var parent = snapshot.rows().stream()
-                .filter(row -> "parent_space".equals(row.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
-        if (!Objects.equals(
-                        parent.get("parentPartId"),
-                        mesh.parentPartId().map(v -> v.value()).orElse(null))
-                || !Objects.equals(
-                        parent.get("parentDeformerId"),
-                        mesh.parentDeformerId().map(v -> v.value()).orElse(null))) throw new Stale();
-        if (!initial.binding().equals(context.get().binding())) throw new Stale();
     }
 
     private static Map<String, Object> fields(Object raw, String... keys) {
@@ -229,6 +194,4 @@ final class McpGeometryValidationDomain {
             throw new IllegalArgumentException();
         return value;
     }
-
-    private static final class Stale extends IllegalStateException {}
 }
