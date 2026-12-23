@@ -3,6 +3,13 @@ package dev.turboism.adapter.cubism.optimization.readback;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.awt.EventQueue;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.FocusEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.PaintEvent;
+import java.awt.event.WindowEvent;
 import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
@@ -45,6 +52,17 @@ public final class AsyncReadbackBridge {
     private static final int GL_READ_ONLY = 0x88B8;
     private static final int GL_STREAM_READ = 0x88E1;
     private static final int BYTES_PER_PIXEL = 4;
+    private static final int[] CONTINUATION_EVENT_IDS = {
+        PaintEvent.PAINT, PaintEvent.UPDATE, MouseEvent.MOUSE_WHEEL, MouseEvent.MOUSE_DRAGGED
+    };
+    private static final int[] TERMINAL_EVENT_IDS = {
+        MouseEvent.MOUSE_RELEASED,
+        MouseEvent.MOUSE_PRESSED,
+        FocusEvent.FOCUS_LOST,
+        WindowEvent.WINDOW_DEACTIVATED,
+        WindowEvent.WINDOW_LOST_FOCUS,
+        WindowEvent.WINDOW_ICONIFIED
+    };
 
     private static final AtomicBoolean active = new AtomicBoolean();
     private static final LongAdder calls = new LongAdder();
@@ -60,6 +78,8 @@ public final class AsyncReadbackBridge {
 
     private static volatile BooleanSupplier activeCanvasDragSupplier =
             EditDragResponsivenessBridge::isAnyCanvasDragging;
+    private static volatile BooleanSupplier continuationEventSupplier =
+            AsyncReadbackBridge::systemHasQueuedContinuationEvent;
     private static final WeakIdentityMap<Object, State> states = new WeakIdentityMap<>();
 
     private AsyncReadbackBridge() {}
@@ -71,6 +91,28 @@ public final class AsyncReadbackBridge {
 
     static void setActiveCanvasDragSupplierForTest(final BooleanSupplier supplier) {
         activeCanvasDragSupplier = supplier == null ? EditDragResponsivenessBridge::isAnyCanvasDragging : supplier;
+    }
+
+    static void setContinuationEventSupplierForTest(final BooleanSupplier supplier) {
+        continuationEventSupplier = supplier == null ? AsyncReadbackBridge::systemHasQueuedContinuationEvent : supplier;
+    }
+
+    /** Reports whether the AWT queue carries a pending continuation event without a terminal boundary. */
+    static boolean hasQueuedContinuationEvent(final EventQueue queue) {
+        if (queue == null) {
+            return false;
+        }
+        for (final int terminalId : TERMINAL_EVENT_IDS) {
+            if (queue.peekEvent(terminalId) != null) {
+                return false;
+            }
+        }
+        for (final int continuationId : CONTINUATION_EVENT_IDS) {
+            if (queue.peekEvent(continuationId) != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -94,10 +136,16 @@ public final class AsyncReadbackBridge {
             nativeRead(gl, x, y, width, height, format, type, destination);
             return;
         }
-        if (!isCanvasDragging()) {
-            // Discrete non-drag repaints and drag releases require immediate frame N pixels.
+        if (isCanvasDragging()) {
+            // Active drags require immediate frame N pixels so cursor movement has zero lag.
             invalidatePipelinedState(gl);
             dragBypassed.increment();
+            nativeRead(gl, x, y, width, height, format, type, destination);
+            return;
+        }
+        if (!hasQueuedContinuationEvent()) {
+            // Discrete and terminal repaints stay synchronous so the viewport never settles on frame N-1.
+            invalidatePipelinedState(gl);
             nativeRead(gl, x, y, width, height, format, type, destination);
             return;
         }
@@ -124,6 +172,22 @@ public final class AsyncReadbackBridge {
             FatalErrors.rethrowIfFatal(failure);
             return false;
         }
+    }
+
+    private static boolean hasQueuedContinuationEvent() {
+        try {
+            return continuationEventSupplier.getAsBoolean();
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
+    }
+
+    private static boolean systemHasQueuedContinuationEvent() {
+        if (GraphicsEnvironment.isHeadless() || !EventQueue.isDispatchThread()) {
+            return false;
+        }
+        return hasQueuedContinuationEvent(Toolkit.getDefaultToolkit().getSystemEventQueue());
     }
 
     private static void invalidatePipelinedState(final Object gl) {
