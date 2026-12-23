@@ -9122,6 +9122,21 @@
                 "return_annotation": "DeformPathService.CreatedCurve"
               }
             ],
+            "create_target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformPathService.TargetCreateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "DeformPathService.TargetCreatedCurve"
+              }
+            ],
             "inspect": [
               {
                 "is_async": false,
@@ -9135,6 +9150,21 @@
                   }
                 ],
                 "return_annotation": "DeformPathService.Inspection"
+              }
+            ],
+            "inspect_target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformPathService.InspectRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "DeformPathService.TargetInspection"
               }
             ],
             "remove": [
@@ -9158,6 +9188,27 @@
                 "return_annotation": "DeformPathService.RemoveResult"
               }
             ],
+            "remove_target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformPathService.Target",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "DeformPathService.TargetRemoveResult"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -9179,6 +9230,21 @@
                   }
                 ],
                 "return_annotation": "DeformPathService.UpdatedCurve"
+              }
+            ],
+            "update_target_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformPathService.TargetUpdatePointsRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "DeformPathService.TargetUpdatedCurve"
               }
             ]
           }
@@ -9314,6 +9380,34 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "DeformPathService.InspectRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[DeformPathService.KeyformCoordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "target": {
+              "annotation": "DeformPathService.Target | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "all": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformPathService.InspectRequest"
+              }
+            ]
+          }
+        },
         "DeformPathService.Inspection": {
           "bases": [
             "SdkRecord"
@@ -9326,6 +9420,25 @@
             },
             "path_sets": {
               "annotation": "list[DeformPathService.PathSet]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.KeyformCoordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_id_or_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
               "has_default": true,
               "order": 1
             }
@@ -9386,6 +9499,283 @@
               "annotation": "int",
               "has_default": true,
               "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.Target": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "type": {
+              "annotation": "DeformPathService.TargetType",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "art_mesh": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "DeformPathService.Target"
+              }
+            ],
+            "warp_deformer": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "DeformPathService.Target"
+              }
+            ]
+          }
+        },
+        "DeformPathService.TargetCreateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "bind_method": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6
+            },
+            "edit_level": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "line_hardness_percent": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "line_width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "open": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "points": {
+              "annotation": "list[_sdk_cubism_model.Point2]",
+              "has_default": true,
+              "order": 1
+            },
+            "target": {
+              "annotation": "DeformPathService.Target",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.TargetCreatedCurve": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "curve_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "points": {
+              "annotation": "list[DeformPathService.ControlPoint]",
+              "has_default": true,
+              "order": 2
+            },
+            "target": {
+              "annotation": "DeformPathService.Target",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.TargetInspection": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "path_sets": {
+              "annotation": "list[DeformPathService.TargetPathSet]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.TargetPathSet": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "bind_method": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "curves": {
+              "annotation": "list[DeformPathService.Curve]",
+              "has_default": true,
+              "order": 4
+            },
+            "edit_level": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "max_bind_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "target": {
+              "annotation": "DeformPathService.Target",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.TargetRemoveResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "extension_removed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "removed_curves": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "target": {
+              "annotation": "DeformPathService.Target",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.TargetType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ART_MESH": {
+              "annotation": "DeformPathService.TargetType",
+              "has_default": false,
+              "order": 0
+            },
+            "WARP_DEFORMER": {
+              "annotation": "DeformPathService.TargetType",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "DeformPathService.TargetUpdatePointsRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[DeformPathService.KeyformCoordinate]",
+              "has_default": true,
+              "order": 3
+            },
+            "curve_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1
+            },
+            "points": {
+              "annotation": "list[_sdk_cubism_model.Point2]",
+              "has_default": true,
+              "order": 2
+            },
+            "propagate_deformation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "target": {
+              "annotation": "DeformPathService.Target",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathService.TargetUpdatedCurve": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "affected_vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "curve_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "points": {
+              "annotation": "list[DeformPathService.ControlPoint]",
+              "has_default": true,
+              "order": 2
+            },
+            "target": {
+              "annotation": "DeformPathService.Target",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -9453,13 +9843,46 @@
         "Curve": {
           "annotation": null
         },
+        "InspectRequest": {
+          "annotation": null
+        },
         "Inspection": {
+          "annotation": null
+        },
+        "KeyformCoordinate": {
           "annotation": null
         },
         "PathSet": {
           "annotation": null
         },
         "RemoveResult": {
+          "annotation": null
+        },
+        "Target": {
+          "annotation": null
+        },
+        "TargetCreateRequest": {
+          "annotation": null
+        },
+        "TargetCreatedCurve": {
+          "annotation": null
+        },
+        "TargetInspection": {
+          "annotation": null
+        },
+        "TargetPathSet": {
+          "annotation": null
+        },
+        "TargetRemoveResult": {
+          "annotation": null
+        },
+        "TargetType": {
+          "annotation": null
+        },
+        "TargetUpdatePointsRequest": {
+          "annotation": null
+        },
+        "TargetUpdatedCurve": {
           "annotation": null
         },
         "UpdatePointsRequest": {
@@ -9475,7 +9898,9 @@
         "CreatedCurve",
         "Curve",
         "DeformPathService",
+        "InspectRequest",
         "Inspection",
+        "KeyformCoordinate",
         "PathSet",
         "RemoveResult",
         "SdkEnum",
@@ -9484,6 +9909,15 @@
         "SdkFuture",
         "SdkObject",
         "SdkRecord",
+        "Target",
+        "TargetCreateRequest",
+        "TargetCreatedCurve",
+        "TargetInspection",
+        "TargetPathSet",
+        "TargetRemoveResult",
+        "TargetType",
+        "TargetUpdatePointsRequest",
+        "TargetUpdatedCurve",
         "UpdatePointsRequest",
         "UpdatedCurve"
       ],

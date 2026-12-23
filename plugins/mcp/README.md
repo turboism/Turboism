@@ -230,6 +230,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.mirror.apply` | Apply verified symmetric mirror updates to Warp Deformers and paired objects. |
 | `turboism.authoring.mirror.art_mesh.read` | Read ArtMesh mirror counterpart candidates and symmetry metadata. |
 | `turboism.authoring.mirror.art_mesh.control` | Apply bounded ArtMesh mirror symmetry controls across paired vertices. |
+| `turboism.authoring.deform_paths.inspect` | Inspect native Deform Path curves and control points on ArtMeshes or Warp Deformers (optional `coordinates` for keyform curves). |
+| `turboism.authoring.deform_paths.apply` | Create, update, deform, or remove native Deform Paths on ArtMeshes or Warp Deformers inside authoring transactions (`transactionEligible: true`). |
 | `turboism.authoring.properties.read` | Read source visibility, lock, culling, colors, Cubism 5.3 `alphaComposition` and Part compositing properties (`maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`), native `labelColor`, and optional `labelTextColor`. |
 | `turboism.authoring.properties.write` | Batch-update source properties (including Cubism 5.3 `alphaComposition` and Part properties), native `labelColor`, and optional palette `labelTextColor` for up to 64 objects. |
 | `turboism.authoring.properties.result` | Read retained source property results without entering the UI queue. |
