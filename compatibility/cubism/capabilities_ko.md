@@ -59,6 +59,9 @@
 - `cubism.integration.external-app-settings.edit-toggle` (외부 앱 편집 토글): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.art-path-inspector.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.art-path.authoring.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.art-path.parameter-bindings.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.art-path.parameter-interpolation.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (모델링 선택 브러시): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (파트 불투명도 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
@@ -132,6 +135,8 @@
 | `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathGeometry#ArtPathGeometry()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathPoint#ArtPathPoint()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
@@ -143,6 +148,7 @@
 | `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |

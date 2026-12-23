@@ -1,13 +1,20 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
+import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -64,6 +71,198 @@ final class ClipMaskScissorBridgeTest {
         bridge.install();
         assertTrue(bridge.snapshot().get("enabled") == 0L);
         bridge.close();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void abortPendingRestoresScissorStateOnCloseAndFailedClear() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final AtomicBoolean scissorEnabled = new AtomicBoolean(true);
+            final int[] scissorBox = {12, 34, 200, 150};
+            final AtomicInteger enableCalls = new AtomicInteger();
+            final AtomicInteger disableCalls = new AtomicInteger();
+            final AtomicInteger scissorCalls = new AtomicInteger();
+
+            final Object gl = Proxy.newProxyInstance(
+                    loader, new Class<?>[] {loader.loadClass("com.jogamp.opengl.GL")}, (proxy, method, args) -> {
+                        switch (method.getName()) {
+                            case "glGetIntegerv" -> {
+                                final int pname = (int) args[0];
+                                final int[] out = (int[]) args[1];
+                                final int offset = (int) args[2];
+                                if (pname == 0x0BA2) {
+                                    out[offset] = 0;
+                                    out[offset + 1] = 0;
+                                    out[offset + 2] = 1000;
+                                    out[offset + 3] = 1000;
+                                } else if (pname == 0x0C10) {
+                                    System.arraycopy(scissorBox, 0, out, offset, 4);
+                                }
+                                return null;
+                            }
+                            case "glIsEnabled" -> {
+                                return scissorEnabled.get();
+                            }
+                            case "glEnable" -> {
+                                enableCalls.incrementAndGet();
+                                scissorEnabled.set(true);
+                                return null;
+                            }
+                            case "glDisable" -> {
+                                disableCalls.incrementAndGet();
+                                scissorEnabled.set(false);
+                                return null;
+                            }
+                            case "glScissor" -> {
+                                scissorCalls.incrementAndGet();
+                                scissorBox[0] = (int) args[0];
+                                scissorBox[1] = (int) args[1];
+                                scissorBox[2] = (int) args[2];
+                                scissorBox[3] = (int) args[3];
+                                return null;
+                            }
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        }
+                    });
+
+            final Object texture = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.texture.GRenderTexture")},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getWidth", "getHeight" -> 1000;
+                        case "getGlTextureName" -> 7;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final Object lease = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.rendering.a")},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "a" -> gl;
+                        case "b" -> texture;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final Class<?> renderSystemClass = loader.loadClass("com.live2d.graphics3d.rendering.e");
+            final Object renderSystem = renderSystemClass.getConstructor().newInstance();
+            renderSystemClass.getField("f").set(renderSystem, lease);
+
+            final float[] identity = {
+                1, 0, 0, 0,
+                0, 1, 0, 0,
+                0, 0, 1, 0,
+                0, 0, 0, 1
+            };
+            final Object matrix = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.type.GMatrix44")},
+                    (proxy, method, args) -> identity);
+            final Object camera = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.GCamera")},
+                    (proxy, method, args) -> matrix);
+            final Object context = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.a")},
+                    (proxy, method, args) -> camera);
+            final Object mesh = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.mesh.a")},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getPositions" -> new float[] {-0.25f, -0.25f, 0.25f, 0.25f};
+                        case "getStep" -> 2;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            final Object container = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GMeshContainer")},
+                    (proxy, method, args) -> mesh);
+            final Object transform = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GTransform")},
+                    (proxy, method, args) -> matrix);
+
+            final Object[] maskEntityHolder = new Object[1];
+            final Object maskRenderer = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GMeshRenderer")},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getMeshContainer" -> container;
+                        case "getEntity" -> maskEntityHolder[0];
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            final Object maskEntity = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getRenderer" -> maskRenderer;
+                        case "getTransform" -> transform;
+                        case "getComponents" -> List.of();
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            maskEntityHolder[0] = maskEntity;
+
+            final Object clipping = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GClipping")},
+                    (proxy, method, args) -> List.of(maskEntity));
+            final Object clippedEntity = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getComponents" ->
+                            (Iterable<Object>) () -> List.of(clipping).iterator();
+                        default -> null;
+                    });
+            final Object clippedRenderer = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.AGRenderer")},
+                    (proxy, method, args) -> clippedEntity);
+
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            // First pass: full clear (disables host scissor), completes normally and tracks dirty rect.
+            bridge.beganPass(renderSystem, clippedRenderer);
+            final Consumer<Boolean> firstRestore = clearSlot.apply(context);
+            assertNotNull(firstRestore);
+            assertFalse(scissorEnabled.get(), "full clear disables host scissor before glClear");
+            firstRestore.accept(Boolean.TRUE);
+            assertTrue(scissorEnabled.get(), "normal afterClear restores host scissor");
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"));
+            bridge.endedPass();
+
+            // Second pass: scissored clear, then failed glClear (Boolean.FALSE) -> restores box and drops dirty rect.
+            bridge.beganPass(renderSystem, clippedRenderer);
+            final Consumer<Boolean> failedRestore = clearSlot.apply(context);
+            assertNotNull(failedRestore);
+            assertTrue(scissorBox[0] != 12 || scissorBox[2] != 200, "scissored clear mutates scissor box");
+            failedRestore.accept(Boolean.FALSE);
+            assertTrue(scissorEnabled.get());
+            assertEquals(12, scissorBox[0]);
+            assertEquals(34, scissorBox[1]);
+            assertEquals(200, scissorBox[2]);
+            assertEquals(150, scissorBox[3]);
+            assertEquals(0L, bridge.snapshot().get("trackedTextures"), "failed clear drops dirty tracking");
+            bridge.endedPass();
+
+            // Third pass: full clear disabled host scissor, then bridge.close() triggers abortPending().
+            bridge.beganPass(renderSystem, clippedRenderer);
+            assertNotNull(clearSlot.apply(context));
+            assertFalse(scissorEnabled.get(), "full clear disabled scissor");
+            bridge.close();
+            assertTrue(scissorEnabled.get(), "close() abortPending must restore prior GL_SCISSOR_TEST");
+            assertEquals(12, scissorBox[0]);
+            assertEquals(34, scissorBox[1]);
+            assertEquals(200, scissorBox[2]);
+            assertEquals(150, scissorBox[3]);
+            assertTrue(enableCalls.get() >= 3 && disableCalls.get() >= 2 && scissorCalls.get() >= 4);
+        } finally {
+            bridge.close();
+        }
     }
 
     private static Loader syntheticHost() throws Exception {
@@ -139,29 +338,35 @@ final class ClipMaskScissorBridgeTest {
                 "com/live2d/graphics3d/component/GMeshRenderer",
                 interfaceClass(
                         "com/live2d/graphics3d/component/GMeshRenderer",
+                        new String[] {"com/live2d/graphics3d/component/AGRenderer"},
                         new Method("getMeshContainer", "()Lcom/live2d/graphics3d/component/GMeshContainer;")));
-        loader.define("com/live2d/graphics3d/rendering/e", renderSystemInterface());
+        loader.define("com/live2d/graphics3d/rendering/e", renderSystemClass());
         return loader;
     }
 
-    private static byte[] renderSystemInterface() {
+    private static byte[] renderSystemClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(
-                V17,
-                ACC_PUBLIC | ACC_ABSTRACT | ACC_INTERFACE,
-                "com/live2d/graphics3d/rendering/e",
-                null,
-                "java/lang/Object",
-                null);
-        writer.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "f", "Lcom/live2d/graphics3d/rendering/a;", null, null)
+        writer.visit(V17, ACC_PUBLIC, "com/live2d/graphics3d/rendering/e", null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "f", "Lcom/live2d/graphics3d/rendering/a;", null, null)
                 .visitEnd();
+        final MethodVisitor constructor = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(ALOAD, 0);
+        constructor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(RETURN);
+        constructor.visitMaxs(1, 1);
+        constructor.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();
     }
 
     private static byte[] interfaceClass(final String name, final Method... methods) {
+        return interfaceClass(name, null, methods);
+    }
+
+    private static byte[] interfaceClass(final String name, final String[] interfaces, final Method... methods) {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(V17, ACC_PUBLIC | ACC_ABSTRACT | ACC_INTERFACE, name, null, "java/lang/Object", null);
+        writer.visit(V17, ACC_PUBLIC | ACC_ABSTRACT | ACC_INTERFACE, name, null, "java/lang/Object", interfaces);
         for (final Method method : methods) {
             final MethodVisitor visitor =
                     writer.visitMethod(ACC_PUBLIC | ACC_ABSTRACT, method.name(), method.descriptor(), null, null);

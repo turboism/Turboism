@@ -278,4 +278,188 @@ class SurfaceWarpImagePlanTest {
         assertThrows(
                 IllegalArgumentException.class, () -> SurfaceWarpImagePlan.compile(geometry(List.of(mapped, other))));
     }
+
+    @Test
+    void optimizedCompileDerivedReflectAndEditableVertexMatchReferencePixelForPixel() throws Exception {
+        // Textured gradient surface + solid surface with non-identity factors
+        var textured = source(0, true, List.of(.85d, .6d, .35d, 1d));
+        var solid = source(1, false, List.of(.4d, .75d, .2d, 1d));
+        var chartGeometry = SurfaceWarpLayerPlan.splitCharts(geometry(List.of(textured, solid)));
+
+        // 1. Verify compileSources (compile) atlas pixels match reference material tile clamping
+        var compiled = SurfaceWarpImagePlan.compile(chartGeometry);
+        var actualAtlas = decodeArgb(compiled.png());
+        var refTile0 = ImageIO.read(
+                new ByteArrayInputStream(SurfaceBaseColorPlan.sourceMaterial(textured.texture(), textured.baseColor())
+                        .png()));
+        var refTile1 = ImageIO.read(
+                new ByteArrayInputStream(SurfaceBaseColorPlan.sourceMaterial(solid.texture(), solid.baseColor())
+                        .png()));
+        int[] expectedAtlas = new int[compiled.width * compiled.height];
+        var refTiles = List.of(refTile0, refTile1);
+        for (int t = 0; t < refTiles.size(); t++) {
+            var tile = refTiles.get(t);
+            for (int y = 0; y < compiled.height; y++)
+                for (int x = 0; x < 512; x++)
+                    expectedAtlas[y * compiled.width + t * 512 + x] =
+                            tile.getRGB(Math.min(x, tile.getWidth() - 1), Math.min(y, tile.getHeight() - 1));
+            tile.flush();
+        }
+        assertArrayEquals(expectedAtlas, actualAtlas);
+
+        // 2. Verify compileDerived matches baking from the decoded shared atlas BufferedImage
+        var derived = SurfaceWarpImagePlan.compileDerived(chartGeometry);
+        var atlasImage = ImageIO.read(new ByteArrayInputStream(compiled.png()));
+        try {
+            for (int i = 0; i < chartGeometry.meshes().size(); i++) {
+                var plane =
+                        SurfaceDerivedPlanePlan.compile(chartGeometry.meshes().get(i));
+                var expectedDerived = SurfaceDerivedTexturePlan.bake(
+                        plane, compiled.inputs.get(i).imageGeometry(), atlasImage);
+                assertArrayEquals(
+                        decodeArgb(expectedDerived.png()), decodeArgb(derived.png(derived.meshImages.get(i))));
+            }
+        } finally {
+            atlasImage.flush();
+        }
+
+        // 3. Verify reflectVertically matches reference per-pixel vertical flip
+        var reflected = SurfaceWarpImagePlan.reflectVertically(compiled);
+        int[] expectedFlipped = new int[compiled.width * compiled.height];
+        for (int y = 0; y < compiled.height; y++)
+            for (int x = 0; x < compiled.width; x++)
+                expectedFlipped[(compiled.height - 1 - y) * compiled.width + x] = expectedAtlas[y * compiled.width + x];
+        assertArrayEquals(expectedFlipped, decodeArgb(reflected.png()));
+
+        // 4. Verify compileEditableVertex (shared, reflected, and NEEDS_DERIVED_PLANE triangle)
+        var editPositions = List.of(
+                new SurfaceProjection.Vertex(0, 0, 0),
+                new SurfaceProjection.Vertex(1, 0, 0),
+                new SurfaceProjection.Vertex(0, 1, 0),
+                new SurfaceProjection.Vertex(1, 0, 0),
+                new SurfaceProjection.Vertex(1, 1, 0),
+                new SurfaceProjection.Vertex(0, 1, 0),
+                new SurfaceProjection.Vertex(2, 0, 0),
+                new SurfaceProjection.Vertex(3, 0, 0),
+                new SurfaceProjection.Vertex(2, 1, 0));
+        var editUvs = List.of(
+                new Point2(.125f, .125f),
+                new Point2(.875f, .125f),
+                new Point2(.125f, .875f),
+                new Point2(.25f, .25f),
+                new Point2(.25f, .75f),
+                new Point2(.75f, .25f),
+                // Collinear non-integer UVs -> zero-area UV triangle -> NEEDS_DERIVED_PLANE
+                new Point2(.17f, .33f),
+                new Point2(.83f, .33f),
+                new Point2(.51f, .33f));
+        var editSurface = new GlbSurfaceReader.Surface(
+                0,
+                0,
+                0,
+                0,
+                editPositions,
+                List.of(),
+                editUvs,
+                List.of(0, 1, 2, 3, 4, 5, 6, 7, 8),
+                textured.baseColor(),
+                false,
+                false,
+                textured.texture());
+        var editSources = List.of(editSurface);
+        var vertexPlan = SurfaceVertexPlan.compile(editSources, 512);
+        var camera = SurfaceAutoCamera.fit(editSources, 512, 512, 400);
+        var editable = SurfaceWarpImagePlan.compileEditableVertex(vertexPlan, camera, 1001);
+
+        assertEquals(3, editable.images().imageCount());
+        var sharedVertex = SurfaceWarpImagePlan.compileVertex(editable.geometry(), camera);
+        var sharedImage = ImageIO.read(new ByteArrayInputStream(sharedVertex.png()));
+        try {
+            assertArrayEquals(
+                    decodeArgb(sharedVertex.png()), decodeArgb(editable.images().png(0)));
+            assertArrayEquals(
+                    decodeArgb(
+                            SurfaceWarpImagePlan.reflectVertically(sharedVertex).png()),
+                    decodeArgb(editable.images().png(1)));
+            int derivedGroup = -1;
+            for (int i = 0; i < editable.provenance().groups().size(); i++) {
+                if (editable.provenance().groups().get(i).plane()
+                        == SurfaceNativeSourceWindingPlan.Plane.NEEDS_DERIVED_PLANE) {
+                    derivedGroup = i;
+                    break;
+                }
+            }
+            assertTrue(derivedGroup >= 0, "expected a NEEDS_DERIVED_PLANE group");
+            var corners = sharedVertex.inputs.get(derivedGroup).imageGeometry().positions();
+            int[] expectedTriangle =
+                    referenceBakeTriangle(sharedImage, corners, sharedVertex.width, sharedVertex.height, 4);
+            int[] actualTriangle = decodeArgb(
+                    editable.images().png(editable.images().meshImages.get(derivedGroup)));
+            assertArrayEquals(expectedTriangle, actualTriangle);
+        } finally {
+            sharedImage.flush();
+        }
+    }
+
+    private static int[] decodeArgb(byte[] png) throws Exception {
+        var img = ImageIO.read(new ByteArrayInputStream(png));
+        try {
+            return img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+        } finally {
+            img.flush();
+        }
+    }
+
+    private static int[] referenceBakeTriangle(
+            java.awt.image.BufferedImage source, List<Point2> corners, int width, int height, int border) {
+        int[] out = new int[width * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) {
+                double v = Math.max(0, Math.min(1, (x + .5 - border) / (width - 2d * border)));
+                double w = Math.max(0, Math.min(1, (y + .5 - border) / (height - 2d * border)));
+                if (v + w > 1) {
+                    double sum = v + w;
+                    v /= sum;
+                    w /= sum;
+                }
+                double u = 1 - v - w;
+                double sx = u * corners.get(0).x()
+                        + v * corners.get(1).x()
+                        + w * corners.get(2).x();
+                double sy = u * corners.get(0).y()
+                        + v * corners.get(1).y()
+                        + w * corners.get(2).y();
+                int argb = 0;
+                for (int ch = 0; ch < 4; ch++) {
+                    int shift = 24 - ch * 8;
+                    double fx = sx - .5, fy = sy - .5;
+                    int ix = (int) Math.floor(fx), iy = (int) Math.floor(fy);
+                    double dx = fx - ix, dy = fy - iy;
+                    double a = (source.getRGB(
+                                            Math.max(0, Math.min(source.getWidth() - 1, ix)),
+                                            Math.max(0, Math.min(source.getHeight() - 1, iy)))
+                                    >>> shift)
+                            & 255;
+                    double b = (source.getRGB(
+                                            Math.max(0, Math.min(source.getWidth() - 1, ix + 1)),
+                                            Math.max(0, Math.min(source.getHeight() - 1, iy)))
+                                    >>> shift)
+                            & 255;
+                    double c = (source.getRGB(
+                                            Math.max(0, Math.min(source.getWidth() - 1, ix)),
+                                            Math.max(0, Math.min(source.getHeight() - 1, iy + 1)))
+                                    >>> shift)
+                            & 255;
+                    double d = (source.getRGB(
+                                            Math.max(0, Math.min(source.getWidth() - 1, ix + 1)),
+                                            Math.max(0, Math.min(source.getHeight() - 1, iy + 1)))
+                                    >>> shift)
+                            & 255;
+                    double val = (a * (1 - dx) + b * dx) * (1 - dy) + (c * (1 - dx) + d * dx) * dy;
+                    argb |= ((int) Math.rint(val)) << shift;
+                }
+                out[y * width + x] = argb;
+            }
+        return out;
+    }
 }

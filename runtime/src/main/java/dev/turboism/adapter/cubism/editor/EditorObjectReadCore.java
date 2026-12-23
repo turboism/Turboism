@@ -654,11 +654,11 @@ final class EditorObjectReadCore {
             if (!resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
                 throw unavailable("Editor ArtPath control point type is invalid.");
             }
-            final Object rawPointId = resolver.invoke("cubism.editor-model.art-path-point.ctrl-pt-id", point);
+            final Object rawPointId = resolver.invoke("cubism.editor-model.art-path-point.id", point);
             final Optional<String> pointId = (rawPointId instanceof String text && !text.isBlank())
                     ? Optional.of(text.trim())
                     : Optional.empty();
-            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-point-position", point);
+            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", point);
             final Object vec = resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
             final float x = number(resolver.invoke("cubism.editor-model.vector.x", vec), "ArtPath point x");
             final float y = number(resolver.invoke("cubism.editor-model.vector.y", vec), "ArtPath point y");
@@ -673,7 +673,7 @@ final class EditorObjectReadCore {
                     number(resolver.invoke(ALIAS_BLUE, nativeColor), BLUE),
                     number(resolver.invoke(ALIAS_ALPHA, nativeColor), ALPHA));
             final boolean corner =
-                    Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-point.is-corner", point));
+                    Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-point.corner", point));
             result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
         }
         return List.copyOf(result);
@@ -681,8 +681,7 @@ final class EditorObjectReadCore {
 
     boolean artPathClosed(final Object model, final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
-        final Object form = artPathForm(model, artPathSource);
-        return Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-form.is-closed", form));
+        return Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-source.closed", artPathSource));
     }
 
     List<ArtMeshId> artPathClippingMaskIds(
@@ -697,7 +696,7 @@ final class EditorObjectReadCore {
 
     Object buildNativeArtPathPoint(final Object drawableGuid, final ArtPathPoint point) {
         final Object nativePoint = resolver.construct("cubism.editor-model.art-path-point.create", drawableGuid);
-        final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-point-position", nativePoint);
+        final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
         final Object vec = resolver.construct(
                 "cubism.editor-model.vector.create",
                 Float.valueOf(point.position().x()),

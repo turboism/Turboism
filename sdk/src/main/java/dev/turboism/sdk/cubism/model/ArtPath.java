@@ -181,7 +181,11 @@ public interface ArtPath {
         throw unavailable("ArtPath parameter binding projection");
     }
 
-    /** Returns this ArtPath's morph-target ({@link ParameterBindingFamily#BLEND_SHAPE}) bindings only. */
+    /**
+     * Returns this ArtPath's morph-target ({@link ParameterBindingFamily#BLEND_SHAPE}) bindings only.
+     *
+     * @return immutable list of morph-target parameter bindings targeting this ArtPath
+     */
     default List<ParameterBinding> getMorphParameterBindings() {
         return getParameterBindings().stream()
                 .filter(binding -> binding.family() == ParameterBindingFamily.BLEND_SHAPE)
@@ -191,6 +195,8 @@ public interface ArtPath {
     /**
      * Returns this ArtPath's normal bindings: keyform-grid bindings whose parameter is neither
      * a morph target nor Combined in the Editor.
+     *
+     * @return immutable list of normal parameter bindings targeting this ArtPath
      */
     default List<ParameterBinding> getNormalParameterBindings() {
         throw unavailable("Normal ArtPath parameter binding projection");
@@ -198,6 +204,8 @@ public interface ArtPath {
 
     /**
      * Returns this ArtPath's keyform bindings whose parameter is Combined in the Editor.
+     *
+     * @return immutable list of combined parameter bindings targeting this ArtPath
      */
     default List<ParameterBinding> getCombinedParameterBindings() {
         throw unavailable("Combined ArtPath parameter binding projection");

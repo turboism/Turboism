@@ -59,6 +59,9 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 - `cubism.integration.external-app-settings.edit-toggle` (External-app editing toggle): no verified record 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: no verified record 5.0.00–5.0.06
 - `cubism.editor-model.art-path-inspector.write`: no verified record 5.0.00–5.0.06
+- `cubism.editor-model.art-path.authoring.write`: no verified record 5.0.00–5.0.06
+- `cubism.editor-model.art-path.parameter-bindings.write`: no verified record 5.0.00–5.0.06
+- `cubism.editor-model.art-path.parameter-interpolation.write`: no verified record 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (Modeling selection brush): no verified record 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (Part inspector writes): no verified record 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (Part opacity writes): no verified record 5.0.00–5.2.03
@@ -132,6 +135,8 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathGeometry#ArtPathGeometry()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathPoint#ArtPathPoint()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
@@ -143,6 +148,7 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |

@@ -52,10 +52,23 @@ public sealed interface ModelObjectCreateRequest
         }
     }
 
-    /** Creates an ArtPath with explicit geometry under a Part or Deformer parent. */
+    /**
+     * Creates an ArtPath with explicit geometry under a Part or Deformer parent.
+     *
+     * @param name display name of the new ArtPath
+     * @param parent destination Part or Deformer parent, or empty for the model root
+     * @param geometry initial ArtPath geometry
+     */
     @CubismEditor(from = "5.1.00")
     record ArtPath(String name, Optional<ModelObjectReference> parent, ArtPathGeometry geometry)
             implements ModelObjectCreateRequest {
+        /**
+         * Validates the ArtPath display name, parent reference, and initial geometry.
+         *
+         * @param name display name of the new ArtPath
+         * @param parent destination Part or Deformer parent, or empty for the model root
+         * @param geometry initial ArtPath geometry
+         */
         public ArtPath {
             name = ModelObjectDescriptor.normalizeName(name);
             parent = checkedParent(parent, false);

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -32,9 +33,9 @@ final class EditOverlayElisionCoordinator {
     private final EditSubtreeHandles h;
     private final Supplier<EditModelTopologyCache> latestCacheSupplier;
     private final Runnable fullArrayHashRecorder;
-    private final WeakIdentityMap<Object, OverlayEntry> entries = new WeakIdentityMap<>();
-    private final WeakIdentityMap<Object, SelectionDrawState> selectionDrawStates = new WeakIdentityMap<>();
-    private final WeakIdentityMap<Object, ArtMeshSelectionState> artMeshSelectionStates = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, OverlayEntry> entries = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, SelectionDrawState> selectionDrawStates = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, ArtMeshSelectionState> artMeshSelectionStates = new WeakIdentityMap<>();
 
     final LongAdder overlayElisions = new LongAdder();
     final LongAdder overlayUpdates = new LongAdder();
@@ -176,7 +177,8 @@ final class EditOverlayElisionCoordinator {
                 return true;
             }
 
-            if (entry.primaryDraw == null || (Object) h.entityGetParent.invokeExact(entry.primaryDraw) != deformer) {
+            final Object primaryDraw = deref(entry.primaryDrawRef);
+            if (primaryDraw == null || (Object) h.entityGetParent.invokeExact(primaryDraw) != deformer) {
                 return false;
             }
             final boolean isWarp = h.warpDeformerClass.isInstance(deformer);
@@ -185,7 +187,7 @@ final class EditOverlayElisionCoordinator {
                 return false;
             }
             final boolean useBone = isRot && resolveUseBoneUi(src, rotMode);
-            if (useBone != entry.lastUseBone || !matchesDrawType(entry.primaryDraw, isWarp, useBone)) {
+            if (useBone != entry.lastUseBone || !matchesDrawType(primaryDraw, isWarp, useBone)) {
                 return false;
             }
             if (isDeformerAffectedOrSelected(deformer, src, frame)) {
@@ -196,8 +198,8 @@ final class EditOverlayElisionCoordinator {
             }
 
             syncEntityEnabled(deformer, isDeformerVisible);
-            syncEntityEnabled(entry.primaryDraw, isDeformerVisible);
-            h.sceneGraphSetVolatile.invokeExact(sceneGraph, entry.primaryDraw);
+            syncEntityEnabled(primaryDraw, isDeformerVisible);
+            h.sceneGraphSetVolatile.invokeExact(sceneGraph, primaryDraw);
             overlayElisions.increment();
             return true;
         } catch (Throwable failure) {
@@ -291,6 +293,7 @@ final class EditOverlayElisionCoordinator {
             // Verify every deformer already has a valid cached entry matching its current mode & visibility.
             final int count = deformers.size();
             final OverlayEntry[] resolvedEntries = new OverlayEntry[count];
+            final Object[] resolvedDraws = new Object[count];
             final boolean[] showFlags = new boolean[count];
             final boolean[] dirtyFlags = new boolean[count];
             for (int i = 0; i < count; i++) {
@@ -308,7 +311,8 @@ final class EditOverlayElisionCoordinator {
                     return false;
                 }
                 if (show) {
-                    if (entry.primaryDraw == null || (Object) h.entityGetParent.invokeExact(entry.primaryDraw) != d) {
+                    final Object primaryDraw = deref(entry.primaryDrawRef);
+                    if (primaryDraw == null || (Object) h.entityGetParent.invokeExact(primaryDraw) != d) {
                         return false;
                     }
                     final boolean isWarp = h.warpDeformerClass.isInstance(d);
@@ -317,9 +321,10 @@ final class EditOverlayElisionCoordinator {
                         return false;
                     }
                     final boolean useBone = isRot && resolveUseBoneUi(src, rotMode);
-                    if (useBone != entry.lastUseBone || !matchesDrawType(entry.primaryDraw, isWarp, useBone)) {
+                    if (useBone != entry.lastUseBone || !matchesDrawType(primaryDraw, isWarp, useBone)) {
                         return false;
                     }
+                    resolvedDraws[i] = primaryDraw;
                     dirtyFlags[i] =
                             isDeformerAffectedOrSelected(d, src, frame) || !matchesDeformerGeometry(d, isWarp, entry);
                 }
@@ -334,9 +339,10 @@ final class EditOverlayElisionCoordinator {
                     overlayElisions.increment();
                     continue;
                 }
-                syncEntityEnabled(entry.primaryDraw, true);
+                final Object primaryDraw = resolvedDraws[i];
+                syncEntityEnabled(primaryDraw, true);
                 if (!dirtyFlags[i]) {
-                    h.sceneGraphSetVolatile.invokeExact(sceneGraph, entry.primaryDraw);
+                    h.sceneGraphSetVolatile.invokeExact(sceneGraph, primaryDraw);
                     overlayElisions.increment();
                     continue;
                 }
@@ -344,9 +350,9 @@ final class EditOverlayElisionCoordinator {
                 final boolean isSelected =
                         guid != null && (boolean) h.selectorIsSelected.invokeExact(frame.selector, guid);
                 final boolean isWarp = h.warpDeformerClass.isInstance(d);
-                invokeLegacyDrawUpdate(entry.primaryDraw, actionPack, isSelected, isWarp, entry.lastUseBone);
-                h.sceneGraphSetVolatile.invokeExact(sceneGraph, entry.primaryDraw);
-                recordEntryState(entry, d, isWarp, true, entry.lastUseBone, entry.primaryDraw, frame.globalSig);
+                invokeLegacyDrawUpdate(primaryDraw, actionPack, isSelected, isWarp, entry.lastUseBone);
+                h.sceneGraphSetVolatile.invokeExact(sceneGraph, primaryDraw);
+                recordEntryState(entry, d, isWarp, true, entry.lastUseBone, primaryDraw, frame.globalSig);
                 overlayUpdates.increment();
             }
             return true;
@@ -495,28 +501,37 @@ final class EditOverlayElisionCoordinator {
         if (viewHolder == null || !hasSelectionDrawHandles()) {
             return false;
         }
+        SelectionDrawState state = null;
         try {
-            final SelectionDrawState state = selectionDrawStates.getOrCompute(viewHolder, SelectionDrawState::new);
-            state.pendingRecord = false;
-            state.pendingSceneGraph = null;
-            state.pendingImmediateDrawer = null;
-            state.preImmediateKnown = false;
-            state.pendingModel = null;
-            state.pendingActionPack = null;
+            state = selectionDrawStates.getOrCompute(viewHolder, SelectionDrawState::new);
+            state.clearPending();
             if (!populateSelectionContext(viewHolder, state)) {
                 state.valid = false;
+                state.clearPending();
                 return false;
             }
+            final WeakReference<Object>[] volatileRefs = state.volatileEntityRefs;
             if (state.valid
-                    && state.lastActionPack == state.pendingActionPack
-                    && state.lastModel == state.pendingModel
+                    && matchesWeakRef(state.lastActionPackRef, state.pendingActionPack)
+                    && matchesWeakRef(state.lastModelRef, state.pendingModel)
                     && state.lastSig == state.pendingSig
-                    && state.volatileEntities != null) {
-                for (final Object entity : state.volatileEntities) {
-                    h.sceneGraphSetVolatile.invokeExact(state.pendingSceneGraph, entity);
+                    && volatileRefs != null
+                    && allReferentsAlive(volatileRefs)) {
+                final Object sceneGraph = state.pendingSceneGraph;
+                boolean allReplayed = true;
+                for (final WeakReference<Object> entityRef : volatileRefs) {
+                    final Object entity = entityRef.get();
+                    if (entity == null) {
+                        allReplayed = false;
+                        break;
+                    }
+                    h.sceneGraphSetVolatile.invokeExact(sceneGraph, entity);
                 }
-                selectionDrawElisions.increment();
-                return true;
+                if (allReplayed) {
+                    state.clearPending();
+                    selectionDrawElisions.increment();
+                    return true;
+                }
             }
             state.valid = false;
             state.capturePreWillRender(h.sceneGraphWillRenderField.get(state.pendingSceneGraph));
@@ -528,6 +543,9 @@ final class EditOverlayElisionCoordinator {
             return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            if (state != null) {
+                state.clearPending();
+            }
             return false;
         }
     }
@@ -1115,7 +1133,7 @@ final class EditOverlayElisionCoordinator {
         if (recent != null && recent.validBaseline) {
             final Long epoch = recent.deformerEpochs.get(deformer);
             if (epoch != null) {
-                if (!entry.lastEpochKnown || entry.lastSubtreeCache != recent || entry.lastEpoch != epoch) {
+                if (!entry.lastEpochKnown || deref(entry.lastSubtreeCacheRef) != recent || entry.lastEpoch != epoch) {
                     return false;
                 }
                 if (!isWarp) {
@@ -1130,9 +1148,9 @@ final class EditOverlayElisionCoordinator {
                 final int sourceUpdateVersion =
                         source == null ? -1 : (int) h.sourceGetUpdateVersion.invokeExact(source);
                 return entry.lastGeomFormsKnown
-                        && entry.lastCalcForm == calcForm
-                        && entry.lastDefForm == defForm
-                        && entry.lastInterpForm == interpForm
+                        && matchesWeakRef(entry.lastCalcFormRef, calcForm)
+                        && matchesWeakRef(entry.lastDefFormRef, defForm)
+                        && matchesWeakRef(entry.lastInterpFormRef, interpForm)
                         && entry.lastInterpEditVer == interpEditVer
                         && entry.lastSourceUpdateVersion == sourceUpdateVersion;
             }
@@ -1152,15 +1170,15 @@ final class EditOverlayElisionCoordinator {
             throws Throwable {
         entry.lastShowOverlay = showOverlay;
         entry.lastUseBone = useBone;
-        entry.primaryDraw = draw;
+        entry.primaryDrawRef = updateWeakRef(entry.primaryDrawRef, draw);
         entry.lastGlobalSig = globalSig;
 
         final Object calcForm = (Object) h.deformerGetCalculatedForm.invokeExact(deformer);
         final Object defForm = (Object) h.deformerGetDeformedForm.invokeExact(deformer);
         final Object interpForm = (Object) h.deformerGetInterpolatedForm.invokeExact(deformer);
-        entry.lastCalcForm = calcForm;
-        entry.lastDefForm = defForm;
-        entry.lastInterpForm = interpForm;
+        entry.lastCalcFormRef = updateWeakRef(entry.lastCalcFormRef, calcForm);
+        entry.lastDefFormRef = updateWeakRef(entry.lastDefFormRef, defForm);
+        entry.lastInterpFormRef = updateWeakRef(entry.lastInterpFormRef, interpForm);
         entry.lastInterpEditVer = interpForm == null ? -1 : (int) h.formGetEditVersion.invokeExact(interpForm);
         final Object source = (Object) h.deformerGetSource.invokeExact(deformer);
         entry.lastSourceUpdateVersion = source == null ? -1 : (int) h.sourceGetUpdateVersion.invokeExact(source);
@@ -1169,7 +1187,7 @@ final class EditOverlayElisionCoordinator {
         final EditModelTopologyCache recent = latestCacheSupplier.get();
         final Long epoch = recent != null && recent.validBaseline ? recent.deformerEpochs.get(deformer) : null;
         if (epoch != null) {
-            entry.lastSubtreeCache = recent;
+            entry.lastSubtreeCacheRef = updateWeakRef(entry.lastSubtreeCacheRef, recent);
             entry.lastEpoch = epoch;
             entry.lastEpochKnown = true;
             if (!isWarp) {
@@ -1181,7 +1199,7 @@ final class EditOverlayElisionCoordinator {
             }
             return;
         }
-        entry.lastSubtreeCache = null;
+        entry.lastSubtreeCacheRef = null;
         entry.lastEpochKnown = false;
         entry.lastGeomSig = computeDeformerGeomSig(deformer, isWarp);
         entry.lastGeomSigKnown = true;
@@ -1313,15 +1331,46 @@ final class EditOverlayElisionCoordinator {
         return hash;
     }
 
+    static <T> T deref(final WeakReference<T> ref) {
+        return ref == null ? null : ref.get();
+    }
+
+    static <T> WeakReference<T> updateWeakRef(final WeakReference<T> existing, final T target) {
+        if (target == null) {
+            return null;
+        }
+        if (existing != null && existing.get() == target) {
+            return existing;
+        }
+        return new WeakReference<>(target);
+    }
+
+    static boolean matchesWeakRef(final WeakReference<?> ref, final Object current) {
+        if (ref == null) {
+            return current == null;
+        }
+        final Object recorded = ref.get();
+        return recorded != null && recorded == current;
+    }
+
+    static boolean allReferentsAlive(final WeakReference<Object>[] refs) {
+        for (final WeakReference<Object> ref : refs) {
+            if (ref == null || ref.get() == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private record FrameGlobalState(
             long globalSig, Object selector, Set<Object> rGuids, Set<Object> fDeformers, Set<Object> gDeformers) {}
 
-    private static final class SelectionDrawState {
+    static final class SelectionDrawState {
         final IdentityHashMap<Object, Boolean> preWillRender = new IdentityHashMap<>();
-        Object lastModel;
-        Object lastActionPack;
+        WeakReference<Object> lastModelRef;
+        WeakReference<Object> lastActionPackRef;
         long lastSig;
-        Object[] volatileEntities;
+        WeakReference<Object>[] volatileEntityRefs;
         boolean valid;
         Object pendingModel;
         Object pendingActionPack;
@@ -1332,9 +1381,20 @@ final class EditOverlayElisionCoordinator {
         long pendingSig;
         boolean pendingRecord;
 
+        void clearPending() {
+            pendingRecord = false;
+            pendingSceneGraph = null;
+            pendingImmediateDrawer = null;
+            preImmediateKnown = false;
+            pendingModel = null;
+            pendingActionPack = null;
+        }
+
         void invalidatePending() {
             preWillRender.clear();
-            volatileEntities = null;
+            volatileEntityRefs = null;
+            lastModelRef = null;
+            lastActionPackRef = null;
             valid = false;
         }
 
@@ -1351,7 +1411,9 @@ final class EditOverlayElisionCoordinator {
 
         void recordAddedVolatiles(final Object willRenderRaw) {
             if (!(willRenderRaw instanceof java.util.Collection<?> entities)) {
-                volatileEntities = null;
+                volatileEntityRefs = null;
+                lastModelRef = null;
+                lastActionPackRef = null;
                 valid = false;
                 preWillRender.clear();
                 return;
@@ -1362,17 +1424,18 @@ final class EditOverlayElisionCoordinator {
                     count++;
                 }
             }
-            final Object[] added = new Object[count];
+            @SuppressWarnings("unchecked")
+            final WeakReference<Object>[] added = (WeakReference<Object>[]) new WeakReference<?>[count];
             int k = 0;
             for (final Object entity : entities) {
                 if (entity != null && !preWillRender.containsKey(entity)) {
-                    added[k++] = entity;
+                    added[k++] = new WeakReference<>(entity);
                 }
             }
             preWillRender.clear();
-            this.volatileEntities = added;
-            this.lastModel = pendingModel;
-            this.lastActionPack = pendingActionPack;
+            this.volatileEntityRefs = added;
+            this.lastModelRef = updateWeakRef(this.lastModelRef, pendingModel);
+            this.lastActionPackRef = updateWeakRef(this.lastActionPackRef, pendingActionPack);
             this.lastSig = pendingSig;
             this.valid = true;
         }
@@ -1383,17 +1446,17 @@ final class EditOverlayElisionCoordinator {
         boolean cleanlyDisabled;
     }
 
-    private static final class OverlayEntry {
-        Object primaryDraw;
+    static final class OverlayEntry {
+        WeakReference<Object> primaryDrawRef;
         boolean lastShowOverlay;
         boolean lastUseBone;
         long lastGlobalSig;
-        Object lastSubtreeCache;
+        WeakReference<EditModelTopologyCache> lastSubtreeCacheRef;
         long lastEpoch;
         boolean lastEpochKnown;
-        Object lastCalcForm;
-        Object lastDefForm;
-        Object lastInterpForm;
+        WeakReference<Object> lastCalcFormRef;
+        WeakReference<Object> lastDefFormRef;
+        WeakReference<Object> lastInterpFormRef;
         int lastInterpEditVer;
         /** Source edit counter that gates the host's cached Bezier controller grid. */
         int lastSourceUpdateVersion;

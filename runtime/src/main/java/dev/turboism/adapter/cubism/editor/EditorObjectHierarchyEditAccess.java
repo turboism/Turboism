@@ -502,8 +502,7 @@ final class EditorObjectHierarchyEditAccess {
         final Object nativePoints = resolver.construct("cubism.editor-model.c-array-list.create");
         for (ArtPathPoint point : geometry.controlPoints()) {
             final Object nativePoint = resolver.construct("cubism.editor-model.art-path-point.create", drawableGuid);
-            final Object curvePos =
-                    resolver.invoke("cubism.editor-model.art-path-point.curve-point-position", nativePoint);
+            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
             final Object vec = resolver.construct(
                     "cubism.editor-model.vector.create",
                     Float.valueOf(point.position().x()),
@@ -534,7 +533,7 @@ final class EditorObjectHierarchyEditAccess {
             resolver.invoke("cubism.editor-model.c-array-list.add", nativePoints, nativePoint);
         }
         resolver.invoke("cubism.editor-model.art-path-form.set-positions", form, nativePoints);
-        resolver.invoke("cubism.editor-model.art-path-form.set-closed", form, Boolean.valueOf(geometry.closed()));
+        resolver.invoke("cubism.editor-model.art-path-source.set-closed", source, Boolean.valueOf(geometry.closed()));
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.art-path-source.keyforms");
     }
 

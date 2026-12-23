@@ -23813,6 +23813,424 @@
             },
             "intermediary": "",
             "descriptor": "()V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.art_path_source_create",
+            "kind": "constructor",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-source.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_keyforms",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-source.keyforms",
+            "runtime": "getKeyforms",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/type/CArrayList;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_set_brush_guid",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-source.set-brush-guid",
+            "runtime": "setBrushGuid",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/type/CArtPathBrushGuid;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_set_line_algorithm",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-source.set-line-algorithm",
+            "runtime": "setLineAlgorithm",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_closed",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-source.closed",
+            "runtime": "isClosed",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "intermediary": "",
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_set_closed",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-source.set-closed",
+            "runtime": "setClosed",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.art_path_brush_guid_create",
+            "kind": "constructor",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-brush-guid.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/type/CArtPathBrushGuid"
+            },
+            "intermediary": "",
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_line_algorithm_value_of",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-line-algorithm.value-of",
+            "runtime": "valueOf",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm"
+            },
+            "intermediary": "",
+            "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.art_path_form_create",
+            "kind": "constructor",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-form.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathSource;Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPath;Lcom/live2d/doc/CoordType;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_form_set_positions",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-form.set-positions",
+            "runtime": "setPositions",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/type/CArrayList;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.art_path_point_create",
+            "kind": "constructor",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/type/CDrawableGuid;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_id",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.id",
+            "runtime": "getCtrlPtId",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/type/CArtPathPointGuid;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_curve_position",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.curve-position",
+            "runtime": "getCurvePointPosition",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/graphics/splineCurve/CSplineCurvePoint;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_width",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.width",
+            "runtime": "getWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_set_width",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.set-width",
+            "runtime": "setWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_opacity",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.opacity",
+            "runtime": "getOpacity",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_set_opacity",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.set-opacity",
+            "runtime": "setOpacity",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_color",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.color",
+            "runtime": "getColor",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/type/CFloatColor;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_corner",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.corner",
+            "runtime": "isCorner",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_point_set_corner",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.art-path-point.set-corner",
+            "runtime": "setCorner",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+            },
+            "intermediary": "",
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.spline_curve_point_point",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.spline-curve-point.point",
+            "runtime": "getPoint",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/graphics/splineCurve/CSplineCurvePoint"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.spline_curve_point_set_point",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.spline-curve-point.set-point",
+            "runtime": "setPoint",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/graphics/splineCurve/CSplineCurvePoint"
+            },
+            "intermediary": "",
+            "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V"
           }
         ]
       },

@@ -316,7 +316,7 @@ final class EditorParameterInterpolationAccess {
         Set<String> sourceFormGuids = new LinkedHashSet<>();
         int samplesPerForm = 0;
         for (Object form : forms) {
-            sourceFormGuids.add(guid(call("cubism.editor-model.semantic-form.guid", form)));
+            sourceFormGuids.add(guid(call("cubism.editor-history.semantic.form.guid", form)));
             if (samplesPerForm == 0) {
                 samplesPerForm = list(call("cubism.editor-model.art-path-form.positions", form))
                         .size();
@@ -552,7 +552,7 @@ final class EditorParameterInterpolationAccess {
         }
         fingerprint.integer(points.size());
         for (Object point : points) {
-            Object curvePos = call("cubism.editor-model.art-path-point.curve-point-position", point);
+            Object curvePos = call("cubism.editor-model.art-path-point.curve-position", point);
             Object vec = call("cubism.editor-model.spline-curve-point.point", curvePos);
             float x = number(call("cubism.editor-model.vector.x", vec));
             float y = number(call("cubism.editor-model.vector.y", vec));

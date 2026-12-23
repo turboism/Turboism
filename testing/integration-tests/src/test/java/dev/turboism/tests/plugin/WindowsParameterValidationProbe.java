@@ -2334,6 +2334,8 @@ public final class WindowsParameterValidationProbe implements CubismPlugin {
                         target,
                         switch (target.type()) {
                             case ART_MESH -> mesh.geometry();
+                            case ART_PATH ->
+                                throw new IllegalArgumentException("Unexpected ART_PATH target in probe: " + target);
                             case WARP_DEFORMER -> warp.grid();
                             case ROTATION_DEFORMER -> rotation.form();
                         });

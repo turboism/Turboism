@@ -29,7 +29,8 @@ final class PerformanceProbeHookContributor implements HookContributor {
                 options.home().resolve("lib/performance-probe-carrier.jar"),
                 options.performanceProbeScenario(),
                 environment.admittedRuntimeGeneration(),
-                environment.loadedClasses());
+                environment.loadedClasses(),
+                environment.startupTimeline().orElse(null));
         installer.install(
                 options.performanceProbeCapture(),
                 options.performanceProbeScenario(),

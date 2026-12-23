@@ -855,13 +855,13 @@ final class EditorObjectInspectorAccess {
         requireArtPathAuthoringAuthorization();
         final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
         if (core.artPathClosed(model, value.source()) == closed) return;
-        final Object form = core.artPathForm(model, value.source());
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Closed",
                 false,
-                () -> resolver.invoke("cubism.editor-model.art-path-form.set-closed", form, Boolean.valueOf(closed)));
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-path-source.set-closed", value.source(), Boolean.valueOf(closed)));
     }
 
     void setArtPathClippingMaskIds(

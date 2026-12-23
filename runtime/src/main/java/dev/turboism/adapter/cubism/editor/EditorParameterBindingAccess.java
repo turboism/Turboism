@@ -499,9 +499,7 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
         final java.util.ArrayList<BindingAxis> axes = new java.util.ArrayList<>();
         if (rawBindings != null) {
             for (Object binding : rawBindings) {
-                final Object paramSource =
-                        resolver.invoke("cubism.editor-model.keyform-binding.parameter-source", binding);
-                final Object paramIdObj = resolver.invoke("cubism.editor-model.parameter-source.id", paramSource);
+                final Object paramIdObj = resolver.invoke("cubism.editor-model.keyform-binding.parameter-id", binding);
                 final String paramId = String.valueOf(resolver.invoke("cubism.editor-model.id.value", paramIdObj));
                 final List<?> rawKeys = (List<?>) resolver.invoke("cubism.editor-model.keyform-binding.keys", binding);
                 final List<Float> keys = rawKeys == null
@@ -517,7 +515,7 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                         .map(form -> List.<Object>of(
                                 String.valueOf(resolver.invoke(
                                         "cubism.editor-model.guid.value",
-                                        resolver.invoke("cubism.editor-model.semantic-form.guid", form))),
+                                        resolver.invoke("cubism.editor-history.semantic.form.guid", form))),
                                 resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
                                 resolver.invoke("cubism.editor-model.drawable-form.opacity", form)))
                         .toList();

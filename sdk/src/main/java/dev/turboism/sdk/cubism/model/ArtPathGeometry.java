@@ -5,11 +5,26 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable ArtPath authoring geometry committed as one Editor operation. */
+/**
+ * Immutable ArtPath authoring geometry committed as one Editor operation.
+ *
+ * @param controlPoints non-empty ordered list of control points
+ * @param closed whether the curve is closed
+ * @param brushGuid optional brush GUID to assign
+ * @param curveType optional curve algorithm name
+ */
 @CubismEditor(from = "5.1.00")
 public record ArtPathGeometry(
         List<ArtPathPoint> controlPoints, boolean closed, Optional<String> brushGuid, Optional<String> curveType) {
 
+    /**
+     * Validates and defensively copies the ArtPath geometry fields.
+     *
+     * @param controlPoints non-empty ordered list of control points
+     * @param closed whether the curve is closed
+     * @param brushGuid optional brush GUID to assign
+     * @param curveType optional curve algorithm name
+     */
     public ArtPathGeometry {
         controlPoints = copyPoints(controlPoints);
         if (controlPoints.isEmpty()) {
@@ -19,12 +34,21 @@ public record ArtPathGeometry(
         curveType = normalizeOptional(curveType, "curveType");
     }
 
-    /** Creates an open ArtPath geometry with default brush and curve type. */
+    /**
+     * Creates an open ArtPath geometry with default brush and curve type.
+     *
+     * @param controlPoints non-empty ordered list of control points
+     */
     public ArtPathGeometry(final List<ArtPathPoint> controlPoints) {
         this(controlPoints, false, Optional.empty(), Optional.empty());
     }
 
-    /** Creates an ArtPath geometry with explicit closed flag and default brush/curve type. */
+    /**
+     * Creates an ArtPath geometry with explicit closed flag and default brush/curve type.
+     *
+     * @param controlPoints non-empty ordered list of control points
+     * @param closed whether the curve is closed
+     */
     public ArtPathGeometry(final List<ArtPathPoint> controlPoints, final boolean closed) {
         this(controlPoints, closed, Optional.empty(), Optional.empty());
     }

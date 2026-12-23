@@ -40,10 +40,14 @@ final class McpBlendShapeSchemas {
                         entry("key", numberSchema()),
                         entry("weight", numberSchema())),
                 List.of("key", "weight"));
+        final Map<String, Object> color = colorSchema();
         final Map<String, Object> baseOut = object(
                 properties(
                         entry("formGuid", stringSchema()),
                         entry("opacity", numberSchema()),
+                        entry("drawOrder", nonNegativeInteger()),
+                        entry("multiplyColor", color),
+                        entry("screenColor", color),
                         entry("geometry", geometry())),
                 List.of("formGuid", "opacity"));
         final Map<String, Object> keyRowOut = object(
@@ -51,6 +55,9 @@ final class McpBlendShapeSchemas {
                         entry("key", numberSchema()),
                         entry("formGuid", stringSchema()),
                         entry("opacity", numberSchema()),
+                        entry("drawOrder", nonNegativeInteger()),
+                        entry("multiplyColor", color),
+                        entry("screenColor", color),
                         entry("geometry", geometry())),
                 List.of("key", "formGuid", "opacity"));
         final Map<String, Object> paramRowOut = object(
@@ -98,7 +105,7 @@ final class McpBlendShapeSchemas {
                 entry("title", "Read blend shapes"),
                 entry(
                         "description",
-                        "Reads bound BlendShape parameters, key forms, opacities, weight limits, and base geometry on one or up to 32 objects. Returns only bound parameters by default (set includeUnbound=true to list all BlendShape parameters; set includeGeometry=false for a compact summary)."),
+                        "Reads bound BlendShape parameters, key forms, opacities, draw orders, multiply/screen colors, weight limits, and base geometry on one or up to 32 objects. Returns only bound parameters by default (set includeUnbound=true to list all BlendShape parameters; set includeGeometry=false for a compact summary)."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -133,19 +140,34 @@ final class McpBlendShapeSchemas {
                         entry("key", numberSchema()),
                         entry("weight", Map.of("type", "number", "minimum", MINIMUM_WEIGHT, "maximum", MINIMUM_ITEMS))),
                 List.of("parameterId", "key", "weight"));
+        final Map<String, Object> color = colorSchema();
         final Map<String, Object> op = object(
                 properties(
                         entry("kind", enumSchema(KINDS)),
                         entry("objectId", id()),
                         entry("parameterId", id()),
+                        entry("action", enumSchema(List.of("upsert", "delete_key", "unbind", "move_key"))),
                         entry("keys", array(numberSchema(), POINT_COMPONENTS, McpBlendShapeValues.MAX_KEYS)),
                         entry("key", numberSchema()),
+                        entry("fromKey", numberSchema()),
+                        entry("toKey", numberSchema()),
                         entry("valueMode", enumSchema(List.of("DELTA", "TARGET"))),
                         entry("geometry", geometry()),
                         entry("transform", McpGeometryTransforms.schema()),
                         entry("pointOverrides", nonEmptyBoundedArray(pointOverride, McpBlendShapeValues.MAX_POINTS)),
                         entry("pointDeltas", nonEmptyBoundedArray(pointDelta, McpBlendShapeValues.MAX_POINTS)),
                         entry("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1)),
+                        entry(
+                                "drawOrder",
+                                Map.of(
+                                        "type",
+                                        "integer",
+                                        "minimum",
+                                        McpBlendShapeValues.MIN_DRAW_ORDER,
+                                        "maximum",
+                                        McpBlendShapeValues.MAX_DRAW_ORDER)),
+                        entry("multiplyColor", color),
+                        entry("screenColor", color),
                         entry("weightLimits", boundedArray(weightLimit, McpBlendShapeValues.MAX_KEYS))),
                 List.of("kind", "objectId", "parameterId"));
         final Map<String, Object> input = object(
@@ -172,7 +194,7 @@ final class McpBlendShapeSchemas {
                 entry("title", "Batch bind and author blend shapes"),
                 entry(
                         "description",
-                        "Binds and authors up to 128 BlendShape operations across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction. Auto-binds all batch keys (e.g. [-1, 0, +1]) when writing geometry or opacity. Supports full geometry (DELTA or TARGET), geometric transform (units: 'local'|'relative', translate/scale/rotateDeg/shear/taper/bend), partial pointDeltas/pointOverrides, keyform opacity (0..1) on WarpDeformers and ArtMeshes, and weightLimits."),
+                        "Binds, moves, deletes, unbinds, and authors up to 128 BlendShape operations across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction. Supports action 'upsert' (default), 'delete_key', 'unbind', and 'move_key' (fromKey -> toKey). Auto-binds batch keys on upsert, and supports full geometry (DELTA or TARGET), geometric transform, partial pointDeltas/pointOverrides, opacity (0..1), ArtMesh drawOrder (0..1000), multiplyColor/screenColor, and weightLimits."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -182,6 +204,16 @@ final class McpBlendShapeSchemas {
                                 "destructiveHint", false,
                                 "idempotentHint", false,
                                 "openWorldHint", false)));
+    }
+
+    private static Map<String, Object> colorSchema() {
+        return object(
+                properties(
+                        entry("red", numberSchema()),
+                        entry("green", numberSchema()),
+                        entry("blue", numberSchema()),
+                        entry("alpha", numberSchema())),
+                List.of("red", "green", "blue", "alpha"));
     }
 
     private static Map<String, Object> geometry() {

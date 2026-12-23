@@ -19,6 +19,7 @@ final class McpSourcePropertiesDomain {
     static final String RESULT = "turboism.authoring.properties.result";
 
     private static final int MAX_TARGETS = 64;
+    private static final int MAX_MASK_IDS = 64;
     private static final int ID_LIMIT = 4096;
     private static final int MAX_NAME_LENGTH = 256;
     private static final int MAX_ID_LENGTH = 256;
@@ -150,6 +151,7 @@ final class McpSourcePropertiesDomain {
                 items.add(parsed);
             }
             final CubismModel preflightModel = scope(args).model();
+            validatePartMaskIds(preflightModel, items);
             final List<ResolvedTextColor> textOverrides = resolveTextColorTargets(preflightModel, items, false);
             if (!hasNativeWrites) {
                 for (ResolvedTextColor override : textOverrides) {
@@ -249,6 +251,19 @@ final class McpSourcePropertiesDomain {
                 out.put("visible", safeCall(p::visible, true));
                 out.put("locked", safeCall(p::locked, false));
                 out.put("opacity", (double) safeCall(p::getOpacity, 1.0F));
+                final Optional<String> shortName = safeCall(p::shortName, null);
+                if (shortName != null && shortName.isPresent()) {
+                    out.put("shortName", shortName.get());
+                }
+                final Integer defaultOrder = safeCall(p::defaultOrder, null);
+                if (defaultOrder != null) {
+                    out.put("defaultOrder", defaultOrder);
+                }
+                final Boolean sketch = safeCall(p::sketch, null);
+                if (sketch != null) {
+                    out.put("sketch", sketch);
+                }
+                safeOptionalColor(p::editColor).ifPresent(c -> out.put("editColor", c));
                 final Boolean useOffscreen = safeCall(p::useOffscreen, null);
                 if (useOffscreen != null) {
                     out.put("useOffscreen", useOffscreen);
@@ -260,6 +275,17 @@ final class McpSourcePropertiesDomain {
                 final Boolean enableDrawOrderGroup = safeCall(p::enableDrawOrderGroup, null);
                 if (enableDrawOrderGroup != null) {
                     out.put("enableDrawOrderGroup", enableDrawOrderGroup);
+                }
+                final AlphaComposition alphaComposition = safeCall(p::alphaComposition, null);
+                if (alphaComposition != null && alphaComposition != AlphaComposition.UNKNOWN) {
+                    out.put("alphaComposition", alphaComposition.name());
+                }
+                safeColor(p::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
+                safeColor(p::screenColor).ifPresent(c -> out.put("screenColor", c));
+                final List<String> maskIds = safeCall(
+                        () -> p.maskIds().stream().map(ArtMeshId::value).toList(), null);
+                if (maskIds != null) {
+                    out.put("maskIds", maskIds);
                 }
                 putLabelStyles(out, () -> p.ui().nativeLabelColor(), () -> p.ui().partPaletteEntry());
             }
@@ -354,6 +380,7 @@ final class McpSourcePropertiesDomain {
                         case "colorComposition" ->
                             d.setColorComposition(
                                     ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                        case "alphaComposition" -> d.setAlphaComposition(parseAlphaComposition(entry.getValue()));
                         case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
                         case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
                         case McpLabelStyleSupport.FIELD_LABEL_COLOR ->
@@ -394,6 +421,10 @@ final class McpSourcePropertiesDomain {
                     switch (entry.getKey()) {
                         case "name" -> p.setName(McpDomainSupport.text(entry.getValue(), MAX_NAME_LENGTH));
                         case "id" -> p.setId(new PartId(McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH)));
+                        case "shortName" -> p.setShortName(parseOptionalShortName(entry.getValue()));
+                        case "defaultOrder" -> p.setDefaultOrder(McpDomainSupport.integer(entry.getValue()));
+                        case "sketch" -> p.setSketch(requireBool(entry.getValue(), "sketch"));
+                        case "editColor" -> p.setEditColor(parseOptionalColor(entry.getValue()));
                         case "visible" -> p.setVisible(requireBool(entry.getValue(), "visible"));
                         case "locked" -> p.setLocked(requireBool(entry.getValue(), "locked"));
                         case "opacity" -> p.setOpacity(requireOpacity(entry.getValue()));
@@ -402,6 +433,13 @@ final class McpSourcePropertiesDomain {
                             p.setInvertClippingMask(requireBool(entry.getValue(), "invertClippingMask"));
                         case "enableDrawOrderGroup" ->
                             p.setEnableDrawOrderGroup(requireBool(entry.getValue(), "enableDrawOrderGroup"));
+                        case "alphaComposition" -> p.setAlphaComposition(parseAlphaComposition(entry.getValue()));
+                        case "multiplyColor" -> p.setMultiplyColor(parseColor(entry.getValue()));
+                        case "screenColor" -> p.setScreenColor(parseColor(entry.getValue()));
+                        case "maskIds" ->
+                            p.setMaskIds(parseMaskIds(entry.getValue()).stream()
+                                    .map(ArtMeshId::new)
+                                    .toList());
                         case McpLabelStyleSupport.FIELD_LABEL_COLOR ->
                             p.ui().setNativeLabelColor((NativeLabelColor) entry.getValue());
                         default -> throw new IllegalArgumentException("Unsupported Part property: " + entry.getKey());
@@ -534,14 +572,94 @@ final class McpSourcePropertiesDomain {
         try {
             final Color c = getter.get();
             if (c == null) return Optional.empty();
-            return Optional.of(Map.of(
-                    "red", (double) c.red(),
-                    "green", (double) c.green(),
-                    "blue", (double) c.blue(),
-                    "alpha", (double) c.alpha()));
+            return Optional.of(colorMap(c));
         } catch (RuntimeException ignored) {
             return Optional.empty();
         }
+    }
+
+    private static Optional<Map<String, Object>> safeOptionalColor(final Supplier<Optional<Color>> getter) {
+        try {
+            final Optional<Color> c = getter.get();
+            if (c == null || c.isEmpty()) return Optional.empty();
+            return Optional.of(colorMap(c.get()));
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static Map<String, Object> colorMap(final Color c) {
+        return Map.of(
+                "red", (double) c.red(),
+                "green", (double) c.green(),
+                "blue", (double) c.blue(),
+                "alpha", (double) c.alpha());
+    }
+
+    /** Preflight-validates all Part maskIds references against model drawables before starting a transaction. */
+    private static void validatePartMaskIds(final CubismModel model, final List<WriteItem> items) {
+        Set<String> drawableIds = null;
+        for (WriteItem item : items) {
+            if (!KIND_PART.equals(item.kind()) || !item.nativeProperties().containsKey("maskIds")) {
+                continue;
+            }
+            final List<String> maskIds = parseMaskIds(item.nativeProperties().get("maskIds"));
+            if (maskIds.isEmpty()) {
+                continue;
+            }
+            if (drawableIds == null) {
+                drawableIds = new HashSet<>();
+                for (Drawable d : model.drawables().all()) {
+                    drawableIds.add(d.id().value());
+                }
+            }
+            for (String maskId : maskIds) {
+                if (!drawableIds.contains(maskId)) {
+                    throw new NoSuchElementException("Unknown mask ArtMesh: " + maskId);
+                }
+            }
+        }
+    }
+
+    private static List<String> parseMaskIds(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.size() > MAX_MASK_IDS) {
+            throw new IllegalArgumentException("maskIds must be an array of at most " + MAX_MASK_IDS + " IDs");
+        }
+        final List<String> ids = new ArrayList<>(list.size());
+        final Set<String> seen = new HashSet<>(list.size());
+        for (Object item : list) {
+            final String id = McpDomainSupport.text(item, ID_LIMIT);
+            if (!seen.add(id)) {
+                throw new IllegalArgumentException("Duplicate mask ArtMesh ID: " + id);
+            }
+            ids.add(id);
+        }
+        return List.copyOf(ids);
+    }
+
+    private static AlphaComposition parseAlphaComposition(final Object raw) {
+        final String text = McpDomainSupport.text(raw, 64);
+        final AlphaComposition composition = AlphaComposition.valueOf(text);
+        if (composition == AlphaComposition.UNKNOWN) {
+            throw new IllegalArgumentException("alphaComposition cannot be UNKNOWN");
+        }
+        return composition;
+    }
+
+    private static Optional<String> parseOptionalShortName(final Object raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        if (!(raw instanceof String s)
+                || s.length() > MAX_NAME_LENGTH
+                || s.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("shortName must be a printable string or null");
+        }
+        return s.isBlank() ? Optional.empty() : Optional.of(s);
+    }
+
+    private static Optional<Color> parseOptionalColor(final Object raw) {
+        return raw == null ? Optional.empty() : Optional.of(parseColor(raw));
     }
 
     private static boolean requireBool(final Object value, final String field) {
