@@ -105,8 +105,14 @@ public enum EditorParameterizedCommand {
      */
     public Availability availability() {
         return switch (this) {
-            case EXTERNAL_APP_SETTING, GRID_SETTING, MODEL_SETTING, RESIZE_MODEL_DOCUMENT ->
-                Availability.TYPED_CONTRACT_VERIFIED;
+            case EXPORT_MODEL_AS_PNG,
+                    EXPORT_MODEL_AS_PSD,
+                    EXTERNAL_APP_SETTING,
+                    GRID_SETTING,
+                    MODEL_SETTING,
+                    MODELING_REFLECTION,
+                    NEW_ANIMATION,
+                    RESIZE_MODEL_DOCUMENT -> Availability.TYPED_CONTRACT_VERIFIED;
             default -> Availability.EVIDENCE_REQUIRED;
         };
     }

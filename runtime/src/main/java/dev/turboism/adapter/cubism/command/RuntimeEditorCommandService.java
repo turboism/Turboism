@@ -6,15 +6,20 @@ import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
+import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileMode;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Objects;
@@ -233,25 +238,52 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         Objects.requireNonNull(request, "request");
         if (!active.getAsBoolean()) return result(request.commandId(), EditorCommandResult.Status.UNAVAILABLE);
         try {
-            permissions.require(parameterizedPermission(request), "cubism.editor-command." + request.commandId());
-            if (request.command() == EditorParameterizedCommand.EXTERNAL_APP_SETTING) {
-                permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
+            for (String permission : parameterizedPermissions(request.command())) {
+                permissions.require(permission, "cubism.editor-command." + request.commandId());
             }
         } catch (CubismPermissionException exception) {
             return result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED);
         }
+        final Path resolvedFile;
+        if (request instanceof EditorExportModelAsPngRequest png) {
+            resolvedFile = resolveWriteTarget(png.file(), png.overwritePolicy());
+            if (resolvedFile == null) {
+                return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+            }
+        } else if (request instanceof EditorExportModelAsPsdRequest psd) {
+            resolvedFile = resolveWriteTarget(psd.file(), psd.overwritePolicy());
+            if (resolvedFile == null) {
+                return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+            }
+        } else {
+            resolvedFile = null;
+        }
         try {
-            return adapter.execute(request);
+            return resolvedFile == null ? adapter.execute(request) : adapter.execute(request, resolvedFile);
         } catch (RuntimeException exception) {
             return result(request.commandId(), EditorCommandResult.Status.FAILED);
         }
     }
 
-    private static String parameterizedPermission(final EditorParameterizedRequest request) {
-        return switch (request.command()) {
-            case EXTERNAL_APP_SETTING -> PermissionIds.TURBOISM_NETWORK;
-            case GRID_SETTING, MODELING_STATISTICS -> READ_PERMISSION;
-            default -> WRITE_PERMISSION;
+    private Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
+        try {
+            return fileResolver.resolveWriteTarget(file, overwritePolicy);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    static Set<String> parameterizedPermissions(final EditorParameterizedCommand command) {
+        return switch (command) {
+            case EXTERNAL_APP_SETTING -> Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS);
+            case GRID_SETTING, MODELING_STATISTICS -> Set.of(READ_PERMISSION);
+            case EXPORT_MODEL_AS_PNG,
+                    EXPORT_MODEL_AS_PSD,
+                    EXPORT_SCENE_AS_PNG,
+                    EXPORT_SCENE_AS_ANIMATED_GIF,
+                    EXPORT_SCENE_AS_VIDEO -> Set.of(READ_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
+            case CREATE_SCENE_FROM_SOUNDS -> Set.of(WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_READ);
+            default -> Set.of(WRITE_PERMISSION);
         };
     }
 
