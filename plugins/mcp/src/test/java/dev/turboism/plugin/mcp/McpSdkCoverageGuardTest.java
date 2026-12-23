@@ -194,7 +194,9 @@ final class McpSdkCoverageGuardTest {
                                         McpBindingInitializationDomain.APPLY,
                                         "initialize_ordinary_grid",
                                         McpBlendShapeDomain.APPLY,
-                                        "blend_shape_operations")
+                                        "blend_shape_operations",
+                                        McpParameterInterpolationDomain.APPLY,
+                                        "parameter_interpolation_operations")
                                 .get(row.get("endpoint")),
                         row.get("operation"));
                 assertNotNull(row.get("operation"));

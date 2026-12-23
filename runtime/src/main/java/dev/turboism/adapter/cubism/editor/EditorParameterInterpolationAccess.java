@@ -1,15 +1,18 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.transaction.*;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.*;
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
-/** Native ArtMesh extended interpolation, with full source/cache recovery checks. */
+/** Native extended interpolation authoring across ArtMesh, WarpDeformer, and RotationDeformer. */
 final class EditorParameterInterpolationAccess {
     private static final long MAX_POSITION_SAMPLES = 32_000_000;
     private static final int MAX_GRID_FORMS = 4096;
@@ -21,15 +24,16 @@ final class EditorParameterInterpolationAccess {
         this.writer = writer;
     }
 
-    ParameterInterpolation read(Object source, Object parameterGuid) {
-        requireAuthorized();
+    ParameterInterpolation read(ParameterBindingTarget target, Object source, Object parameterGuid) {
+        Objects.requireNonNull(target, "target");
+        requireAuthorized(target.type());
         return settings(requireBinding(source, parameterGuid));
     }
 
     void write(
             Object source,
             Object modelSource,
-            ArtMeshId id,
+            ParameterBindingTarget target,
             Object parameterGuid,
             ParameterInterpolation requested,
             Runnable requireCurrent,
@@ -38,7 +42,7 @@ final class EditorParameterInterpolationAccess {
         writeMany(
                 source,
                 modelSource,
-                id,
+                target,
                 Map.of(parameterGuid, requested),
                 requireCurrent,
                 coordinator,
@@ -48,61 +52,60 @@ final class EditorParameterInterpolationAccess {
     void writeMany(
             Object source,
             Object modelSource,
-            ArtMeshId id,
+            ParameterBindingTarget target,
             Map<Object, ParameterInterpolation> requests,
             Runnable requireCurrent,
             EditorAuthoringTransactionCoordinator coordinator,
             EditorAuthoringTransactionCoordinator.Binding authoringBinding) {
-        requireAuthorized();
+        Objects.requireNonNull(target, "target");
+        requireAuthorized(target.type());
         requireCurrent.run();
         requests = Map.copyOf(requests);
         if (requests.isEmpty()) return;
         Map<String, ParameterInterpolation> selected = new LinkedHashMap<>();
         for (var entry : requests.entrySet()) {
             Object binding = requireBinding(source, entry.getKey());
-            var requested = entry.getValue();
-            if (requested.method() == ParameterInterpolation.Method.SNS_CURVE)
-                throw new UnsupportedOperationException("SNS curve authoring is not verified by this adapter.");
+            var requested = Objects.requireNonNull(entry.getValue(), "settings");
             if (requested.method() != ParameterInterpolation.Method.LINEAR
                     && list(call("cubism.editor-model.keyform-binding.keys", binding))
                                     .size()
-                            < 3)
-                throw new IllegalArgumentException("Ellipse interpolation requires at least three source keys.");
+                            < 3) {
+                throw new IllegalArgumentException(
+                        requested.method() + " interpolation requires at least three source keys.");
+            }
             if (selected.put(guid(call("cubism.editor-model.keyform-binding.parameter-guid", binding)), requested)
                     != null) throw new IllegalArgumentException("Duplicate parameter identity.");
         }
-        var before = snapshot(id, source);
-        if (!before.source().morphKeys().isEmpty()) {
-            throw new UnsupportedOperationException(
-                    "Interpolation authoring for existing morph targets is not yet verified.");
-        }
-        long expectedGrid = expectedGrid(before.axes(), selected);
-        boolean expectedEnabled = before.axes().stream().anyMatch(axis -> {
+        var before = snapshot(target, source);
+        long expectedGrid = expectedGridChecked(before.axes(), selected);
+        boolean anyAxisExtended = before.axes().stream().anyMatch(axis -> {
             var setting = selected.getOrDefault(axis.guid(), axis.settings());
             return setting.method() != ParameterInterpolation.Method.LINEAR && setting.insertPointCount() > 0;
         });
+        boolean expectedEnabled = anyAxisExtended || before.morphExtendedEnabled();
         if (before.axes().stream()
                         .allMatch(axis -> axis.settings().equals(selected.getOrDefault(axis.guid(), axis.settings())))
                 && (!expectedEnabled && before.cache().isEmpty()
                         || before.cache()
                                 .filter(cache -> cache.enabled() == expectedEnabled
-                                        && (!expectedEnabled || cache.gridForms() == expectedGrid))
+                                        && (!anyAxisExtended || cache.gridForms() == expectedGrid))
                                 .isPresent())) return;
-        int vertices = before.source().sourceGeometry().positions().size();
-        if (expectedGrid > MAX_GRID_FORMS || Math.multiplyExact(expectedGrid, vertices) > MAX_POSITION_SAMPLES) {
+        int samplesPerForm = before.target().samplesPerForm();
+        if (exceedsBudget(expectedGrid, samplesPerForm)) {
             throw new IllegalArgumentException("Native interpolation cache exceeds the form/position budget.");
         }
         Supplier<Snapshot> reader = () -> {
             requireCurrent.run();
-            return snapshot(id, source);
+            return snapshot(target, source);
         };
+        String family = targetFamily(target.type());
+        String operationId = "cubism." + family + ".parameter-interpolation";
         Object[] undo = new Object[1];
         Object[] preparedExtension = new Object[1];
         Object[] structuralUndo = new Object[1];
         Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        writer.apply(EditorAuthoringWrite.of(
-                        "cubism.art-mesh.parameter-interpolation", "Turboism: Set Parameter Interpolation")
-                .subject(authoringBinding.modelIdentity() + ":art-mesh:" + id.value())
+        writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: Set Parameter Interpolation")
+                .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
                 .admit((edit, label) -> {
                     undo[0] = resolver.construct("cubism.editor-model.group-undo.create", label);
                     preparedExtension[0] = extension(source);
@@ -153,6 +156,23 @@ final class EditorParameterInterpolationAccess {
                             throw new IllegalStateException("Cubism rejected interpolation root Undo listener.");
                         }
                     }
+                    if (coordinator.claimRootUndoListener(
+                            authoringBinding, edit, "parameter-interpolation.palette-refresh:" + target.type())) {
+                        var paletteListener =
+                                resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                                    Object pack = call("cubism.editor-model.app-controller.complete-pack", app);
+                                    if (target.type() == ParameterBindingTargetType.ART_MESH) {
+                                        call("cubism.editor-model.complete-pack.update-part-palette", pack, true);
+                                    } else {
+                                        call("cubism.editor-model.complete-pack.update-deformer-palette", pack, true);
+                                    }
+                                    return null;
+                                });
+                        if (Boolean.FALSE.equals(
+                                call("cubism.editor-model.undo.add-listener", edit, paletteListener))) {
+                            throw new IllegalStateException("Cubism rejected interpolation palette Undo listener.");
+                        }
+                    }
                 })
                 .mutate(() -> {
                     if (!reader.get().equals(before))
@@ -193,8 +213,7 @@ final class EditorParameterInterpolationAccess {
                 })
                 .verifyApplied(() -> {
                     Snapshot after = reader.get();
-                    if (!before.source().equals(after.source())
-                            || !before.sourceOpacities().equals(after.sourceOpacities())
+                    if (!before.target().equals(after.target())
                             || !before.otherExtensions().equals(after.otherExtensions())) return false;
                     List<Axis> expectedAxes = before.axes().stream()
                             .map(axis -> selected.containsKey(axis.guid())
@@ -208,10 +227,11 @@ final class EditorParameterInterpolationAccess {
                             .toList();
                     if (!expectedAxes.equals(after.axes()) || after.cache().isEmpty()) return false;
                     Cache cache = after.cache().orElseThrow();
-                    boolean enabled = expectedAxes.stream()
+                    boolean axisExtended = expectedAxes.stream()
                             .anyMatch(a -> a.settings().method() != ParameterInterpolation.Method.LINEAR
                                     && a.settings().insertPointCount() > 0);
-                    return cache.enabled() == enabled && (!enabled || cache.gridForms() == expectedGrid);
+                    boolean enabled = axisExtended || cache.morphExtendedEnabled();
+                    return cache.enabled() == enabled && (!axisExtended || cache.gridForms() == expectedGrid);
                 })
                 .compensate(() -> {
                     requireCurrent.run();
@@ -229,7 +249,9 @@ final class EditorParameterInterpolationAccess {
                 .refresh(Set.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PARAMETER_PALETTE,
-                        EditorRefreshRequirement.PART_PALETTE,
+                        target.type() == ParameterBindingTargetType.ART_MESH
+                                ? EditorRefreshRequirement.PART_PALETTE
+                                : EditorRefreshRequirement.DEFORMER_PALETTE,
                         EditorRefreshRequirement.CANVAS,
                         EditorRefreshRequirement.MARK_DIRTY))
                 .build());
@@ -238,30 +260,154 @@ final class EditorParameterInterpolationAccess {
     private record Axis(
             String guid, List<Float> keys, ParameterInterpolation settings, Object legacyType, boolean illegal) {}
 
-    private record Cache(boolean enabled, long gridForms, long fingerprint) {}
+    private record MorphKeyRecord(String parameterGuid, String keyformGuid, Optional<Float> keyValue) {}
+
+    private record TargetSnapshot(
+            ParameterBindingTargetType type,
+            Object stored,
+            List<Float> sourceOpacities,
+            List<MorphKeyRecord> morphKeys,
+            List<Long> morphOnlyFormFingerprints,
+            Set<String> sourceFormGuids,
+            int samplesPerForm) {}
+
+    private record Cache(
+            boolean enabled, boolean morphExtendedEnabled, long gridForms, int morphExtendedForms, long fingerprint) {}
 
     private record Snapshot(
-            ArtMeshAuthoringSnapshot source,
-            List<Float> sourceOpacities,
+            TargetSnapshot target,
             List<Axis> axes,
             List<Object> otherExtensions,
+            boolean morphExtendedEnabled,
             Optional<Cache> cache) {}
 
-    private Snapshot snapshot(ArtMeshId id, Object source) {
-        var stored = new EditorArtMeshAuthoringReadAccess(resolver).read(id, source);
+    private Snapshot snapshot(ParameterBindingTarget target, Object source) {
+        TargetSnapshot targetSnapshot = captureTarget(target, source);
         Object ext = extension(source);
         List<Object> otherExtensions =
                 new ArrayList<>(list(call("cubism.editor-model.parameter-controllable-source.extensions", source)));
         if (ext != null) otherExtensions.remove(ext);
+        Object extendedMorphSet = extendedMorphSet(source, ext);
+        boolean morphExtendedEnabled = morphExtendedEnabled(extendedMorphSet);
+        return new Snapshot(
+                targetSnapshot,
+                axes(call("cubism.editor-model.parameter-controllable.keyform-grid", source)),
+                List.copyOf(otherExtensions),
+                morphExtendedEnabled,
+                ext == null ? Optional.empty() : Optional.of(cache(ext, source, targetSnapshot, extendedMorphSet)));
+    }
+
+    private TargetSnapshot captureTarget(ParameterBindingTarget target, Object source) {
+        return switch (target.type()) {
+            case ART_MESH -> captureArtMesh(new ArtMeshId(target.id()), source);
+            case WARP_DEFORMER -> captureWarp(new DeformerId(target.id()), source);
+            case ROTATION_DEFORMER -> captureRotation(new DeformerId(target.id()), source);
+        };
+    }
+
+    private TargetSnapshot captureArtMesh(ArtMeshId id, Object source) {
+        ArtMeshAuthoringSnapshot stored = new EditorArtMeshAuthoringReadAccess(resolver).read(id, source);
         List<Float> opacities = list(call("cubism.editor-model.art-mesh-source.keyforms", source)).stream()
                 .map(form -> number(call("cubism.editor-model.drawable-form.opacity", form)))
                 .toList();
-        return new Snapshot(
+        Set<String> sourceFormGuids = new LinkedHashSet<>();
+        for (ArtMeshAuthoringSnapshot.Form form : stored.forms()) {
+            sourceFormGuids.add(form.formGuid());
+        }
+        List<MorphKeyRecord> morphKeys = stored.morphKeys().stream()
+                .map(key -> new MorphKeyRecord(key.parameterGuid(), key.formGuid(), key.keyValue()))
+                .toList();
+        return new TargetSnapshot(
+                ParameterBindingTargetType.ART_MESH,
                 stored,
-                opacities,
-                axes(call("cubism.editor-model.parameter-controllable.keyform-grid", source)),
-                List.copyOf(otherExtensions),
-                ext == null ? Optional.empty() : Optional.of(cache(ext, source, stored)));
+                List.copyOf(opacities),
+                List.copyOf(morphKeys),
+                List.of(),
+                Set.copyOf(sourceFormGuids),
+                stored.sourceGeometry().positions().size());
+    }
+
+    private TargetSnapshot captureWarp(DeformerId id, Object source) {
+        WarpAuthoringSnapshot stored = new EditorWarpAuthoringReadAccess(resolver).read(id, source);
+        int samplesPerForm = Math.multiplyExact(stored.rows() + 1, stored.columns() + 1);
+        Set<String> storedGridFormGuids = new HashSet<>();
+        for (WarpAuthoringSnapshot.Form form : stored.forms()) {
+            storedGridFormGuids.add(form.formGuid());
+        }
+        Set<String> sourceFormGuids = new LinkedHashSet<>();
+        List<Float> opacities = new ArrayList<>();
+        List<Long> morphOnlyFingerprints = new ArrayList<>();
+        for (Object form : list(call("cubism.editor-model.warp-source.keyforms", source))) {
+            String formGuid = text(call(
+                    "cubism.editor-model.form-guid.value",
+                    resolver.invoke("cubism.editor-history.semantic.form.guid", form)));
+            sourceFormGuids.add(formGuid);
+            float opacity = number(call("cubism.editor-model.deformer-form.opacity", form));
+            opacities.add(opacity);
+            if (!storedGridFormGuids.contains(formGuid)) {
+                Fingerprint fp = new Fingerprint();
+                fp.text(formGuid);
+                fingerprintWarpForm(form, samplesPerForm, fp);
+                morphOnlyFingerprints.add(fp.finish());
+            }
+        }
+        return new TargetSnapshot(
+                ParameterBindingTargetType.WARP_DEFORMER,
+                stored,
+                List.copyOf(opacities),
+                readMorphKeys(source),
+                List.copyOf(morphOnlyFingerprints),
+                Set.copyOf(sourceFormGuids),
+                samplesPerForm);
+    }
+
+    private TargetSnapshot captureRotation(DeformerId id, Object source) {
+        RotationAuthoringSnapshot stored = new EditorRotationAuthoringReadAccess(resolver).read(id, source);
+        Set<String> storedGridFormGuids = new HashSet<>();
+        for (RotationAuthoringSnapshot.Form form : stored.forms()) {
+            storedGridFormGuids.add(form.formGuid());
+        }
+        Set<String> sourceFormGuids = new LinkedHashSet<>();
+        List<Float> opacities = new ArrayList<>();
+        List<Long> morphOnlyFingerprints = new ArrayList<>();
+        for (Object form : list(call("cubism.editor-model.rotation-source.keyforms", source))) {
+            String formGuid = text(call(
+                    "cubism.editor-model.form-guid.value",
+                    resolver.invoke("cubism.editor-history.semantic.form.guid", form)));
+            sourceFormGuids.add(formGuid);
+            float opacity = number(call("cubism.editor-model.deformer-form.opacity", form));
+            opacities.add(opacity);
+            if (!storedGridFormGuids.contains(formGuid)) {
+                Fingerprint fp = new Fingerprint();
+                fp.text(formGuid);
+                fingerprintRotationForm(form, fp);
+                morphOnlyFingerprints.add(fp.finish());
+            }
+        }
+        return new TargetSnapshot(
+                ParameterBindingTargetType.ROTATION_DEFORMER,
+                stored,
+                List.copyOf(opacities),
+                readMorphKeys(source),
+                List.copyOf(morphOnlyFingerprints),
+                Set.copyOf(sourceFormGuids),
+                1);
+    }
+
+    private List<MorphKeyRecord> readMorphKeys(Object source) {
+        Object set = call("cubism.editor-model.parameter-controllable.morph-target-set", source);
+        if (set == null) return List.of();
+        List<MorphKeyRecord> morphKeys = new ArrayList<>();
+        for (Object morphTarget : list(call("cubism.editor-model.morph-target-set.morph-targets", set))) {
+            Object keyValue = call("cubism.editor-model.morph-target.key-value", morphTarget);
+            morphKeys.add(new MorphKeyRecord(
+                    guid(call("cubism.editor-model.morph-target.parameter-guid", morphTarget)),
+                    text(call(
+                            "cubism.editor-model.form-guid.value",
+                            call("cubism.editor-model.morph-target.keyform-guid", morphTarget))),
+                    keyValue == null ? Optional.empty() : Optional.of(number(keyValue))));
+        }
+        return List.copyOf(morphKeys);
     }
 
     private void rebuild(Object source) {
@@ -274,10 +420,10 @@ final class EditorParameterInterpolationAccess {
 
     /**
      * Cached form UUIDs are allocated again by native setupFormStructure. Normalize
-     * only those IDs to bank indices: every position, opacity, order, grid coordinate
-     * and alias relation is still checked. User/source form IDs remain exact.
+     * only those IDs to bank indices: every position/transform, opacity, order, grid coordinate,
+     * morph extended keyform, and alias relation is still checked. User/source form IDs remain exact.
      */
-    private Cache cache(Object extension, Object owner, ArtMeshAuthoringSnapshot stored) {
+    private Cache cache(Object extension, Object owner, TargetSnapshot stored, Object extendedMorphSet) {
         if (call("cubism.editor-model.extended-interpolation.owner", extension) != owner)
             throw new IllegalStateException("Foreign interpolation owner.");
         Object enabled = call("cubism.editor-model.extended-interpolation.enabled", extension);
@@ -288,9 +434,7 @@ final class EditorParameterInterpolationAccess {
         List<?> forms = list(call("cubism.editor-model.extended-interpolation.forms", extension));
         if (forms.size() > MAX_GRID_FORMS)
             throw new IllegalStateException("Stored interpolation cache exceeds budget.");
-        Set<String> sourceIds = new HashSet<>(stored.forms().stream()
-                .map(ArtMeshAuthoringSnapshot.Form::formGuid)
-                .toList());
+        Set<String> sourceIds = stored.sourceFormGuids();
         Map<String, Integer> cacheIds = new HashMap<>();
         for (int i = 0; i < forms.size(); i++) {
             String id = text(call(
@@ -333,24 +477,125 @@ final class EditorParameterInterpolationAccess {
         if (referencedCache.size() != forms.size())
             throw new IllegalStateException("Unreferenced interpolation cache form.");
         for (Object form : forms) {
-            Object data = call("cubism.editor-model.art-mesh-form.positions", form);
-            if (!(data instanceof float[] positions) || positions.length % 2 != 0)
-                throw new IllegalStateException("Invalid cached positions.");
-            if (positions.length / 2 != stored.sourceGeometry().positions().size())
-                throw new IllegalStateException("Cached/source vertex counts differ.");
-            samples = Math.addExact(samples, positions.length / 2);
+            samples = Math.addExact(
+                    samples, fingerprintCachedForm(stored.type(), form, stored.samplesPerForm(), fingerprint));
             if (samples > MAX_POSITION_SAMPLES)
                 throw new IllegalStateException("Stored interpolation positions exceed budget.");
-            fingerprint.integer(positions.length);
-            for (float value : positions) {
-                if (!Float.isFinite(value)) throw new IllegalStateException("Nonfinite interpolation position.");
-                fingerprint.integer(Float.floatToIntBits(value));
-            }
-            fingerprint.integer((Integer) call("cubism.editor-model.drawable-form.draw-order", form));
-            fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.drawable-form.opacity", form))));
         }
         fingerprint.integer(forms.size());
-        return new Cache(flag, rows, fingerprint.finish());
+
+        boolean morphExtendedEnabled = morphExtendedEnabled(extendedMorphSet);
+        boolean morphNeedsSetup = morphNeedsSetup(extendedMorphSet);
+        fingerprint.integer(morphExtendedEnabled ? 1 : 0);
+        fingerprint.integer(morphNeedsSetup ? 1 : 0);
+        List<?> morphForms = morphTargetExtendedKeyforms(extension);
+        if (morphForms.size() > MAX_GRID_FORMS)
+            throw new IllegalStateException("Stored morph interpolation cache exceeds budget.");
+        Set<String> morphCacheIds = new HashSet<>();
+        for (Object morphForm : morphForms) {
+            String id = text(call(
+                    "cubism.editor-model.form-guid.value",
+                    resolver.invoke("cubism.editor-history.semantic.form.guid", morphForm)));
+            if (sourceIds.contains(id) || cacheIds.containsKey(id) || !morphCacheIds.add(id))
+                throw new IllegalStateException("Duplicate morph interpolation cache form identity.");
+            samples = Math.addExact(
+                    samples, fingerprintCachedForm(stored.type(), morphForm, stored.samplesPerForm(), fingerprint));
+            if (samples > MAX_POSITION_SAMPLES)
+                throw new IllegalStateException("Stored interpolation positions exceed budget.");
+        }
+        fingerprint.integer(morphForms.size());
+        return new Cache(flag, morphExtendedEnabled, rows, morphForms.size(), fingerprint.finish());
+    }
+
+    private int fingerprintCachedForm(
+            ParameterBindingTargetType type, Object form, int expectedSamples, Fingerprint fingerprint) {
+        return switch (type) {
+            case ART_MESH -> fingerprintArtMeshForm(form, expectedSamples, fingerprint);
+            case WARP_DEFORMER -> fingerprintWarpForm(form, expectedSamples, fingerprint);
+            case ROTATION_DEFORMER -> fingerprintRotationForm(form, fingerprint);
+        };
+    }
+
+    private int fingerprintArtMeshForm(Object form, int expectedVertices, Fingerprint fingerprint) {
+        Object data = call("cubism.editor-model.art-mesh-form.positions", form);
+        if (!(data instanceof float[] positions) || positions.length % 2 != 0)
+            throw new IllegalStateException("Invalid cached positions.");
+        if (positions.length / 2 != expectedVertices)
+            throw new IllegalStateException("Cached/source vertex counts differ.");
+        fingerprint.integer(positions.length);
+        for (float value : positions) {
+            if (!Float.isFinite(value)) throw new IllegalStateException("Nonfinite interpolation position.");
+            fingerprint.integer(Float.floatToIntBits(value));
+        }
+        fingerprint.integer((Integer) call("cubism.editor-model.drawable-form.draw-order", form));
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.drawable-form.opacity", form))));
+        return positions.length / 2;
+    }
+
+    private int fingerprintWarpForm(Object form, int expectedPoints, Fingerprint fingerprint) {
+        Object data = call("cubism.editor-model.warp-form.positions", form);
+        if (!(data instanceof float[] positions) || positions.length % 2 != 0)
+            throw new IllegalStateException("Invalid cached warp positions.");
+        if (positions.length / 2 != expectedPoints)
+            throw new IllegalStateException("Cached/source warp control counts differ.");
+        fingerprint.integer(positions.length);
+        for (float value : positions) {
+            if (!Float.isFinite(value)) throw new IllegalStateException("Nonfinite interpolation warp position.");
+            fingerprint.integer(Float.floatToIntBits(value));
+        }
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.deformer-form.opacity", form))));
+        return positions.length / 2;
+    }
+
+    private int fingerprintRotationForm(Object form, Fingerprint fingerprint) {
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.rotation-form.angle", form))));
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.rotation-form.origin-x", form))));
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.rotation-form.origin-y", form))));
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.rotation-form.scale", form))));
+        fingerprint.integer(flag(call("cubism.editor-model.rotation-form.reflect-x", form)) ? 1 : 0);
+        fingerprint.integer(flag(call("cubism.editor-model.rotation-form.reflect-y", form)) ? 1 : 0);
+        fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.deformer-form.opacity", form))));
+        return 1;
+    }
+
+    private Object extendedMorphSet(Object source, Object extension) {
+        Object set = call("cubism.editor-model.parameter-controllable-source.extended-morph-set", source);
+        if (set != null || extension == null) return set;
+        return invokeOptionalNoArg(extension, "getExtendedKeyformMorphTargetSet");
+    }
+
+    private static boolean morphExtendedEnabled(Object extendedMorphSet) {
+        if (extendedMorphSet == null) return false;
+        Object result = invokeOptionalNoArg(extendedMorphSet, "isExtendedInterpolationEnabled");
+        if (result == null) return false;
+        if (result instanceof Boolean enabled) return enabled;
+        throw new IllegalStateException("Invalid morph extended interpolation enabled flag.");
+    }
+
+    private static boolean morphNeedsSetup(Object extendedMorphSet) {
+        if (extendedMorphSet == null) return false;
+        Object result = invokeOptionalNoArg(extendedMorphSet, "isNeedSetupFormStructure");
+        if (result == null) return false;
+        if (result instanceof Boolean needsSetup) return needsSetup;
+        throw new IllegalStateException("Invalid morph extended interpolation setup flag.");
+    }
+
+    private static List<?> morphTargetExtendedKeyforms(Object extension) {
+        Object result = invokeOptionalNoArg(extension, "getMorphTargetExtendedKeyforms");
+        if (result == null) return List.of();
+        return list(result);
+    }
+
+    private static Object invokeOptionalNoArg(Object target, String methodName) {
+        try {
+            Method method = target.getClass().getMethod(methodName);
+            return method.invoke(target);
+        } catch (NoSuchMethodException absent) {
+            return null;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new IllegalStateException("Failed to inspect extended interpolation member " + methodName, failure);
+        }
     }
 
     private List<Axis> axes(Object grid) {
@@ -368,6 +613,15 @@ final class EditorParameterInterpolationAccess {
         return List.copyOf(axes);
     }
 
+    private static long expectedGridChecked(List<Axis> axes, Map<String, ParameterInterpolation> selected) {
+        try {
+            return expectedGrid(axes, selected);
+        } catch (ArithmeticException overflow) {
+            throw new IllegalArgumentException(
+                    "Native interpolation cache exceeds the form/position budget.", overflow);
+        }
+    }
+
     private static long expectedGrid(List<Axis> axes, Map<String, ParameterInterpolation> selected) {
         long forms = 1;
         for (Axis axis : axes) {
@@ -378,6 +632,15 @@ final class EditorParameterInterpolationAccess {
             forms = Math.multiplyExact(forms, count);
         }
         return forms;
+    }
+
+    private static boolean exceedsBudget(long expectedGrid, int samplesPerForm) {
+        if (expectedGrid > MAX_GRID_FORMS) return true;
+        try {
+            return Math.multiplyExact(expectedGrid, samplesPerForm) > MAX_POSITION_SAMPLES;
+        } catch (ArithmeticException overflow) {
+            return true;
+        }
     }
 
     private Object requireBinding(Object source, Object parameterGuid) {
@@ -421,18 +684,34 @@ final class EditorParameterInterpolationAccess {
                 });
     }
 
-    private void requireAuthorized() {
+    private void requireAuthorized(ParameterBindingTargetType type) {
         if (!SwingUtilities.isEventDispatchThread())
             throw new IllegalStateException("Interpolation requires the Editor thread.");
+        Set<String> requiredAliases = new HashSet<>(EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        requiredAliases.addAll(EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
+        requiredAliases.addAll(
+                switch (type) {
+                    case ART_MESH -> EditorParameterInterpolationSelectorContract.ART_MESH_REQUIRED_ALIASES;
+                    case WARP_DEFORMER -> EditorParameterInterpolationSelectorContract.WARP_REQUIRED_ALIASES;
+                    case ROTATION_DEFORMER -> EditorParameterInterpolationSelectorContract.ROTATION_REQUIRED_ALIASES;
+                });
         if (EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream()
                         .noneMatch(resolver::isExactCubismVersion)
                 || !resolver.authorizesFeature(
                         EditorParameterInterpolationSelectorContract.ADAPTER_SLICE_ID,
                         EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
-                        EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES)) {
+                        Set.copyOf(requiredAliases))) {
             throw new UnsupportedOperationException("Native interpolation requires exact verified evidence; Cubism "
                     + resolver.cubismVersion() + " does not carry it.");
         }
+    }
+
+    private static String targetFamily(ParameterBindingTargetType type) {
+        return switch (type) {
+            case ART_MESH -> "art-mesh";
+            case WARP_DEFORMER -> "warp-deformer";
+            case ROTATION_DEFORMER -> "rotation-deformer";
+        };
     }
 
     private Object call(String alias, Object target, Object... arguments) {
@@ -441,6 +720,11 @@ final class EditorParameterInterpolationAccess {
 
     private String guid(Object guid) {
         return text(call("cubism.editor-model.guid.value", guid));
+    }
+
+    private static boolean flag(Object value) {
+        if (value instanceof Boolean bool) return bool;
+        throw new IllegalStateException("Expected native boolean.");
     }
 
     private static String text(Object value) {
