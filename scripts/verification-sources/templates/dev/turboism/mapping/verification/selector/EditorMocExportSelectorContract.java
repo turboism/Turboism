@@ -39,6 +39,12 @@ public final class EditorMocExportSelectorContract {
     /** Selector alias for setting {@code FileReferences.UserData} on the native {@code .model3.json} builder. */
     public static final String MODEL_JSON_SET_USER_DATA_ALIAS =
         "cubism.editor-model.official-export.model-json-set-user-data";
+    /** Selector alias for setting {@code CEffectParameterGroups} on the {@code .model3.json} formatter. */
+    public static final String MODEL_JSON_SET_EFFECT_GROUPS_ALIAS =
+        "cubism.editor-model.official-export.model-json-set-effect-groups";
+    /** Selector alias for setting {@code FileReferences.MotionSync} on the {@code .model3.json} formatter. */
+    public static final String MODEL_JSON_SET_MOTION_SYNC_ALIAS =
+        "cubism.editor-model.official-export.model-json-set-motion-sync";
     public static final String MODEL_JSON_FORMAT_ALIAS = "cubism.editor-model.official-export.model-json-format";
     public static final Set<String> MODEL_JSON_ALIASES = Set.of(
         MODEL_JSON_CREATE_ALIAS,
@@ -82,6 +88,21 @@ public final class EditorMocExportSelectorContract {
         HIT_AREAS_OBJECT_ID_ALIAS,
         HIT_AREAS_ID_VALUE_ALIAS,
         HIT_AREAS_OBJECT_NAME_ALIAS
+    );
+
+    /** Selector alias for the {@code .motionsync3.json} formatter singleton instance. */
+    public static final String MOTION_SYNC_JSON_INSTANCE_ALIAS =
+        "cubism.editor-model.official-export.motion-sync-json-instance";
+    /** Selector alias for formatting verified MotionSync sources to {@code .motionsync3.json}. */
+    public static final String MOTION_SYNC_JSON_FORMAT_ALIAS =
+        "cubism.editor-model.official-export.motion-sync-json-format";
+    /** Selector aliases required to export {@code .motionsync3.json} and link it in {@code .model3.json}. */
+    public static final Set<String> MOTION_SYNC_JSON_ALIASES = Set.of(
+        MODEL_JSON_SET_MOTION_SYNC_ALIAS,
+        MOTION_SYNC_JSON_INSTANCE_ALIAS,
+        MOTION_SYNC_JSON_FORMAT_ALIAS,
+        "cubism.editor-model.model-source.motion-sync-setting-source-set",
+        "cubism.editor-model.motion-sync-set.verified-sources-for-sdk"
     );
 
     public static final String PHYSICS_SETTINGS_SET_ALIAS = "cubism.editor-model.official-export.physics-settings-set";
@@ -145,6 +166,7 @@ public final class EditorMocExportSelectorContract {
         aliases.addAll(MODEL_JSON_ALIASES);
         aliases.addAll(USER_DATA_JSON_ALIASES);
         aliases.addAll(PHYSICS_JSON_ALIASES);
+        aliases.addAll(MOTION_SYNC_JSON_ALIASES);
         NEW_ALIASES = Set.copyOf(aliases);
     }
 

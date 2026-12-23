@@ -31,6 +31,7 @@ class EditorMocExportAccessTest {
     private static final String PHYSICS_JSON = "{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}";
     private static final String USER_DATA_JSON =
             "{\"Version\":3,\"Meta\":{\"UserDataCount\":1},\"UserData\":[{\"Target\":\"ArtMesh\",\"Id\":\"Mesh1\",\"Value\":\"tag\"}]}";
+    private static final String MOTION_SYNC_JSON = "{\"Version\":3,\"Settings\":[{\"Id\":\"Default\"}]}";
     private static final String MODEL_JSON =
             "{\"Version\":3,\"FileReferences\":{\"Moc\":\"model.moc3\",\"Textures\":[\"model.2048/texture_00.png\"]}}";
 
@@ -180,6 +181,7 @@ class EditorMocExportAccessTest {
                 Optional.of(CubismMocFormat.V5_00_00),
                 true,
                 true,
+                false,
                 true,
                 true);
         CubismMocExport export = access(EditorModelVerificationManifest.CUBISM_VERSION_5_3_05, true, false)
@@ -224,7 +226,21 @@ class EditorMocExportAccessTest {
                 withoutHitAreas,
                 Source.class.getClassLoader());
         var hitAreasOnlySettings = new CubismMocExportSettings(
-                512, 256, 100, true, false, true, false, true, false, Optional.empty(), true, false, false, true);
+                512,
+                256,
+                100,
+                true,
+                false,
+                true,
+                false,
+                true,
+                false,
+                Optional.empty(),
+                true,
+                false,
+                false,
+                false,
+                true);
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> new EditorMocExportAccess(resolverWithoutHitAreas, (id, m) -> {})
@@ -241,6 +257,36 @@ class EditorMocExportAccessTest {
         assertEquals(Optional.of(DISPLAY_INFO), export.displayInfoJson());
         assertEquals(Optional.of(MODEL_JSON), export.modelJson());
         assertEquals(Optional.of(PHYSICS_JSON), export.physicsJson());
+        assertTrue(export.motionSyncJson().isEmpty());
+    }
+
+    @Test
+    void exportsEffectGroupsAndMotionSyncJsonOn51AndFailsClosedOn50() {
+        CubismMocExportSettings motionSyncBundle = new CubismMocExportSettings(
+                512,
+                256,
+                100,
+                true,
+                false,
+                true,
+                false,
+                true,
+                true,
+                Optional.of(CubismMocFormat.V5_00_00),
+                true,
+                true,
+                true);
+        Source source53 = new Source();
+        CubismMocExport export53 = access(EditorModelVerificationManifest.CUBISM_VERSION_5_3_05, true, false)
+                .exportMoc("model", source53, source53.current, motionSyncBundle);
+        assertEquals(Optional.of(MODEL_JSON), export53.modelJson());
+        assertEquals(Optional.of(MOTION_SYNC_JSON), export53.motionSyncJson());
+
+        Source source50 = new Source();
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> access("5.0.06", true, false).exportMoc("model", source50, source50.current, motionSyncBundle));
+        assertEquals(0, source50.calls);
     }
 
     @Test
@@ -479,6 +525,49 @@ class EditorMocExportAccessTest {
                 "setUserData",
                 "(Ljava/lang/String;)V"));
         out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS,
+                ModelJsonBuilder.class,
+                "setEffectGroups",
+                "(" + type(EffectGroups.class) + ")V"));
+        out.add(method(
+                "cubism.editor-model.model-source.model-info",
+                Source.class,
+                "modelInfo",
+                "()" + type(ModelInfo.class)));
+        out.add(method(
+                "cubism.editor-model.model-info.effect-parameter-groups",
+                ModelInfo.class,
+                "effectGroups",
+                "()" + type(EffectGroups.class)));
+        if (version.compareTo("5.1.00") >= 0) {
+            out.add(method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_MOTION_SYNC_ALIAS,
+                    ModelJsonBuilder.class,
+                    "setMotionSync",
+                    "(Ljava/lang/String;)V"));
+            out.add(method(
+                    "cubism.editor-model.model-source.motion-sync-setting-source-set",
+                    Source.class,
+                    "motionSyncSet",
+                    "()" + type(MotionSyncSet.class)));
+            out.add(method(
+                    "cubism.editor-model.motion-sync-set.verified-sources-for-sdk",
+                    MotionSyncSet.class,
+                    "verifiedSourcesForSdk",
+                    "()Ljava/util/List;"));
+            out.add(StaticSelector.field(
+                    EditorMocExportSelectorContract.MOTION_SYNC_JSON_INSTANCE_ALIAS,
+                    internal(MotionSyncFormatter.class),
+                    "INSTANCE",
+                    type(MotionSyncFormatter.class),
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            out.add(method(
+                    EditorMocExportSelectorContract.MOTION_SYNC_JSON_FORMAT_ALIAS,
+                    MotionSyncFormatter.class,
+                    "format",
+                    "(Ljava/util/List;)Ljava/lang/String;"));
+        }
+        out.add(method(
                 EditorMocExportSelectorContract.MODEL_JSON_FORMAT_ALIAS,
                 ModelJsonBuilder.class,
                 "format",
@@ -571,6 +660,8 @@ class EditorMocExportAccessTest {
         String physics;
         String displayInfo;
         String userData;
+        String motionSync;
+        EffectGroups effectGroups;
         ModelJsonFormat format;
 
         public ModelJsonBuilder() {
@@ -601,9 +692,18 @@ class EditorMocExportAccessTest {
             userData = value;
         }
 
+        public void setEffectGroups(EffectGroups value) {
+            effectGroups = value;
+        }
+
+        public void setMotionSync(String value) {
+            motionSync = value;
+        }
+
         public String format(boolean pretty) {
             assertNotNull(format);
             assertNotNull(moc);
+            assertNotNull(effectGroups);
             assertTrue(pretty);
             return MODEL_JSON;
         }
@@ -644,6 +744,31 @@ class EditorMocExportAccessTest {
 
         public String name() {
             return name;
+        }
+    }
+
+    public static final class EffectGroups {}
+
+    public static final class ModelInfo {
+        final EffectGroups effectGroups = new EffectGroups();
+
+        public EffectGroups effectGroups() {
+            return effectGroups;
+        }
+    }
+
+    public static final class MotionSyncSet {
+        public List<Object> verifiedSourcesForSdk() {
+            return List.of(new Object());
+        }
+    }
+
+    public static final class MotionSyncFormatter {
+        public static final MotionSyncFormatter INSTANCE = new MotionSyncFormatter();
+
+        public String format(List<?> sources) {
+            assertNotNull(sources);
+            return MOTION_SYNC_JSON;
         }
     }
 
@@ -707,6 +832,8 @@ class EditorMocExportAccessTest {
         final PhysicsSet physicsSet = new PhysicsSet();
         final List<HitAreaMesh> artMeshes =
                 List.of(new HitAreaMesh("ArtMeshBody", "Body"), new HitAreaMesh("HitAreaHead", "Head"));
+        final ModelInfo modelInfo = new ModelInfo();
+        final MotionSyncSet motionSyncSet = new MotionSyncSet();
         final Result result = new Result();
         ModelJsonBuilder lastModelJsonBuilder;
         Settings settings;
@@ -734,6 +861,14 @@ class EditorMocExportAccessTest {
         public List<HitAreaMesh> artMeshes() {
             lastModelJsonBuilder = ModelJsonBuilder.lastCreated;
             return artMeshes;
+        }
+
+        public ModelInfo modelInfo() {
+            return modelInfo;
+        }
+
+        public MotionSyncSet motionSyncSet() {
+            return motionSyncSet;
         }
     }
 

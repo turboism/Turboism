@@ -23,6 +23,7 @@ import java.util.Optional;
  * @param targetFormat optional target MOC3 format override
  * @param includeModelJson whether native {@code .model3.json} is exported
  * @param includePhysicsJson whether native {@code .physics3.json} is exported
+ * @param includeMotionSyncJson whether native {@code .motionsync3.json} is exported
  * @param includeUserDataJson whether native {@code .userdata3.json} is exported
  * @param includeHitAreas whether {@code HitAreas} entries are populated in {@code .model3.json}
  */
@@ -40,6 +41,7 @@ public record CubismMocExportSettings(
         Optional<CubismMocFormat> targetFormat,
         boolean includeModelJson,
         boolean includePhysicsJson,
+        boolean includeMotionSyncJson,
         boolean includeUserDataJson,
         boolean includeHitAreas) {
     /**
@@ -74,6 +76,7 @@ public record CubismMocExportSettings(
                 extendEdgeColors,
                 false,
                 Optional.empty(),
+                false,
                 false,
                 false,
                 false,
@@ -117,11 +120,12 @@ public record CubismMocExportSettings(
                 false,
                 false,
                 false,
+                false,
                 false);
     }
 
     /**
-     * Creates export settings with optional model and physics JSON without UserData or HitAreas.
+     * Creates export settings with optional model and physics JSON payloads without MotionSync, UserData, or HitAreas.
      *
      * @param originX canvas origin X in pixels
      * @param originY canvas origin Y in pixels
@@ -162,6 +166,56 @@ public record CubismMocExportSettings(
                 targetFormat,
                 includeModelJson,
                 includePhysicsJson,
+                false,
+                false,
+                false);
+    }
+
+    /**
+     * Creates export settings with optional model, physics, and MotionSync JSON without UserData or HitAreas.
+     *
+     * @param originX canvas origin X in pixels
+     * @param originY canvas origin Y in pixels
+     * @param pixelsPerUnit pixels per Cubism unit
+     * @param includeInvisibleParts whether invisible parts are included
+     * @param includeSketchParts whether sketch parts are included
+     * @param includeInvisibleMeshes whether invisible ArtMeshes are included
+     * @param includeInvisibleAliases whether invisible aliases are included
+     * @param extendEdgeColors whether texture edge colors are extended
+     * @param includeArtMeshDisplayInfo whether {@code .cdi3.json} display info is exported
+     * @param targetFormat optional target MOC3 format override
+     * @param includeModelJson whether native {@code .model3.json} is exported
+     * @param includePhysicsJson whether native {@code .physics3.json} is exported
+     * @param includeMotionSyncJson whether native {@code .motionsync3.json} is exported
+     */
+    public CubismMocExportSettings(
+            final float originX,
+            final float originY,
+            final float pixelsPerUnit,
+            final boolean includeInvisibleParts,
+            final boolean includeSketchParts,
+            final boolean includeInvisibleMeshes,
+            final boolean includeInvisibleAliases,
+            final boolean extendEdgeColors,
+            final boolean includeArtMeshDisplayInfo,
+            final Optional<CubismMocFormat> targetFormat,
+            final boolean includeModelJson,
+            final boolean includePhysicsJson,
+            final boolean includeMotionSyncJson) {
+        this(
+                originX,
+                originY,
+                pixelsPerUnit,
+                includeInvisibleParts,
+                includeSketchParts,
+                includeInvisibleMeshes,
+                includeInvisibleAliases,
+                extendEdgeColors,
+                includeArtMeshDisplayInfo,
+                targetFormat,
+                includeModelJson,
+                includePhysicsJson,
+                includeMotionSyncJson,
                 false,
                 false);
     }

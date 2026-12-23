@@ -238,6 +238,7 @@ class McpMocPackageTest {
                 Optional.of(CubismMocFormat.V5_03_00),
                 true,
                 true,
+                false,
                 true,
                 true);
         var nativeJson = """
@@ -259,6 +260,7 @@ class McpMocPackageTest {
                 Optional.of("{\"Version\":3,\"Parameters\":[]}"),
                 Optional.of(nativeJson),
                 Optional.of("{\"Version\":3,\"PhysicsSettings\":[]}"),
+                Optional.empty(),
                 Optional.of(
                         "{\"Version\":3,\"UserData\":[{\"Target\":\"ArtMesh\",\"Id\":\"Mesh1\",\"Value\":\"tag\"}]}"));
         var state = new McpImageBindingDomainTest.Fixture().binding();

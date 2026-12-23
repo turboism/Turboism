@@ -99,6 +99,7 @@ final class McpMocPackage {
                 targetFormat,
                 true,
                 includePhysicsJson,
+                false,
                 effectiveUserData,
                 effectiveHitAreas);
     }

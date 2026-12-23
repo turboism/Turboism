@@ -80,7 +80,21 @@ class CubismMocExportTest {
     @Test
     void validatesUserDataJsonAgainstSettingsAndPreservesLegacyOverloads() {
         var settingsWithUserData = new CubismMocExportSettings(
-                512, 256, 100, false, false, false, false, true, false, Optional.empty(), false, false, true, true);
+                512,
+                256,
+                100,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                Optional.empty(),
+                false,
+                false,
+                false,
+                true,
+                true);
         assertTrue(settingsWithUserData.includeUserDataJson());
         assertTrue(settingsWithUserData.includeHitAreas());
         assertFalse(SETTINGS.includeUserDataJson());
@@ -92,6 +106,7 @@ class CubismMocExportTest {
                 moc(),
                 tex,
                 settingsWithUserData,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -108,6 +123,7 @@ class CubismMocExportTest {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.of(userData)));
         // Reject blank userDataJson.
         assertThrows(
@@ -119,6 +135,7 @@ class CubismMocExportTest {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.of("   ")));
         // Reject oversized userDataJson.
         assertThrows(
@@ -127,6 +144,7 @@ class CubismMocExportTest {
                         moc(),
                         tex,
                         settingsWithUserData,
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),

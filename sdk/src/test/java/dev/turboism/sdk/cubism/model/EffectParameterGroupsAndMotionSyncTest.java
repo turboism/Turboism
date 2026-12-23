@@ -1,0 +1,128 @@
+package dev.turboism.sdk.cubism.model;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.cubism.id.ParameterId;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+final class EffectParameterGroupsAndMotionSyncTest {
+
+    @Test
+    void effectParameterGroupsSpecRejectsDuplicatesAndNulls() {
+        final ParameterId eyeL = new ParameterId("ParamEyeLOpen");
+        final ParameterId mouth = new ParameterId("ParamMouthOpenY");
+        final var spec = new EffectParameterGroups.DocumentSpec(List.of(eyeL), List.of(mouth));
+        assertEquals(List.of(eyeL), spec.eyeBlinkParameterIds());
+        assertEquals(List.of(mouth), spec.lipSyncParameterIds());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EffectParameterGroups.DocumentSpec(List.of(eyeL, eyeL), List.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EffectParameterGroups.DocumentSpec(List.of(), List.of(mouth, mouth)));
+        assertThrows(NullPointerException.class, () -> new EffectParameterGroups.DocumentSpec(null, List.of()));
+        assertThrows(NullPointerException.class, () -> new EffectParameterGroups.DocumentSpec(List.of(), null));
+    }
+
+    @Test
+    void motionSyncSettingsValidatesRecordsAndRejectsMismatchedDetails() {
+        final ParameterId mouth = new ParameterId("ParamMouthOpenY");
+        final var pp = new MotionSyncSettings.PostProcessing(50.0f, 3, 44100.0f);
+        final var cp = new MotionSyncSettings.CubismParameter(mouth, "Mouth Open", 0.0f, 1.0f, 0.5f, 2);
+        final var ap = new MotionSyncSettings.AudioParameter(
+                "MouthOpen", "Mouth Open", Optional.of(0.0f), Optional.of(1.0f), 1.0f, true);
+        final var shapeDetail = new MotionSyncSettings.ShapeDetail("MouthOpen", 0.8f);
+        final var infDetail = new MotionSyncSettings.InfluencyDetail("MouthOpen", 1.0f, 1.0f, false);
+
+        final var shapeItem = new MotionSyncSettings.MappingItem(
+                "MouthOpen", MotionSyncSettings.MappingType.SHAPE, Map.of(mouth, shapeDetail));
+        final var mapping = new MotionSyncSettings.Mapping(
+                MotionSyncSettings.SyncType.CRI,
+                MotionSyncSettings.UseCaseType.MOUTH,
+                List.of(cp),
+                List.of(ap),
+                Map.of("MouthOpen", shapeItem));
+        final var setting = new MotionSyncSettings.Setting("Default", "Default Setting", true, pp, mapping);
+        final var doc = new MotionSyncSettings.DocumentSpec(List.of(setting));
+        assertEquals(1, doc.settings().size());
+
+        // Mismatched detail type rejected
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.MappingItem(
+                        "MouthOpen", MotionSyncSettings.MappingType.SHAPE, Map.of(mouth, infDetail)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.MappingItem(
+                        "MouthOpen", MotionSyncSettings.MappingType.INFLUENCY, Map.of(mouth, shapeDetail)));
+
+        // Duplicate setting IDs rejected
+        assertThrows(
+                IllegalArgumentException.class, () -> new MotionSyncSettings.DocumentSpec(List.of(setting, setting)));
+
+        // Invalid PostProcessing / CubismParameter / BakeRequest rejected
+        assertThrows(IllegalArgumentException.class, () -> new MotionSyncSettings.PostProcessing(Float.NaN, 0, 44100f));
+        assertThrows(IllegalArgumentException.class, () -> new MotionSyncSettings.PostProcessing(0f, -1, 44100f));
+        assertThrows(IllegalArgumentException.class, () -> new MotionSyncSettings.PostProcessing(0f, 0, 0f));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.CubismParameter(mouth, "x", 2.0f, 1.0f, 0.0f, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.BakeRequest(
+                        "Default",
+                        Path.of("test.wav"),
+                        0.0,
+                        0,
+                        MotionSyncSettings.BakeOptions.defaults(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.BakeRequest(
+                        "Default",
+                        Path.of("test.wav"),
+                        30.0,
+                        -1,
+                        MotionSyncSettings.BakeOptions.defaults(),
+                        Optional.empty()));
+    }
+
+    @Test
+    void mocExportSettingsAndBundleSupportOptionalMotionSyncJson() {
+        final var legacySettings = new CubismMocExportSettings(
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, false);
+        assertFalse(legacySettings.includeMotionSyncJson());
+
+        final var withMotionSync = new CubismMocExportSettings(
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, false, true);
+        assertTrue(withMotionSync.includeMotionSyncJson());
+
+        final byte[] moc = new byte[64];
+        moc[0] = 'M';
+        moc[1] = 'O';
+        moc[2] = 'C';
+        moc[3] = '3';
+        final var tex = new CubismExportTexture(1, 1, new int[] {0xFFFFFFFF});
+        final var legacyBundle = new CubismMocExport(
+                moc, List.of(tex), legacySettings, Optional.empty(), Optional.of("{}"), Optional.empty());
+        assertEquals(Optional.empty(), legacyBundle.motionSyncJson());
+
+        final var fullBundle = new CubismMocExport(
+                moc,
+                List.of(tex),
+                withMotionSync,
+                Optional.empty(),
+                Optional.of("{\"Groups\":[]}"),
+                Optional.empty(),
+                Optional.of("{\"Version\":1}"));
+        assertEquals(Optional.of("{\"Version\":1}"), fullBundle.motionSyncJson());
+    }
+}

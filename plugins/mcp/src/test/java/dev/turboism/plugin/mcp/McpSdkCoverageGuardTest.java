@@ -153,7 +153,11 @@ final class McpSdkCoverageGuardTest {
                         McpMirrorDomain.WARP,
                         Set.of(McpMirrorDomain.OP_WARP_MIRROR),
                         McpMirrorDomain.APPLY,
-                        Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW));
+                        Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW),
+                        McpEffectParameterGroupsDomain.APPLY,
+                        Set.of("replace"),
+                        McpMotionSyncDomain.APPLY,
+                        Set.of("replace", "bake"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

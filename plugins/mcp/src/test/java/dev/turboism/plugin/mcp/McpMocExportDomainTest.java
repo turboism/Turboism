@@ -604,7 +604,7 @@ class McpMocExportDomainTest {
         // simulator.
         var nativePhysics = new Fixture();
         var nativePhysicsSettings = new CubismMocExportSettings(
-                0, 0, 100, false, false, false, false, true, false, Optional.empty(), true, true, false, false);
+                0, 0, 100, false, false, false, false, true, false, Optional.empty(), true, true, false, false, false);
         nativePhysics.export = new CubismMocExport(
                 McpMocPackageTest.moc(),
                 McpMocPackageTest.export().textures(),
@@ -652,7 +652,7 @@ class McpMocExportDomainTest {
     void exportBundlesUserDataHitAreasExpressionsAndPoseWithZipParity() throws Exception {
         var f = new Fixture();
         var fullSettings = new CubismMocExportSettings(
-                0, 0, 100, false, false, false, false, true, true, Optional.empty(), true, true, true, true);
+                0, 0, 100, false, false, false, false, true, true, Optional.empty(), true, true, false, true, true);
         var nativeModelWithHitAreas = """
                 {
                   "Version": 3,
@@ -672,6 +672,7 @@ class McpMocExportDomainTest {
                 Optional.of("{\"Version\":3,\"Parameters\":[]}"),
                 Optional.of(nativeModelWithHitAreas),
                 Optional.of("{\"Version\":3,\"PhysicsSettings\":[]}"),
+                Optional.empty(),
                 Optional.of(
                         "{\"Version\":3,\"UserData\":[{\"Target\":\"ArtMesh\",\"Id\":\"Mesh1\",\"Value\":\"tag\"}]}"));
         var planArgs = f.args("full-bundle", f.grant("WRITE", List.of("zip")));
