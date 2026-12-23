@@ -5,14 +5,20 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -58,11 +64,16 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
 
     /**
      * How long a recorded native-edit intent keeps admitting the incremental path. Every native
-     * edit start, history transition and runtime hierarchy write refreshes it.
+     * edit start refreshes it, while hierarchy reparenting and undo/redo transitions invalidate it.
      */
     static final long INTENT_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(30);
 
     private static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
+    private static final String GUID_OWNER = "com/live2d/type/Guid";
+    private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
+    private static final String ROOT_DEFORMER_FIELD = "ROOT";
+    private static final String FORM_OWNER = "com/live2d/cubism/doc/model/ACForm";
     private static final String KEYFORM_GRID_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
     private static final String KEYFORM_BINDING_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
     private static final String EXT_INTERP_TYPE_OWNER =
@@ -72,11 +83,16 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private static final String LINEAR_ENUM_NAME = "LINEAR";
     private static final int MIN_KEYS_FOR_INSERTION = 2;
     private static final int MAX_BITMASK_BINDINGS = Long.SIZE;
+    private static final int MAX_ANCESTOR_DEPTH = 64;
 
     private static final ThreadLocal<long[]> EDIT_INTENT = ThreadLocal.withInitial(() -> new long[1]);
+    private static final AtomicLong INVALIDATION_EPOCH = new AtomicLong();
 
     private final Class<?> extensionType;
+    private final Class<?> controllableSourceType;
+    private final Class<?> formType;
     private final HostHandles.HostField linearTypeField;
+    private final HostHandles.HostField rootDeformerGuidField;
     private final MethodHandle updateInterpolatedForms;
     private final MethodHandle isExtendedInterpolationEnabled;
     private final MethodHandle getOwner;
@@ -85,6 +101,12 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private final MethodHandle getMorphTargetExtendedKeyforms;
     private final MethodHandle getExtendedKeyformMorphTargetSet;
     private final MethodHandle getOwnerKeyformGridSource;
+    private final MethodHandle getOwnerParentGuid;
+    private final MethodHandle getTargetDeformerGuid;
+    private final MethodHandle getModelSource;
+    private final MethodHandle getKeyforms;
+    private final MethodHandle getModelObject;
+    private final MethodHandle getFormEditVersion;
     private final MethodHandle getKeyformBindings;
     private final MethodHandle getParameterGuid;
     private final MethodHandle getExtendedInterpolationType;
@@ -101,8 +123,11 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private final LongAdder notEnabled = new LongAdder();
     private final LongAdder notPrimed = new LongAdder();
     private final LongAdder bindingChanged = new LongAdder();
+    private final LongAdder ancestorChanged = new LongAdder();
     private final LongAdder hostRebuilds = new LongAdder();
     private final LongAdder failures = new LongAdder();
+
+    private final Map<Object, AncestorFingerprint> ancestorBaselines = new WeakHashMap<>();
 
     private final AtomicBoolean active = new AtomicBoolean();
     private Properties installedProperties;
@@ -113,15 +138,26 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     public ExtendedInterpolationSetupBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         extensionType = HostHandles.load(loader, ExtendedInterpolationSetupTarget.EXTENSION);
-        final Class<?> controllableType = HostHandles.load(loader, CONTROLLABLE_SOURCE_OWNER);
+        controllableSourceType = HostHandles.load(loader, CONTROLLABLE_SOURCE_OWNER);
+        final Class<?> modelSourceType = HostHandles.load(loader, MODEL_SOURCE_OWNER);
+        final Class<?> guidType = HostHandles.load(loader, GUID_OWNER);
+        formType = HostHandles.load(loader, FORM_OWNER);
         final Class<?> gridType = HostHandles.load(loader, KEYFORM_GRID_OWNER);
         final Class<?> bindingType = HostHandles.load(loader, KEYFORM_BINDING_OWNER);
         final Class<?> extTypeClass = HostHandles.load(loader, EXT_INTERP_TYPE_OWNER);
         final Class<?> morphSetType = HostHandles.load(loader, MORPH_TARGET_SET_OWNER);
 
-        // Defer the enum static read: Cubism caches translated labels during host class initialization,
+        // Defer static host reads: Cubism caches translated labels during host class initialization,
         // which runs before Environment Settings applies the UI language during bootstrap binding.
         linearTypeField = HostHandles.field(extTypeClass, LINEAR_ENUM_NAME);
+        HostHandles.HostField rootField = null;
+        try {
+            final Class<?> deformerGuidType = HostHandles.load(loader, DEFORMER_GUID_OWNER);
+            rootField = HostHandles.field(deformerGuidType, ROOT_DEFORMER_FIELD);
+        } catch (ReflectiveOperationException ignored) {
+            // Minimal synthetic test loaders may omit CDeformerGuid and use null for root targets.
+        }
+        rootDeformerGuidField = rootField;
 
         final Method update = extensionType.getMethod("updateInterpolatedForms", boolean.class);
         updateInterpolatedForms =
@@ -143,7 +179,22 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
                 extensionType.getMethod("getExtendedKeyformMorphTargetSet"),
                 MethodType.methodType(Object.class, Object.class));
         getOwnerKeyformGridSource = HostHandles.virtual(
-                controllableType.getMethod("getKeyformGridSource"), MethodType.methodType(Object.class, Object.class));
+                controllableSourceType.getMethod("getKeyformGridSource"),
+                MethodType.methodType(Object.class, Object.class));
+        getOwnerParentGuid = HostHandles.virtual(
+                controllableSourceType.getMethod("getParentGuid"), MethodType.methodType(Object.class, Object.class));
+        getTargetDeformerGuid = HostHandles.virtual(
+                controllableSourceType.getMethod("getTargetDeformerGuid"),
+                MethodType.methodType(Object.class, Object.class));
+        getModelSource = HostHandles.virtual(
+                controllableSourceType.getMethod("getModelSource"), MethodType.methodType(Object.class, Object.class));
+        getKeyforms = HostHandles.virtual(
+                controllableSourceType.getMethod("getKeyforms"), MethodType.methodType(List.class, Object.class));
+        getModelObject = HostHandles.virtual(
+                modelSourceType.getMethod("getObject", guidType, boolean.class),
+                MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
+        getFormEditVersion = HostHandles.virtual(
+                formType.getMethod("getEditVersion"), MethodType.methodType(int.class, Object.class));
         getKeyformBindings = HostHandles.virtual(
                 gridType.getMethod("getKeyformBindings"), MethodType.methodType(List.class, Object.class));
         getParameterGuid = HostHandles.virtual(
@@ -174,8 +225,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
 
     /**
      * Records that a native edit was started on the current thread. Called from the native edit
-     * begin hook, the native history listener and the runtime hierarchy writes; it never reads
-     * host state and never throws.
+     * begin hook; it never reads host state and never throws.
      */
     public static void noteNativeEditIntent() {
         try {
@@ -183,6 +233,21 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // Recording must never disturb the host.
+        }
+    }
+
+    /**
+     * Invalidates the current thread's recorded native-edit intent and increments the global
+     * invalidation epoch so cached ancestor baselines fall back to native {@code setupFormStructure}
+     * on the next consult. Called from hierarchy reparenting and undo/redo transitions; never throws.
+     */
+    public static void invalidateNativeEditIntent() {
+        try {
+            EDIT_INTENT.remove();
+            INVALIDATION_EPOCH.incrementAndGet();
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            // Invalidation must never disturb the host.
         }
     }
 
@@ -216,6 +281,9 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (!active.compareAndSet(true, false)) return;
+        synchronized (ancestorBaselines) {
+            ancestorBaselines.clear();
+        }
         final Properties properties = installedProperties;
         installedProperties = null;
         if (properties != null) {
@@ -236,6 +304,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         values.put("fallback.notEnabled", notEnabled.sum());
         values.put("fallback.notPrimed", notPrimed.sum());
         values.put("fallback.bindingChanged", bindingChanged.sum());
+        values.put("fallback.ancestorChanged", ancestorChanged.sum());
         values.put("hostRebuilds", hostRebuilds.sum());
         values.put("failures", failures.sum());
         return Collections.unmodifiableMap(values);
@@ -258,6 +327,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         try {
             // Disabled extensions must run native setupFormStructure so newly enabled bindings activate.
             if (!(boolean) isExtendedInterpolationEnabled.invokeExact(extension)) {
+                refreshAncestorBaselineQuietly(extension, (Object) getOwner.invokeExact(extension));
                 notEnabled.increment();
                 nativeFallbacks.increment();
                 return Boolean.FALSE;
@@ -265,12 +335,26 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             final Object owner = (Object) getOwner.invokeExact(extension);
             final Object rebuiltGrid = (Object) getExtendedKeyformGridSource.invokeExact(extension);
             if (owner == null || rebuiltGrid == null || !hasPrimedKeyforms(extension)) {
+                refreshAncestorBaselineQuietly(extension, owner);
                 notPrimed.increment();
                 nativeFallbacks.increment();
                 return Boolean.FALSE;
             }
             if (!structureUnchanged(extension, owner, rebuiltGrid)) {
+                refreshAncestorBaselineQuietly(extension, owner);
                 bindingChanged.increment();
+                nativeFallbacks.increment();
+                return Boolean.FALSE;
+            }
+            final AncestorFingerprint currentFingerprint = computeAncestorFingerprint(owner);
+            if (currentFingerprint == null) {
+                removeAncestorBaseline(extension);
+                ancestorChanged.increment();
+                nativeFallbacks.increment();
+                return Boolean.FALSE;
+            }
+            if (!matchesAndUpdateBaseline(extension, currentFingerprint)) {
+                ancestorChanged.increment();
                 nativeFallbacks.increment();
                 return Boolean.FALSE;
             }
@@ -280,10 +364,94 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             return Boolean.TRUE;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            removeAncestorBaseline(extension);
             failures.increment();
             nativeFallbacks.increment();
             return Boolean.FALSE;
         }
+    }
+
+    private void refreshAncestorBaselineQuietly(final Object extension, final Object owner) {
+        if (owner == null) {
+            removeAncestorBaseline(extension);
+            return;
+        }
+        try {
+            final AncestorFingerprint fingerprint = computeAncestorFingerprint(owner);
+            if (fingerprint == null) {
+                removeAncestorBaseline(extension);
+            } else {
+                synchronized (ancestorBaselines) {
+                    ancestorBaselines.put(extension, fingerprint);
+                }
+            }
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            removeAncestorBaseline(extension);
+        }
+    }
+
+    private void removeAncestorBaseline(final Object extension) {
+        synchronized (ancestorBaselines) {
+            ancestorBaselines.remove(extension);
+        }
+    }
+
+    private boolean matchesAndUpdateBaseline(final Object extension, final AncestorFingerprint current) {
+        synchronized (ancestorBaselines) {
+            final AncestorFingerprint previous = ancestorBaselines.put(extension, current);
+            return previous != null && previous.equals(current);
+        }
+    }
+
+    private boolean isRootDeformerGuid(final Object targetDeformerGuid) throws Throwable {
+        if (targetDeformerGuid == null) {
+            return true;
+        }
+        return rootDeformerGuidField != null && Objects.equals(targetDeformerGuid, rootDeformerGuidField.get(null));
+    }
+
+    private AncestorFingerprint computeAncestorFingerprint(final Object owner) throws Throwable {
+        final long epoch = INVALIDATION_EPOCH.get();
+        final Object ownerParentGuid = (Object) getOwnerParentGuid.invokeExact(owner);
+        Object targetDeformerGuid = (Object) getTargetDeformerGuid.invokeExact(owner);
+        if (isRootDeformerGuid(targetDeformerGuid)) {
+            return new AncestorFingerprint(epoch, ownerParentGuid, List.of());
+        }
+        final Object modelSource = (Object) getModelSource.invokeExact(owner);
+        if (modelSource == null) {
+            return null;
+        }
+        final List<AncestorEntry> ancestors = new ArrayList<>();
+        final Set<Object> visitedGuids = new HashSet<>();
+        int depth = 0;
+        while (!isRootDeformerGuid(targetDeformerGuid)) {
+            if (depth >= MAX_ANCESTOR_DEPTH || !visitedGuids.add(targetDeformerGuid)) {
+                return null;
+            }
+            final Object ancestor = (Object) getModelObject.invokeExact(modelSource, targetDeformerGuid, false);
+            if (ancestor == null || ancestor == owner || !controllableSourceType.isInstance(ancestor)) {
+                return null;
+            }
+            final Object ancestorParentGuid = (Object) getOwnerParentGuid.invokeExact(ancestor);
+            final List<?> keyforms = (List<?>) getKeyforms.invokeExact(ancestor);
+            if (keyforms == null) {
+                return null;
+            }
+            final int formCount = keyforms.size();
+            final int[] editVersions = new int[formCount];
+            for (int i = 0; i < formCount; i++) {
+                final Object form = keyforms.get(i);
+                if (form == null || !formType.isInstance(form)) {
+                    return null;
+                }
+                editVersions[i] = (int) getFormEditVersion.invokeExact(form);
+            }
+            ancestors.add(new AncestorEntry(targetDeformerGuid, ancestorParentGuid, editVersions));
+            targetDeformerGuid = (Object) getTargetDeformerGuid.invokeExact(ancestor);
+            depth++;
+        }
+        return new AncestorFingerprint(epoch, ownerParentGuid, List.copyOf(ancestors));
     }
 
     private boolean hasPrimedKeyforms(final Object extension) throws Throwable {
@@ -461,5 +629,39 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             }
         }
         return true;
+    }
+
+    private record AncestorFingerprint(long invalidationEpoch, Object ownerParentGuid, List<AncestorEntry> ancestors) {}
+
+    private static final class AncestorEntry {
+        private final Object deformerGuid;
+        private final Object parentGuid;
+        private final int[] keyformEditVersions;
+
+        private AncestorEntry(final Object deformerGuid, final Object parentGuid, final int[] keyformEditVersions) {
+            this.deformerGuid = deformerGuid;
+            this.parentGuid = parentGuid;
+            this.keyformEditVersions = keyformEditVersions;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof AncestorEntry other)) {
+                return false;
+            }
+            return Objects.equals(deformerGuid, other.deformerGuid)
+                    && Objects.equals(parentGuid, other.parentGuid)
+                    && Arrays.equals(keyformEditVersions, other.keyformEditVersions);
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Objects.hash(deformerGuid, parentGuid);
+            result = 31 * result + Arrays.hashCode(keyformEditVersions);
+            return result;
+        }
     }
 }

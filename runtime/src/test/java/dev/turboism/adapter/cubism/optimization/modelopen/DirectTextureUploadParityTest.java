@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
-final class DirectTextureUploadParityTest {
+public final class DirectTextureUploadParityTest {
 
     @Test
     void packsArgbAbgrAndPremulExhaustivelyIncludingPaddingAndFlipY() {
@@ -470,6 +471,178 @@ final class DirectTextureUploadParityTest {
                 DirectTextureUploadBridge.tryUploadFlagged(nonGl3.shader, nonGl3.gl3, img, false, false);
         assertEquals(1L, packedNonGl3 & 1L);
         assertEquals(77, (int) (packedNonGl3 >>> 32));
+    }
+
+    @Test
+    void prepackReusesExactAndOversizedPooledBuffersAndPreservesCapacityOnUpload() throws Exception {
+        DirectTextureUploadBridge.clearPrepackedCache();
+        DirectTextureUploadBridge.clearDirectBufferPool();
+        final FakeJoglEnv gl3Env = FakeJoglEnv.create(true);
+
+        final BufferedImage largeImg = buildSyntheticLargeImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage smallImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        final int largeBytes = 64 * 64 * 4;
+        final int smallBytes = 32 * 32 * 4;
+
+        // Prepack largeImg with a known direct buffer, then clear cache to return it to DIRECT_BUFFER_POOL.
+        final ByteBuffer seededLarge = ByteBuffer.allocateDirect(largeBytes).order(ByteOrder.nativeOrder());
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, 64, 64, false, ignored -> seededLarge);
+        assertEquals(largeBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        DirectTextureUploadBridge.clearPrepackedCache();
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+        // Exact-size prepack borrows the pooled buffer directly.
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, 64, 64, false);
+        assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        assertEquals(largeBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        final ByteBuffer exactConsumed = DirectTextureUploadBridge.tryConsumePrepackedRgba(largeImg, 64, 64, false);
+        assertSame(seededLarge, exactConsumed);
+        assertEquals(0, exactConsumed.position());
+        assertEquals(largeBytes, exactConsumed.limit());
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+
+        // Return seededLarge to the pool via cache clear, then prepack smaller image using the oversized buffer.
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, 64, 64, false, ignored -> seededLarge);
+        DirectTextureUploadBridge.clearPrepackedCache();
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+        DirectTextureUploadBridge.offerPrepackedRgba(smallImg, 32, 32, false);
+        assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        assertEquals(smallBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        final ByteBuffer oversizedConsumed = DirectTextureUploadBridge.tryConsumePrepackedRgba(smallImg, 32, 32, false);
+        assertSame(seededLarge, oversizedConsumed);
+        assertEquals(largeBytes, oversizedConsumed.capacity());
+        assertEquals(0, oversizedConsumed.position());
+        assertEquals(smallBytes, oversizedConsumed.limit());
+        assertEquals(smallBytes, oversizedConsumed.remaining());
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        final byte[] actualSmallBytes = new byte[smallBytes];
+        oversizedConsumed.slice().get(actualSmallBytes);
+        assertArrayEquals(referencePremulRgba(smallImg, 32, 32, false), actualSmallBytes);
+
+        // Upload smallImg via GL3 using the oversized pooled buffer; verify GL receives exact requiredBytes
+        // and the full-capacity original buffer (not a narrowed slice) returns to DIRECT_BUFFER_POOL.
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, 64, 64, false, ignored -> seededLarge);
+        DirectTextureUploadBridge.clearPrepackedCache();
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+        DirectTextureUploadBridge.offerPrepackedRgba(smallImg, 32, 32, false);
+        assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        assertEquals(smallBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        gl3Env.resetRecording(4, 0, 0, 0);
+        final int[] alignOut = new int[3];
+        assertTrue(DirectTextureUploadBridge.tryUploadMipmapAligned(
+                gl3Env.shader, gl3Env.gl3, smallImg, BufferedImage.TYPE_INT_ARGB, 16, alignOut));
+        assertEquals(1, gl3Env.texImage2dUploads.size());
+        assertArrayEquals(referencePremulRgba(smallImg, 32, 32, false), gl3Env.texImage2dUploads.get(0));
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+        // Subsequent large prepack re-borrows the exact same full-capacity buffer instance.
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, 64, 64, false);
+        assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        final ByteBuffer reborrowed = DirectTextureUploadBridge.tryConsumePrepackedRgba(largeImg, 64, 64, false);
+        assertSame(seededLarge, reborrowed);
+        assertEquals(largeBytes, reborrowed.capacity());
+    }
+
+    @Test
+    void prepackReturnsBufferOnFailedCommitAndClear() {
+        DirectTextureUploadBridge.clearPrepackedCache();
+        DirectTextureUploadBridge.clearDirectBufferPool();
+
+        final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        final int requiredBytes = 32 * 32 * 4;
+
+        // Failed commit due to concurrent cache clear (generation mismatch) returns buffer to pool.
+        final ByteBuffer generationMismatchBuf =
+                ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
+        DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false, ignored -> {
+            DirectTextureUploadBridge.clearPrepackedCache();
+            return generationMismatchBuf;
+        });
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, 32, 32, false));
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+        // Borrow again and verify the exact buffer returned on failed commit is reused.
+        DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false);
+        assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        assertSame(generationMismatchBuf, DirectTextureUploadBridge.tryConsumePrepackedRgba(img, 32, 32, false));
+
+        // Failed commit due to undersized buffer returns the direct buffer and releases byte reservation.
+        DirectTextureUploadBridge.clearDirectBufferPool();
+        final ByteBuffer undersizedBuf = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder());
+        DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false, ignored -> undersizedBuf);
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, 32, 32, false));
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+        // Clearing unconsumed prepack entries returns them to DIRECT_BUFFER_POOL.
+        DirectTextureUploadBridge.clearDirectBufferPool();
+        DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false);
+        assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        DirectTextureUploadBridge.clearPrepackedCache();
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+    }
+
+    @Test
+    void prepackHandlesOutOfMemoryErrorGracefullyAndPropagatesOtherFatalErrors() throws Exception {
+        DirectTextureUploadBridge.clearPrepackedCache();
+        DirectTextureUploadBridge.clearDirectBufferPool();
+
+        final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        final long oomSkipsBefore = DirectTextureUploadBridge.prepackOomSkipCount();
+
+        DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false, ignored -> {
+            throw new OutOfMemoryError("Simulated direct buffer OOM");
+        });
+        assertEquals(oomSkipsBefore + 1L, DirectTextureUploadBridge.prepackOomSkipCount());
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, 32, 32, false));
+
+        // On-demand upload still succeeds after prepack OOM skip.
+        final FakeJoglEnv gl3Env = FakeJoglEnv.create(true);
+        gl3Env.resetRecording(4, 0, 0, 0);
+        final int[] alignOut = new int[3];
+        assertTrue(DirectTextureUploadBridge.tryUploadMipmapAligned(
+                gl3Env.shader, gl3Env.gl3, img, BufferedImage.TYPE_INT_ARGB, 16, alignOut));
+        assertEquals(1, gl3Env.texImage2dUploads.size());
+        assertArrayEquals(referencePremulRgba(img, 32, 32, false), gl3Env.texImage2dUploads.get(0));
+
+        // Non-OOM fatal errors still propagate from offerPrepackedRgba.
+        assertThrows(
+                StackOverflowError.class,
+                () -> DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false, ignored -> {
+                    throw new StackOverflowError("Simulated fatal error");
+                }));
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+
+        // ImageDecodeBridge.prepackDecodedImage catches OOM, records telemetry, and propagates non-OOM fatal errors.
+        final long skipsBeforeDecodeBridge = DirectTextureUploadBridge.prepackOomSkipCount();
+        ImageDecodeBridge.prepackDecodedImage(new OomWritableImageStub(), 16);
+        assertEquals(skipsBeforeDecodeBridge + 1L, DirectTextureUploadBridge.prepackOomSkipCount());
+
+        assertThrows(
+                StackOverflowError.class,
+                () -> ImageDecodeBridge.prepackDecodedImage(new FatalWritableImageStub(), 16));
+    }
+
+    public static final class OomWritableImageStub {
+        @SuppressWarnings("unused")
+        public BufferedImage getJBufferedImage() {
+            throw new OutOfMemoryError("Simulated OOM during prepackDecodedImage");
+        }
+    }
+
+    public static final class FatalWritableImageStub {
+        @SuppressWarnings("unused")
+        public BufferedImage getJBufferedImage() {
+            throw new StackOverflowError("Simulated fatal error during prepackDecodedImage");
+        }
     }
 
     private static BufferedImage buildSyntheticLargeImage(final int width, final int height, final int type) {

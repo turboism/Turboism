@@ -118,11 +118,13 @@ def verify_files(github, source_root, bundle_root, source_sha, run_id, attempt, 
     return manifest, receipt
 
 
-def prepare(github, source_root, bundle_root, source_sha, run_id, attempt, version, *, include_installer=True):
+def prepare(github, source_root, bundle_root, source_sha, run_id, attempt, version, *, include_installer=True, allow_synthetic_qa_fallback=False):
     manifest, receipt = verify_files(github,source_root,bundle_root,source_sha,run_id,attempt,version,include_installer=include_installer)
     from . import release_notes
     context = release_notes.select_context(github, source_root, receipt) if receipt['channel'] == 'nightly' else None
-    notes = release_notes.candidate_notes(source_root, receipt, context)
+    notes = release_notes.candidate_notes(
+        source_root, receipt, context, allow_synthetic_qa_fallback=allow_synthetic_qa_fallback
+    )
     candidate = {'schemaVersion':2,'type':'turboism.prerelease-candidate','receipt':receipt,
                  'manifest':manifest,'notesContext':context}
     bundle = Path(bundle_root)
@@ -131,7 +133,7 @@ def prepare(github, source_root, bundle_root, source_sha, run_id, attempt, versi
     return candidate
 
 
-def verify_candidate(github, source_root, bundle_root, source_sha, run_id, attempt, expected_channel=None):
+def verify_candidate(github, source_root, bundle_root, source_sha, run_id, attempt, expected_channel=None, *, allow_synthetic_qa_fallback=False):
     bundle = Path(bundle_root)
     path = bundle/'prerelease-candidate.json'
     require(path.is_file() and not path.is_symlink() and path.stat().st_size < 128*1024, 'Missing or invalid prerelease candidate')
@@ -147,7 +149,10 @@ def verify_candidate(github, source_root, bundle_root, source_sha, run_id, attem
         notes = notes_for(Path(source_root),actual)
     else:
         from .release_notes import candidate_notes
-        notes = candidate_notes(source_root,actual,value['notesContext'])
+        notes = candidate_notes(
+            source_root, actual, value['notesContext'],
+            allow_synthetic_qa_fallback=allow_synthetic_qa_fallback,
+        )
     require(receipt == actual and value['manifest'] == manifest, 'Candidate manifest/receipt changed')
     require((bundle/'release-notes.md').read_bytes() == notes.encode(), 'Candidate notes are not source-bound')
     return manifest, actual, notes

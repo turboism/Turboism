@@ -48,6 +48,9 @@ final class EditorPartOpacityAccess {
     private static final String ALPHA_ACTION_NAME = "Turboism: Set Part Alpha Composition";
     private static final String MULTIPLY_COLOR_ACTION_NAME = "Turboism: Set Part Multiply Color";
     private static final String SCREEN_COLOR_ACTION_NAME = "Turboism: Set Part Screen Color";
+    private static final String USE_OFFSCREEN_ACTION_NAME = "Turboism: Set Part Use Offscreen";
+    private static final String INVERT_CLIPPING_MASK_ACTION_NAME = "Turboism: Set Part Invert Clipping Mask";
+    private static final String ENABLE_DRAW_ORDER_GROUP_ACTION_NAME = "Turboism: Set Part Enable Draw Order Group";
     private static final int CUBISM_42_TARGET_VERSION = 4_020_000;
 
     private final VerifiedMemberResolver resolver;
@@ -147,6 +150,13 @@ final class EditorPartOpacityAccess {
                 EditorEditPartObjectSelectorContract.ADAPTER_SLICE_ID,
                 EditorEditPartObjectSelectorContract.GET_OBJECT_CAPABILITY_ID,
                 java.util.Set.of(alias));
+    }
+
+    private boolean partExtendedWriteAuthorized() {
+        return resolver.authorizesFeature(
+                EditorEditPartObjectSelectorContract.ADAPTER_SLICE_ID,
+                EditorEditPartObjectSelectorContract.EDIT_PART_CAPABILITY_ID,
+                EditorEditPartObjectSelectorContract.EDIT_PART_EXTENDED_ALIASES);
     }
 
     private boolean partFloatColorReadAuthorized() {
@@ -738,6 +748,65 @@ final class EditorPartOpacityAccess {
             throw unavailable("Editor " + featureLabel + " is invalid.");
         }
         return flag;
+    }
+
+    private void setExtendedPartBoolean(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PartId id,
+            final Object expectedSource,
+            final Object expectedPart,
+            final String readAlias,
+            final String writeAlias,
+            final String actionName,
+            final String featureLabel,
+            final boolean value) {
+        EditorHostThread.dispatch("Cubism " + featureLabel + " write", () -> {
+            setExtendedPartBooleanOnEdt(
+                    identity,
+                    source,
+                    model,
+                    id,
+                    expectedSource,
+                    expectedPart,
+                    readAlias,
+                    writeAlias,
+                    actionName,
+                    featureLabel,
+                    value);
+            return null;
+        });
+    }
+
+    private void setExtendedPartBooleanOnEdt(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PartId id,
+            final Object expectedSource,
+            final Object expectedPart,
+            final String readAlias,
+            final String writeAlias,
+            final String actionName,
+            final String featureLabel,
+            final boolean value) {
+        if (!partExtendedWriteAuthorized() || !partExtendedReadCarries(readAlias)) {
+            throw new UnsupportedOperationException(featureLabel
+                    + " editing is unavailable on this Cubism host without verified Cubism 5.3+ Part compositing"
+                    + " selectors.");
+        }
+        requirePartInspector5302Authorization();
+        final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
+        if (extendedPartBoolean(current, readAlias, featureLabel) == value) {
+            return;
+        }
+        writePartInspector(
+                source,
+                current,
+                actionName,
+                () -> resolver.invoke(writeAlias, current.source(), Boolean.valueOf(value)));
+        requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
     private Color partFormColor(final PartBinding binding, final String formColorAlias, final String featureLabel) {
@@ -1545,15 +1614,63 @@ final class EditorPartOpacityAccess {
         }
 
         @Override
+        public void setUseOffscreen(final boolean value) {
+            setExtendedPartBoolean(
+                    identity,
+                    source,
+                    model,
+                    id,
+                    expectedSource,
+                    expectedPart,
+                    "cubism.editor-model.part-source.use-offscreen",
+                    "cubism.editor-model.part-source.set-use-offscreen",
+                    USE_OFFSCREEN_ACTION_NAME,
+                    "Part offscreen drawing",
+                    value);
+        }
+
+        @Override
         public boolean invertClippingMask() {
             return extendedPartBoolean(
                     current(), "cubism.editor-model.part-source.invert-clipping-mask", "Part invert clipping mask");
         }
 
         @Override
+        public void setInvertClippingMask(final boolean value) {
+            setExtendedPartBoolean(
+                    identity,
+                    source,
+                    model,
+                    id,
+                    expectedSource,
+                    expectedPart,
+                    "cubism.editor-model.part-source.invert-clipping-mask",
+                    "cubism.editor-model.part-source.set-invert-clipping-mask",
+                    INVERT_CLIPPING_MASK_ACTION_NAME,
+                    "Part invert clipping mask",
+                    value);
+        }
+
+        @Override
         public boolean enableDrawOrderGroup() {
             return extendedPartBoolean(
                     current(), "cubism.editor-model.part-source.enable-draw-order-group", "Part draw-order group");
+        }
+
+        @Override
+        public void setEnableDrawOrderGroup(final boolean value) {
+            setExtendedPartBoolean(
+                    identity,
+                    source,
+                    model,
+                    id,
+                    expectedSource,
+                    expectedPart,
+                    "cubism.editor-model.part-source.enable-draw-order-group",
+                    "cubism.editor-model.part-source.set-enable-draw-order-group",
+                    ENABLE_DRAW_ORDER_GROUP_ACTION_NAME,
+                    "Part draw-order group",
+                    value);
         }
 
         @Override

@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
-import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
@@ -84,7 +83,8 @@ final class McpRotationRigDomain {
             } else axes.add(axis(args));
             var initial = context.get();
             if (!args.get("documentId").equals(initial.binding().get("documentId"))
-                    || !args.get("modelId").equals(initial.binding().get("modelId"))) throw new Stale();
+                    || !args.get("modelId").equals(initial.binding().get("modelId")))
+                throw new McpDomainSupport.Stale();
             var snapshot = snapshots.get(
                     McpDomainSupport.text(args.get("snapshotId"), 4096), McpRequestRegistry.currentSessionId());
             if (!"rotation_deformer".equals(snapshot.kind())
@@ -96,8 +96,8 @@ final class McpRotationRigDomain {
             if (!bindingValid
                     || !snapshot.objectId().equals(args.get("objectId"))
                     || !rotation.deformerId().value().equals(snapshot.objectId())
-                    || !rotation.sourceGuid().equals(snapshot.sourceGuid())) throw new Stale();
-            verify(snapshot, initial, allowHistoryAdvance);
+                    || !rotation.sourceGuid().equals(snapshot.sourceGuid())) throw new McpDomainSupport.Stale();
+            McpStoredSnapshotVerification.verify(snapshot, initial, context, allowHistoryAdvance);
             var edits = McpRotationRigPlan.edits(rotation, axes);
             var request = new LinkedHashMap<String, Object>();
             request.put("documentId", args.get("documentId"));
@@ -136,25 +136,10 @@ final class McpRotationRigDomain {
                             "WRITE_REQUIRES_FRESH_CAS_AND_SEPARATE_AUTHORIZATION"));
             if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length > 128 * 1024)
                 throw new IllegalArgumentException();
-            verify(snapshot, initial, allowHistoryAdvance);
+            McpStoredSnapshotVerification.verify(snapshot, initial, context, allowHistoryAdvance);
             return envelope(output);
         } catch (RuntimeException failure) {
-            String code = failure instanceof Stale || failure instanceof McpStoredAuthoringDomain.Stale
-                    ? "STALE_STATE"
-                    : failure instanceof McpStoredAuthoringDomain.NoModel
-                            ? "NO_ACTIVE_MODEL"
-                            : failure instanceof NoSuchElementException
-                                    ? "NOT_FOUND"
-                                    : failure instanceof SecurityException
-                                                    || failure
-                                                            instanceof
-                                                            dev.turboism.sdk.permission.CubismPermissionException
-                                            ? "PERMISSION_DENIED"
-                                            : failure instanceof UnsupportedOperationException
-                                                    ? "UNAVAILABLE"
-                                                    : failure instanceof IllegalArgumentException
-                                                            ? "INVALID_ARGUMENT"
-                                                            : "READ_FAILED";
+            String code = McpDomainSupport.errorCode(failure, "READ_FAILED");
             return envelope(
                     Map.of(
                             "ok",
@@ -168,39 +153,10 @@ final class McpRotationRigDomain {
         }
     }
 
-    private void verify(
-            McpAuthoringSnapshotStore.Entry snapshot,
-            McpStoredAuthoringDomain.Context initial,
-            boolean allowHistoryAdvance) {
-        var now = context.get();
-        if (allowHistoryAdvance
-                ? !McpDomainSupport.sameScope(initial.binding(), now.binding())
-                : !initial.binding().equals(now.binding())) throw new Stale();
-        var object = now.model().deformers().find(new DeformerId(snapshot.objectId()));
-        if (!(object instanceof RotationDeformer rotation)
-                || !snapshot.nativeSnapshot().equals(rotation.authoringSnapshot())) throw new Stale();
-        var parent = snapshot.rows().stream()
-                .filter(r -> "parent_space".equals(r.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
-        if (!Objects.equals(
-                        parent.get("parentPartId"),
-                        rotation.parentPartId().map(v -> v.value()).orElse(null))
-                || !Objects.equals(
-                        parent.get("parentDeformerId"),
-                        rotation.parentDeformerId().map(v -> v.value()).orElse(null))
-                || (allowHistoryAdvance
-                        ? !McpDomainSupport.sameScope(
-                                initial.binding(), context.get().binding())
-                        : !initial.binding().equals(context.get().binding()))) throw new Stale();
-    }
-
     private static McpRotationRigPlan.Axis axis(Map<?, ?> args) {
         if (!(args.get("nativeAnglePerParameterUnit") instanceof Number number)
                 || !Double.isFinite(number.doubleValue())) throw new IllegalArgumentException();
         return new McpRotationRigPlan.Axis(
                 McpDomainSupport.text(args.get("parameterGuid"), 4096), number.doubleValue());
     }
-
-    private static final class Stale extends RuntimeException {}
 }

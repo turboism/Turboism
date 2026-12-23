@@ -16,10 +16,18 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.event.HierarchyEvent;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -37,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -1069,6 +1078,305 @@ class AtlasInteractiveRenderArtifactTest {
         renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
         assertEquals(3L, metrics.spriteBuilds);
         assertEquals(1L, metrics.spriteHits);
+    }
+
+    @Test
+    void overlayCacheEvictsSupersededEntriesAndSpritesOnInPlaceListEdits() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final AffineTransform identity = new AffineTransform();
+        final AffineTransform scaled = AffineTransform.getScaleInstance(1.5d, 1.5d);
+
+        final ArrayList<Object> shapes = new ArrayList<>();
+        shapes.add(buildRectPath(10.0f, 10.0f, 30.0f, 30.0f));
+        shapes.add(buildRectPath(70.0f, 10.0f, 30.0f, 30.0f));
+        shapes.add(buildRectPath(130.0f, 10.0f, 30.0f, 30.0f));
+
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, true);
+        final long firstSpriteBytes = cache.totalEstimatedBytesForTest();
+        assertTrue(firstSpriteBytes > 0L);
+        renderRawCacheOverlay(cache, shapes, scaled, fill, stroke, false, metrics, true);
+        assertEquals(1, cache.compiledListCountForTest(), "single list identity should hold one compiled entry");
+        assertEquals(1, cache.latestSpriteCountForTest(), "single overlay should hold one latest sprite");
+        assertEquals(2, cache.cachedSpriteCountForTest(), "two transforms should cache two sprites");
+        final long twoSpriteBytes = cache.totalEstimatedBytesForTest();
+        assertTrue(twoSpriteBytes > firstSpriteBytes);
+
+        // Mutate list in place (changing ArrayList.hashCode()): must replace in place and evict both prior sprites.
+        shapes.set(1, buildRectPath(75.0f, 10.0f, 30.0f, 30.0f));
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, true);
+        assertEquals(1, cache.compiledListCountForTest(), "in-place edit must replace compiledByList entry");
+        assertEquals(
+                1, cache.latestSpriteCountForTest(), "superseded overlay must be evicted from latestSpriteByOverlay");
+        assertEquals(
+                1, cache.cachedSpriteCountForTest(), "superseded overlay sprites must be evicted from spritesByKey");
+        assertEquals(
+                firstSpriteBytes,
+                cache.totalEstimatedBytesForTest(),
+                "evicting superseded sprites must reset totalEstimatedBytes to the new sprite byte cost");
+
+        // Replacing contents with only non-Shape items must remove the list entry and evict all sprites.
+        shapes.clear();
+        shapes.add("not-a-shape");
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, false);
+        assertEquals(0, cache.compiledListCountForTest());
+        assertEquals(0, cache.latestSpriteCountForTest());
+        assertEquals(0, cache.cachedSpriteCountForTest());
+        assertEquals(0L, cache.totalEstimatedBytesForTest());
+
+        // Emptying a cached list must also remove the list entry and evict all sprites.
+        shapes.clear();
+        shapes.add(buildRectPath(20.0f, 20.0f, 30.0f, 30.0f));
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, true);
+        assertEquals(1, cache.compiledListCountForTest());
+        assertEquals(1, cache.latestSpriteCountForTest());
+        assertEquals(1, cache.cachedSpriteCountForTest());
+
+        shapes.clear();
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, false);
+        assertEquals(0, cache.compiledListCountForTest());
+        assertEquals(0, cache.latestSpriteCountForTest());
+        assertEquals(0, cache.cachedSpriteCountForTest());
+        assertEquals(0L, cache.totalEstimatedBytesForTest());
+    }
+
+    @Test
+    void overlayCacheSkipsPathIteratorOnWheelZoomPrimitivesAndSinglePassMiss() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final AffineTransform identity = new AffineTransform();
+        final AffineTransform zoomTx = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
+
+        final AtomicInteger firstPathCalls = new AtomicInteger();
+        final CountingShape firstShape = new CountingShape(buildRectPath(10.0f, 10.0f, 40.0f, 40.0f), firstPathCalls);
+        final ArrayList<Object> shapes = new ArrayList<>();
+        shapes.add(firstShape);
+
+        // Cold miss must walk PathIterator only once (combined compile + fingerprint pass).
+        renderRawCacheOverlay(cache, shapes, identity, null, stroke, false, metrics, true);
+        assertEquals(1L, metrics.spriteBuilds);
+        assertEquals(
+                1,
+                firstPathCalls.get(),
+                "cold miss must compute fingerprint and compile in a single PathIterator pass");
+
+        // Active wheel zoom with unchanged references must skip PathIterator completely.
+        renderRawCacheOverlay(cache, shapes, zoomTx, null, stroke, true, metrics, true);
+        assertEquals(1L, metrics.zoomScaledHits);
+        assertEquals(1L, metrics.spriteBuilds);
+        assertEquals(
+                1, firstPathCalls.get(), "active wheel zoom on unchanged references must make zero PathIterator calls");
+
+        // Replacing an element during active wheel zoom must still recompile in a single PathIterator pass.
+        final AtomicInteger secondPathCalls = new AtomicInteger();
+        final CountingShape secondShape = new CountingShape(buildRectPath(80.0f, 80.0f, 40.0f, 40.0f), secondPathCalls);
+        shapes.set(0, secondShape);
+        renderRawCacheOverlay(cache, shapes, zoomTx, null, stroke, true, metrics, true);
+        assertEquals(2L, metrics.spriteBuilds);
+        assertEquals(1, firstPathCalls.get());
+        assertEquals(1, secondPathCalls.get(), "reference replacement must compile in a single PathIterator pass");
+
+        // Primitive shapes must fingerprint via public coordinate getters without calling PathIterator on cache hits.
+        final AtomicInteger rectCalls = new AtomicInteger();
+        final AtomicInteger lineCalls = new AtomicInteger();
+        final AtomicInteger ellipseCalls = new AtomicInteger();
+        final AtomicInteger roundRectCalls = new AtomicInteger();
+        final CountingRect rect = new CountingRect(0.0d, 0.0d, 30.0d, 30.0d, rectCalls);
+        final CountingLine line = new CountingLine(40.0d, 10.0d, 70.0d, 40.0d, lineCalls);
+        final CountingEllipse ellipse = new CountingEllipse(80.0d, 10.0d, 30.0d, 30.0d, ellipseCalls);
+        final CountingRoundRect roundRect =
+                new CountingRoundRect(120.0d, 10.0d, 30.0d, 30.0d, 6.0d, 6.0d, roundRectCalls);
+
+        final ArrayList<Object> primitives = new ArrayList<>(List.of(rect, line, ellipse, roundRect));
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
+        assertEquals(3L, metrics.spriteBuilds);
+        final int rectAfterMiss = rectCalls.get();
+        final int lineAfterMiss = lineCalls.get();
+        final int ellipseAfterMiss = ellipseCalls.get();
+        final int roundRectAfterMiss = roundRectCalls.get();
+
+        // Non-zoom cache hit must not walk PathIterator on any primitive shape.
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
+        assertEquals(1L, metrics.spriteHits);
+        assertEquals(rectAfterMiss, rectCalls.get());
+        assertEquals(lineAfterMiss, lineCalls.get());
+        assertEquals(ellipseAfterMiss, ellipseCalls.get());
+        assertEquals(roundRectAfterMiss, roundRectCalls.get());
+
+        // -0.0d normalization on primitive getters must avoid spurious recompiles.
+        rect.setRect(-0.0d, -0.0d, 30.0d, 30.0d);
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
+        assertEquals(2L, metrics.spriteHits);
+        assertEquals(3L, metrics.spriteBuilds);
+        assertEquals(rectAfterMiss, rectCalls.get());
+
+        // In-place primitive coordinate mutation must be detected via getters and recompile.
+        rect.setRect(15.0d, 55.0d, 30.0d, 30.0d);
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
+        assertEquals(4L, metrics.spriteBuilds);
+    }
+
+    private static BufferedImage renderRawCacheOverlay(
+            final AtlasInteractiveRenderSpriteCache cache,
+            final ArrayList<?> shapes,
+            final AffineTransform tx,
+            final Color fill,
+            final Color stroke,
+            final boolean activeWheelZoom,
+            final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics,
+            final boolean expectedHandled) {
+        final BufferedImage img = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = img.createGraphics();
+        g.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setTransform(tx);
+        assertEquals(
+                expectedHandled,
+                cache.renderOverlay(g, shapes, new AffineTransform(tx), fill, stroke, false, activeWheelZoom, metrics));
+        g.dispose();
+        return img;
+    }
+
+    private static final class CountingShape implements Shape {
+        private final Shape delegate;
+        private final AtomicInteger pathIteratorCalls;
+
+        private CountingShape(final Shape delegate, final AtomicInteger pathIteratorCalls) {
+            this.delegate = delegate;
+            this.pathIteratorCalls = pathIteratorCalls;
+        }
+
+        @Override
+        public Rectangle getBounds() {
+            return delegate.getBounds();
+        }
+
+        @Override
+        public Rectangle2D getBounds2D() {
+            return delegate.getBounds2D();
+        }
+
+        @Override
+        public boolean contains(final double x, final double y) {
+            return delegate.contains(x, y);
+        }
+
+        @Override
+        public boolean contains(final Point2D p) {
+            return delegate.contains(p);
+        }
+
+        @Override
+        public boolean intersects(final double x, final double y, final double w, final double h) {
+            return delegate.intersects(x, y, w, h);
+        }
+
+        @Override
+        public boolean intersects(final Rectangle2D r) {
+            return delegate.intersects(r);
+        }
+
+        @Override
+        public boolean contains(final double x, final double y, final double w, final double h) {
+            return delegate.contains(x, y, w, h);
+        }
+
+        @Override
+        public boolean contains(final Rectangle2D r) {
+            return delegate.contains(r);
+        }
+
+        @Override
+        public PathIterator getPathIterator(final AffineTransform at) {
+            pathIteratorCalls.incrementAndGet();
+            return delegate.getPathIterator(at);
+        }
+
+        @Override
+        public PathIterator getPathIterator(final AffineTransform at, final double flatness) {
+            pathIteratorCalls.incrementAndGet();
+            return delegate.getPathIterator(at, flatness);
+        }
+    }
+
+    private static final class CountingRect extends Rectangle2D.Double {
+        private final AtomicInteger pathIteratorCalls;
+
+        private CountingRect(
+                final double x, final double y, final double w, final double h, final AtomicInteger pathIteratorCalls) {
+            super(x, y, w, h);
+            this.pathIteratorCalls = pathIteratorCalls;
+        }
+
+        @Override
+        public PathIterator getPathIterator(final AffineTransform at) {
+            pathIteratorCalls.incrementAndGet();
+            return super.getPathIterator(at);
+        }
+    }
+
+    private static final class CountingLine extends Line2D.Double {
+        private final AtomicInteger pathIteratorCalls;
+
+        private CountingLine(
+                final double x1,
+                final double y1,
+                final double x2,
+                final double y2,
+                final AtomicInteger pathIteratorCalls) {
+            super(x1, y1, x2, y2);
+            this.pathIteratorCalls = pathIteratorCalls;
+        }
+
+        @Override
+        public PathIterator getPathIterator(final AffineTransform at) {
+            pathIteratorCalls.incrementAndGet();
+            return super.getPathIterator(at);
+        }
+    }
+
+    private static final class CountingEllipse extends Ellipse2D.Double {
+        private final AtomicInteger pathIteratorCalls;
+
+        private CountingEllipse(
+                final double x, final double y, final double w, final double h, final AtomicInteger pathIteratorCalls) {
+            super(x, y, w, h);
+            this.pathIteratorCalls = pathIteratorCalls;
+        }
+
+        @Override
+        public PathIterator getPathIterator(final AffineTransform at) {
+            pathIteratorCalls.incrementAndGet();
+            return super.getPathIterator(at);
+        }
+    }
+
+    private static final class CountingRoundRect extends RoundRectangle2D.Double {
+        private final AtomicInteger pathIteratorCalls;
+
+        private CountingRoundRect(
+                final double x,
+                final double y,
+                final double w,
+                final double h,
+                final double arcw,
+                final double arch,
+                final AtomicInteger pathIteratorCalls) {
+            super(x, y, w, h, arcw, arch);
+            this.pathIteratorCalls = pathIteratorCalls;
+        }
+
+        @Override
+        public PathIterator getPathIterator(final AffineTransform at) {
+            pathIteratorCalls.incrementAndGet();
+            return super.getPathIterator(at);
+        }
     }
 
     private static BufferedImage renderSyntheticOverlay(

@@ -38,7 +38,7 @@ Remote history must never contain:
 - environment-variable values and environment files;
 - local configuration/state;
 - AI instructions, prompts, transcripts, or tool state;
-- assistant attribution trailers in commit messages, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
+- assistant attribution trailers in commit messages naming AI coding assistants or AI vendor email domains, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` or `Co-authored-by: <noreply@anthropic.com>`;
 - agent/task/research artifacts and editor swap files;
 - binary model, animation, and artwork assets (`*.cmo3`, `*.can3`, `*.cmo3.bak`, `*.psd`, `*.moc3`; distributed via release corpus).
 
@@ -48,7 +48,8 @@ Allowed in committed code, and not flagged:
 - source references such as `System.getenv("APPDATA")`;
 - CI secret-name references such as `${{ secrets.NAME }}`;
 - policy/guard code (like this policy) that names the forbidden path classes
-  without any real prompt/transcript/value.
+  without any real prompt/transcript/value;
+- `Co-authored-by:` trailers naming human contributors or accepted workspace automation bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`).
 
 ## Before you push
 
@@ -171,11 +172,13 @@ explicitly requested. It is not a per-commit step:
 
 For local final acceptance, first integrate the intended remote base and finish
 source changes, then run this gate on that tree. Run CI's workflow/source-coverage
-guard as well; it checks that tests are reachable from the declared commands.
-On Linux, visible-AWT tests need a display:
+guard and workflow pinning audit as well; they check that tests are reachable from
+the declared commands and that `.github/workflows/` pins explicit OS runners and
+Node 24 commit SHAs. On Linux, visible-AWT tests need a display:
 
 ```sh
 python3 scripts/test/test_ci_coverage.py
+python3 scripts/check-workflows.py
 xvfb-run -a -s '-screen 0 1920x1080x24' \
   ./gradlew --no-daemon checkCompletedCommit --console=plain
 ```

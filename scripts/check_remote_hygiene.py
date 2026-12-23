@@ -135,17 +135,39 @@ QUOTE_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n",
 # --------------------------------------------------------------------------
 
 # A co-author trailer names a person who wrote part of the change. An assistant
-# identity there misstates authorship and attaches the assistant to the remote
-# contributor graph, so a trailer must name a human contributor. New assistants
-# join this tuple; the tuple is the whole policy, so an unknown name passes.
+# identity or AI vendor email domain there misstates authorship and attaches
+# the assistant to the remote contributor graph, so a trailer must name a human
+# contributor or an explicitly accepted workspace automation bot.
 ASSISTANT_COAUTHOR_IDENTITIES = (
-    "aider", "claude", "codex", "copilot", "cursor", "devin", "deepseek",
-    "gemini", "glm", "openhands", "sisyphus",
+    "aider", "amp", "claude", "cline", "codex", "copilot", "cursor",
+    "deepseek", "devin", "gemini", "glm", "kiro", "mistral",
+    "openhands", "sisyphus", "vibe", "windsurf",
 )
-ASSISTANT_COAUTHOR_TRAILER = re.compile(
-    r"^[ \t]*co-authored-by:.*\b(?:"
-    + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
-    re.IGNORECASE | re.MULTILINE,
+ASSISTANT_COAUTHOR_DOMAINS = (
+    "aider.chat", "all-hands.dev", "ampcode.com", "anthropic.com",
+    "cline.bot", "codeium.com", "cognition.ai", "cursor.com",
+    "deepseek.com", "mistral.ai", "openai.com", "zhipuai.cn",
+)
+ACCEPTED_COAUTHOR_BOTS = frozenset({
+    "google-labs-stitch[bot]",
+    "github-actions[bot]",
+    "turboism-plugin-directory[bot]",
+    "turboism[bot]",
+    "turboism-agent",
+})
+COAUTHOR_TRAILER_LINE = re.compile(
+    r"^[ \t]*co-authored-by:[ \t]*(.*)$",
+    re.IGNORECASE,
+)
+ASSISTANT_COAUTHOR_IDENTITY_PATTERN = re.compile(
+    r"\b(?:" + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
+    re.IGNORECASE,
+)
+ASSISTANT_COAUTHOR_DOMAIN_PATTERN = re.compile(
+    r"@(?:[a-z0-9-]+\.)*(?:"
+    + "|".join(re.escape(domain) for domain in ASSISTANT_COAUTHOR_DOMAINS)
+    + r")(?=$|[\s>,;])",
+    re.IGNORECASE,
 )
 ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
 
@@ -284,8 +306,17 @@ def classify_path(path):
 
 def scan_commit_message(message):
     """Rule names for assistant attribution inside one commit message body."""
-    if ASSISTANT_COAUTHOR_TRAILER.search(message):
-        return [ASSISTANT_COAUTHOR_RULE]
+    for line in message.splitlines():
+        match = COAUTHOR_TRAILER_LINE.match(line)
+        if not match:
+            continue
+        value = match.group(1).strip()
+        name = value.split("<", 1)[0].strip().strip('"').strip().lower()
+        if name in ACCEPTED_COAUTHOR_BOTS:
+            continue
+        if (ASSISTANT_COAUTHOR_IDENTITY_PATTERN.search(value)
+                or ASSISTANT_COAUTHOR_DOMAIN_PATTERN.search(value)):
+            return [ASSISTANT_COAUTHOR_RULE]
     return []
 
 

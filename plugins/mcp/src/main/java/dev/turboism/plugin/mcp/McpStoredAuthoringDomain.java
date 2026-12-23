@@ -17,7 +17,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -87,14 +86,14 @@ final class McpStoredAuthoringDomain {
             var current = context();
             if (!documentId.equals(current.binding().get("documentId"))
                     || !modelId.equals(current.binding().get("modelId")))
-                throw new Stale("Requested document/model is not active");
+                throw new McpDomainSupport.Stale("Requested document/model is not active");
             final McpAuthoringSnapshotStore.Entry snapshot;
             if (args.containsKey("snapshotId")) {
                 snapshot = snapshots.get(text(args, "snapshotId"), McpRequestRegistry.currentSessionId());
                 if (!snapshot.kind().equals(kind)
                         || !snapshot.objectId().equals(objectId)
                         || !snapshot.binding().equals(current.binding()))
-                    throw new Stale("Snapshot target or history changed");
+                    throw new McpDomainSupport.Stale("Snapshot target or history changed");
             } else {
                 if (offset != 0) throw new IllegalArgumentException("First page must start at zero");
                 snapshot = capture(kind, objectId, current);
@@ -121,27 +120,26 @@ final class McpStoredAuthoringDomain {
                 result.put("nextOffset", end < snapshot.rows().size() ? end : null);
                 output = Collections.unmodifiableMap(result);
                 if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length <= MAX_PAGE_BYTES) break;
-                if (end - offset <= 1) throw new Budget("Single authoring row exceeds page budget");
+                if (end - offset <= 1) throw new McpDomainSupport.Budget("Single authoring row exceeds page budget");
                 end = offset + (end - offset) / 2;
             }
             return envelope(output);
-        } catch (Stale failure) {
-            return error("STALE_STATE", "Document/model/history or snapshot target changed; rediscover");
-        } catch (NoModel failure) {
-            return error("NO_ACTIVE_MODEL", "No active model document");
-        } catch (NoSuchElementException failure) {
-            return error("NOT_FOUND", "Object or session snapshot is absent, expired or evicted");
-        } catch (Budget | McpAuthoringProjection.BudgetExceeded failure) {
-            return error("BUDGET_EXCEEDED", "Authoring data exceeds the configured snapshot/page budget");
-        } catch (SecurityException | dev.turboism.sdk.permission.CubismPermissionException failure) {
-            return error("PERMISSION_DENIED", "Model read permission is required");
-        } catch (UnsupportedOperationException failure) {
-            return error("UNAVAILABLE", "Stored authoring read is not admitted for this object or exact host");
-        } catch (IllegalArgumentException failure) {
-            return error("INVALID_ARGUMENT", "Invalid authoring read request or unsupported snapshot size");
         } catch (RuntimeException failure) {
+            String code = failure instanceof McpAuthoringProjection.BudgetExceeded
+                    ? "BUDGET_EXCEEDED"
+                    : McpDomainSupport.errorCode(failure, "READ_FAILED");
             return error(
-                    "READ_FAILED", "Stored authoring snapshot could not be read; no substituted geometry returned");
+                    code,
+                    switch (code) {
+                        case "STALE_STATE" -> "Document/model/history or snapshot target changed; rediscover";
+                        case "NO_ACTIVE_MODEL" -> "No active model document";
+                        case "NOT_FOUND" -> "Object or session snapshot is absent, expired or evicted";
+                        case "BUDGET_EXCEEDED" -> "Authoring data exceeds the configured snapshot/page budget";
+                        case "PERMISSION_DENIED" -> "Model read permission is required";
+                        case "UNAVAILABLE" -> "Stored authoring read is not admitted for this object or exact host";
+                        case "INVALID_ARGUMENT" -> "Invalid authoring read request or unsupported snapshot size";
+                        default -> "Stored authoring snapshot could not be read; no substituted geometry returned";
+                    });
         }
     }
 
@@ -156,7 +154,7 @@ final class McpStoredAuthoringDomain {
             Drawable drawable = context.model().drawables().find(new ArtMeshId(id));
             var snapshot = drawable.authoringSnapshot();
             writeSupport = readWriteSupport(drawable::ordinaryKeyformWriteSupport);
-            if (!snapshot.artMeshId().value().equals(id)) throw new Stale("ArtMesh identity changed");
+            if (!snapshot.artMeshId().value().equals(id)) throw new McpDomainSupport.Stale("ArtMesh identity changed");
             nativeSnapshot = snapshot;
             sourceGuid = snapshot.sourceGuid();
             rows = mesh(snapshot);
@@ -173,13 +171,15 @@ final class McpStoredAuthoringDomain {
             writeSupport = readWriteSupport(deformer::ordinaryKeyformWriteSupport);
             if (kind.equals("warp_deformer") && deformer instanceof WarpDeformer warp) {
                 var snapshot = warp.authoringSnapshot();
-                if (!snapshot.deformerId().value().equals(id)) throw new Stale("Warp identity changed");
+                if (!snapshot.deformerId().value().equals(id))
+                    throw new McpDomainSupport.Stale("Warp identity changed");
                 nativeSnapshot = snapshot;
                 sourceGuid = snapshot.sourceGuid();
                 rows = warp(snapshot);
             } else if (kind.equals("rotation_deformer") && deformer instanceof RotationDeformer rotation) {
                 var snapshot = rotation.authoringSnapshot();
-                if (!snapshot.deformerId().value().equals(id)) throw new Stale("Rotation identity changed");
+                if (!snapshot.deformerId().value().equals(id))
+                    throw new McpDomainSupport.Stale("Rotation identity changed");
                 nativeSnapshot = snapshot;
                 sourceGuid = snapshot.sourceGuid();
                 rows = rotation(snapshot);
@@ -193,7 +193,8 @@ final class McpStoredAuthoringDomain {
                     parentDeformerId.map(value -> value.value()).orElse(null));
             putParentCoordinateSpace(header, context.model(), parentDeformerId);
         }
-        if (rows.size() > MAX_ROWS - 2) throw new Budget("Snapshot row budget exceeded including parent metadata");
+        if (rows.size() > MAX_ROWS - 2)
+            throw new McpDomainSupport.Budget("Snapshot row budget exceeded including parent metadata");
         var completeRows = new ArrayList<Map<String, Object>>(rows.size() + 2);
         completeRows.add(Collections.unmodifiableMap(header));
         completeRows.add(Map.of(
@@ -215,8 +216,10 @@ final class McpStoredAuthoringDomain {
                 operationSelectors(writeSupport)));
         completeRows.addAll(rows);
         int bytes = Json.stringify(completeRows).getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new Budget("Snapshot byte budget exceeded");
-        if (!context.binding().equals(context().binding())) throw new Stale("Document changed during snapshot");
+        if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES)
+            throw new McpDomainSupport.Budget("Snapshot byte budget exceeded");
+        if (!context.binding().equals(context().binding()))
+            throw new McpDomainSupport.Stale("Document changed during snapshot");
         return snapshots.put(
                 McpRequestRegistry.currentSessionId(),
                 context.binding(),
@@ -252,7 +255,7 @@ final class McpStoredAuthoringDomain {
         if (model.id().value().isBlank()
                 || document.model().isEmpty()
                 || !document.model().get().modelId().equals(modelSnapshot.modelId()))
-            throw new Stale("Document/model identity mismatch");
+            throw new McpDomainSupport.Stale("Document/model identity mismatch");
         var history = cubism.history().snapshot();
         if (history.availability() != HistorySnapshot.Availability.AVAILABLE)
             throw new UnsupportedOperationException("No history identity");
@@ -396,17 +399,5 @@ final class McpStoredAuthoringDomain {
 
     record Context(CubismModel model, Map<String, Object> binding) {}
 
-    static final class Stale extends IllegalStateException {
-        Stale(String message) {
-            super(message);
-        }
-    }
-
     static final class NoModel extends IllegalStateException {}
-
-    private static final class Budget extends IllegalStateException {
-        Budget(String message) {
-            super(message);
-        }
-    }
 }
