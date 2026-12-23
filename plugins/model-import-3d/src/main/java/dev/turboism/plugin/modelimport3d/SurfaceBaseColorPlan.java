@@ -119,10 +119,19 @@ final class SurfaceBaseColorPlan {
         return new Plan(patches, List.copyOf(materials.values()));
     }
 
+    record MaterialPixels(int width, int height, int[] pixels) {}
+
     /** One source material, preserving the existing texture/factor conversion exactly. */
     static Material sourceMaterial(EmbeddedBaseColorTexture texture, List<Double> factor) throws IOException {
         int color = argb(factor);
-        return new Material(color, texture == null ? png(color) : texturedPng(texture, factor), texture != null);
+        return new Material(
+                color, texture == null ? png(color) : encodePng(texturedPixels(texture, factor)), texture != null);
+    }
+
+    /** One source material rendered into a packed ARGB array without PNG encoding. */
+    static MaterialPixels sourceMaterialPixels(EmbeddedBaseColorTexture texture, List<Double> factor) {
+        int color = argb(factor);
+        return texture == null ? solidPixels(color) : texturedPixels(texture, factor);
     }
 
     /** Fixed diagnostic colors for visibility probes; never substitutes for a decoded source material. */
@@ -144,7 +153,7 @@ final class SurfaceBaseColorPlan {
         return (int) Math.round(255 * srgb);
     }
 
-    private static byte[] texturedPng(EmbeddedBaseColorTexture texture, List<Double> factor) throws IOException {
+    private static MaterialPixels texturedPixels(EmbeddedBaseColorTexture texture, List<Double> factor) {
         int width = 1, height = 1;
         while (width < texture.width() + 2) width *= 2;
         while (height < texture.height() + 2) height *= 2;
@@ -156,35 +165,54 @@ final class SurfaceBaseColorPlan {
             height = texture.height();
             border = 0;
         }
-        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        int srcWidth = texture.width(), srcHeight = texture.height();
+        var srcPixels = texture.pixels();
+        int[] pixels = new int[width * height];
         // Pad within budget, otherwise retain the complete clamp-sampled image.
         // Fill added pixels by edge replication; never resample source texels.
-        for (int y = 0; y < image.getHeight(); y++)
-            for (int x = 0; x < image.getWidth(); x++) {
-                int sx = Math.max(0, Math.min(texture.width() - 1, x - border));
-                int sy = Math.max(0, Math.min(texture.height() - 1, y - border));
-                int source = texture.pixels().get(sy * texture.width() + sx), pixel = 0xff000000;
+        for (int y = 0; y < height; y++) {
+            int sy = Math.max(0, Math.min(srcHeight - 1, y - border));
+            int srcRow = sy * srcWidth;
+            int dstRow = y * width;
+            for (int x = 0; x < width; x++) {
+                int sx = Math.max(0, Math.min(srcWidth - 1, x - border));
+                int source = srcPixels.get(srcRow + sx), pixel = 0xff000000;
                 for (int c = 0; c < 3; c++) {
                     int shift = 16 - 8 * c;
                     double srgb = ((source >>> shift) & 255) / 255d;
                     double linear = srgb <= .04045 ? srgb / 12.92 : Math.pow((srgb + .055) / 1.055, 2.4);
                     pixel |= channel(linear * factor.get(c)) << shift;
                 }
-                image.setRGB(x, y, pixel);
+                pixels[dstRow + x] = pixel;
             }
-        var bytes = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", bytes)) throw new IOException("PNG encoder unavailable");
-        return bytes.toByteArray();
+        }
+        return new MaterialPixels(width, height, pixels);
+    }
+
+    private static MaterialPixels solidPixels(int argb) {
+        int width = AuthorizedImageContent.REQUIRED_WIDTH, height = AuthorizedImageContent.REQUIRED_HEIGHT;
+        int[] pixels = new int[width * height];
+        java.util.Arrays.fill(pixels, argb);
+        return new MaterialPixels(width, height, pixels);
+    }
+
+    private static byte[] texturedPng(EmbeddedBaseColorTexture texture, List<Double> factor) throws IOException {
+        return encodePng(texturedPixels(texture, factor));
     }
 
     private static byte[] png(int argb) throws IOException {
-        int width = AuthorizedImageContent.REQUIRED_WIDTH, height = AuthorizedImageContent.REQUIRED_HEIGHT;
-        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        int[] pixels = new int[width * height];
-        java.util.Arrays.fill(pixels, argb);
-        image.setRGB(0, 0, width, height, pixels, 0, width);
-        var bytes = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", bytes)) throw new IOException("PNG encoder unavailable");
-        return bytes.toByteArray();
+        return encodePng(solidPixels(argb));
+    }
+
+    private static byte[] encodePng(MaterialPixels material) throws IOException {
+        var image = new BufferedImage(material.width(), material.height(), BufferedImage.TYPE_INT_ARGB);
+        try {
+            image.setRGB(0, 0, material.width(), material.height(), material.pixels(), 0, material.width());
+            var bytes = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", bytes)) throw new IOException("PNG encoder unavailable");
+            return bytes.toByteArray();
+        } finally {
+            image.flush();
+        }
     }
 }
