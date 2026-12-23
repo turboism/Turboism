@@ -124,6 +124,14 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     /**
      * Runs one operation whose confirmation is decided by its returned result, containing all
      * event-publication failures so an observer error never alters the caller's result.
+     *
+     * @param <T> result type returned by the invocation
+     * @param operation semantic operation being executed
+     * @param origin origin of the operation
+     * @param subjectId optional stable subject identifier for the operation
+     * @param invocation action executing the operation and producing its result
+     * @param confirmedPredicate predicate deciding whether the returned result confirms the operation
+     * @return the result returned by {@code invocation}
      */
     public <T> T runWithOutcome(
             final CubismOperation operation,

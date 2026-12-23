@@ -56,7 +56,11 @@ public final class TextureAtlasLifecycleEvents {
                 Objects.requireNonNull(algorithmId, "algorithmId")));
     }
 
-    /** Announces a host-observed texture-atlas reinitialization transition. */
+    /**
+     * Announces a host-observed texture-atlas reinitialization transition.
+     *
+     * @param atlasId optional identifier of the reinitialized texture atlas
+     */
     public void reinitializeTextureAtlas(final Optional<String> atlasId) {
         final CubismOperationEvent event = new CubismOperationEvent(
                 semanticSequence.incrementAndGet(),

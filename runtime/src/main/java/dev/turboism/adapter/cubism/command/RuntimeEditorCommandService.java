@@ -52,6 +52,16 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         this(adapter, permissions, fileResolver, active, null, false);
     }
 
+    /**
+     * Creates a command service wired to a semantic lifecycle coordinator for command-backed
+     * lifecycle publication.
+     *
+     * @param adapter host command adapter
+     * @param permissions plugin permission gate
+     * @param fileResolver resolver for file-command handles
+     * @param active supplier indicating whether the plugin scope is active
+     * @param semanticLifecycle coordinator publishing semantic operation lifecycle events
+     */
     public RuntimeEditorCommandService(
             final EditorCommandAdapter adapter,
             final CubismPermissionGate permissions,
