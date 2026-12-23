@@ -43,7 +43,7 @@ final class McpProtocol {
      * Default list page size. The full production catalog fits one page, so a client needs one
      * {@code tools/list} request instead of two.
      */
-    static final int DEFAULT_PAGE_SIZE = 128;
+    static final int DEFAULT_PAGE_SIZE = 256;
 
     private final McpToolCatalog tools;
     private static final String TOOL_NAME = "name";
