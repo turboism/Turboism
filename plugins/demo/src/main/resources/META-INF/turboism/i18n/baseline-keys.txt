@@ -1,4 +1,5 @@
 demo.context.hello
+demo.declarative_ui.label
 demo.hello.label
 demo.menu
 demo.palette.label

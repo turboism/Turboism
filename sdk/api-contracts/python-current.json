@@ -56681,6 +56681,379 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "CardWindowRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "navigation": {
+              "annotation": "CardWindowRequest.NavigationLabels",
+              "has_default": true,
+              "order": 2
+            },
+            "on_dismissed": {
+              "annotation": "Callable[[], None]",
+              "has_default": true,
+              "order": 4
+            },
+            "pages": {
+              "annotation": "list[CardWindowRequest.Page]",
+              "has_default": true,
+              "order": 3
+            },
+            "window_title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "with_on_dismissed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest"
+              }
+            ]
+          }
+        },
+        "CardWindowRequest.CardLink": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "url": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_allowed_http_url": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "CardWindowRequest.ClosingSection": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "body": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "link": {
+              "annotation": "CardWindowRequest.CardLink",
+              "has_default": true,
+              "order": 2
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "CardWindowRequest.NavigationLabels": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "close_tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "finish_tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "next_tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "previous_tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "CardWindowRequest.Page": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "bullets": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3
+            },
+            "closing_section": {
+              "annotation": "CardWindowRequest.ClosingSection",
+              "has_default": true,
+              "order": 5
+            },
+            "intro": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "links": {
+              "annotation": "list[CardWindowRequest.CardLink]",
+              "has_default": true,
+              "order": 4
+            },
+            "markdown": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "paragraphs": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "markdown_factory": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest.Page"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  },
+                  {
+                    "annotation": "list[CardWindowRequest.CardLink]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_4"
+                  },
+                  {
+                    "annotation": "CardWindowRequest.ClosingSection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_5"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest.Page"
+              }
+            ],
+            "plain": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest.Page"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "list[CardWindowRequest.CardLink]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest.Page"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "list[CardWindowRequest.CardLink]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  },
+                  {
+                    "annotation": "CardWindowRequest.ClosingSection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_4"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest.Page"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest.Page"
+              }
+            ]
+          }
+        },
         "ChoiceDialogAction": {
           "bases": [
             "SdkRecord"
@@ -59214,6 +59587,147 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ProgressDialogHandle": {
+          "bases": [
+            "Registration"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "dismiss": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "focus": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_indeterminate": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "set_message": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_progress": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "ProgressDialogRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "cancel_label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "initial_message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "on_cancel": {
+              "annotation": "Callable[[], None]",
+              "has_default": true,
+              "order": 4
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "cancellable": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "with_cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "Callable[[], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ProgressDialogRequest"
+              }
+            ]
+          }
+        },
         "SelectionTableDialogRequest": {
           "bases": [
             "SdkRecord"
@@ -59810,6 +60324,21 @@
                 "return_annotation": "_sdk_plugin.Registration"
               }
             ],
+            "open_card_window": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CardWindowRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
             "open_choice_dialog": [
               {
                 "is_async": false,
@@ -59930,6 +60459,21 @@
                 "return_annotation": "_sdk_plugin.Registration"
               }
             ],
+            "open_progress_dialog": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ProgressDialogRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ProgressDialogHandle"
+              }
+            ],
             "open_selection_table_dialog": [
               {
                 "is_async": false,
@@ -60016,6 +60560,27 @@
                   }
                 ],
                 "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "theme_tokens": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "UiThemeTokens"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "UiHostColorMode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "UiThemeTokens"
               }
             ],
             "unavailable": [
@@ -60540,6 +61105,242 @@
               }
             ]
           }
+        },
+        "UiThemeTokens": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DARK": {
+              "annotation": "ClassVar[UiThemeTokens]",
+              "has_default": false,
+              "order": 28
+            },
+            "LIGHT": {
+              "annotation": "ClassVar[UiThemeTokens]",
+              "has_default": false,
+              "order": 27
+            },
+            "blockquote_hex": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 25
+            },
+            "border_color": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6
+            },
+            "card_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "card_subtle_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "code_block_background_hex": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 23
+            },
+            "destructive_border": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 7
+            },
+            "error_banner": {
+              "annotation": "UiThemeTokens.BannerTokens",
+              "has_default": true,
+              "order": 21
+            },
+            "error_foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 13
+            },
+            "info_banner": {
+              "annotation": "UiThemeTokens.BannerTokens",
+              "has_default": true,
+              "order": 18
+            },
+            "input_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "link_foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 10
+            },
+            "link_hex": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 26
+            },
+            "mode": {
+              "annotation": "UiHostColorMode",
+              "has_default": true,
+              "order": 0
+            },
+            "primary_action_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 14
+            },
+            "primary_action_foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 15
+            },
+            "secondary_action_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 16
+            },
+            "secondary_action_foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 17
+            },
+            "success_banner": {
+              "annotation": "UiThemeTokens.BannerTokens",
+              "has_default": true,
+              "order": 19
+            },
+            "success_foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 11
+            },
+            "surface_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "surface_subtle_background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "table_border_hex": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 24
+            },
+            "table_highlight": {
+              "annotation": "UiThemeTokens.HighlightTokens",
+              "has_default": true,
+              "order": 22
+            },
+            "text_muted": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 9
+            },
+            "text_primary": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 8
+            },
+            "warning_banner": {
+              "annotation": "UiThemeTokens.BannerTokens",
+              "has_default": true,
+              "order": 20
+            },
+            "warning_foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 12
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "for_mode": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "UiHostColorMode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "UiThemeTokens"
+              }
+            ],
+            "is_dark": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "to_ui_color": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_ui_appearance.UiColor"
+              }
+            ]
+          }
+        },
+        "UiThemeTokens.BannerTokens": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "border": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "UiThemeTokens.HighlightTokens": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "background": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "foreground": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "UserFileAccessService": {
           "bases": [
@@ -61352,10 +62153,16 @@
         }
       },
       "constants": {
+        "BannerTokens": {
+          "annotation": null
+        },
         "Button": {
           "annotation": null
         },
         "Card": {
+          "annotation": null
+        },
+        "CardLink": {
           "annotation": null
         },
         "Centered": {
@@ -61365,6 +62172,9 @@
           "annotation": null
         },
         "Choice": {
+          "annotation": null
+        },
+        "ClosingSection": {
           "annotation": null
         },
         "CollapsibleSection": {
@@ -61377,6 +62187,9 @@
           "annotation": null
         },
         "Grid": {
+          "annotation": null
+        },
+        "HighlightTokens": {
           "annotation": null
         },
         "HorizontalSide": {
@@ -61409,10 +62222,16 @@
         "Link": {
           "annotation": null
         },
+        "NavigationLabels": {
+          "annotation": null
+        },
         "Option": {
           "annotation": null
         },
         "Padded": {
+          "annotation": null
+        },
+        "Page": {
           "annotation": null
         },
         "Presentation": {
@@ -61462,12 +62281,15 @@
         }
       },
       "exports": [
+        "BannerTokens",
         "BoundingBoxOverlayButton",
         "Button",
         "CanvasHintHandle",
         "CanvasHintNotification",
         "CanvasHintPosition",
         "Card",
+        "CardLink",
+        "CardWindowRequest",
         "Centered",
         "Chart",
         "Choice",
@@ -61477,6 +62299,7 @@
         "ChoiceDialogRefresher",
         "ChoiceDialogRequest",
         "ChoiceDialogResultListener",
+        "ClosingSection",
         "CollapsibleSection",
         "CollapsibleSectionContribution",
         "ColorIconButton",
@@ -61492,6 +62315,7 @@
         "FormDialogResultListener",
         "FormFieldKind",
         "Grid",
+        "HighlightTokens",
         "HorizontalSide",
         "HorizontalToolbarContribution",
         "HostImage",
@@ -61506,13 +62330,17 @@
         "Kind",
         "LeftRow",
         "Link",
+        "NavigationLabels",
         "Option",
         "OverlayContribution",
         "Padded",
+        "Page",
         "PaletteFlyoutRequest",
         "PaletteTabInfo",
         "PanelView",
         "Presentation",
+        "ProgressDialogHandle",
+        "ProgressDialogRequest",
         "Registration",
         "Run",
         "ScaledImage",
@@ -61541,6 +62369,7 @@
         "UiHostColorMode",
         "UiInlineLabel",
         "UiScheduler",
+        "UiThemeTokens",
         "UserFileAccessService",
         "UserFileError",
         "UserFileErrorCode",
