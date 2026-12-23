@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,8 +39,8 @@ final class EditSubtreeCoordinator {
     private final AtomicLong gridMutationEpoch;
     private final AtomicLong localMeshEpoch;
     private final AtomicLong directLocalMeshEpoch;
-    private final MutatedDeformerRegistry deformerMutationRegistry;
-    private final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
+    final MutatedDeformerRegistry deformerMutationRegistry;
+    final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
     private final ThreadLocal<Boolean> inFastPath = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final ThreadLocal<Boolean> fastMeshTransformThread;
     private final ThreadLocal<IdentityHashMap<Object, Boolean>> activeEditSourcesScratch =
@@ -106,16 +107,16 @@ final class EditSubtreeCoordinator {
         }
     }
 
-    private volatile EditModelTopologyCache latestCache;
+    private volatile WeakReference<EditModelTopologyCache> latestCacheRef;
 
     void clearCaches() {
-        final EditModelTopologyCache recent = latestCache;
+        final EditModelTopologyCache recent = latestCacheSnapshot();
         if (recent != null) {
             recent.disarmAppearanceSkip();
         }
         modelCaches.clear();
-        latestCache = null;
-        deformerMutationRegistry.recordAllDirty();
+        latestCacheRef = null;
+        deformerMutationRegistry.clear();
         morphScratch.remove();
         inFastPath.remove();
         fastMeshTransformThread.remove();
@@ -130,7 +131,20 @@ final class EditSubtreeCoordinator {
 
     /** Returns the most recently updated model topology cache, or {@code null} when none exists. */
     EditModelTopologyCache latestCacheSnapshot() {
-        return latestCache;
+        final WeakReference<EditModelTopologyCache> ref = latestCacheRef;
+        return ref == null ? null : ref.get();
+    }
+
+    void setLatestCache(final EditModelTopologyCache cache) {
+        if (cache == null) {
+            latestCacheRef = null;
+            return;
+        }
+        final WeakReference<EditModelTopologyCache> existing = latestCacheRef;
+        if (existing != null && existing.get() == cache) {
+            return;
+        }
+        latestCacheRef = new WeakReference<>(cache);
     }
 
     /**
@@ -145,7 +159,7 @@ final class EditSubtreeCoordinator {
             final Object updCtx,
             final Object viewCtx,
             final Object ctx5) {
-        final EditModelTopologyCache prior = latestCache;
+        final EditModelTopologyCache prior = latestCacheSnapshot();
         if (prior != null) {
             prior.disarmAppearanceSkip();
         }
@@ -158,7 +172,7 @@ final class EditSubtreeCoordinator {
         inFastPath.set(Boolean.TRUE);
         try {
             final EditModelTopologyCache cache = modelCaches.getOrCompute(model, EditModelTopologyCache::new);
-            latestCache = cache;
+            setLatestCache(cache);
             if (cache.hasAnyConflictPolygon) {
                 cache.validBaseline = false;
                 fallbackModelUpdates.increment();
@@ -218,7 +232,7 @@ final class EditSubtreeCoordinator {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             fallbackModelUpdates.increment();
-            final EditModelTopologyCache cache = latestCache;
+            final EditModelTopologyCache cache = latestCacheSnapshot();
             if (cache != null) {
                 cache.disarmAppearanceSkip();
                 cache.validBaseline = false;
@@ -256,7 +270,7 @@ final class EditSubtreeCoordinator {
             }
             final EditModelTopologyCache cache = modelCaches.getOrCompute(model, EditModelTopologyCache::new);
             cache.disarmAppearanceSkip();
-            latestCache = cache;
+            setLatestCache(cache);
             final Object doc = viewCtx == null ? null : (Object) h.viewGetDoc.invokeExact(viewCtx);
             final Object editMode = viewCtx == null ? null : (Object) h.viewGetEditMode.invokeExact(viewCtx);
             final boolean curEditing = isCurrentlyEditing(modelSource, editMode);
@@ -288,7 +302,7 @@ final class EditSubtreeCoordinator {
             cache.lastExternalMutationVersion = startExternalMutationVersion;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            final EditModelTopologyCache cache = latestCache;
+            final EditModelTopologyCache cache = latestCacheSnapshot();
             if (cache != null) {
                 cache.disarmAppearanceSkip();
                 cache.validBaseline = false;
@@ -304,7 +318,7 @@ final class EditSubtreeCoordinator {
      * for clean ArtMeshes outside the active dirty subtree.
      */
     boolean shouldSkipCleanArtMeshAppearance(final Object artMesh, final Object model) {
-        final EditModelTopologyCache recent = latestCache;
+        final EditModelTopologyCache recent = latestCacheSnapshot();
         if (recent == null
                 || recent.skipThread != Thread.currentThread()
                 || recent.model != model
@@ -998,11 +1012,15 @@ final class EditSubtreeCoordinator {
             final float paramVal = acc.paramGetValue(param);
             final int entryCount = buildSortedMorphEntries(scratch, kfMorphs, paramSrcGuid, paramMaxVal, lower);
             final Object blendedMorph;
-            if (entryCount < 2) {
-                blendedMorph = lower;
-            } else {
-                blendedMorph = evaluateMorphInterval(
-                        scratch, scratch.entries, entryCount, paramVal, lower, isWarp, acc, copyInfoDefault);
+            try {
+                if (entryCount < 2) {
+                    blendedMorph = lower;
+                } else {
+                    blendedMorph = evaluateMorphInterval(
+                            scratch, scratch.entries, entryCount, paramVal, lower, isWarp, acc, copyInfoDefault);
+                }
+            } finally {
+                scratch.clearEntries(entryCount);
             }
 
             float weight = UNIT_SCALE;
@@ -1288,7 +1306,7 @@ final class EditSubtreeCoordinator {
         return out;
     }
 
-    private static final class MorphKeyEntry {
+    static final class MorphKeyEntry {
         Object form;
         float keyValue;
 
@@ -1302,7 +1320,7 @@ final class EditSubtreeCoordinator {
         }
     }
 
-    private static final class MorphScratch {
+    static final class MorphScratch {
         private static final int WARP_SCRATCH_CAP = 16;
 
         MorphKeyEntry[] entries;
@@ -1332,6 +1350,12 @@ final class EditSubtreeCoordinator {
             entries = Arrays.copyOf(entries, Math.max(needed, oldLen * 2));
             for (int i = oldLen; i < entries.length; i++) {
                 entries[i] = new MorphKeyEntry();
+            }
+        }
+
+        void clearEntries(final int count) {
+            for (int i = 0; i < count; i++) {
+                entries[i].form = null;
             }
         }
 
@@ -1433,7 +1457,7 @@ final class EditSubtreeCoordinator {
     }
 
     /** Bounded ring buffer capturing recently mutated deformer keyform sources for O(1) stamp checks. */
-    private static final class MutatedDeformerRegistry {
+    static final class MutatedDeformerRegistry {
 
         private static final int RING_CAPACITY = 16;
         private static final int RING_MASK = RING_CAPACITY - 1;
@@ -1450,6 +1474,13 @@ final class EditSubtreeCoordinator {
         }
 
         synchronized void recordAllDirty() {
+            Arrays.fill(sources, null);
+            record(null);
+        }
+
+        synchronized void clear() {
+            Arrays.fill(sources, null);
+            Arrays.fill(slotEpochs, 0L);
             record(null);
         }
 
