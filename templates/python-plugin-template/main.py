@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from turboism.action import Action
+from turboism.action import ActionRegistry
 from turboism.cubism.id import ParameterId
 from turboism.plugin import PluginContext
 
@@ -33,7 +33,7 @@ class StarterPlugin:
 
         self.registration = ctx.actions().register(
             "com.example.my-python-plugin.bump-angle",
-            Action.of("com.example.my-python-plugin.bump-angle", "Bump Angle X (+5)", bump_angle),
+            ActionRegistry.Action.of("com.example.my-python-plugin.bump-angle", "Bump Angle X (+5)", bump_angle),
         )
 
     def disable(self) -> None:

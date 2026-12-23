@@ -109,18 +109,27 @@ def build_plugin_zip(project_root: Path, *, skip_vendor: bool) -> Path:
     python_cfg = manifest.get("python")
     vendor_rel: str | None = None
     if isinstance(python_cfg, dict):
-        vendor_rel = str(python_cfg.get("vendorDir") or "vendor").strip()
-        vendor_dir = (project_root / vendor_rel).resolve()
-        if vendor_dir == project_root.resolve() or not vendor_dir.is_relative_to(project_root.resolve()):
-            raise SystemExit(f"error: python.vendorDir escapes project root: {vendor_rel}")
+        raw_vendor = str(python_cfg.get("vendorDir") or "vendor").strip()
+        vendor_dir = (project_root / raw_vendor).resolve()
+        project_root_resolved = project_root.resolve()
+        if vendor_dir == project_root_resolved or not vendor_dir.is_relative_to(project_root_resolved):
+            raise SystemExit(f"error: python.vendorDir escapes project root: {raw_vendor}")
+        vendor_rel = vendor_dir.relative_to(project_root_resolved).as_posix()
         if not skip_vendor:
             vendor_dependencies(project_root, vendor_dir, project_root / "requirements.txt")
         elif not vendor_dir.exists():
             vendor_dir.mkdir(parents=True, exist_ok=True)
 
     files = collect_plugin_files(project_root, vendor_rel)
-    if len(files) > MAX_ENTRIES:
-        raise SystemExit(f"error: archive has {len(files)} entries, exceeding limit of {MAX_ENTRIES}")
+    dir_entries: list[str] = []
+    if vendor_rel:
+        vendor_prefix = f"{vendor_rel}/"
+        if not any(rel.startswith(vendor_prefix) for _, rel in files):
+            dir_entries.append(vendor_prefix)
+
+    total_entries = len(files) + len(dir_entries)
+    if total_entries > MAX_ENTRIES:
+        raise SystemExit(f"error: archive has {total_entries} entries, exceeding limit of {MAX_ENTRIES}")
 
     dist_dir = project_root / "dist"
     dist_dir.mkdir(parents=True, exist_ok=True)
@@ -129,6 +138,8 @@ def build_plugin_zip(project_root: Path, *, skip_vendor: bool) -> Path:
 
     total_uncompressed = 0
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for dir_entry in dir_entries:
+            zf.writestr(dir_entry, b"")
         for src, rel in files:
             data = src.read_bytes()
             total_uncompressed += len(data)
