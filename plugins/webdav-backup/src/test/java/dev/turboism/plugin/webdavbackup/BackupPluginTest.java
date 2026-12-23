@@ -39,6 +39,8 @@ final class BackupPluginTest {
     private int serverPort;
     private volatile java.util.concurrent.CountDownLatch putGate;
     private volatile int mockPutStatus = 201;
+    private final List<String> mockRequests = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile java.util.function.Function<HttpExchange, Integer> mockRequestHandler;
 
     @BeforeEach
     void startMockWebDavServer() throws IOException {
@@ -98,6 +100,17 @@ final class BackupPluginTest {
         // Drain the request before responding: a server that closes with an unread
         // body resets the connection and the client reports an IOException.
         exchange.getRequestBody().readAllBytes();
+        mockRequests.add(
+                exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+        final java.util.function.Function<HttpExchange, Integer> custom = mockRequestHandler;
+        if (custom != null) {
+            final Integer status = custom.apply(exchange);
+            if (status != null) {
+                exchange.sendResponseHeaders(status, -1);
+                exchange.close();
+                return;
+            }
+        }
         switch (exchange.getRequestMethod()) {
             case "MKCOL" -> exchange.sendResponseHeaders(405, -1); // collection exists
             case "PROPFIND" -> exchange.sendResponseHeaders(207, -1);
@@ -646,13 +659,368 @@ final class BackupPluginTest {
         assertFalse(window.dialogForTests().isDisplayable(), "disable must dispose WebDavBackupWindow");
     }
 
+    @Test
+    void parallelBatchUploadsDoNotHeadOfLineBlockAndCleanTempFilesOnlyAfterBatchCompletes() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        final var fastConfig = new dev.turboism.plugin.webdavbackup.webdav.WebDavConfig(
+                true,
+                java.net.URI.create("http://127.0.0.1:" + serverPort),
+                "alice",
+                "pw",
+                "/backup",
+                true,
+                2,
+                20L,
+                30);
+        applyConfig(context, plugin, fastConfig);
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        final java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("turboism-backup-parallel-");
+        final List<java.nio.file.Path> files = new ArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupArtifactHandle> handles = new ArrayList<>();
+        for (String name : List.of(
+                "01_slow.cmo3", "02_retry500.cmo3", "03_fast.cmo3", "04_fast.cmo3", "05_fast.cmo3", "06_fast.cmo3")) {
+            final java.nio.file.Path file = tempDir.resolve(name);
+            java.nio.file.Files.writeString(file, "payload-" + name);
+            files.add(file);
+            handles.add(TestBackupArtifactHandle.of(file));
+        }
+        context.backupArtifacts = handles;
+
+        final java.util.concurrent.CountDownLatch fastCompletedWhileSlowBlocked =
+                new java.util.concurrent.CountDownLatch(2);
+        final java.util.concurrent.CountDownLatch slowInFlight = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicBoolean slowTempExistedAfterFastFinished =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final java.util.concurrent.atomic.AtomicInteger retryAttempts = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger inFlightPuts = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger maxConcurrentPuts =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        mockRequestHandler = exchange -> {
+            if (!"PUT".equals(exchange.getRequestMethod())) {
+                return null;
+            }
+            final int active = inFlightPuts.incrementAndGet();
+            maxConcurrentPuts.accumulateAndGet(active, Math::max);
+            try {
+                final String path = exchange.getRequestURI().getPath();
+                if (path.endsWith("/01_slow.cmo3")) {
+                    slowInFlight.countDown();
+                    // Wait until at least 2 independent artifacts finish uploading in parallel.
+                    assertTrue(
+                            fastCompletedWhileSlowBlocked.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                            "independent artifacts must upload while a slow artifact is blocked");
+                    slowTempExistedAfterFastFinished.set(java.nio.file.Files.exists(files.get(0)));
+                    return 201;
+                }
+                if (path.endsWith("/02_retry500.cmo3")) {
+                    return retryAttempts.incrementAndGet() == 1 ? 500 : 201;
+                }
+                // Wait briefly for slow upload to enter flight so concurrency is observable.
+                slowInFlight.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                fastCompletedWhileSlowBlocked.countDown();
+                return 201;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return 500;
+            } finally {
+                inFlightPuts.decrementAndGet();
+            }
+        };
+
+        try {
+            plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                    "model:test",
+                    "model.cmo3",
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    java.util.Optional.empty(),
+                    List.of()));
+
+            assertTrue(
+                    context.awaitLog("WEBDAV_SYNC_COMPLETED files=6", ASYNC_LOG_WAIT),
+                    "all 6 artifacts in the batch must complete");
+            assertTrue(
+                    maxConcurrentPuts.get() >= 2 && maxConcurrentPuts.get() <= BackupPlugin.MAX_CONCURRENT_UPLOADS,
+                    "batch uploads must run with bounded concurrency, observed peak=" + maxConcurrentPuts.get());
+            assertTrue(
+                    slowTempExistedAfterFastFinished.get(),
+                    "cleanupTempArtifacts must not run before all batch tasks complete");
+            assertEquals(2, retryAttempts.get(), "transient 500 artifact must retry and succeed");
+            assertEquals(
+                    1L,
+                    mockRequests.stream().filter(r -> r.startsWith("MKCOL ")).count(),
+                    "batch must send at most 1 MKCOL");
+            assertEquals(
+                    1L,
+                    mockRequests.stream().filter(r -> r.startsWith("PROPFIND ")).count(),
+                    "batch must send at most 1 PROPFIND");
+
+            // Wait for finally-block temp cleanup after completion log.
+            assertTrue(context.awaitLog("WEBDAV_TEMP_CLEANUP file=06_fast.cmo3", Duration.ofSeconds(2)));
+            for (java.nio.file.Path file : files) {
+                assertFalse(java.nio.file.Files.exists(file), "temp file must be discarded after batch completes");
+            }
+            assertEquals(6, plugin.syncHistory().snapshot().size(), "each artifact must record its own history entry");
+            assertTrue(plugin.syncHistory().snapshot().stream()
+                    .allMatch(event -> event.status()
+                            == dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.SUCCESS));
+        } finally {
+            mockRequestHandler = null;
+        }
+    }
+
+    @Test
+    void parallelAutoBackupScanRollsBackOnlyFailedArtifacts() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-partial-");
+        context.hostBackupDir = backupDir;
+        for (int i = 1; i <= 4; i++) {
+            java.nio.file.Files.writeString(
+                    backupDir.resolve("model_backup2026_08_08_12000" + i + ".cmo3"), "host-artifact-" + i);
+        }
+        final java.util.concurrent.atomic.AtomicBoolean failSecond =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+        mockRequestHandler = exchange -> {
+            if ("PUT".equals(exchange.getRequestMethod())
+                    && exchange.getRequestURI().getPath().endsWith("120002.cmo3")
+                    && failSecond.get()) {
+                return 401;
+            }
+            return null;
+        };
+        try {
+            applyConfig(context, plugin, autoConfig());
+            assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+            plugin.scanOnce();
+
+            final var snapshot = plugin.syncHistory().snapshot();
+            assertEquals(4, snapshot.size(), "all 4 artifacts must record an outcome");
+            assertEquals(
+                    3L,
+                    snapshot.stream()
+                            .filter(e -> e.status()
+                                    == dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.SUCCESS)
+                            .count());
+            assertEquals(
+                    1L,
+                    snapshot.stream()
+                            .filter(e -> e.status()
+                                    == dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.FAILED)
+                            .count());
+
+            // Recover server and re-scan: only the failed artifact should be retried.
+            failSecond.set(false);
+            mockRequests.clear();
+            plugin.scanOnce();
+
+            final List<String> retryPuts =
+                    mockRequests.stream().filter(r -> r.startsWith("PUT ")).toList();
+            assertEquals(
+                    List.of("PUT /backup/model_backup2026_08_08_120002.cmo3"),
+                    retryPuts,
+                    "only the rolled-back failed artifact should be uploaded on rescan");
+            assertEquals(
+                    0L,
+                    mockRequests.stream().filter(r -> r.startsWith("MKCOL ")).count(),
+                    "rescan must reuse cached collection");
+        } finally {
+            mockRequestHandler = null;
+        }
+    }
+
+    @Test
+    void disableInterruptsActiveBatchUploadsJoinsWorkersWithinBoundAndDiscardsPendingTempArtifacts() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        final java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("turboism-backup-disable-batch-");
+        final List<java.nio.file.Path> files = new ArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupArtifactHandle> handles = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            final java.nio.file.Path file = tempDir.resolve("batch_disable_" + i + ".cmo3");
+            java.nio.file.Files.writeString(file, "temp-content-" + i);
+            files.add(file);
+            handles.add(TestBackupArtifactHandle.of(file));
+        }
+        context.backupArtifacts = handles;
+        putGate = new java.util.concurrent.CountDownLatch(1);
+        try {
+            plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                    "model:test",
+                    "model.cmo3",
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    java.util.Optional.empty(),
+                    List.of()));
+            assertTrue(
+                    context.awaitLog("WEBDAV_SYNC_UPLOAD file=", Duration.ofSeconds(2)),
+                    "batch uploads must be active before disable()");
+
+            final long startNanos = System.nanoTime();
+            plugin.disable();
+            final long elapsedMillis =
+                    java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            plugins.remove(plugin);
+
+            assertTrue(
+                    elapsedMillis <= BackupPlugin.WORKER_SHUTDOWN_BOUND_MILLIS,
+                    "disable() must interrupt and join workers within WORKER_SHUTDOWN_BOUND_MILLIS, took "
+                            + elapsedMillis + "ms");
+            awaitWorkerThreadExit();
+            assertEquals(0, liveWorkerThreads(), "all plugin worker threads must terminate after disable()");
+            for (java.nio.file.Path file : files) {
+                assertFalse(
+                        java.nio.file.Files.exists(file),
+                        "disable() must discard every pending temporary artifact: " + file.getFileName());
+            }
+        } finally {
+            putGate.countDown();
+            putGate = null;
+        }
+    }
+
+    @Test
+    void cachedParallelBatchUploadReducesRequestsAndWallClockTimeAgainstSimulatedLatency() throws Exception {
+        final int artifactCount = 20;
+        final long simulatedRttMs = 25L;
+        final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-bench-");
+        final List<dev.turboism.sdk.cubism.backup.BackupArtifactHandle> handles = new ArrayList<>();
+        for (int i = 0; i < artifactCount; i++) {
+            final java.nio.file.Path file = backupDir.resolve(String.format("bench_backup2026_08_08_1200%02d.cmo3", i));
+            java.nio.file.Files.writeString(file, "benchmark-payload-" + i);
+            handles.add(TestBackupArtifactHandle.of(file));
+        }
+
+        mockRequestHandler = exchange -> {
+            try {
+                Thread.sleep(simulatedRttMs);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        };
+
+        try {
+            // Before baseline: sequential uncached uploads (3N requests: MKCOL + PROPFIND + PUT per artifact).
+            mockRequests.clear();
+            final var benchConfig = new dev.turboism.plugin.webdavbackup.webdav.WebDavConfig(
+                    true,
+                    java.net.URI.create("http://127.0.0.1:" + serverPort),
+                    "alice",
+                    "pw",
+                    "/backup",
+                    true,
+                    0,
+                    0L,
+                    30,
+                    dev.turboism.plugin.webdavbackup.webdav.WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC);
+            final long seqStart = System.nanoTime();
+            for (dev.turboism.sdk.cubism.backup.BackupArtifactHandle handle : handles) {
+                try (var uncachedTarget = new dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget(benchConfig)) {
+                    uncachedTarget.sync(List.of(handle));
+                }
+            }
+            final long seqElapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - seqStart);
+            final int seqRequests = mockRequests.size();
+
+            // After: cached collection + bounded parallel batch upload via BackupPlugin.scanOnce().
+            mockRequests.clear();
+            final FakeContext context = new FakeContext();
+            context.hostBackupDir = backupDir;
+            final BackupPlugin plugin =
+                    new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+            plugins.add(plugin);
+            plugin.init(context);
+            plugin.enable();
+            // Seed config and build target without starting background scanner race by using SAVE_TRIGGERED,
+            // then invoke scanOnce() directly for a deterministic measurement.
+            final var savedBenchConfig = new dev.turboism.plugin.webdavbackup.webdav.WebDavConfig(
+                    true,
+                    java.net.URI.create("http://127.0.0.1:" + serverPort),
+                    "alice",
+                    "pw",
+                    "/backup",
+                    true,
+                    0,
+                    0L,
+                    30,
+                    dev.turboism.plugin.webdavbackup.webdav.WebDavConfig.RemoteTrigger.SAVE_TRIGGERED);
+            applyConfig(context, plugin, savedBenchConfig);
+            assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+            final long parStart = System.nanoTime();
+            plugin.scanOnce();
+            final long parElapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - parStart);
+            final int parRequests = mockRequests.size();
+            final long parMkcol =
+                    mockRequests.stream().filter(r -> r.startsWith("MKCOL ")).count();
+            final long parPropfind =
+                    mockRequests.stream().filter(r -> r.startsWith("PROPFIND ")).count();
+            final long parPuts =
+                    mockRequests.stream().filter(r -> r.startsWith("PUT ")).count();
+
+            assertEquals(artifactCount * 3, seqRequests, "uncached sequential baseline sends 3N requests");
+            assertEquals(1L, parMkcol, "cached parallel batch sends at most 1 MKCOL");
+            assertEquals(1L, parPropfind, "cached parallel batch sends at most 1 PROPFIND");
+            assertEquals(artifactCount, parPuts, "cached parallel batch sends N PUT requests");
+            assertTrue(
+                    parRequests < seqRequests,
+                    "cached batch must send fewer HTTP requests (" + parRequests + " vs " + seqRequests + ")");
+            assertTrue(
+                    parElapsedMs < seqElapsedMs,
+                    "cached parallel batch must finish faster than sequential baseline (" + parElapsedMs + "ms vs "
+                            + seqElapsedMs + "ms)");
+
+            // Second batch of 5 new artifacts must send 0 metadata requests.
+            mockRequests.clear();
+            for (int i = 0; i < 5; i++) {
+                java.nio.file.Files.writeString(
+                        backupDir.resolve(String.format("bench2_backup2026_08_08_1201%02d.cmo3", i)),
+                        "benchmark2-payload-" + i);
+            }
+            plugin.scanOnce();
+            assertEquals(
+                    0L,
+                    mockRequests.stream().filter(r -> r.startsWith("MKCOL ")).count(),
+                    "second batch must send 0 MKCOL requests");
+            assertEquals(
+                    0L,
+                    mockRequests.stream().filter(r -> r.startsWith("PROPFIND ")).count(),
+                    "second batch must send 0 PROPFIND requests");
+            assertEquals(
+                    5L,
+                    mockRequests.stream().filter(r -> r.startsWith("PUT ")).count(),
+                    "second batch must send 5 PUT requests");
+        } finally {
+            mockRequestHandler = null;
+        }
+    }
+
     /** Live threads owned by plugin worker executors. */
     private static List<Thread> workerThreads() {
         final List<Thread> threads = new ArrayList<>();
         for (final Thread thread : Thread.getAllStackTraces().keySet()) {
             final String name = thread.getName();
             if (thread.isAlive()
-                    && (name.startsWith("webdav-upload-reader-") || name.startsWith("turboism-webdav-tasks-"))) {
+                    && (name.startsWith("webdav-upload-reader-")
+                            || name.startsWith("webdav-upload-dispatch-")
+                            || name.startsWith("turboism-webdav-tasks-"))) {
                 threads.add(thread);
             }
         }

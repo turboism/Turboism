@@ -124,12 +124,22 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
     /** Blocking upload work: publisher drains and HTTP client dependent tasks. */
     private java.util.concurrent.ExecutorService uploadWorkers;
 
+    /**
+     * Bounded parallel batch upload dispatch pool, kept separate from
+     * {@link #uploadWorkers} so concurrent {@code client.send()} calls cannot
+     * deadlock waiting for body-drain threads.
+     */
+    private java.util.concurrent.ExecutorService batchUploadWorkers;
+
     /** Set while the worker executors are stopped; guards late rebuilds. */
     private boolean workersShutdown = true;
 
     private volatile java.util.concurrent.ScheduledFuture<?> scannerFuture;
     private volatile java.util.concurrent.ScheduledFuture<?> retryFuture;
     private final AtomicLong workerSequence = new AtomicLong();
+
+    /** Bound on concurrent artifact uploads per batch. */
+    static final int MAX_CONCURRENT_UPLOADS = 4;
 
     /** Bound on draining the plugin worker executors during disable(). */
     static final long WORKER_SHUTDOWN_BOUND_MILLIS = 5_000L;
@@ -307,6 +317,24 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         }
     }
 
+    /**
+     * The plugin-scoped batch upload dispatch executor: runs concurrent
+     * per-artifact {@link WebDavSyncTarget#sync} calls on daemon threads
+     * separate from {@link #uploadWorkers}. {@code null} once stopped.
+     */
+    private java.util.concurrent.ExecutorService batchUploadWorkers() {
+        synchronized (workersLock) {
+            if (workersShutdown) {
+                return null;
+            }
+            if (batchUploadWorkers == null || batchUploadWorkers.isShutdown()) {
+                batchUploadWorkers = java.util.concurrent.Executors.newFixedThreadPool(
+                        MAX_CONCURRENT_UPLOADS, runnable -> workerThread(runnable, "webdav-upload-dispatch-"));
+            }
+            return batchUploadWorkers;
+        }
+    }
+
     private Thread workerThread(final Runnable runnable, final String namePrefix) {
         final Thread thread = new Thread(runnable, namePrefix + workerSequence.incrementAndGet());
         thread.setDaemon(true);
@@ -324,6 +352,10 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                 uploadWorkers = java.util.concurrent.Executors.newFixedThreadPool(
                         2, runnable -> workerThread(runnable, "webdav-upload-reader-"));
             }
+            if (batchUploadWorkers == null || batchUploadWorkers.isShutdown()) {
+                batchUploadWorkers = java.util.concurrent.Executors.newFixedThreadPool(
+                        MAX_CONCURRENT_UPLOADS, runnable -> workerThread(runnable, "webdav-upload-dispatch-"));
+            }
         }
     }
 
@@ -334,25 +366,45 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
      */
     private void shutdownWorkers() {
         final java.util.concurrent.ScheduledExecutorService sched;
+        final java.util.concurrent.ExecutorService dispatch;
         final java.util.concurrent.ExecutorService workers;
         synchronized (workersLock) {
             workersShutdown = true;
             sched = scheduler;
             scheduler = null;
+            dispatch = batchUploadWorkers;
+            batchUploadWorkers = null;
             workers = uploadWorkers;
             uploadWorkers = null;
         }
-        shutdownAndAwait(sched);
-        shutdownAndAwait(workers);
+        if (sched != null) {
+            sched.shutdownNow();
+        }
+        if (dispatch != null) {
+            for (Runnable dropped : dispatch.shutdownNow()) {
+                if (dropped instanceof java.util.concurrent.Future<?> pending) {
+                    pending.cancel(false);
+                }
+            }
+        }
+        if (workers != null) {
+            workers.shutdownNow();
+        }
+        final long deadlineNanos =
+                System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(WORKER_SHUTDOWN_BOUND_MILLIS);
+        awaitTerminationBounded(sched, deadlineNanos);
+        awaitTerminationBounded(dispatch, deadlineNanos);
+        awaitTerminationBounded(workers, deadlineNanos);
     }
 
-    private void shutdownAndAwait(final java.util.concurrent.ExecutorService executor) {
+    private void awaitTerminationBounded(
+            final java.util.concurrent.ExecutorService executor, final long deadlineNanos) {
         if (executor == null) {
             return;
         }
-        executor.shutdownNow();
+        final long remainingNanos = Math.max(0L, deadlineNanos - System.nanoTime());
         try {
-            if (!executor.awaitTermination(WORKER_SHUTDOWN_BOUND_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (!executor.awaitTermination(remainingNanos, java.util.concurrent.TimeUnit.NANOSECONDS)) {
                 final PluginContext active = currentContext();
                 if (active != null) {
                     active.logger().warn("WEBDAV_WORKER_SHUTDOWN_TIMEOUT");
@@ -1030,30 +1082,106 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         }
         final boolean syncEnabled = lastSavedConfig == null || lastSavedConfig.enabled();
         try {
-            int uploadedCount = 0;
-            for (BackupArtifactHandle artifact : artifacts) {
-                ctx.logger().info("WEBDAV_SYNC_UPLOAD file=" + artifact.fileName());
-                try {
-                    active.sync(List.of(artifact));
-                    uploadedCount++;
-                    if (syncEnabled) {
-                        syncHistory.recordSuccess(artifact.fileName(), artifact.sizeBytes());
-                    }
-                } catch (ThreadDeath | VirtualMachineError fatal) {
-                    throw fatal;
-                } catch (RuntimeException | Error failure) {
-                    ctx.logger().warn("WEBDAV_SYNC_FAILED " + failure.getClass().getSimpleName());
-                    scannedArtifacts.remove(artifact.fileName() + ":" + artifact.sizeBytes());
-                    final String friendlyReason = WebDavErrorMapper.toUserMessage(ctx.localization(), failure);
-                    syncHistory.recordFailure(artifact.fileName(), artifact.sizeBytes(), friendlyReason, artifact);
-                    notifyFailureStatus(ctx, artifact.fileName());
-                }
-            }
+            final int uploadedCount = uploadBatch(ctx, active, artifacts, syncEnabled);
             if (uploadedCount > 0) {
                 ctx.logger().info("WEBDAV_SYNC_COMPLETED files=" + uploadedCount);
             }
         } finally {
             cleanupTempArtifacts(artifacts);
+        }
+    }
+
+    /**
+     * Uploads a batch of artifacts concurrently up to {@link #MAX_CONCURRENT_UPLOADS}
+     * on the dedicated dispatch pool, waiting for every submitted upload to finish
+     * before returning so callers can safely clean up temporary artifacts afterward.
+     */
+    private int uploadBatch(
+            final PluginContext ctx,
+            final WebDavSyncTarget active,
+            final List<BackupArtifactHandle> artifacts,
+            final boolean syncEnabled) {
+        if (artifacts.isEmpty()) {
+            return 0;
+        }
+        final java.util.concurrent.ExecutorService dispatcher = batchUploadWorkers();
+        if (dispatcher == null) {
+            for (BackupArtifactHandle artifact : artifacts) {
+                scannedArtifacts.remove(artifact.fileName() + ":" + artifact.sizeBytes());
+            }
+            return 0;
+        }
+        record SubmittedUpload(BackupArtifactHandle artifact, java.util.concurrent.Future<Boolean> future) {}
+        final List<SubmittedUpload> submitted = new ArrayList<>(artifacts.size());
+        for (int index = 0; index < artifacts.size(); index++) {
+            final BackupArtifactHandle artifact = artifacts.get(index);
+            try {
+                final java.util.concurrent.Future<Boolean> future =
+                        dispatcher.submit(() -> uploadSingleArtifact(ctx, active, artifact, syncEnabled));
+                submitted.add(new SubmittedUpload(artifact, future));
+            } catch (java.util.concurrent.RejectedExecutionException stopped) {
+                for (int remaining = index; remaining < artifacts.size(); remaining++) {
+                    final BackupArtifactHandle unsubmitted = artifacts.get(remaining);
+                    scannedArtifacts.remove(unsubmitted.fileName() + ":" + unsubmitted.sizeBytes());
+                }
+                break;
+            }
+        }
+        int uploadedCount = 0;
+        boolean interrupted = false;
+        for (SubmittedUpload entry : submitted) {
+            if (interrupted) {
+                entry.future().cancel(true);
+                scannedArtifacts.remove(
+                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
+                continue;
+            }
+            try {
+                if (Boolean.TRUE.equals(entry.future().get())) {
+                    uploadedCount++;
+                }
+            } catch (InterruptedException caught) {
+                interrupted = true;
+                Thread.currentThread().interrupt();
+                entry.future().cancel(true);
+                scannedArtifacts.remove(
+                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
+            } catch (java.util.concurrent.CancellationException cancelled) {
+                scannedArtifacts.remove(
+                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
+            } catch (java.util.concurrent.ExecutionException failure) {
+                final Throwable cause = failure.getCause();
+                if (cause instanceof ThreadDeath || cause instanceof VirtualMachineError) {
+                    throw (Error) cause;
+                }
+                scannedArtifacts.remove(
+                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
+            }
+        }
+        return uploadedCount;
+    }
+
+    private boolean uploadSingleArtifact(
+            final PluginContext ctx,
+            final WebDavSyncTarget active,
+            final BackupArtifactHandle artifact,
+            final boolean syncEnabled) {
+        ctx.logger().info("WEBDAV_SYNC_UPLOAD file=" + artifact.fileName());
+        try {
+            active.sync(List.of(artifact));
+            if (syncEnabled) {
+                syncHistory.recordSuccess(artifact.fileName(), artifact.sizeBytes());
+            }
+            return true;
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            ctx.logger().warn("WEBDAV_SYNC_FAILED " + failure.getClass().getSimpleName());
+            scannedArtifacts.remove(artifact.fileName() + ":" + artifact.sizeBytes());
+            final String friendlyReason = WebDavErrorMapper.toUserMessage(ctx.localization(), failure);
+            syncHistory.recordFailure(artifact.fileName(), artifact.sizeBytes(), friendlyReason, artifact);
+            notifyFailureStatus(ctx, artifact.fileName());
+            return false;
         }
     }
 
@@ -1079,11 +1207,16 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
      * directory), so the plugin never touches the filesystem.
      */
     private void discardTempArtifact(final BackupArtifactHandle artifact) {
+        final PluginContext active = currentContext();
         try {
             artifact.discard();
-            requireContext().logger().info("WEBDAV_TEMP_CLEANUP file=" + artifact.fileName());
+            if (active != null) {
+                active.logger().info("WEBDAV_TEMP_CLEANUP file=" + artifact.fileName());
+            }
         } catch (IOException | RuntimeException failure) {
-            requireContext().logger().warn("WEBDAV_TEMP_CLEANUP_FAILED file=" + artifact.fileName());
+            if (active != null) {
+                active.logger().warn("WEBDAV_TEMP_CLEANUP_FAILED file=" + artifact.fileName());
+            }
         }
     }
 
@@ -1169,23 +1302,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                         .sorted(java.util.Comparator.comparing(BackupArtifactHandle::fileName))
                         .toList();
         final boolean syncEnabled = lastSavedConfig == null || lastSavedConfig.enabled();
-        for (BackupArtifactHandle artifact : fresh) {
-            ctx.logger().info("WEBDAV_SYNC_UPLOAD file=" + artifact.fileName());
-            try {
-                active.sync(List.of(artifact));
-                if (syncEnabled) {
-                    syncHistory.recordSuccess(artifact.fileName(), artifact.sizeBytes());
-                }
-            } catch (ThreadDeath | VirtualMachineError fatal) {
-                throw fatal;
-            } catch (RuntimeException | Error failure) {
-                ctx.logger().warn("WEBDAV_SYNC_FAILED " + failure.getClass().getSimpleName());
-                scannedArtifacts.remove(artifact.fileName() + ":" + artifact.sizeBytes());
-                final String friendlyReason = WebDavErrorMapper.toUserMessage(ctx.localization(), failure);
-                syncHistory.recordFailure(artifact.fileName(), artifact.sizeBytes(), friendlyReason, artifact);
-                notifyFailureStatus(ctx, artifact.fileName());
-            }
-        }
+        uploadBatch(ctx, active, fresh, syncEnabled);
     }
 
     boolean isEnabled() {
