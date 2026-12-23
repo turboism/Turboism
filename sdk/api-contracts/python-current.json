@@ -26933,6 +26933,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[int, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
             "set_out_handle": [
               {
                 "is_async": false,
@@ -27893,6 +27908,27 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "set_parameter_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[_sdk_cubism_id.ParameterId, dict[int, float]]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "int"
               }
             ],
             "set_repeat": [

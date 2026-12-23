@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Permission-checked {@link AnimationTrack} view bound to one facade's animation graph. */
 final class PermissionCheckedAnimationTrack implements AnimationTrack {
@@ -190,5 +192,12 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public void removeChild(final String childTrackGuid) {
         facade.requireModelWrite("model.animationTrack.removeChild");
         delegate.removeChild(childTrackGuid);
+    }
+
+    @Override
+    public int setParameterKeyframes(
+            final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
+        facade.requireModelWrite("model.animationTrack.setParameterKeyframes");
+        return delegate.setParameterKeyframes(parameterKeyframes, durationFrames);
     }
 }
