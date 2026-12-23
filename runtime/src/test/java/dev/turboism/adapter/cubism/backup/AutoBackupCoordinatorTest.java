@@ -962,6 +962,61 @@ class AutoBackupCoordinatorTest {
     }
 
     @Test
+    void backupNowCompletesWhenDocumentTimestampAdvancesAfterWatchEventArrives() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.produceArtifact = false;
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final Path artifact = host.backupDir.resolve("model_backup2026_08_08_1202.cmo3");
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                new RecordingEventSink(),
+                Clock.systemUTC(),
+                10_000L,
+                ignored -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                null,
+                directory -> {
+                    final WatchService delegate = directory.getFileSystem().newWatchService();
+                    directory.register(
+                            delegate,
+                            StandardWatchEventKinds.ENTRY_CREATE,
+                            StandardWatchEventKinds.ENTRY_MODIFY,
+                            StandardWatchEventKinds.OVERFLOW);
+                    final Thread producer = new Thread(
+                            () -> {
+                                try {
+                                    Files.writeString(artifact, "backup-before-timestamp");
+                                    Thread.sleep(60L);
+                                    for (Object content : host.pack.fileContents) {
+                                        ((FakeHost.FakeFileContent) content).lastAutoBackupTime = Math.max(
+                                                ((FakeHost.FakeFileContent) content).lastAutoBackupTime,
+                                                System.currentTimeMillis());
+                                    }
+                                } catch (Exception ignored) {
+                                    // fail closed if producer fails
+                                }
+                            },
+                            "test-delayed-timestamp-producer");
+                    producer.setDaemon(true);
+                    producer.start();
+                    return new TrackingWatchService(delegate, watchCloses);
+                });
+        try {
+            final BackupRunResult result =
+                    service.backupNow().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertEquals(1, result.artifacts().size());
+            assertEquals(
+                    "model_backup2026_08_08_1202.cmo3",
+                    result.artifacts().get(0).fileName());
+            assertEquals(1, watchCloses.get(), "WatchService must be closed after delayed timestamp completion");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     void backupNowInterruptFailsClosedAndClosesWatchService() throws Exception {
         final FakeHost host = new FakeHost();
         host.produceArtifact = false;

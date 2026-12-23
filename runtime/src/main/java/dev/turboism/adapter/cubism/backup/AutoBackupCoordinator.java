@@ -79,6 +79,15 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
     /** Default backup-completion watch timeout (host produces on a background thread). */
     public static final long DEFAULT_POLL_TIMEOUT_MILLIS = 60_000L;
 
+    /**
+     * Bounded {@link WatchService#poll(long, TimeUnit)} wait slice used only after at least one
+     * fresh backup artifact has already been observed via filesystem events, so an in-memory
+     * {@code lastAutoBackupTime} update that lands right after the file write completes (without
+     * emitting another filesystem event) is observed promptly instead of blocking for the full
+     * watch timeout.
+     */
+    private static final long STATUS_SETTLE_WAIT_MILLIS = 25L;
+
     /** Backup artifact name pattern: {@code <name>_backup<yyyy_MMdd_HHmm>.cmo3}. */
     static final String BACKUP_FILE_MARKER = "_backup";
 
@@ -723,9 +732,11 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 }
                 throw new IllegalStateException("auto-backup completion timeout after " + pollTimeoutMillis + " ms");
             }
+            final long pollWaitMillis =
+                    discovered.isEmpty() ? remainingMillis : Math.min(remainingMillis, STATUS_SETTLE_WAIT_MILLIS);
             final WatchKey key;
             try {
-                key = watchService.poll(remainingMillis, TimeUnit.MILLISECONDS);
+                key = watchService.poll(pollWaitMillis, TimeUnit.MILLISECONDS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("auto-backup watch interrupted", interrupted);
