@@ -14,21 +14,25 @@ public final class ModelOpenFlowBridge {
     private ModelOpenFlowBridge() {}
 
     /**
-     * Clears any prior setup token, transient >64 MiB fallback buffer, and stale pre-packed RGBA
-     * cache entries before opening a model.
+     * Clears any prior setup token, unconsumed precomputed extended-interpolation markers,
+     * transient >64 MiB fallback buffer, and stale pre-packed RGBA cache entries before opening a
+     * model.
      */
     public static void beginFactoryOpen() {
         COMPLETED_FACTORY_SETUP.remove();
+        ExtendedInterpolationParallelBridge.clearPrecomputed();
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
         DirectTextureUploadBridge.clearPrepackedCache();
     }
 
     /**
-     * Clears the setup token and transient >64 MiB texture fallback buffer after model open
-     * finishes, retaining pre-packed RGBA entries for subsequent JOGL canvas frames.
+     * Clears the setup token, any unconsumed precomputed extended-interpolation markers, and the
+     * transient >64 MiB texture fallback buffer after model open finishes, retaining pre-packed
+     * RGBA entries for subsequent JOGL canvas frames.
      */
     public static void endDocumentLoad() {
         COMPLETED_FACTORY_SETUP.remove();
+        ExtendedInterpolationParallelBridge.clearPrecomputed();
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
     }
 
@@ -45,13 +49,15 @@ public final class ModelOpenFlowBridge {
     }
 
     /**
-     * Records that factory deserialization finished invoking {@code CModelSource.setup()} cleanly on
-     * {@code modelSource} and schedules mode-aware background pre-decoding and RGBA pre-packing for
-     * active render textures.
+     * Clears any unconsumed precomputed extended-interpolation markers, records that factory
+     * deserialization finished invoking {@code CModelSource.setup()} cleanly on {@code modelSource},
+     * and schedules mode-aware background pre-decoding and RGBA pre-packing for active render
+     * textures.
      *
      * @param modelSource initialized {@code CModelSource} instance
      */
     public static void markFactorySetupCompleted(final Object modelSource) {
+        ExtendedInterpolationParallelBridge.clearPrecomputed();
         if (modelSource != null) {
             COMPLETED_FACTORY_SETUP.set(new WeakReference<>(modelSource));
             ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, true);

@@ -519,6 +519,9 @@ final class HostSessionCoordinators {
                     // page outputs could still serve; keep them no longer.
                     dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate
                             .releaseRetainedOutputs();
+                    // Release cached parameter-row snapshots and morph-key entries so a live
+                    // palette controller does not pin closed model objects until a structure rebuild.
+                    dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge.releaseRetainedState();
                 }
             });
         });
