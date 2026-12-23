@@ -50,17 +50,29 @@ public final class SdkTypeDescriptor {
         return new SdkTypeDescriptor(rawType, copy);
     }
 
-    /** Returns the erased raw Java {@link Class}. */
+    /**
+     * Returns the erased raw Java {@link Class}.
+     *
+     * @return erased raw Java {@link Class}
+     */
     public Class<?> rawType() {
         return rawType;
     }
 
-    /** Returns an unmodifiable list of the generic type arguments. */
+    /**
+     * Returns an unmodifiable list of the generic type arguments.
+     *
+     * @return unmodifiable list of generic type argument descriptors
+     */
     public List<SdkTypeDescriptor> typeArguments() {
         return List.of(typeArguments);
     }
 
-    /** Returns the number of generic type arguments. */
+    /**
+     * Returns the number of generic type arguments.
+     *
+     * @return number of generic type arguments
+     */
     public int typeArgumentCount() {
         return typeArguments.length;
     }
@@ -75,7 +87,11 @@ public final class SdkTypeDescriptor {
         return typeArguments[index];
     }
 
-    /** Returns {@code true} if this descriptor carries at least one generic type argument. */
+    /**
+     * Returns {@code true} if this descriptor carries at least one generic type argument.
+     *
+     * @return {@code true} when parameterized, {@code false} otherwise
+     */
     public boolean isParameterized() {
         return typeArguments.length > 0;
     }
