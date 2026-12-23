@@ -168,7 +168,7 @@ final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final CapturingLogger logger = new CapturingLogger();
-        final McpHttpServer server = McpHttpServer.start(dependencies(logger, objects, new FakeReadServices()));
+        final McpHttpServer server = McpHttpServer.start(dependencies(logger, objects, readsWithActiveModel()));
         final Path connectionFile = server.connectionFile();
         try {
             assertEquals("127.0.0.1", server.endpoint().getHost());
@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(96, toolDefinitions.size());
+            assertEquals(107, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,9 +246,9 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(96, toolDefinitions.size());
+            assertEquals(107, toolDefinitions.size());
             assertEquals(
-                    McpProductionDomainCatalog.APPLY,
+                    McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
             final Set<Object> toolNames = toolDefinitions.stream()
                     .map(McpHttpServerIntegrationTest::object)
@@ -257,9 +257,18 @@ final class McpHttpServerIntegrationTest {
             assertTrue(toolNames.containsAll(Set.of(
                     McpArtPathDomain.ART_PATHS_READ,
                     McpArtPathDomain.ART_PATHS_WRITE,
-                    McpProductionDomainCatalog.APPLY,
-                    McpParameterDomain.PARAMETERS_APPLY,
-                    McpParameterDomain.BINDINGS_APPLY,
+                    McpProductionDomainCatalog.READ,
+                    McpProductionDomainCatalog.WRITE,
+                    McpParameterDomain.PARAMETERS_WRITE,
+                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                    McpParameterDomain.BINDINGS_WRITE,
+                    McpPsdRoundTripDomain.EXPORT,
+                    McpPsdRoundTripDomain.STATUS,
+                    McpPsdRoundTripDomain.REPLACE,
+                    McpPsdRoundTripDomain.RELEASE,
+                    McpDrawableDomain.READ,
+                    McpDrawableDomain.SELECT,
+                    McpDrawableDomain.WRITE,
                     McpParameterStructureDomain.READ,
                     McpDocumentLifecycleDomain.READ,
                     McpDocumentFileDomain.SAVE_AS,
@@ -308,6 +317,8 @@ final class McpHttpServerIntegrationTest {
                     McpKeyformWriteDomain.MANAGE,
                     McpBlendShapeDomain.READ,
                     McpBlendShapeDomain.APPLY,
+                    McpParameterInterpolationDomain.READ,
+                    McpParameterInterpolationDomain.APPLY,
                     McpSkinningDomain.INSPECT,
                     McpSkinningDomain.APPLY,
                     McpDeformPathDomain.INSPECT,
@@ -344,11 +355,7 @@ final class McpHttpServerIntegrationTest {
             final var discovery = Map.<String, Object>of("operations", List.of(Map.of("operation", "help")));
             int helpId = 300;
             for (String name : List.of(
-                    McpProductionDomainCatalog.APPLY,
-                    McpParameterDomain.PARAMETERS_APPLY,
-                    McpParameterDomain.BINDINGS_APPLY,
-                    McpBlendShapeDomain.APPLY,
-                    McpKeyformWriteDomain.MANAGE)) {
+                    McpBlendShapeDomain.APPLY, McpParameterInterpolationDomain.APPLY, McpKeyformWriteDomain.MANAGE)) {
                 final var tool = toolDefinitions.stream()
                         .map(McpHttpServerIntegrationTest::object)
                         .filter(item -> name.equals(item.get("name")))
@@ -367,10 +374,6 @@ final class McpHttpServerIntegrationTest {
                 assertFalse(signatures.isEmpty());
                 final String joinedSignatures = String.join(
                         "\n", signatures.stream().map(Object::toString).toList());
-                if (McpProductionDomainCatalog.APPLY.equals(name)) {
-                    assertTrue(joinedSignatures.contains("bounds{x, y, width, height}"), joinedSignatures);
-                    assertTrue(joinedSignatures.contains("originX"), joinedSignatures);
-                }
                 if (McpKeyformWriteDomain.MANAGE.equals(name)) {
                     assertTrue(joinedSignatures.contains("translate{dx, dy, x, y}"), joinedSignatures);
                     assertTrue(joinedSignatures.contains("scale{sx, sy, x, y, pivotX, pivotY}"), joinedSignatures);
@@ -379,38 +382,36 @@ final class McpHttpServerIntegrationTest {
                 assertTrue(McpJsonSchema.validates(help.get("example"), schema), name);
             }
 
-            final Map<String, Object> applied = structuredResult(toolCall(
+            final Map<String, Object> renameResult = structuredResult(toolCall(
                     server.endpoint(),
                     3,
-                    McpProductionDomainCatalog.APPLY,
+                    McpProductionDomainCatalog.WRITE,
                     Map.of(
-                            "operations",
-                            List.of(
-                                    Map.of(
-                                            "operation", "rename",
-                                            "kind", "part",
-                                            "id", "PartHead",
-                                            "name", "Head Renamed"),
-                                    Map.of(
-                                            "operation", "create",
-                                            "kind", "warp_deformer",
-                                            "name", "Face Warp",
-                                            "parent", Map.of("kind", "part", "id", "PartHead"),
-                                            "rows", 3,
-                                            "columns", 4,
-                                            "originX", -1,
-                                            "originY", -2,
-                                            "width", 2,
-                                            "height", 4)))));
-            assertEquals(Boolean.TRUE, applied.get("ok"));
-            assertEquals(2L, integer(applied.get("succeeded")));
-            final List<Object> appliedResults = array(applied.get("results"));
-            final Map<String, Object> renameResult =
-                    object(object(appliedResults.get(0)).get("result"));
+                            "operation", "rename",
+                            "expectedState", expectedState(),
+                            "kind", "part",
+                            "id", "PartHead",
+                            "name", "Head Renamed")));
+            assertEquals(Boolean.TRUE, renameResult.get("ok"));
             assertEquals("APPLIED", renameResult.get("outcome"));
             assertEquals(Boolean.FALSE, renameResult.get("retryable"));
-            final Map<String, Object> createResult =
-                    object(object(appliedResults.get(1)).get("result"));
+            final Map<String, Object> createResult = structuredResult(toolCall(
+                    server.endpoint(),
+                    helpId++,
+                    McpProductionDomainCatalog.WRITE,
+                    Map.ofEntries(
+                            Map.entry("operation", "create"),
+                            Map.entry("expectedState", expectedState()),
+                            Map.entry("kind", "warp_deformer"),
+                            Map.entry("name", "Face Warp"),
+                            Map.entry("parent", Map.of("kind", "part", "id", "PartHead")),
+                            Map.entry("rows", 3),
+                            Map.entry("columns", 4),
+                            Map.entry("originX", -1),
+                            Map.entry("originY", -2),
+                            Map.entry("width", 2),
+                            Map.entry("height", 4))));
+            assertEquals(Boolean.TRUE, createResult.get("ok"));
             assertEquals("APPLIED", createResult.get("outcome"));
             assertEquals("Generated1", createResult.get("createdObjectId"));
             assertEquals("warp_deformer", createResult.get("kind"));
@@ -428,27 +429,31 @@ final class McpHttpServerIntegrationTest {
             final Map<String, Object> warpWithBounds = structuredResult(toolCall(
                     server.endpoint(),
                     helpId++,
-                    McpProductionDomainCatalog.APPLY,
+                    McpProductionDomainCatalog.WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation", "create",
-                                    "kind", "warp_deformer",
-                                    "name", "Body XY",
-                                    "bounds", Map.of("x", 0, "y", 0, "width", 10, "height", 20))))));
+                            "operation", "create",
+                            "expectedState", expectedState(),
+                            "kind", "warp_deformer",
+                            "name", "Body XY",
+                            "bounds", Map.of("x", 0, "y", 0, "width", 10, "height", 20))));
             assertEquals(true, warpWithBounds.get("ok"));
             final Map<String, Object> warpConflict = object(result(toolCall(
                             server.endpoint(),
                             helpId++,
-                            McpProductionDomainCatalog.APPLY,
+                            McpProductionDomainCatalog.WRITE,
                             Map.of(
-                                    "operations",
-                                    List.of(Map.of(
-                                            "operation", "create",
-                                            "kind", "warp_deformer",
-                                            "name", "Body XY Conflict",
-                                            "originX", 0,
-                                            "bounds", Map.of("x", 0, "y", 0, "width", 10, "height", 20))))))
+                                    "operation",
+                                    "create",
+                                    "expectedState",
+                                    expectedState(),
+                                    "kind",
+                                    "warp_deformer",
+                                    "name",
+                                    "Body XY Conflict",
+                                    "originX",
+                                    0,
+                                    "bounds",
+                                    Map.of("x", 0, "y", 0, "width", 10, "height", 20))))
                     .get("structuredContent"));
             assertEquals(false, warpConflict.get("ok"));
 
@@ -528,7 +533,7 @@ final class McpHttpServerIntegrationTest {
     }
 
     @Test
-    void allThreeLegacyApplyToolsAreDiscoverablyExcludedFromTransactions() throws Exception {
+    void nonJoiningWriteToolsAreDiscoverablyExcludedFromTransactions() throws Exception {
         try (McpHttpServer server = McpHttpServer.start(
                 dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()))) {
             final Map<String, Object> capabilities = structuredResult(
@@ -539,19 +544,26 @@ final class McpHttpServerIntegrationTest {
                 registrations.put(registration.get("name"), registration);
             }
             for (String name : List.of(
-                    McpProductionDomainCatalog.APPLY,
-                    McpParameterDomain.PARAMETERS_APPLY,
-                    McpParameterDomain.BINDINGS_APPLY)) {
-                assertEquals(Boolean.FALSE, registrations.get(name).get("transactionEligible"));
+                    McpProductionDomainCatalog.WRITE,
+                    McpParameterDomain.PARAMETERS_WRITE,
+                    McpParameterDomain.BINDINGS_WRITE,
+                    McpDrawableDomain.WRITE)) {
+                assertEquals(Boolean.TRUE, registrations.get(name).get("transactionEligible"), name);
+            }
+            for (String name : List.of(
+                    McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                    McpPsdRoundTripDomain.REPLACE,
+                    McpDrawableDomain.SELECT)) {
+                assertEquals(Boolean.FALSE, registrations.get(name).get("transactionEligible"), name);
                 final Map<String, Object> envelope = result(toolCall(
                         server.endpoint(),
                         91,
                         McpTransactionDomain.TRANSACTION_EXECUTE,
                         Map.of(
                                 "label",
-                                "Excluded legacy operation",
+                                "Excluded non-joining operation",
                                 "steps",
-                                List.of(Map.of("id", "legacy", "tool", name, "arguments", Map.of())))));
+                                List.of(Map.of("id", "excluded", "tool", name, "arguments", Map.of())))));
                 assertEquals(Boolean.TRUE, envelope.get("isError"));
                 final Map<String, Object> rejected = object(envelope.get("structuredContent"));
                 assertEquals("REJECTED_REQUEST", rejected.get("outcome"));
@@ -568,12 +580,34 @@ final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         try (McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()))) {
+                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()))) {
             ensureSession(server.endpoint());
             final Object requestId = "invalid_id".equals(caseKind) ? List.of(100) : 100;
-            final Object operations = "malformed_tail".equals(caseKind)
-                    ? List.of(Map.of("operation", "rename", "kind", "part", "id", "PartHead", "name", "Changed"), 7)
-                    : List.of(Map.of("operation", "rename", "kind", "part", "id", "PartHead", "name", "Changed"));
+            final Map<String, Object> arguments = "malformed_tail".equals(caseKind)
+                    ? Map.of(
+                            "operation",
+                            "rename",
+                            "expectedState",
+                            expectedState(),
+                            "kind",
+                            "part",
+                            "id",
+                            "PartHead",
+                            "name",
+                            "Changed",
+                            "unexpectedField",
+                            7)
+                    : Map.of(
+                            "operation",
+                            "rename",
+                            "expectedState",
+                            expectedState(),
+                            "kind",
+                            "part",
+                            "id",
+                            "PartHead",
+                            "name",
+                            "Changed");
             final HttpResponse<byte[]> response = request(
                     server.endpoint(),
                     bearer(),
@@ -588,18 +622,12 @@ final class McpHttpServerIntegrationTest {
                             "method",
                             "tools/call",
                             "params",
-                            Map.of(
-                                    "name",
-                                    McpProductionDomainCatalog.APPLY,
-                                    "arguments",
-                                    Map.of("operations", operations))));
+                            Map.of("name", McpProductionDomainCatalog.WRITE, "arguments", arguments)));
             assertEquals(200, response.statusCode());
             final Map<String, Object> body = object(Json.parseObject(response.body()));
             assertEquals(expectedErrorCode, integer(object(body.get("error")).get("code")));
             if ("malformed_tail".equals(caseKind)) {
                 final Map<String, Object> errorObj = object(body.get("error"));
-                final String message = errorObj.get("message").toString();
-                assertTrue(message.contains("operations[1]") && message.contains("help"), message);
                 assertNull(errorObj.get("data"));
             }
             assertEquals("Head", objects.find(ModelObjectKind.PART, "PartHead").name());
@@ -1182,7 +1210,7 @@ final class McpHttpServerIntegrationTest {
                     "method",
                     "tools/call",
                     "params",
-                    Map.of("name", McpProductionDomainCatalog.APPLY, "arguments", Map.of("operations", List.of())));
+                    Map.of("name", McpProductionDomainCatalog.WRITE, "arguments", Map.of()));
             final HttpResponse<byte[]> unauthenticated =
                     request(server.endpoint(), null, null, true, SESSIONS.get(server.endpoint()), writeCall);
             assertEquals(401, unauthenticated.statusCode());
@@ -1218,8 +1246,9 @@ final class McpHttpServerIntegrationTest {
                     Map.entry(
                             McpValidationDomain.CHECK,
                             Map.<String, Object>of("targets", List.of(Map.of("kind", "art_mesh", "objectId", "mesh")))),
+                    Map.entry(McpBlendShapeDomain.READ, Map.<String, Object>of("kind", "art_mesh", "objectId", "mesh")),
                     Map.entry(
-                            McpBlendShapeDomain.READ,
+                            McpParameterInterpolationDomain.READ,
                             Map.<String, Object>of("kind", "art_mesh", "objectId", "mesh")))) {
                 var response = request(
                         server.endpoint(),
@@ -1253,6 +1282,7 @@ final class McpHttpServerIntegrationTest {
             for (String name : List.of(
                     McpKeyformWriteDomain.MANAGE,
                     McpBlendShapeDomain.APPLY,
+                    McpParameterInterpolationDomain.APPLY,
                     McpPhysicsDomain.APPLY,
                     McpPhysicsSimulatorTools.PRESETS,
                     McpPhysicsSimulatorTools.SIMULATE,
@@ -1317,24 +1347,21 @@ final class McpHttpServerIntegrationTest {
             }
         };
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()));
+                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
         try {
             final HttpResponse<byte[]> response = toolCall(
                     server.endpoint(),
                     60,
-                    McpProductionDomainCatalog.APPLY,
+                    McpProductionDomainCatalog.WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation", "create",
-                                    "kind", "part",
-                                    "name", "Committed Part"))));
+                            "operation", "create",
+                            "expectedState", expectedState(),
+                            "kind", "part",
+                            "name", "Committed Part"));
             final Map<String, Object> envelope = object(result(response));
             assertEquals(Boolean.FALSE, envelope.get("isError"));
-            final Map<String, Object> batch = object(envelope.get("structuredContent"));
-            assertEquals(Boolean.TRUE, batch.get("ok"));
-            final Map<String, Object> result =
-                    object(object(array(batch.get("results")).get(0)).get("result"));
+            final Map<String, Object> result = object(envelope.get("structuredContent"));
+            assertEquals(Boolean.TRUE, result.get("ok"));
             assertEquals("APPLIED_WITH_READBACK_WARNING", result.get("outcome"));
             assertEquals(Boolean.FALSE, result.get("retryable"));
             assertEquals("PartCommitted", result.get("createdObjectId"));
@@ -1377,28 +1404,24 @@ final class McpHttpServerIntegrationTest {
             }
         };
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), unavailable, new FakeReadServices()));
+                McpHttpServer.start(dependencies(new CapturingLogger(), unavailable, readsWithActiveModel()));
         try {
             final HttpResponse<byte[]> response = toolCall(
                     server.endpoint(),
                     6,
-                    McpProductionDomainCatalog.APPLY,
+                    McpProductionDomainCatalog.WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation", "create",
-                                    "kind", "part",
-                                    "name", "Unavailable Part"))));
+                            "operation", "create",
+                            "expectedState", expectedState(),
+                            "kind", "part",
+                            "name", "Unavailable Part"));
             final Map<String, Object> result = object(result(response));
             assertEquals(Boolean.TRUE, result.get("isError"));
             final Map<String, Object> structured = object(result.get("structuredContent"));
             assertEquals(Boolean.FALSE, structured.get("ok"));
-            final Map<String, Object> operation =
-                    object(array(structured.get("results")).get(0));
-            final Map<String, Object> unavailableResult = object(operation.get("result"));
-            assertEquals("UNAVAILABLE", object(unavailableResult.get("error")).get("code"));
-            assertEquals("OUTCOME_UNKNOWN", unavailableResult.get("outcome"));
-            assertEquals(Boolean.FALSE, unavailableResult.get("retryable"));
+            assertEquals("UNAVAILABLE", object(structured.get("error")).get("code"));
+            assertEquals("OUTCOME_UNKNOWN", structured.get("outcome"));
+            assertEquals(Boolean.FALSE, structured.get("retryable"));
 
             final String sessionId = SESSIONS.get(server.endpoint());
             final Map<String, Object> hierarchy =
@@ -1605,7 +1628,7 @@ final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()));
+                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
         try {
             ensureSession(server.endpoint());
             final String sessionId = SESSIONS.get(server.endpoint());
@@ -1619,19 +1642,19 @@ final class McpHttpServerIntegrationTest {
                     "params",
                     Map.of(
                             "name",
-                            McpProductionDomainCatalog.APPLY,
+                            McpProductionDomainCatalog.WRITE,
                             "arguments",
                             Map.of(
-                                    "operations",
-                                    List.of(Map.of(
-                                            "operation",
-                                            "rename",
-                                            "kind",
-                                            "part",
-                                            "id",
-                                            "PartHead",
-                                            "name",
-                                            "Renamed")))));
+                                    "operation",
+                                    "rename",
+                                    "expectedState",
+                                    expectedState(),
+                                    "kind",
+                                    "part",
+                                    "id",
+                                    "PartHead",
+                                    "name",
+                                    "Renamed")));
             final HttpResponse<byte[]> denied = request(server.endpoint(), null, null, true, sessionId, rename);
             assertEquals(401, denied.statusCode());
             assertTrue(
@@ -2092,8 +2115,8 @@ final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, partId), initialName, Optional.empty()));
         final McpHttpServer server = "spaced state dir".equals(stateDirType)
-                ? McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices(), stateDir))
-                : McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()));
+                ? McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel(), stateDir))
+                : McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
         try {
             final dev.turboism.sdk.mcp.McpStdioLaunch launch =
                     server.stdioLaunch().orElseThrow();
@@ -2139,7 +2162,7 @@ final class McpHttpServerIntegrationTest {
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final Path access = temporaryDirectory.resolve("project-access");
         try (McpHttpServer server =
-                        McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()));
+                        McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
                 BridgeProcess bridge =
                         spawnBridge(server.stdioLaunch().orElseThrow(), access.toString(), "--portable-tool-names")) {
             bridge.call(initializeMessage(1));
@@ -2154,7 +2177,7 @@ final class McpHttpServerIntegrationTest {
             assertTrue(names.stream().allMatch(name -> ("mcp_turboism_" + name).matches("[a-zA-Z0-9_-]{1,64}")));
             final var request = new LinkedHashMap<>(renameCall(3));
             final var params = new LinkedHashMap<>(object(request.get("params")));
-            params.put("name", "turboism_model_objects_apply");
+            params.put("name", "turboism_model_objects_write");
             request.put("params", params);
             assertTrue(bridge.call(request).containsKey("error"));
             Files.writeString(access, "write");
@@ -2178,7 +2201,7 @@ final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         try (McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()))) {
+                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()))) {
             final Path tokenFile = temporaryDirectory.resolve(McpAccessToken.FILE_NAME);
             final String currentToken = bearer();
             final String staleToken = "0".repeat(64).equals(currentToken) ? "1".repeat(64) : "0".repeat(64);
@@ -2190,7 +2213,7 @@ final class McpHttpServerIntegrationTest {
                         bridge.call(Map.of("jsonrpc", "2.0", "id", 2, "method", "tools/list"));
                 assertTrue(array(object(catalog.get("result")).get("tools")).stream()
                         .map(McpHttpServerIntegrationTest::object)
-                        .anyMatch(tool -> McpProductionDomainCatalog.APPLY.equals(tool.get("name"))));
+                        .anyMatch(tool -> McpProductionDomainCatalog.WRITE.equals(tool.get("name"))));
 
                 // The running bridge cached the old credential; discovery still succeeds.
                 if (refreshedTokenAvailable) Files.writeString(tokenFile, currentToken + "\n");
@@ -2286,11 +2309,59 @@ final class McpHttpServerIntegrationTest {
                 "params",
                 Map.of(
                         "name",
-                        McpProductionDomainCatalog.APPLY,
+                        McpProductionDomainCatalog.WRITE,
                         "arguments",
                         Map.of(
-                                "operations",
-                                List.of(Map.of("operation", "rename", "kind", "part", "id", objectId, "name", name)))));
+                                "operation",
+                                "rename",
+                                "expectedState",
+                                expectedState(),
+                                "kind",
+                                "part",
+                                "id",
+                                objectId,
+                                "name",
+                                name)));
+    }
+
+    private static FakeReadServices readsWithActiveModel() {
+        final FakeReadServices reads = new FakeReadServices();
+        final ModelSnapshot model = new ModelSnapshot("model-1", "Model 1", List.of(), List.of(), List.of(), List.of());
+        final DocumentSnapshot document = new DocumentSnapshot(
+                "doc-1",
+                "Doc 1",
+                "model.cmo3",
+                Optional.empty(),
+                Optional.of(model),
+                DocumentKind.MODEL,
+                Optional.empty(),
+                Optional.empty());
+        reads.cubism.document(document);
+        reads.cubism.model(model);
+        final dev.turboism.sdk.cubism.history.HistorySnapshot snapshot =
+                new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                        dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                        1L,
+                        0L,
+                        0,
+                        List.of(),
+                        false,
+                        false);
+        reads.cubism.history((CubismHistory) java.lang.reflect.Proxy.newProxyInstance(
+                CubismHistory.class.getClassLoader(),
+                new Class<?>[] {CubismHistory.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "snapshot" -> snapshot;
+                    case "toString" -> "ActiveFakeHistory";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                }));
+        return reads;
+    }
+
+    private static Map<String, Object> expectedState() {
+        return Map.of("documentId", "doc-1", "modelId", "model-1", "historyGeneration", 1, "historyRevision", 0);
     }
 
     /** Line-delimited JSON-RPC conversation with one bridge subprocess on a background reader. */
@@ -2701,7 +2772,7 @@ final class McpHttpServerIntegrationTest {
                 reads.read,
                 reads.clipMasks,
                 reads.cubism,
-                CubismHistory.unavailable(),
+                reads.cubism.history(),
                 WorkspaceService.unavailable(),
                 WorkspaceLayoutService.unavailable(),
                 McpHttpServer.Dependencies.emptyDiagnostics(),
