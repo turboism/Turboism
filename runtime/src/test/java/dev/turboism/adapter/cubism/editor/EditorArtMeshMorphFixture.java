@@ -32,7 +32,7 @@ import java.util.Set;
 import javax.swing.SwingUtilities;
 
 /** Real resolver/access/coordinator with native-list and undo substitutes, never host execution. */
-final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoordinator.Host {
+public final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoordinator.Host {
     @Override
     public void undoEditGroup(
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator.Binding expected,
@@ -56,9 +56,29 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
     boolean forceNativeNull;
     boolean warpMode;
     boolean rotationMode;
+    boolean weightConstraintsMode;
     int instanceUpdates, repaints;
+    int positionsReads, formGuidReads, formsReads, parametersReads;
     Runnable afterMutation = () -> {};
     Runnable afterRefresh = () -> {};
+
+    void resetReadCounters() {
+        positionsReads = 0;
+        formGuidReads = 0;
+        formsReads = 0;
+        parametersReads = 0;
+        for (NativeForm form : source.forms) {
+            form.positionsReads = 0;
+            form.guidReads = 0;
+        }
+    }
+
+    void enableWeightConstraints() {
+        weightConstraintsMode = true;
+        source.targets.weightConstraints =
+                new com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraintSet();
+        resolver = resolver("5.3.02", null, null);
+    }
 
     EditorArtMeshMorphFixture() {
         edt();
@@ -307,7 +327,12 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         add.accept(method(M + "morph-target-set.owner", TargetSet.class, "owner"));
         add.accept(method(M + "morph-target-set.constraints", TargetSet.class, "constraints"));
         add.accept(method(M + "morph-target-set.remove", TargetSet.class, "remove", Target.class));
-        add.accept(method(M + "morph-constraints.entries", Constraints.class, "entries"));
+        add.accept(method(
+                M + "morph-constraints.entries",
+                weightConstraintsMode
+                        ? com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraintSet.class
+                        : Constraints.class,
+                "entries"));
         add.accept(
                 method(M + "morph-target-set.can-add-key", TargetSet.class, "canAdd", Definition.class, float.class));
         add.accept(method(M + "morph-target-set.create-undo", TargetSet.class, "snapshot", String.class));
@@ -759,6 +784,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         boolean reflectX = false, reflectY = false;
         Color multiply = new Color(1, 1, 1, 1), screen = new Color(0, 0, 0, 1);
         String name = "form", notes, coordinate = "Canvas";
+        int positionsReads;
+        int guidReads;
 
         NativeForm(final Source source, final String guid, final float[] positions) {
             this.source = source;
@@ -806,10 +833,16 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
 
         public Guid guid() {
+            guidReads++;
+            final var f = CURRENT.get();
+            if (f != null) f.formGuidReads++;
             return guid;
         }
 
         public float[] positions() {
+            positionsReads++;
+            final var f = CURRENT.get();
+            if (f != null) f.positionsReads++;
             return positions;
         }
 
@@ -1028,6 +1061,7 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         final Source source;
         final NativeList<Target> targets = new NativeList<>();
         final Constraints constraints = new Constraints();
+        com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraintSet weightConstraints;
 
         TargetSet(final Source source) {
             this.source = source;
@@ -1041,8 +1075,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             return targets;
         }
 
-        public Constraints constraints() {
-            return constraints;
+        public Object constraints() {
+            return weightConstraints != null ? weightConstraints : constraints;
         }
 
         public boolean canAdd(final Definition p, final float value) {
@@ -1129,6 +1163,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
 
         public List<NativeForm> forms() {
+            final var f = CURRENT.get();
+            if (f != null) f.formsReads++;
             return forms;
         }
 
@@ -1182,6 +1218,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
 
         public List<Definition> parameters() {
+            final var f = CURRENT.get();
+            if (f != null) f.parametersReads++;
             return parameters;
         }
 
@@ -1300,27 +1338,38 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
     public static final class TargetSnapshot extends Undo {
         final TargetSet set;
         final List<Target> before;
+        final List<com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraint> beforeConstraints;
         List<Target> after;
+        List<com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraint> afterConstraints;
 
         TargetSnapshot(final TargetSet set) {
             this.set = set;
             before = set.targets.stream().map(Target::copy).toList();
+            beforeConstraints = set.weightConstraints != null ? set.weightConstraints.copyEntries() : null;
         }
 
         @Override
         public void undo() {
-            if (after == null) after = set.targets.stream().map(Target::copy).toList();
-            restore(before);
+            if (after == null) {
+                after = set.targets.stream().map(Target::copy).toList();
+                afterConstraints = set.weightConstraints != null ? set.weightConstraints.copyEntries() : null;
+            }
+            restore(before, beforeConstraints);
         }
 
         @Override
         public void redo() {
-            restore(after);
+            restore(after, afterConstraints);
         }
 
-        void restore(final List<Target> values) {
+        void restore(
+                final List<Target> values,
+                final List<com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraint> constraints) {
             set.targets.clear();
             values.stream().map(Target::copy).forEach(set.targets::add);
+            if (set.weightConstraints != null && constraints != null) {
+                set.weightConstraints.restoreEntries(constraints);
+            }
         }
     }
 

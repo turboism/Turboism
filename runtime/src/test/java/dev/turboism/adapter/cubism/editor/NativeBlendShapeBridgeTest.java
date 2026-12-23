@@ -278,6 +278,348 @@ class NativeBlendShapeBridgeTest {
         });
     }
 
+    @Test
+    void metadataWritesDecodeZeroPositionsAndScanKeyformsAtMostOncePerWrite() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_MESH, "m");
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(List.of(0f, 0.5f, 1f))).outcome());
+            final int formCount = f.source.forms.size();
+            final String keyGuid = bridge.snapshot().keys().stream()
+                    .filter(k -> k.value() == 1f)
+                    .findFirst()
+                    .orElseThrow()
+                    .form()
+                    .formGuid();
+
+            // writeOpacity: 0 position reads, 0 parameter scans, at most 1 keyform scan (+1 target identity check)
+            f.resetReadCounters();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeOpacity(1f, 0.4f)).outcome());
+            assertEquals(0, f.positionsReads, "writeOpacity must not decode any vertex positions");
+            assertEquals(0, f.parametersReads, "writeOpacity must not scan model parameters");
+            assertEquals(
+                    formCount + 1,
+                    f.formGuidReads,
+                    "writeOpacity must scan keyforms once plus one target identity check");
+            assertEquals(0.4f, bridge.formOpacities().get(keyGuid));
+
+            // writeDrawOrder
+            f.resetReadCounters();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeDrawOrder(1f, 700)).outcome());
+            assertEquals(0, f.positionsReads, "writeDrawOrder must not decode any vertex positions");
+            assertEquals(0, f.parametersReads, "writeDrawOrder must not scan model parameters");
+            assertEquals(
+                    formCount + 1,
+                    f.formGuidReads,
+                    "writeDrawOrder must scan keyforms once plus one target identity check");
+            assertEquals(700, bridge.formDrawOrders().get(keyGuid));
+
+            // writeMultiplyColor
+            final Color tint = new Color(0.8f, 0.5f, 0.25f, 1f);
+            f.resetReadCounters();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeMultiplyColor(1f, tint)).outcome());
+            assertEquals(0, f.positionsReads, "writeMultiplyColor must not decode any vertex positions");
+            assertEquals(0, f.parametersReads, "writeMultiplyColor must not scan model parameters");
+            assertEquals(
+                    formCount + 1,
+                    f.formGuidReads,
+                    "writeMultiplyColor must scan keyforms once plus one target identity check");
+            assertEquals(tint, bridge.formMultiplyColors().get(keyGuid));
+
+            // writeScreenColor
+            final Color glow = new Color(0.1f, 0.2f, 0.3f, 1f);
+            f.resetReadCounters();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeScreenColor(1f, glow)).outcome());
+            assertEquals(0, f.positionsReads, "writeScreenColor must not decode any vertex positions");
+            assertEquals(0, f.parametersReads, "writeScreenColor must not scan model parameters");
+            assertEquals(
+                    formCount + 1,
+                    f.formGuidReads,
+                    "writeScreenColor must scan keyforms once plus one target identity check");
+            assertEquals(glow, bridge.formScreenColors().get(keyGuid));
+
+            // Rollback safety: failed opacity write restores previous value cleanly
+            f.afterMutation = () -> {
+                throw new IllegalStateException("injected failure");
+            };
+            try {
+                assertEquals(
+                        dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.ROLLED_BACK,
+                        f.transaction(() -> bridge.writeOpacity(1f, 0.1f)).outcome());
+            } finally {
+                f.afterMutation = () -> {};
+            }
+            assertEquals(0.4f, bridge.formOpacities().get(keyGuid));
+        });
+    }
+
+    @Test
+    void geometryWriteReadsOnlyMutatedKeyformAndRestoresOnRollback() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_MESH, "m");
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(List.of(0f, 0.5f, 1f))).outcome());
+            final var snap = bridge.snapshot();
+            final String targetGuid = snap.keys().stream()
+                    .filter(k -> k.value() == 1f)
+                    .findFirst()
+                    .orElseThrow()
+                    .form()
+                    .formGuid();
+            final var originalPositions = snap.base().geometry().positions();
+            final var updatedPositions = originalPositions.stream()
+                    .map(p -> new Point2(p.x() + 10f, p.y() + 20f))
+                    .toList();
+            final var updatedGeom = new BlendShapeOperations.Geometry(updatedPositions, null);
+
+            final int[] readsBeforeMutation = {0};
+            f.resetReadCounters();
+            f.afterMutation = () -> readsBeforeMutation[0] = f.positionsReads;
+            try {
+                assertEquals(
+                        COMMITTED,
+                        f.transaction(() -> bridge.write(1f, updatedGeom)).outcome());
+            } finally {
+                f.afterMutation = () -> {};
+            }
+
+            // At most 1 pre-check read before mutation and 1 geometry readback after mutation, both on target only
+            assertEquals(1, readsBeforeMutation[0], "write() should read target geometry once before mutating");
+            assertEquals(
+                    1,
+                    f.positionsReads - readsBeforeMutation[0],
+                    "write() must invoke at most one geometry readback after mutating");
+            assertEquals(0, f.parametersReads, "write() must not scan model parameters");
+            for (EditorArtMeshMorphFixture.NativeForm form : f.source.forms) {
+                if (form.guid.value().equals(targetGuid)) {
+                    assertEquals(2, form.positionsReads, "mutated keyform should have 1 pre-check + 1 readback");
+                } else {
+                    assertEquals(0, form.positionsReads, "non-mutated keyform must not be decoded: " + form.guid);
+                }
+            }
+
+            // Rollback safety: failed geometry write restores previous geometry
+            final var badPositions = originalPositions.stream()
+                    .map(p -> new Point2(p.x() + 99f, p.y() + 99f))
+                    .toList();
+            f.afterMutation = () -> {
+                throw new IllegalStateException("injected geometry failure");
+            };
+            try {
+                assertEquals(
+                        dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.ROLLED_BACK,
+                        f.transaction(() -> bridge.write(1f, new BlendShapeOperations.Geometry(badPositions, null)))
+                                .outcome());
+            } finally {
+                f.afterMutation = () -> {};
+            }
+            final var afterRollback = bridge.snapshot().keys().stream()
+                    .filter(k -> k.value() == 1f)
+                    .findFirst()
+                    .orElseThrow()
+                    .form()
+                    .geometry()
+                    .positions();
+            assertEquals(updatedPositions, afterRollback);
+        });
+    }
+
+    @Test
+    void readAndSetWeightLimitsEnumerateParameterListOncePerCall() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            f.enableWeightConstraints();
+            for (int p = 0; p < 120; p++) {
+                f.model.parameters.add(new EditorArtMeshMorphFixture.Definition("p" + p, false));
+            }
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_MESH, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+
+            final var limitsA = new java.util.ArrayList<BlendShapeOperations.WeightLimit>();
+            final var limitsB = new java.util.ArrayList<BlendShapeOperations.WeightLimit>();
+            for (int i = 0; i < 32; i++) {
+                limitsA.add(new BlendShapeOperations.WeightLimit(new ParameterId("Paramp" + i), 0.5f, 0.5f));
+                limitsB.add(new BlendShapeOperations.WeightLimit(new ParameterId("Paramp" + i), 0.5f, 0.25f));
+            }
+
+            // Initial setWeightLimits: 1 parameter-list enumeration, 0 vertex decodes
+            f.resetReadCounters();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.setWeightLimits(limitsA)).outcome());
+            assertEquals(1, f.parametersReads, "setWeightLimits must enumerate model parameters only once");
+            assertEquals(0, f.positionsReads, "setWeightLimits must not decode any vertex positions");
+
+            // Replacing existing weight limits: still 1 parameter-list enumeration, 0 vertex decodes
+            f.resetReadCounters();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.setWeightLimits(limitsB)).outcome());
+            assertEquals(1, f.parametersReads, "replacing weight limits must enumerate model parameters only once");
+            assertEquals(0, f.positionsReads, "replacing weight limits must not decode any vertex positions");
+
+            // snapshot() / read() with 32 weight limits: 1 parameter-list enumeration
+            f.resetReadCounters();
+            final var snap = bridge.snapshot();
+            assertEquals(limitsB, snap.weightLimits());
+            assertEquals(1, f.parametersReads, "read() must enumerate model parameters only once");
+
+            // Undo & Redo preserve weight limits
+            f.undo();
+            assertEquals(limitsA, bridge.snapshot().weightLimits());
+            f.redo();
+            assertEquals(limitsB, bridge.snapshot().weightLimits());
+        });
+    }
+
+    @Test
+    void largeFixtureBenchmark() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            f.enableWeightConstraints();
+            f.source.grid.bindings.clear();
+            f.source.grid.rows.clear();
+            f.source.forms.clear();
+            final int vertices = 8192;
+            final float[] basePositions = new float[vertices * 2];
+            for (int i = 0; i < vertices; i++) {
+                basePositions[i * 2] = i * 0.5f;
+                basePositions[i * 2 + 1] = i * 0.25f;
+            }
+            f.source.positions = basePositions;
+            f.source.forms.add(new EditorArtMeshMorphFixture.NativeForm(f.source, "base", basePositions));
+            for (int p = 0; p < 120; p++) {
+                f.model.parameters.add(new EditorArtMeshMorphFixture.Definition("p" + p, false));
+            }
+
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_MESH, "m");
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(List.of(0f, 0.25f, 0.5f, 1f)))
+                            .outcome());
+
+            final var limitsA = new java.util.ArrayList<BlendShapeOperations.WeightLimit>();
+            final var limitsB = new java.util.ArrayList<BlendShapeOperations.WeightLimit>();
+            for (int i = 0; i < 32; i++) {
+                limitsA.add(new BlendShapeOperations.WeightLimit(new ParameterId("Paramp" + i), 0.5f, 0.5f));
+                limitsB.add(new BlendShapeOperations.WeightLimit(new ParameterId("Paramp" + i), 0.5f, 0.75f));
+            }
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.setWeightLimits(limitsA)).outcome());
+
+            final var ptsA = new java.util.ArrayList<Point2>(vertices);
+            final var ptsB = new java.util.ArrayList<Point2>(vertices);
+            for (int i = 0; i < vertices; i++) {
+                ptsA.add(new Point2(i * 0.5f + 1f, i * 0.25f + 1f));
+                ptsB.add(new Point2(i * 0.5f + 2f, i * 0.25f + 2f));
+            }
+            final var geomA = new BlendShapeOperations.Geometry(ptsA, null);
+            final var geomB = new BlendShapeOperations.Geometry(ptsB, null);
+            final var colorA = new Color(0.8f, 0.5f, 0.25f, 1f);
+            final var colorB = new Color(0.4f, 0.6f, 0.75f, 1f);
+
+            // Warmup (even iteration count so measured loop starts with mutating values)
+            for (int i = 0; i < 16; i++) {
+                final boolean even = (i & 1) == 0;
+                f.transaction(() -> bridge.writeOpacity(1f, even ? 0.4f : 0.6f));
+                f.transaction(() -> bridge.writeDrawOrder(1f, even ? 400 : 600));
+                f.transaction(() -> bridge.writeMultiplyColor(1f, even ? colorA : colorB));
+                f.transaction(() -> bridge.writeScreenColor(1f, even ? colorA : colorB));
+                f.transaction(() -> bridge.write(1f, even ? geomA : geomB));
+                f.transaction(() -> bridge.setWeightLimits(even ? limitsB : limitsA));
+                bridge.snapshot();
+            }
+
+            final int iterations = 20;
+            f.resetReadCounters();
+            final long t0 = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                final float opacity = (i & 1) == 0 ? 0.4f : 0.6f;
+                assertEquals(
+                        COMMITTED,
+                        f.transaction(() -> bridge.writeOpacity(1f, opacity)).outcome());
+            }
+            final long opacityNs = System.nanoTime() - t0;
+            final int opacityPosReads = f.positionsReads;
+            final int opacityGuidReads = f.formGuidReads;
+            final int opacityParamReads = f.parametersReads;
+
+            f.resetReadCounters();
+            final long t1 = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                final var geom = (i & 1) == 0 ? geomA : geomB;
+                assertEquals(
+                        COMMITTED, f.transaction(() -> bridge.write(1f, geom)).outcome());
+            }
+            final long writeNs = System.nanoTime() - t1;
+            final int writePosReads = f.positionsReads;
+
+            f.resetReadCounters();
+            final long t2 = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                final var limits = (i & 1) == 0 ? limitsB : limitsA;
+                assertEquals(
+                        COMMITTED,
+                        f.transaction(() -> bridge.setWeightLimits(limits)).outcome());
+            }
+            final long limitsNs = System.nanoTime() - t2;
+            final int limitsParamReads = f.parametersReads;
+            final int limitsPosReads = f.positionsReads;
+
+            f.resetReadCounters();
+            final long t3 = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                bridge.snapshot();
+            }
+            final long snapshotNs = System.nanoTime() - t3;
+            final int snapshotParamReads = f.parametersReads;
+
+            // Baseline reference: 4 full snapshots per write (previous bridge behavior)
+            final long fourSnapshotNs = snapshotNs * 4L;
+            System.out.printf(
+                    "BENCHMARK (%d iters, 4x%d verts, %d params, 32 limits):%n"
+                            + "  writeOpacity:    %.2f ms/op (posReads=%d, guidReads=%d, paramReads=%d)%n"
+                            + "  write(geometry): %.2f ms/op (posReads=%d)%n"
+                            + "  setWeightLimits: %.2f ms/op (paramReads=%d, posReads=%d)%n"
+                            + "  snapshot():      %.2f ms/op (paramReads=%d, 4x-snapshot=%.2f ms)%n",
+                    iterations,
+                    vertices,
+                    f.model.parameters.size(),
+                    opacityNs / (iterations * 1_000_000.0),
+                    opacityPosReads,
+                    opacityGuidReads,
+                    opacityParamReads,
+                    writeNs / (iterations * 1_000_000.0),
+                    writePosReads,
+                    limitsNs / (iterations * 1_000_000.0),
+                    limitsParamReads,
+                    limitsPosReads,
+                    snapshotNs / (iterations * 1_000_000.0),
+                    snapshotParamReads,
+                    fourSnapshotNs / (iterations * 1_000_000.0));
+
+            assertEquals(0, opacityPosReads);
+            assertEquals(0, opacityParamReads);
+            assertEquals(iterations * (f.source.forms.size() + 1), opacityGuidReads);
+            assertEquals(iterations * 2, writePosReads);
+            assertEquals(iterations, limitsParamReads);
+            assertEquals(0, limitsPosReads);
+            assertEquals(iterations, snapshotParamReads);
+            assertTrue(opacityNs < fourSnapshotNs, "writeOpacity should be measurably faster than 4 full snapshots");
+            assertTrue(limitsNs < fourSnapshotNs, "setWeightLimits should be measurably faster than 4 full snapshots");
+        });
+    }
+
     private static NativeBlendShapeBridge bridge(
             final EditorArtMeshMorphFixture f, final ParameterBindingTargetType type, final String param) {
         final var parameter = f.model.parameters.stream()
