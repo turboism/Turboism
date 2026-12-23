@@ -30,30 +30,31 @@ final class GatewayPermissionPolicyUiHostTest {
                 (permissionId, action) -> {}, "plugin.gw", UiHostStateSource.DEFAULT, new DisposableScope());
 
         // Narrowed session with dialog permission can call openProgressDialog, openCardWindow, and themeTokens
-        GatewayPermissionPolicy.checkReceiverPermissions(service, "openProgressDialog", 1, dialogPerms, true);
-        GatewayPermissionPolicy.checkReceiverPermissions(service, "openCardWindow", 1, dialogPerms, true);
-        GatewayPermissionPolicy.checkReceiverPermissions(service, "themeTokens", 0, dialogPerms, true);
-        GatewayPermissionPolicy.checkReceiverPermissions(service, "themeTokens", 1, noPerms, true);
+        GatewayPermissionPolicy.checkReceiverPermissions(service, "openProgressDialog", 1, false, dialogPerms, true);
+        GatewayPermissionPolicy.checkReceiverPermissions(service, "openCardWindow", 1, false, dialogPerms, true);
+        GatewayPermissionPolicy.checkReceiverPermissions(service, "themeTokens", 0, true, dialogPerms, true);
+        GatewayPermissionPolicy.checkReceiverPermissions(service, "themeTokens", 1, true, noPerms, true);
 
         // Without dialog permission, openProgressDialog and openCardWindow are denied
         assertThrows(
                 CubismPermissionException.class,
                 () -> GatewayPermissionPolicy.checkReceiverPermissions(
-                        service, "openProgressDialog", 1, noPerms, true));
+                        service, "openProgressDialog", 1, false, noPerms, true));
         assertThrows(
                 CubismPermissionException.class,
-                () -> GatewayPermissionPolicy.checkReceiverPermissions(service, "openCardWindow", 1, noPerms, true));
+                () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                        service, "openCardWindow", 1, false, noPerms, true));
 
         // Opened ProgressDialogHandle extends Registration so live updates are permitted in narrowed sessions
         final ProgressDialogHandle handle =
                 service.openProgressDialog(new ProgressDialogRequest("gw.job", "Title", "Starting"));
         try {
-            GatewayPermissionPolicy.checkReceiverPermissions(handle, "setMessage", 1, dialogPerms, true);
-            GatewayPermissionPolicy.checkReceiverPermissions(handle, "setProgress", 2, dialogPerms, true);
-            GatewayPermissionPolicy.checkReceiverPermissions(handle, "setIndeterminate", 0, dialogPerms, true);
-            GatewayPermissionPolicy.checkReceiverPermissions(handle, "focus", 0, dialogPerms, true);
-            GatewayPermissionPolicy.checkReceiverPermissions(handle, "isCancelled", 0, dialogPerms, true);
-            GatewayPermissionPolicy.checkReceiverPermissions(handle, "close", 0, dialogPerms, true);
+            GatewayPermissionPolicy.checkReceiverPermissions(handle, "setMessage", 1, false, dialogPerms, true);
+            GatewayPermissionPolicy.checkReceiverPermissions(handle, "setProgress", 2, false, dialogPerms, true);
+            GatewayPermissionPolicy.checkReceiverPermissions(handle, "setIndeterminate", 0, false, dialogPerms, true);
+            GatewayPermissionPolicy.checkReceiverPermissions(handle, "focus", 0, false, dialogPerms, true);
+            GatewayPermissionPolicy.checkReceiverPermissions(handle, "isCancelled", 0, true, dialogPerms, true);
+            GatewayPermissionPolicy.checkReceiverPermissions(handle, "close", 0, false, dialogPerms, true);
         } finally {
             handle.close();
         }
