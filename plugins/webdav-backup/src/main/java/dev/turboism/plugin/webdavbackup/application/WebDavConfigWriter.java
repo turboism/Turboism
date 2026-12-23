@@ -1,19 +1,15 @@
 package dev.turboism.plugin.webdavbackup.application;
 
+import dev.turboism.plugin.settingsbinding.ConfigRevisionBridge;
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
-import dev.turboism.sdk.config.ConfigError;
-import dev.turboism.sdk.config.ConfigErrorCode;
 import dev.turboism.sdk.config.ConfigKey;
-import dev.turboism.sdk.config.ConfigReadResult;
-import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Revision-chained reader/writer for {@link WebDavConfigSchema} used by both
@@ -31,7 +27,6 @@ public final class WebDavConfigWriter {
     public static final int MAX_URL_LENGTH = 512;
     public static final int MAX_USERNAME_LENGTH = 256;
     public static final int MAX_PASSWORD_LENGTH = 512;
-    private static final long IO_TIMEOUT_MILLIS = 1_500L;
 
     /** Explicit intent for updating the stored password key. */
     public enum PasswordUpdate {
@@ -40,47 +35,25 @@ public final class WebDavConfigWriter {
         REPLACE
     }
 
-    private final PluginConfigRegistry registry;
-    private final AtomicLong revision = new AtomicLong();
+    private final ConfigRevisionBridge bridge;
 
     public WebDavConfigWriter(final PluginConfigRegistry registry) {
-        this.registry = Objects.requireNonNull(registry, "registry");
+        this.bridge = new ConfigRevisionBridge(Objects.requireNonNull(registry, "registry"));
     }
 
     /** Reads a single typed key from the registry, falling back to its default. */
     public synchronized <T> T read(final ConfigKey<T> key) {
-        try {
-            final ConfigReadResult<T> result =
-                    registry.read(key).toCompletableFuture().get(IO_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-            if (result != null && result.value() != null) {
-                revision.set(result.value().revision());
-                return result.value().value() != null ? result.value().value() : key.defaultValue();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (Exception ignored) {
-            // Fall back to schema default when config read is unavailable.
-        }
-        return key.defaultValue();
+        return bridge.read(key);
     }
 
     /** Writes a single typed key with one automatic retry on revision conflict. */
     public synchronized <T> boolean write(final ConfigKey<T> key, final T value) {
-        ConfigWriteResult result = writeOnce(key, value);
-        if (isRevisionConflict(result)) {
-            read(key);
-            result = writeOnce(key, value);
-        }
-        if (result != null && result.written()) {
-            revision.set(result.revision());
-            return true;
-        }
-        return false;
+        return bridge.write(key, value);
     }
 
     /**
      * Writes a single typed key asynchronously with one automatic retry on
-     * {@link ConfigErrorCode#REVISION_CONFLICT}. Never blocks the caller thread.
+     * {@link dev.turboism.sdk.config.ConfigErrorCode#REVISION_CONFLICT}. Never blocks the caller thread.
      *
      * @param <T> key value type
      * @param key config key to write
@@ -88,21 +61,7 @@ public final class WebDavConfigWriter {
      * @return stage completing with {@code true} when the write succeeds
      */
     public <T> CompletionStage<Boolean> writeAsync(final ConfigKey<T> key, final T value) {
-        Objects.requireNonNull(key, "key");
-        return writeOnceAsync(key, value)
-                .thenCompose(result -> {
-                    if (isRevisionConflict(result)) {
-                        return refreshRevisionAsync(key).thenCompose(ignored -> writeOnceAsync(key, value));
-                    }
-                    return CompletableFuture.completedFuture(result);
-                })
-                .thenApply(result -> {
-                    if (result != null && result.written()) {
-                        revision.set(result.revision());
-                        return true;
-                    }
-                    return false;
-                });
+        return bridge.writeAsync(key, value);
     }
 
     /**
@@ -130,16 +89,16 @@ public final class WebDavConfigWriter {
      * @return stage completing with the validated WebDAV configuration snapshot
      */
     public CompletionStage<WebDavConfig> readConfigAsync() {
-        final CompletableFuture<Boolean> enabledRead = readValueAsync(WebDavConfigSchema.ENABLED);
-        final CompletableFuture<String> urlRead = readValueAsync(WebDavConfigSchema.URL);
-        final CompletableFuture<String> usernameRead = readValueAsync(WebDavConfigSchema.USERNAME);
-        final CompletableFuture<String> passwordRead = readValueAsync(WebDavConfigSchema.PASSWORD);
-        final CompletableFuture<String> remotePathRead = readValueAsync(WebDavConfigSchema.REMOTE_PATH);
-        final CompletableFuture<Boolean> verifyTlsRead = readValueAsync(WebDavConfigSchema.VERIFY_TLS);
-        final CompletableFuture<Integer> retryMaxRead = readValueAsync(WebDavConfigSchema.RETRY_MAX);
-        final CompletableFuture<Integer> retryBaseRead = readValueAsync(WebDavConfigSchema.RETRY_BASE_DELAY_MS);
-        final CompletableFuture<Integer> timeoutRead = readValueAsync(WebDavConfigSchema.TIMEOUT_SECONDS);
-        final CompletableFuture<String> remoteTriggerRead = readValueAsync(WebDavConfigSchema.REMOTE_TRIGGER);
+        final CompletableFuture<Boolean> enabledRead = bridge.readAsync(WebDavConfigSchema.ENABLED);
+        final CompletableFuture<String> urlRead = bridge.readAsync(WebDavConfigSchema.URL);
+        final CompletableFuture<String> usernameRead = bridge.readAsync(WebDavConfigSchema.USERNAME);
+        final CompletableFuture<String> passwordRead = bridge.readAsync(WebDavConfigSchema.PASSWORD);
+        final CompletableFuture<String> remotePathRead = bridge.readAsync(WebDavConfigSchema.REMOTE_PATH);
+        final CompletableFuture<Boolean> verifyTlsRead = bridge.readAsync(WebDavConfigSchema.VERIFY_TLS);
+        final CompletableFuture<Integer> retryMaxRead = bridge.readAsync(WebDavConfigSchema.RETRY_MAX);
+        final CompletableFuture<Integer> retryBaseRead = bridge.readAsync(WebDavConfigSchema.RETRY_BASE_DELAY_MS);
+        final CompletableFuture<Integer> timeoutRead = bridge.readAsync(WebDavConfigSchema.TIMEOUT_SECONDS);
+        final CompletableFuture<String> remoteTriggerRead = bridge.readAsync(WebDavConfigSchema.REMOTE_TRIGGER);
 
         return CompletableFuture.allOf(
                         enabledRead,
@@ -208,7 +167,8 @@ public final class WebDavConfigWriter {
 
     /**
      * Saves the window's editable settings into {@link WebDavConfigSchema} asynchronously by
-     * chaining key writes with {@code thenCompose}, retrying once on {@link ConfigErrorCode#REVISION_CONFLICT}.
+     * chaining key writes with {@code thenCompose}, retrying once on
+     * {@link dev.turboism.sdk.config.ConfigErrorCode#REVISION_CONFLICT}.
      * Preserves {@link WebDavConfigSchema#PASSWORD} when {@code passwordUpdate} is {@link PasswordUpdate#KEEP},
      * writes {@code ""} when {@link PasswordUpdate#CLEAR}, and writes the new clamped password when
      * {@link PasswordUpdate#REPLACE}. Never blocks the caller thread.
@@ -261,18 +221,26 @@ public final class WebDavConfigWriter {
         return chain;
     }
 
-    /** True when {@code raw} is an http(s) endpoint without embedded credentials. */
+    /** True when {@code raw} is an http(s) endpoint with a non-blank host and no embedded credentials. */
     public static boolean isSupportedUrl(final String raw) {
+        return isSupportedUrl(raw, true);
+    }
+
+    /**
+     * True when {@code raw} is an http(s) endpoint without embedded credentials, optionally
+     * requiring a non-blank host.
+     */
+    static boolean isSupportedUrl(final String raw, final boolean requireHost) {
         if (raw == null || raw.isBlank()) {
             return false;
         }
         try {
             final URI uri = URI.create(raw.strip());
             final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-            return ("http".equals(scheme) || "https".equals(scheme))
-                    && uri.getHost() != null
-                    && !uri.getHost().isBlank()
-                    && uri.getUserInfo() == null;
+            final boolean supportedScheme = "http".equals(scheme) || "https".equals(scheme);
+            final boolean validHost =
+                    !requireHost || (uri.getHost() != null && !uri.getHost().isBlank());
+            return supportedScheme && validHost && uri.getUserInfo() == null;
         } catch (IllegalArgumentException invalid) {
             return false;
         }
@@ -290,20 +258,12 @@ public final class WebDavConfigWriter {
 
     /** Parses an integer within {@code [min, max]}, returning {@code null} when invalid. */
     public static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final int parsed = Integer.parseInt(raw.strip());
-            return (parsed >= min && parsed <= max) ? parsed : null;
-        } catch (NumberFormatException invalid) {
-            return null;
-        }
+        return SettingsContributionSupport.parseBoundedIntOrNull(raw, min, max);
     }
 
     /** Truncates {@code raw} to at most {@code maxLength} characters. */
     public static String clampString(final String raw, final int maxLength) {
-        return raw.length() > maxLength ? raw.substring(0, maxLength) : raw;
+        return SettingsContributionSupport.clampString(raw, maxLength);
     }
 
     private static int clampInt(final Integer value, final int min, final int max, final int fallback) {
@@ -363,78 +323,9 @@ public final class WebDavConfigWriter {
                 trigger);
     }
 
-    private static boolean isRevisionConflict(final ConfigWriteResult result) {
-        return result != null
-                && !result.written()
-                && result.error()
-                        .map(ConfigError::code)
-                        .filter(ConfigErrorCode.REVISION_CONFLICT::equals)
-                        .isPresent();
-    }
-
-    private <T> CompletableFuture<T> readValueAsync(final ConfigKey<T> key) {
-        try {
-            final CompletionStage<ConfigReadResult<T>> stage = registry.read(key);
-            if (stage == null) {
-                return CompletableFuture.completedFuture(key.defaultValue());
-            }
-            return stage.toCompletableFuture().handle((result, failure) -> {
-                if (failure == null && result != null && result.value() != null) {
-                    revision.accumulateAndGet(result.value().revision(), Math::max);
-                    return result.value().value() != null ? result.value().value() : key.defaultValue();
-                }
-                return key.defaultValue();
-            });
-        } catch (RuntimeException ignored) {
-            return CompletableFuture.completedFuture(key.defaultValue());
-        }
-    }
-
     private <T> CompletionStage<Boolean> chainWrite(
             final CompletionStage<Boolean> previous, final ConfigKey<T> key, final T value) {
         return previous.thenCompose(ok ->
                 writeAsync(key, value).thenApply(written -> Boolean.TRUE.equals(ok) && Boolean.TRUE.equals(written)));
-    }
-
-    private <T> CompletionStage<ConfigWriteResult> writeOnceAsync(final ConfigKey<T> key, final T value) {
-        try {
-            final CompletionStage<ConfigWriteResult> stage = registry.write(key, value, revision.get());
-            if (stage == null) {
-                return CompletableFuture.completedFuture(null);
-            }
-            return stage.handle((result, failure) -> failure == null ? result : null);
-        } catch (RuntimeException ignored) {
-            return CompletableFuture.completedFuture(null);
-        }
-    }
-
-    private <T> CompletionStage<Void> refreshRevisionAsync(final ConfigKey<T> key) {
-        try {
-            final CompletionStage<ConfigReadResult<T>> stage = registry.read(key);
-            if (stage == null) {
-                return CompletableFuture.completedFuture(null);
-            }
-            return stage.handle((result, failure) -> {
-                if (failure == null && result != null && result.value() != null) {
-                    revision.set(result.value().revision());
-                }
-                return null;
-            });
-        } catch (RuntimeException ignored) {
-            return CompletableFuture.completedFuture(null);
-        }
-    }
-
-    private <T> ConfigWriteResult writeOnce(final ConfigKey<T> key, final T value) {
-        try {
-            return registry.write(key, value, revision.get())
-                    .toCompletableFuture()
-                    .get(IO_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception ignored) {
-            return null;
-        }
     }
 }
