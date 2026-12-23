@@ -158,6 +158,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 return UpdateOutcome.FALLBACK;
             }
             if (firstWrap == null) {
+                pruneStaleEntries();
                 return UpdateOutcome.SKIPPED;
             }
 
@@ -175,20 +176,33 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             final ComboBoxModel<?> installedModel = jCombo.getModel();
 
             final FactoryCacheEntry entry = getOrCreateEntry(selectorFactory);
-            final UpdateOutcome outcome;
-            final Map<Object, Object> itemByGuid;
+            final Object selectedGuid = resolveSelectedGuid(handles, values, firstWrap);
+            UpdateOutcome outcome = null;
+            Object targetItem = null;
             if (entry.matches(handles, firstModelSource, showPartName, installedModel, allDeformers)) {
-                itemByGuid = entry.itemByGuid;
-                outcome = UpdateOutcome.SKIPPED;
-            } else {
+                if (selectedGuid == null) {
+                    outcome = UpdateOutcome.SKIPPED;
+                } else {
+                    final WeakReference<Object> itemRef = entry.itemByGuid.get(selectedGuid);
+                    if (itemRef == null) {
+                        outcome = UpdateOutcome.SKIPPED;
+                    } else {
+                        final Object cachedItem = itemRef.get();
+                        if (cachedItem != null) {
+                            targetItem = cachedItem;
+                            outcome = UpdateOutcome.SKIPPED;
+                        }
+                    }
+                }
+            }
+            if (outcome == null) {
                 final Object rootGuid = resolveRootGuid(handles);
-                itemByGuid = rebuildComboModel(
+                final Map<Object, Object> rebuiltItems = rebuildComboModel(
                         handles, entry, selectorFactory, firstModelSource, showPartName, combo, allDeformers, rootGuid);
+                targetItem = selectedGuid == null ? null : rebuiltItems.get(selectedGuid);
                 outcome = UpdateOutcome.REBUILT;
             }
 
-            final Object selectedGuid = resolveSelectedGuid(handles, values, firstWrap);
-            final Object targetItem = selectedGuid == null ? null : itemByGuid.get(selectedGuid);
             if (outcome == UpdateOutcome.REBUILT || jCombo.getSelectedItem() != targetItem) {
                 handles.comboSetSelectedItem.invokeExact(combo, targetItem);
             }
@@ -428,6 +442,18 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         return companion == null ? null : (Object) handles.guidRootAccessor.invokeExact(companion);
     }
 
+    int cachedFactoryCount() {
+        synchronized (cacheLock) {
+            return factoryCaches.size();
+        }
+    }
+
+    private void pruneStaleEntries() {
+        synchronized (cacheLock) {
+            factoryCaches.removeIf(FactoryCacheEntry::isCleared);
+        }
+    }
+
     private FactoryCacheEntry getOrCreateEntry(final Object selectorFactory) {
         synchronized (cacheLock) {
             FactoryCacheEntry found = null;
@@ -435,7 +461,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             while (it.hasNext()) {
                 final FactoryCacheEntry candidate = it.next();
                 final Object referent = candidate.factoryRef.get();
-                if (referent == null) {
+                if (referent == null || candidate.isCleared()) {
                     it.remove();
                 } else if (referent == selectorFactory) {
                     found = candidate;
@@ -455,7 +481,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             while (it.hasNext()) {
                 final FactoryCacheEntry candidate = it.next();
                 final Object referent = candidate.factoryRef.get();
-                if (referent == null || referent == selectorFactory) {
+                if (referent == null || referent == selectorFactory || candidate.isCleared()) {
                     it.remove();
                 }
             }
@@ -702,8 +728,8 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
 
     private static final class FactoryCacheEntry {
         private final WeakReference<Object> factoryRef;
-        private WeakReference<Object> modelSourceRef;
-        private WeakReference<Object> comboModelRef;
+        private volatile WeakReference<Object> modelSourceRef;
+        private volatile WeakReference<Object> comboModelRef;
         private boolean showPartName;
         private long fingerprint;
         private int deformerCount;
@@ -715,10 +741,18 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         private WeakReference<Object>[] partRefs;
         private String[] partLocalNames;
         private String[] partIdStrings;
-        private Map<Object, Object> itemByGuid;
+        private Map<Object, WeakReference<Object>> itemByGuid;
 
         private FactoryCacheEntry(final Object selectorFactory) {
             this.factoryRef = new WeakReference<>(selectorFactory);
+        }
+
+        private boolean isCleared() {
+            final WeakReference<Object> modelRef = modelSourceRef;
+            final WeakReference<Object> comboRef = comboModelRef;
+            return factoryRef.get() == null
+                    || (modelRef != null && modelRef.get() == null)
+                    || (comboRef != null && comboRef.get() == null);
         }
 
         private boolean matches(
@@ -734,6 +768,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                     || comboModelRef.get() != installedModel
                     || modelSourceRef == null
                     || modelSourceRef.get() != modelSource
+                    || itemByGuid == null
                     || showPartName != currentShowPartName
                     || allDeformers.size() != deformerCount) {
                 return false;
@@ -818,7 +853,12 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             this.idStrings = nextIdStrings;
             this.partLocalNames = nextPartLocalNames;
             this.partIdStrings = nextPartIdStrings;
-            this.itemByGuid = nextItemByGuid;
+            final Map<Object, WeakReference<Object>> weakItemByGuid =
+                    new HashMap<>(hashCapacity(nextItemByGuid.size()));
+            for (final Map.Entry<Object, Object> mapEntry : nextItemByGuid.entrySet()) {
+                weakItemByGuid.put(mapEntry.getKey(), new WeakReference<>(mapEntry.getValue()));
+            }
+            this.itemByGuid = weakItemByGuid;
         }
     }
 }
