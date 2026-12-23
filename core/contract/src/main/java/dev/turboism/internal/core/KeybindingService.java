@@ -135,6 +135,22 @@ public interface KeybindingService {
             conflictWinner = conflictWinner == null ? "" : conflictWinner;
         }
 
+        /**
+         * Creates a row with an empty {@link #conflictWinner()} label.
+         *
+         * @param id stable row identity accepted by every mutating call
+         * @param scope {@link Scope#NATIVE} or {@link Scope#PLUGIN}
+         * @param owner display owner: the plugin display name for plugin rows, empty for native rows
+         * @param label display label of the command or action
+         * @param pluginId owning plugin id for plugin rows, empty otherwise
+         * @param actionId action id for plugin rows, empty otherwise
+         * @param declaredStroke the plugin-declared default shortcut for plugin rows, empty when none
+         * @param nativeStroke the host keystroke a native row translates into, empty for plugin rows
+         * @param effectiveStroke the keystroke currently triggering the row, empty when unbound
+         * @param disabled whether the user explicitly disabled this row
+         * @param conflict whether {@code effectiveStroke} is shadowed by another row's binding
+         * @param removable whether {@link #removeRow(String)} accepts this row
+         */
         public Row(
                 final String id,
                 final Scope scope,
