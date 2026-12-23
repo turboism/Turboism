@@ -83,7 +83,10 @@ final class MeshEditTopologyPatcher {
     private static final String ADD_POINT_NAME = "addPoint";
     private static final String REMOVE_ALL_POINTS_NAME = "removeAllPoints";
     private static final String INIT_BY_MESH_NAME = "initByEditableMesh";
+    private static final String INIT_BY_INDICES_NAME = "initByIndices";
     private static final String REINIT_EXE_NAME = "reinit_exe";
+    private static final String SET_EDGE_UPDATED_NAME = "setEdgeUpdated";
+    private static final String VOID_DESC = "()V";
 
     private static final String BRIDGE_FIND_EXISTING_DESC = "(Ljava/lang/Object;IIZ)Ljava/lang/Object;";
     private static final String BRIDGE_EDGE_INDEX_DESC = "(Ljava/lang/Object;II)I";
@@ -95,6 +98,9 @@ final class MeshEditTopologyPatcher {
     private static final String ON_EDGE_ADDED_NAME = "onEdgeAdded";
     private static final String ON_TYPED_EDGE_CHECKED_NAME = "onTypedEdgeChecked";
     private static final String ON_EDGE_OBSERVER_DESC = "(Ljava/lang/Object;Ljava/lang/Integer;)V";
+    private static final String ON_ADD_EDGE_ENTER_NAME = "onAddEdgeEnter";
+    private static final String ON_ADD_EDGE_EXIT_NAME = "onAddEdgeExit";
+    private static final String ON_EDGE_UPDATED_NAME = "onEdgeUpdated";
     private static final String INVALIDATE_MESH_NAME = "invalidateMesh";
     private static final String INVALIDATE_MESH_DESC = "(Ljava/lang/Object;)V";
 
@@ -319,13 +325,16 @@ final class MeshEditTopologyPatcher {
                             return new CheckCrossPatcher(mv, survey.checkCrossUsesMinDeg);
                         }
                         if (ADD_EDGE_NAME.equals(name) && ADD_EDGE_DESC.equals(desc)) {
-                            return new EdgeResultObserverPatcher(mv, ON_EDGE_ADDED_NAME);
+                            return new AddEdgeScopePatcher(mv);
                         }
                         if (CHECK_TYPED_EDGE_NAME.equals(name) && CHECK_TYPED_EDGE_DESC.equals(desc)) {
                             return new EdgeResultObserverPatcher(mv, ON_TYPED_EDGE_CHECKED_NAME);
                         }
+                        if (SET_EDGE_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc)) {
+                            return new MeshCallbackOnReturnPatcher(mv, ON_EDGE_UPDATED_NAME);
+                        }
                         if (isCacheInvalidatingMutator(name)) {
-                            return new InvalidateOnReturnPatcher(mv);
+                            return new MeshCallbackOnReturnPatcher(mv, INVALIDATE_MESH_NAME);
                         }
                         return mv;
                     }
@@ -446,6 +455,7 @@ final class MeshEditTopologyPatcher {
                 || ADD_POINT_NAME.equals(name)
                 || REMOVE_ALL_POINTS_NAME.equals(name)
                 || INIT_BY_MESH_NAME.equals(name)
+                || INIT_BY_INDICES_NAME.equals(name)
                 || REINIT_EXE_NAME.equals(name);
     }
 
@@ -975,10 +985,64 @@ final class MeshEditTopologyPatcher {
         }
     }
 
-    private static final class InvalidateOnReturnPatcher extends MethodVisitor {
+    private static final class AddEdgeScopePatcher extends MethodVisitor {
 
-        private InvalidateOnReturnPatcher(final MethodVisitor mv) {
+        private final Label tryStart = new Label();
+        private final Label tryEnd = new Label();
+        private final Label catchHandler = new Label();
+
+        private AddEdgeScopePatcher(final MethodVisitor mv) {
             super(MeshEditAsmSupport.ASM_API, mv);
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKESTATIC, TOPOLOGY_OPT_INTERNAL, ON_ADD_EDGE_ENTER_NAME, INVALIDATE_MESH_DESC, false);
+            super.visitLabel(tryStart);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.ARETURN) {
+                super.visitInsn(Opcodes.DUP);
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitInsn(Opcodes.SWAP);
+                super.visitMethodInsn(
+                        Opcodes.INVOKESTATIC, TOPOLOGY_OPT_INTERNAL, ON_EDGE_ADDED_NAME, ON_EDGE_OBSERVER_DESC, false);
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        TOPOLOGY_OPT_INTERNAL,
+                        ON_ADD_EDGE_EXIT_NAME,
+                        INVALIDATE_MESH_DESC,
+                        false);
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            super.visitLabel(tryEnd);
+            super.visitLabel(catchHandler);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKESTATIC, TOPOLOGY_OPT_INTERNAL, ON_ADD_EDGE_EXIT_NAME, INVALIDATE_MESH_DESC, false);
+            super.visitInsn(Opcodes.ATHROW);
+            super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+            super.visitMaxs(maxStack, maxLocals);
+        }
+    }
+
+    private static final class MeshCallbackOnReturnPatcher extends MethodVisitor {
+
+        private final String bridgeMethodName;
+
+        private MeshCallbackOnReturnPatcher(final MethodVisitor mv, final String bridgeMethodName) {
+            super(MeshEditAsmSupport.ASM_API, mv);
+            this.bridgeMethodName = bridgeMethodName;
         }
 
         @Override
@@ -986,7 +1050,7 @@ final class MeshEditTopologyPatcher {
             if (opcode == Opcodes.RETURN || opcode == Opcodes.IRETURN || opcode == Opcodes.ARETURN) {
                 super.visitVarInsn(Opcodes.ALOAD, 0);
                 super.visitMethodInsn(
-                        Opcodes.INVOKESTATIC, TOPOLOGY_OPT_INTERNAL, INVALIDATE_MESH_NAME, INVALIDATE_MESH_DESC, false);
+                        Opcodes.INVOKESTATIC, TOPOLOGY_OPT_INTERNAL, bridgeMethodName, INVALIDATE_MESH_DESC, false);
             }
             super.visitInsn(opcode);
         }
