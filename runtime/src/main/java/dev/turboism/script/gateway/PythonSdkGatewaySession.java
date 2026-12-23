@@ -369,7 +369,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 handleId == null ? null : handles.capabilityScopeOf(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
         final String member = dispatcher.memberName(methodId);
-        final HandleCapabilityScope callScope = checkReceiverPermissions(receiver, receiverScope, member, args.length);
+        final HandleCapabilityScope callScope =
+                checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
         final Callable<Object> call =
                 () -> withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, args, this));
         final Object raw;
@@ -422,9 +423,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final HandleCapabilityScope receiverScope =
                 handleId == null ? null : handles.capabilityScopeOf(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
-        final HandleCapabilityScope callScope =
-                checkReceiverPermissions(receiver, receiverScope, memberName, args.length);
         if (receiver instanceof EventBus bus && "subscribe".equals(memberName) && args.length == 3) {
+            final HandleCapabilityScope callScope =
+                    checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             return withCapabilityScope(callScope, () -> {
                 final Class<?> rawEventType = fromWire(args[0], Class.class);
                 if (!EventBus.TurboismEvent.class.isAssignableFrom(rawEventType)) {
@@ -440,6 +441,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             });
         }
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
+        final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
+        checkReceiverPermissions(receiver, receiverScope, memberName, args.length, readOnly);
         if (methodId >= 0) {
             return handleInvoke(methodId, handleId, wireArgs);
         }
@@ -532,16 +535,21 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Object[] arr = resolveBatchArgs(args, results, resultScopes);
             if ("id".equals(kind)) {
                 final int methodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
-                final HandleCapabilityScope callScope =
-                        checkReceiverPermissions(receiver, receiverScope, dispatcher.memberName(methodId), arr.length);
+                final HandleCapabilityScope callScope = checkReceiverPermissions(
+                        receiver,
+                        receiverScope,
+                        dispatcher.memberName(methodId),
+                        arr.length,
+                        dispatcher.isReadOnly(methodId));
                 results.add(withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, arr, this)));
                 resultScopes.add(callScope);
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
                 final String member = String.valueOf(op.get("n"));
-                final HandleCapabilityScope callScope =
-                        checkReceiverPermissions(receiver, receiverScope, member, arr.length);
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
+                final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
+                final HandleCapabilityScope callScope =
+                        checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
                 if (methodId < 0) {
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
@@ -653,9 +661,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Object receiver,
             final HandleCapabilityScope capabilityScope,
             final String memberName,
-            final int argCount) {
+            final int argCount,
+            final boolean readOnly) {
         return GatewayPermissionPolicy.checkReceiverPermissions(
-                receiver, capabilityScope, memberName, argCount, grantedPermissionIds, narrowed);
+                receiver, capabilityScope, memberName, argCount, readOnly, grantedPermissionIds, narrowed);
     }
 
     private <T> T withCapabilityScope(final HandleCapabilityScope scope, final Callable<T> action) throws Exception {

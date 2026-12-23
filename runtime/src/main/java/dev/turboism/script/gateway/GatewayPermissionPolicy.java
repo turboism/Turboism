@@ -111,6 +111,7 @@ final class GatewayPermissionPolicy {
     private static final String APPEARANCE_MODEL_PACKAGE_PREFIX = "dev.turboism.sdk.ui.appearance.model.";
 
     private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
+    private static final Set<String> OBJECT_ZERO_ARG_READ_METHODS = Set.of("hashCode", "toString");
 
     private static final Set<Class<?>> TOP_LEVEL_CORE_SERVICES = Set.of(
             PluginContext.class,
@@ -192,75 +193,6 @@ final class GatewayPermissionPolicy {
             Map.entry("contributePaletteToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE),
             Map.entry("contributePaletteFilter", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE));
 
-    private static final Set<String> CUBISM_READ_EXACT_NAMES = Set.of(
-            "active",
-            "all",
-            "artMeshes",
-            "authoringTransactions",
-            "bounds",
-            "capabilities",
-            "children",
-            "clipMasks",
-            "coreRuntime",
-            "count",
-            "current",
-            "defaultValue",
-            "deformers",
-            "drawables",
-            "editSessions",
-            "equals",
-            "hashCode",
-            "hierarchy",
-            "history",
-            "id",
-            "indices",
-            "max",
-            "maximum",
-            "mesh",
-            "meshes",
-            "min",
-            "minimum",
-            "model",
-            "models",
-            "name",
-            "parameters",
-            "parent",
-            "parts",
-            "project",
-            "runtime",
-            "selection",
-            "size",
-            "snapshot",
-            "texturePixels",
-            "toString",
-            "triangles",
-            "ui",
-            "uvs",
-            "value",
-            "version",
-            "vertices",
-            "warpMirror");
-
-    private static final List<String> CUBISM_READ_PREFIXES = List.of(
-            "is",
-            "has",
-            "get",
-            "find",
-            "list",
-            "all",
-            "count",
-            "active",
-            "current",
-            "snapshot",
-            "query",
-            "read",
-            "inspect",
-            "describe",
-            "selected",
-            "default",
-            "min",
-            "max");
-
     private static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
 
     private GatewayPermissionPolicy() {}
@@ -281,9 +213,10 @@ final class GatewayPermissionPolicy {
             final Object receiver,
             final String memberName,
             final int argCount,
+            final boolean readOnly,
             final Set<String> grantedPermissionIds,
             final boolean narrowed) {
-        return checkReceiverPermissions(receiver, null, memberName, argCount, grantedPermissionIds, narrowed);
+        return checkReceiverPermissions(receiver, null, memberName, argCount, readOnly, grantedPermissionIds, narrowed);
     }
 
     static HandleCapabilityScope checkReceiverPermissions(
@@ -291,6 +224,7 @@ final class GatewayPermissionPolicy {
             final HandleCapabilityScope capabilityScope,
             final String memberName,
             final int argCount,
+            final boolean readOnly,
             final Set<String> grantedPermissionIds,
             final boolean narrowed) {
         if (receiver == null) {
@@ -344,7 +278,7 @@ final class GatewayPermissionPolicy {
                     && declaresZeroArgTerminalOnPublicSdkType(publicSdkTypes, memberName)) {
                 return null;
             }
-            return enforceCubismDomain(memberName, grantedPermissionIds);
+            return enforceCubismDomain(memberName, argCount, readOnly, grantedPermissionIds);
         }
 
         // 4. Unprivileged core context infrastructure, pure value objects, callback tokens & zero-arg terminal verbs.
@@ -364,7 +298,14 @@ final class GatewayPermissionPolicy {
         // 4b. Propagated capability scope for non-top-level SDK handles returned by authorized parent calls.
         if (capabilityScope != null && !publicSdkTypes.isEmpty() && !isTopLevelService(receiver, publicSdkTypes)) {
             enforcePropagatedScope(
-                    receiver, publicSdkTypes, sdkTypeName, memberName, argCount, capabilityScope, grantedPermissionIds);
+                    receiver,
+                    publicSdkTypes,
+                    sdkTypeName,
+                    memberName,
+                    argCount,
+                    readOnly,
+                    capabilityScope,
+                    grantedPermissionIds);
             return capabilityScope;
         }
 
@@ -734,12 +675,15 @@ final class GatewayPermissionPolicy {
     }
 
     private static HandleCapabilityScope enforceCubismDomain(
-            final String memberName, final Set<String> grantedPermissionIds) {
+            final String memberName,
+            final int argCount,
+            final boolean readOnly,
+            final Set<String> grantedPermissionIds) {
         if (!hasAnyCubismReadPermission(grantedPermissionIds)) {
             throw new CubismPermissionException(
                     "Missing required permission: " + PermissionIds.TURBOISM_CUBISM_MODEL_READ);
         }
-        if (!isCubismReadOnlyMethod(memberName)) {
+        if (!readOnly && !isObjectReadMethod(memberName, argCount)) {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
             return HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
@@ -752,6 +696,7 @@ final class GatewayPermissionPolicy {
             final String sdkTypeName,
             final String memberName,
             final int argCount,
+            final boolean readOnly,
             final HandleCapabilityScope capabilityScope,
             final Set<String> grantedPermissionIds) {
         if (!capabilityScope.isSatisfiedBy(grantedPermissionIds)) {
@@ -760,7 +705,8 @@ final class GatewayPermissionPolicy {
         }
         if (capabilityScope.readOnly()
                 && !isReadQueryMethod(memberName)
-                && !isCubismReadOnlyMethod(memberName)
+                && !readOnly
+                && !isObjectReadMethod(memberName, argCount)
                 && !(argCount == 0
                         && TERMINAL_VERBS.contains(memberName)
                         && (receiver instanceof AutoCloseable
@@ -804,22 +750,14 @@ final class GatewayPermissionPolicy {
                 || grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
     }
 
-    private static boolean isCubismReadOnlyMethod(final String memberName) {
+    private static boolean isObjectReadMethod(final String memberName, final int argCount) {
         if (memberName == null || memberName.isEmpty()) {
             return false;
         }
-        if (CUBISM_READ_EXACT_NAMES.contains(memberName)) {
+        if ("equals".equals(memberName) && argCount == 1) {
             return true;
         }
-        for (final String prefix : CUBISM_READ_PREFIXES) {
-            if (memberName.startsWith(prefix) && memberName.length() > prefix.length()) {
-                final char next = memberName.charAt(prefix.length());
-                if (Character.isUpperCase(next)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return argCount == 0 && OBJECT_ZERO_ARG_READ_METHODS.contains(memberName);
     }
 
     private static boolean isReadQueryMethod(final String memberName) {

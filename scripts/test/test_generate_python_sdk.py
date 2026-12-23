@@ -724,6 +724,58 @@ class GeneratePythonSdkTest(unittest.TestCase):
             # Nested enum constant uses qualified type name in .pyi
             self.assertIn("        INSTANCE: MyService.Unavailable", sub_pyi)
 
+    def test_read_only_overrides_and_java_dispatcher_bitset_emission(self) -> None:
+        model_cls = _make_class("dev/turboism/sdk/cubism/model/CubismModel")
+        part_cls = _make_class("dev/turboism/sdk/cubism/model/Part")
+        drawable_cls = _make_class("dev/turboism/sdk/cubism/model/Drawable")
+        attr_cls = _make_class("dev/turboism/sdk/cubism/model/AnimationAttribute")
+        facade_cls = _make_class("dev/turboism/sdk/cubism/CubismFacade")
+
+        def classify(owner: str, name: str, desc: str) -> bool:
+            _params, ret = gen.parse_method_descriptor(desc)
+            return gen.method_is_read_only(owner, name, False, False, ret, False)
+
+        # Read-only overrides with verb prefixes
+        self.assertTrue(classify(model_cls.name, "editLevel", "()Ldev/turboism/sdk/cubism/model/ModelEditLevel;"))
+        self.assertTrue(
+            classify(
+                model_cls.name,
+                "exportMoc",
+                "(Ldev/turboism/sdk/cubism/model/CubismMocExportSettings;)Ldev/turboism/sdk/cubism/model/CubismMocExport;",
+            )
+        )
+        self.assertTrue(classify(part_cls.name, "editColor", "()Ljava/util/Optional;"))
+        self.assertTrue(classify(part_cls.name, "enableDrawOrderGroup", "()Z"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame", "()I"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX", "()F"))
+
+        # Non-void mutating methods remain read_only=False
+        self.assertFalse(classify(drawable_cls.name, "autoGenerateMesh", "(Ljava/lang/String;)Z"))
+        self.assertFalse(classify(attr_cls.name, "offsetKeyframes", "(I)I"))
+        self.assertFalse(classify(attr_cls.name, "quantizeKeyframes", "(I)I"))
+        self.assertFalse(
+            classify(
+                facade_cls.name,
+                "controlModelTab",
+                "(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/cubism/CubismFacade$ModelTabAction;)Z",
+            )
+        )
+        # Void methods always fail closed as read_only=False
+        self.assertFalse(classify(part_cls.name, "setVisible", "(Z)V"))
+
+        # Verify READ_ONLY_BITS and isReadOnly(int) emission in GeneratedSdkDispatcher.java
+        m_ro = _make_member(0, model_cls.name, "editLevel", "()Ljava/lang/String;")
+        m_ro.is_read_only = True
+        m_rw = _make_member(1, part_cls.name, "setVisible", "(Z)V")
+        m_rw.is_read_only = False
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher([model_cls, part_cls], [m_ro, m_rw], java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+            self.assertIn("private static final long[] READ_ONLY_BITS = new long[] {0x0000000000000001L};", java_src)
+            self.assertIn("public boolean isReadOnly(final int methodId)", java_src)
+            self.assertIn("if (methodId < 0 || methodId >= MEMBER_COUNT)", java_src)
+
     def test_jvm_generic_signature_parser_grammar_and_fallback(self) -> None:
         # Class-level type parameters: unbounded, interface-only (::), F-bounded
         self.assertEqual(
@@ -1144,9 +1196,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
             action_pyi = (out_dir / "turboism/action/__init__.pyi").read_text(encoding="utf-8")
             self.assertIn("default_shortcut: str | None = ...", action_pyi)
             event_pyi = (out_dir / "turboism/event/__init__.pyi").read_text(encoding="utf-8")
-            self.assertIn(
-                "type[EventBus.TurboismEvent] | str, listener: Callable[[EventBus.TurboismEvent], None]",
+            self.assertRegex(
                 event_pyi,
+                r"def subscribe\(self, \w+: type\[EventBus\.TurboismEvent\] \| str, "
+                r"\w+: Callable\[\[EventBus\.TurboismEvent\], None\]\) -> _sdk_plugin\.Registration: \.\.\.",
             )
 
 
