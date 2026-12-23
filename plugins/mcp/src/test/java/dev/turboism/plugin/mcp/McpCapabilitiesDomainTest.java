@@ -51,7 +51,7 @@ final class McpCapabilitiesDomainTest {
         assertEquals(1, ((Number) coverage.get("schemaVersion")).intValue());
         assertTrue(((List<?>) coverage.get("trackedOwners")).contains("dev.turboism.sdk.cubism.model.Glue"));
         assertTrue(((List<?>) coverage.get("entries")).size() >= 30);
-        assertEquals(3, ((List<?>) coverage.get("temporaryPublicExceptions")).size());
+        assertEquals(0, ((List<?>) coverage.get("temporaryPublicExceptions")).size());
         final String rendered = Json.stringify(coverage);
         assertFalse(rendered.contains("com.live2d"));
         assertFalse(rendered.contains("/home/"));

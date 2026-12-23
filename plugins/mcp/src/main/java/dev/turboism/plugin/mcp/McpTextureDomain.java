@@ -11,10 +11,12 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
+import dev.turboism.sdk.cubism.model.AtlasPageAppendPlan;
 import dev.turboism.sdk.cubism.model.AtlasTexture;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelImageEntry;
 import dev.turboism.sdk.cubism.model.ModelImageGroup;
+import dev.turboism.sdk.cubism.model.ModelImagePlacement;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
 import dev.turboism.sdk.json.Json;
@@ -57,6 +59,7 @@ final class McpTextureDomain {
     private static final String OP_ADD_MODEL_IMAGE_GROUP = "add_model_image_group";
     private static final String OP_REMOVE_MODEL_IMAGE = "remove_model_image";
     private static final String OP_ADD_TEXTURE_ATLAS = "add_texture_atlas";
+    private static final String OP_APPEND_TEXTURE_ATLAS_PAGES = "append_texture_atlas_pages";
     private static final String OP_REMOVE_TEXTURE_ATLAS = "remove_texture_atlas";
     private static final String OP_REMOVE_RAW_IMAGE = "remove_raw_image";
 
@@ -198,6 +201,8 @@ final class McpTextureDomain {
                         entry("modelImageGroups", groups.size()),
                         entry("textureAtlases", atlases.size()),
                         entry("modelImages", totalModelImages)));
+        output.put(
+                "capabilities", linked(entry("appendTextureAtlasPages", textures.supportsAppendTextureAtlasPages())));
         return output;
     }
 
@@ -288,6 +293,7 @@ final class McpTextureDomain {
                 case OP_ADD_MODEL_IMAGE_GROUP -> executeAddModelImageGroup(arguments, current);
                 case OP_REMOVE_MODEL_IMAGE -> executeRemoveModelImage(arguments, current);
                 case OP_ADD_TEXTURE_ATLAS -> executeAddTextureAtlas(arguments, current);
+                case OP_APPEND_TEXTURE_ATLAS_PAGES -> executeAppendTextureAtlasPages(arguments, current);
                 case OP_REMOVE_TEXTURE_ATLAS -> executeRemoveTextureAtlas(arguments, current);
                 case OP_REMOVE_RAW_IMAGE -> executeRemoveRawImage(arguments, current);
                 default ->
@@ -297,6 +303,7 @@ final class McpTextureDomain {
                                     + OP_ADD_MODEL_IMAGE_GROUP + ", "
                                     + OP_REMOVE_MODEL_IMAGE + ", "
                                     + OP_ADD_TEXTURE_ATLAS + ", "
+                                    + OP_APPEND_TEXTURE_ATLAS_PAGES + ", "
                                     + OP_REMOVE_TEXTURE_ATLAS + ", "
                                     + OP_REMOVE_RAW_IMAGE);
             };
@@ -420,6 +427,144 @@ final class McpTextureDomain {
         preview.put("heightPixels", heightPixels);
         preview.put("diagnosticId", "mcp.textures.write.applied");
         return preview;
+    }
+
+    private Map<String, Object> executeAppendTextureAtlasPages(
+            final Map<String, Object> arguments, final CurrentSnapshot current) {
+        only(
+                arguments,
+                "expectedState",
+                "operation",
+                "pageWidth",
+                "pageHeight",
+                "pageCount",
+                "pageNames",
+                "placements");
+        if (!current.textures().supportsAppendTextureAtlasPages()) {
+            throw new TextureWriteException(
+                    "CAPABILITY_UNAVAILABLE", "appendTextureAtlasPages is not supported by the active Cubism host");
+        }
+        final int pageWidth = boundedAtlasPageDimension(arguments, "pageWidth");
+        final int pageHeight = boundedAtlasPageDimension(arguments, "pageHeight");
+        final int pageCount = boundedAtlasPageCount(arguments, "pageCount");
+        final long totalPixels = (long) pageWidth * (long) pageHeight * (long) pageCount;
+        if (totalPixels > AtlasPageAppendPlan.MAX_TOTAL_PIXELS) {
+            throw new TextureWriteException(
+                    "INVALID_ARGUMENT",
+                    "Total pixels (" + totalPixels + ") exceeds maximum of " + AtlasPageAppendPlan.MAX_TOTAL_PIXELS);
+        }
+        final List<String> pageNames = parseOptionalPageNames(arguments.get("pageNames"));
+        final List<ModelImagePlacement> placements = parsePlacements(arguments.get("placements"), current);
+        final AtlasPageAppendPlan plan;
+        try {
+            plan = new AtlasPageAppendPlan(pageWidth, pageHeight, pageCount, pageNames, placements);
+        } catch (IllegalArgumentException invalid) {
+            throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+        }
+        final String receipt = UUID.randomUUID().toString();
+        final List<String> appendedAtlasIds;
+        try {
+            appendedAtlasIds = current.textures().appendTextureAtlasPages(plan).stream()
+                    .map(TextureAtlasId::value)
+                    .toList();
+        } catch (RuntimeException failure) {
+            throw new TextureWriteException(
+                    nativeFailureCode(failure),
+                    "Native appendTextureAtlasPages did not complete normally; do not retry automatically");
+        }
+        final Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("ok", true);
+        preview.put("operation", OP_APPEND_TEXTURE_ATLAS_PAGES);
+        preview.put("receipt", receipt);
+        preview.put("appendedAtlasIds", appendedAtlasIds);
+        preview.put("pageCount", pageCount);
+        preview.put("pageWidth", pageWidth);
+        preview.put("pageHeight", pageHeight);
+        preview.put("placementCount", placements.size());
+        preview.put("diagnosticId", "mcp.textures.write.applied");
+        return preview;
+    }
+
+    private static int boundedAtlasPageDimension(final Map<String, Object> values, final String key) {
+        final long parsed = exactNonNegativeLong(values.get(key), key);
+        if (parsed < 1 || parsed > AtlasPageAppendPlan.MAX_PAGE_DIMENSION) {
+            throw new TextureWriteException(
+                    "INVALID_ARGUMENT",
+                    key + " must be between 1 and " + AtlasPageAppendPlan.MAX_PAGE_DIMENSION + " inclusive");
+        }
+        return (int) parsed;
+    }
+
+    private static int boundedAtlasPageCount(final Map<String, Object> values, final String key) {
+        final long parsed = exactNonNegativeLong(values.get(key), key);
+        if (parsed < 1 || parsed > AtlasPageAppendPlan.MAX_PAGE_COUNT) {
+            throw new TextureWriteException(
+                    "INVALID_ARGUMENT",
+                    key + " must be between 1 and " + AtlasPageAppendPlan.MAX_PAGE_COUNT + " inclusive");
+        }
+        return (int) parsed;
+    }
+
+    private static List<String> parseOptionalPageNames(final Object raw) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> list)) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "pageNames must be an array");
+        }
+        if (list.size() > AtlasPageAppendPlan.MAX_PAGE_COUNT) {
+            throw new TextureWriteException(
+                    "INVALID_ARGUMENT", "pageNames exceeds maximum of " + AtlasPageAppendPlan.MAX_PAGE_COUNT);
+        }
+        final List<String> result = new java.util.ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof String name) || name.isBlank()) {
+                throw new TextureWriteException("INVALID_ARGUMENT", "pageNames entries must be non-blank strings");
+            }
+            if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
+                throw new TextureWriteException(
+                        "INVALID_ARGUMENT", "pageNames entry exceeds max length of " + MAX_NAME_LENGTH);
+            }
+            if (name.chars().anyMatch(Character::isISOControl)) {
+                throw new TextureWriteException(
+                        "INVALID_ARGUMENT", "pageNames entries must not contain control characters");
+            }
+            result.add(name);
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<ModelImagePlacement> parsePlacements(final Object raw, final CurrentSnapshot current) {
+        if (!(raw instanceof List<?> list)) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "placements must be an array");
+        }
+        if (list.size() > MAX_ITEMS) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "placements exceeds maximum of " + MAX_ITEMS);
+        }
+        final List<ModelImagePlacement> result = new java.util.ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new TextureWriteException("INVALID_ARGUMENT", "placements entries must be objects");
+            }
+            final Map<String, Object> fields = stringMap(map, "placement");
+            only(fields, "modelImageId", "pageIndex", "x", "y", "width", "height");
+            final String modelImageId = boundedString(fields, "modelImageId", MAX_ID_LENGTH, "modelImageId");
+            if (modelImageId.isBlank()) {
+                throw new TextureWriteException("INVALID_ARGUMENT", "modelImageId must not be blank");
+            }
+            if (locateModelImage(current, modelImageId).isEmpty()) {
+                throw new TextureWriteException("UNKNOWN_TARGET", "No model image with id '" + modelImageId + "'");
+            }
+            final int pageIndex = Math.toIntExact(exactNonNegativeLong(fields.get("pageIndex"), "pageIndex"));
+            final int x = Math.toIntExact(exactNonNegativeLong(fields.get("x"), "x"));
+            final int y = Math.toIntExact(exactNonNegativeLong(fields.get("y"), "y"));
+            final int width = Math.toIntExact(exactNonNegativeLong(fields.get("width"), "width"));
+            final int height = Math.toIntExact(exactNonNegativeLong(fields.get("height"), "height"));
+            try {
+                result.add(new ModelImagePlacement(new ModelImageId(modelImageId), pageIndex, x, y, width, height));
+            } catch (IllegalArgumentException invalid) {
+                throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+            }
+        }
+        return List.copyOf(result);
     }
 
     private Map<String, Object> executeRemoveTextureAtlas(
@@ -725,6 +870,7 @@ final class McpTextureDomain {
                                 OP_ADD_MODEL_IMAGE_GROUP,
                                 OP_REMOVE_MODEL_IMAGE,
                                 OP_ADD_TEXTURE_ATLAS,
+                                OP_APPEND_TEXTURE_ATLAS_PAGES,
                                 OP_REMOVE_TEXTURE_ATLAS,
                                 OP_REMOVE_RAW_IMAGE)
                         .stream()
@@ -771,6 +917,35 @@ final class McpTextureDomain {
                         entry("widthPixels", dimension),
                         entry("heightPixels", dimension)),
                 List.of("operation", "expectedState", "name", "widthPixels", "heightPixels"));
+        final Map<String, Object> placementSchema = object(
+                linked(
+                        entry("modelImageId", idField),
+                        entry("pageIndex", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("x", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("y", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("width", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("height", linked(entry("type", "integer"), entry("minimum", 1)))),
+                List.of("modelImageId", "pageIndex", "x", "y", "width", "height"));
+        final Map<String, Object> appendAtlasPages = object(
+                linked(
+                        entry("operation", enumSchema(List.of(OP_APPEND_TEXTURE_ATLAS_PAGES))),
+                        entry("expectedState", state),
+                        entry("pageWidth", dimension),
+                        entry("pageHeight", dimension),
+                        entry("pageCount", dimension),
+                        entry(
+                                "pageNames",
+                                linked(
+                                        entry("type", "array"),
+                                        entry("maxItems", AtlasPageAppendPlan.MAX_PAGE_COUNT),
+                                        entry("items", nameField))),
+                        entry(
+                                "placements",
+                                linked(
+                                        entry("type", "array"),
+                                        entry("maxItems", MAX_ITEMS),
+                                        entry("items", placementSchema)))),
+                List.of("operation", "expectedState", "pageWidth", "pageHeight", "pageCount", "placements"));
         final Map<String, Object> removeAtlas = object(
                 linked(
                         entry("operation", enumSchema(List.of(OP_REMOVE_TEXTURE_ATLAS))),
@@ -801,10 +976,13 @@ final class McpTextureDomain {
                                                                 OP_ADD_MODEL_IMAGE_GROUP,
                                                                 OP_REMOVE_MODEL_IMAGE,
                                                                 OP_ADD_TEXTURE_ATLAS,
+                                                                OP_APPEND_TEXTURE_ATLAS_PAGES,
                                                                 OP_REMOVE_TEXTURE_ATLAS,
                                                                 OP_REMOVE_RAW_IMAGE)))))),
                 entry("required", List.of("expectedState", "operation")),
-                entry("oneOf", List.of(addGroup, removeModelImage, addAtlas, removeAtlas, removeRaw)));
+                entry(
+                        "oneOf",
+                        List.of(addGroup, removeModelImage, addAtlas, appendAtlasPages, removeAtlas, removeRaw)));
     }
 
     private static Map<String, Object> readOutputSchema() {
@@ -870,7 +1048,13 @@ final class McpTextureDomain {
                                                 entry(
                                                         "required",
                                                         List.of("rawImages", "modelImageGroups", "textureAtlases")),
-                                                entry("additionalProperties", false))))),
+                                                entry("additionalProperties", false))),
+                                entry(
+                                        "capabilities",
+                                        object(
+                                                linked(entry(
+                                                        "appendTextureAtlasPages", linked(entry("type", "boolean")))),
+                                                List.of("appendTextureAtlasPages"))))),
                 entry(
                         "required",
                         List.of(
@@ -881,7 +1065,8 @@ final class McpTextureDomain {
                                 "rawImages",
                                 "modelImageGroups",
                                 "textureAtlases",
-                                "counts")),
+                                "counts",
+                                "capabilities")),
                 entry("additionalProperties", false));
         final Map<String, Object> failure = linked(
                 entry("type", "object"),
@@ -921,7 +1106,12 @@ final class McpTextureDomain {
                         entry("id", idField),
                         entry("name", stringField),
                         entry("widthPixels", linked(entry("type", "integer"), entry("minimum", 1))),
-                        entry("heightPixels", linked(entry("type", "integer"), entry("minimum", 1)))),
+                        entry("heightPixels", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("appendedAtlasIds", linked(entry("type", "array"), entry("items", idField))),
+                        entry("pageCount", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("pageWidth", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0)))),
                 List.of("ok", "operation", "receipt", "outcome", "retryable", "postState"));
         final Map<String, Object> okWithWarning = object(
                 linked(
@@ -941,7 +1131,12 @@ final class McpTextureDomain {
                         entry("id", idField),
                         entry("name", stringField),
                         entry("widthPixels", linked(entry("type", "integer"), entry("minimum", 1))),
-                        entry("heightPixels", linked(entry("type", "integer"), entry("minimum", 1)))),
+                        entry("heightPixels", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("appendedAtlasIds", linked(entry("type", "array"), entry("items", idField))),
+                        entry("pageCount", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("pageWidth", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0)))),
                 List.of("ok", "operation", "receipt", "outcome", "retryable", "postState", "readbackWarning"));
         final Map<String, Object> failure = object(
                 linked(

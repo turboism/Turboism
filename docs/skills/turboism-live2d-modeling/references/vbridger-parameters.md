@@ -38,7 +38,7 @@ When the user requests full-face VB tracking beyond mouth/cheek channels, pair s
 Avoid binding all VB mouth parameters onto one ordinary Cartesian keyform grid (which causes keyform explosion and corner tearing):
 
 1. **Create Dedicated Parameter Groups**:
-   - Call `turboism.parameters.apply` to create a matching group folder (e.g., `Mouth-VBridger` or localized equivalent) with optional native `labelColor`, then create each VB parameter with exact ASCII IDs and `type: "normal"` (primary jaw/mouth grid) or `type: "blend_shape"` (additive modifiers: `MouthPuckerWiden`, `MouthX`, `MouthShrug`, `CheekPuff`, optional `MouthPressLipOpen`).
+   - Call `turboism.parameters.write` (with `expectedState`) to create a matching group folder (e.g., `Mouth-VBridger` or localized equivalent) with optional native `labelColor`, then create each VB parameter with exact ASCII IDs and `type: "normal"` (primary jaw/mouth grid) or `type: "blend_shape"` (additive modifiers: `MouthPuckerWiden`, `MouthX`, `MouthShrug`, `CheekPuff`, optional `MouthPressLipOpen`).
 2. **Separate Deformer & Blend Shape Layers**:
    - Keep `JawOpen` driving structural jaw/chin/lower-teeth drop cleanly under `Face_Warp_XY` / `Mouth_Warp_XY`.
    - Keep `ParamMouthOpenY × ParamMouthForm` (and `MouthFunnel` where needed) on the base mouth grid, while layering `MouthPuckerWiden`, `MouthX`, `MouthShrug`, and `CheekPuff` as **`Blend Shape` parameters** via `turboism.authoring.blend_shapes.apply` (configure `weightLimits` if simultaneous mouth shapes over-compress lip corners).
