@@ -102,6 +102,10 @@ final class HostConnectionBinding {
         bindNativeEditIngress(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
         coordinators.dynamicEditorCommands().connect(candidate.editorCommands());
+        coordinators
+                .editorObjectLifecycle()
+                .clipboardEvents()
+                .connect(candidate.editorCommands().available());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
         bindParameterSurfaces(candidate);
         bindControlAppearance(candidate);

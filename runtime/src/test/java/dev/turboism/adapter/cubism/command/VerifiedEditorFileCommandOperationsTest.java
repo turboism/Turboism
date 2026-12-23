@@ -1,9 +1,15 @@
 package dev.turboism.adapter.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -22,6 +28,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -45,6 +53,9 @@ class VerifiedEditorFileCommandOperationsTest {
         EditorCommandResult importIds = ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, idCsv));
         assertEquals(EditorCommandResult.Status.EXECUTED, importIds.status());
         assertEquals("RenamedFace", host.object.localName);
+        assertEquals(1, host.authoringWriter.undoCount);
+        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.MARK_DIRTY));
+        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.CANVAS));
 
         Path paramCsv = tempDir.resolve("params.csv");
         EditorCommandResult exportParams =
@@ -65,6 +76,62 @@ class VerifiedEditorFileCommandOperationsTest {
         assertTrue(host.param.repeat);
         assertEquals("Updated", host.param.description);
         assertEquals(1, host.modelSource.paramUpdateCount);
+        assertEquals(2, host.authoringWriter.undoCount);
+        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.PARAMETER_PALETTE));
+        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.MARK_DIRTY));
+    }
+
+    @Test
+    void csvImportsShortCircuitNoOpsAndRollBackOnMidBatchFailure() throws Exception {
+        FakeHost host = new FakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path noopIds = tempDir.resolve("noop-ids.csv");
+        Files.writeString(noopIds, "Id,Name\nArtMesh1,Face\n");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, noopIds))
+                        .status());
+        assertEquals(0, host.authoringWriter.calls, "no-op model ID CSV must not open an authoring transaction");
+
+        Path noopParams = tempDir.resolve("noop-params.csv");
+        Files.writeString(
+                noopParams, "Id,Name,Min,Default,Max,Repeat,Description\nParamAngleX,Angle X,-30,0,30,false,Head X\n");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, noopParams))
+                        .status());
+        assertEquals(0, host.authoringWriter.calls, "no-op parameter CSV must not open an authoring transaction");
+
+        host.object2.failNextRename = true;
+        Path failingIds = tempDir.resolve("fail-ids.csv");
+        Files.writeString(failingIds, "Id,Name\nArtMesh1,ShouldRollBack\nArtMesh2,Boom\n");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, failingIds))
+                        .status());
+        assertEquals("Face", host.object.localName, "first renamed object must roll back on mid-batch failure");
+        assertEquals("Body", host.object2.localName);
+        assertEquals(1, host.authoringWriter.rolledBack);
+
+        host.param2.failNextUpdate = true;
+        Path failingParams = tempDir.resolve("fail-params.csv");
+        Files.writeString(
+                failingParams,
+                "Id,Name,Min,Default,Max,Repeat,Description\n"
+                        + "ParamAngleX,ChangedX,-45,5,45,true,ChangedDesc\n"
+                        + "ParamAngleY,BoomY,-45,5,45,true,BoomDesc\n");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, failingParams))
+                        .status());
+        assertEquals("Angle X", host.param.name, "first mutated parameter must roll back on mid-batch failure");
+        assertEquals(-30f, host.param.min);
+        assertEquals(0f, host.param.def);
+        assertEquals(30f, host.param.max);
+        assertFalse(host.param.repeat);
+        assertEquals("Head X", host.param.description);
+        assertEquals(2, host.authoringWriter.rolledBack);
     }
 
     @Test
@@ -82,13 +149,17 @@ class VerifiedEditorFileCommandOperationsTest {
         Path mocFile = tempDir.resolve("model.moc3");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                ops.execute(resolved(EditorFileCommand.EXPORT_EMBEDDED_MODEL, mocFile))
+                ops.execute(resolvedBundle(EditorFileCommand.EXPORT_EMBEDDED_MODEL, mocFile))
                         .status());
         byte[] mocBytes = Files.readAllBytes(mocFile);
         assertEquals('M', mocBytes[0]);
         assertEquals('O', mocBytes[1]);
         assertEquals('C', mocBytes[2]);
         assertEquals('3', mocBytes[3]);
+        assertTrue(Files.isRegularFile(tempDir.resolve("model.2048/texture_00.png")));
+        assertTrue(Files.readString(tempDir.resolve("model.model3.json")).contains("model.moc3"));
+        assertTrue(Files.readString(tempDir.resolve("model.physics3.json")).contains("PhysicsSettingCount"));
+        assertTrue(Files.readString(tempDir.resolve("model.cdi3.json")).contains("DisplayInfo"));
 
         Path tplFile = tempDir.resolve("template.cmo3");
         assertEquals(
@@ -102,16 +173,27 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.MODELING_TEMPLATE, tplFile))
                         .status());
-        assertEquals(tplFile.toFile(), host.app.lastOpenedFile);
+        assertEquals(List.of(tplFile.toFile()), host.appliedTemplates);
+        assertNull(host.app.lastOpenedFile, "MODELING_TEMPLATE must not open a new document via FILE_OPEN_MODEL");
 
         // Switch to scene document for animation commands
         host.app.viewContext = host.sceneDoc;
 
         Path motionFile = tempDir.resolve("scene.motion3.json");
         assertEquals(
-                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.EXPORT_MOTION, motionFile))
                         .status());
+        assertTrue(Files.readString(motionFile).contains("\"Version\":3"));
+        assertTrue(Files.readString(motionFile).contains("v53-motion"));
+
+        Path legacyMotionFile = tempDir.resolve("legacy.motion3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                host.ops("5.0.00")
+                        .execute(resolved(EditorFileCommand.EXPORT_MOTION, legacyMotionFile))
+                        .status());
+        assertTrue(Files.readString(legacyMotionFile).contains("legacy-motion"));
 
         Path can3File = tempDir.resolve("other.can3");
         Files.writeString(can3File, "can3");
@@ -136,6 +218,51 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertEquals(newRes.toFile(), host.fileResource.srcFile);
         assertEquals(1, host.fileResource.reloadCount);
+    }
+
+    @Test
+    void embeddedModelExportEnforcesBundleGrantOverwritePolicyAndSymlinkContainment() throws Exception {
+        FakeHost host = new FakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path nonBundleDir = Files.createDirectory(tempDir.resolve("non-bundle"));
+        Path nonBundleMoc = nonBundleDir.resolve("model.moc3");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolved(EditorFileCommand.EXPORT_EMBEDDED_MODEL, nonBundleMoc))
+                        .status());
+        assertFalse(Files.exists(nonBundleMoc), "non-bundle grant must be rejected before writing any file");
+
+        Path rejectDir = Files.createDirectory(tempDir.resolve("reject-existing"));
+        Path existingSidecar = rejectDir.resolve("model.model3.json");
+        Files.writeString(existingSidecar, "keep-me");
+        Path rejectMoc = rejectDir.resolve("model.moc3");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                rejectMoc,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                true))
+                        .status());
+        assertFalse(Files.exists(rejectMoc), "existing sidecar conflict must reject before writing .moc3");
+        assertEquals("keep-me", Files.readString(existingSidecar));
+
+        Path symlinkDir = Files.createDirectory(tempDir.resolve("symlink-test"));
+        Path outsideDir = Files.createDirectory(tempDir.resolve("outside"));
+        Path textureDirLink = symlinkDir.resolve("model.2048");
+        try {
+            Files.createSymbolicLink(textureDirLink, outsideDir);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Assumptions.assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
+        }
+        Path symlinkMoc = symlinkDir.resolve("model.moc3");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolvedBundle(EditorFileCommand.EXPORT_EMBEDDED_MODEL, symlinkMoc))
+                        .status());
+        assertFalse(Files.exists(symlinkMoc), "symlinked bundle subdirectory must reject before writing .moc3");
+        assertFalse(Files.exists(outsideDir.resolve("texture_00.png")));
     }
 
     @Test
@@ -177,6 +304,10 @@ class VerifiedEditorFileCommandOperationsTest {
         return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING);
     }
 
+    private static ResolvedEditorFileCommand resolvedBundle(final EditorFileCommand cmd, final Path file) {
+        return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING, true);
+    }
+
     private static UserFileHandle fileHandle(final String id, final UserFileMode mode, final String displayName) {
         return new UserFileHandle() {
             @Override
@@ -212,16 +343,54 @@ class VerifiedEditorFileCommandOperationsTest {
         };
     }
 
+    static final class TestAuthoringWriter implements EditorAuthoringWriter {
+        int calls;
+        int undoCount;
+        int rolledBack;
+        Set<EditorRefreshRequirement> lastRefreshRequirements = Set.of();
+
+        @Override
+        public void apply(final EditorAuthoringWrite write) {
+            calls++;
+            final EditorUndoContribution contribution = write.contribution(() -> true);
+            contribution.undoAdmission().admit(new Object(), contribution.standaloneLabel());
+            try {
+                contribution.mutation().run();
+                if (!contribution.applied().getAsBoolean()) {
+                    rollback(contribution, new IllegalStateException("postcondition failed"));
+                }
+            } catch (RuntimeException failure) {
+                rollback(contribution, failure);
+            }
+            undoCount++;
+            lastRefreshRequirements = contribution.refreshRequirements();
+        }
+
+        private void rollback(final EditorUndoContribution contribution, final RuntimeException cause) {
+            rolledBack++;
+            contribution.compensation().run();
+            if (!contribution.restored().getAsBoolean()) {
+                throw new IllegalStateException("rollback verification failed", cause);
+            }
+            throw cause;
+        }
+    }
+
     static final class FakeHost {
         final FakeObject object = new FakeObject("ArtMesh1", "Face");
+        final FakeObject object2 = new FakeObject("ArtMesh2", "Body");
         final FakeParam param = new FakeParam("ParamAngleX", "Angle X", -30f, 0f, 30f, false, "Head X");
-        final FakeModelSource modelSource = new FakeModelSource(object, param);
+        final FakeParam param2 = new FakeParam("ParamAngleY", "Angle Y", -30f, 0f, 30f, false, "Head Y");
+        final FakeModelSource modelSource = new FakeModelSource(List.of(object, object2), List.of(param, param2));
         final FakeModelingDoc modelingDoc = new FakeModelingDoc(modelSource);
         final FakeModelingView modelingView = new FakeModelingView(modelingDoc);
         final FakeFileResource fileResource = new FakeFileResource();
         final FakeModelTrack track = new FakeModelTrack(fileResource);
         final FakeSceneDoc sceneDoc = new FakeSceneDoc(track);
         final FakeApp app = new FakeApp(modelingView);
+        final TestAuthoringWriter authoringWriter = new TestAuthoringWriter();
+        final List<File> appliedTemplates = new ArrayList<>();
+        Consumer<File> templateApplier = appliedTemplates::add;
 
         VerifiedTypedEditorCommandOperations ops(final String version) {
             FakeApp.INSTANCE = app;
@@ -234,11 +403,18 @@ class VerifiedEditorFileCommandOperationsTest {
             VerifiedMemberResolver modelResolver = TestVerifiedResolvers.create(
                     version,
                     EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
-                    Set.of(EditorMocExportSelectorContract.CAPABILITY_ID),
+                    Set.of(
+                            EditorMocExportSelectorContract.CAPABILITY_ID,
+                            EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
                     mocSelectors(version),
                     FakeHost.class.getClassLoader());
             return new VerifiedTypedEditorCommandOperations(
-                    fileResolver, modelResolver, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+                    fileResolver,
+                    modelResolver,
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                    null,
+                    authoringWriter,
+                    templateApplier);
         }
 
         private static List<StaticSelector> fileSelectors(final String version) {
@@ -451,6 +627,44 @@ class VerifiedEditorFileCommandOperationsTest {
                                 + EditorTestFixtures.type(FakeModelSource.class)
                                 + ")Ljava/lang/Object;"));
             }
+            if (version.compareTo("5.3.00") >= 0) {
+                s.add(StaticSelector.constructor(
+                        VerifiedEditorFileCommandOperations.MOTION_EXPORTER_CREATE,
+                        EditorTestFixtures.internal(FakeV53MotionExporter.class),
+                        "()V",
+                        1));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_EXPORT_JSON,
+                        FakeV53MotionExporter.class,
+                        "export",
+                        "("
+                                + EditorTestFixtures.type(FakeSceneDoc.class)
+                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + "ZIIIIIZZZ)"
+                                + EditorTestFixtures.type(FakeV53MotionResult.class)));
+                s.add(StaticSelector.classSelector(
+                        VerifiedEditorFileCommandOperations.MOTION_RESULT_SUCCESS,
+                        EditorTestFixtures.internal(FakeV53MotionResult.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_RESULT_JSON,
+                        FakeV53MotionResult.class,
+                        "json",
+                        "()Ljava/lang/String;"));
+            } else {
+                s.add(StaticSelector.constructor(
+                        VerifiedEditorFileCommandOperations.MOTION_EXPORTER_CREATE,
+                        EditorTestFixtures.internal(FakeLegacyMotionExporter.class),
+                        "()V",
+                        1));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_EXPORT_JSON,
+                        FakeLegacyMotionExporter.class,
+                        "export",
+                        "("
+                                + EditorTestFixtures.type(FakeSceneDoc.class)
+                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + "ZIIIIIZZZ)Ljava/lang/String;"));
+            }
             return s;
         }
 
@@ -495,6 +709,82 @@ class VerifiedEditorFileCommandOperationsTest {
             out.add(EditorTestFixtures.method(p + "moc-bytes", FakeMocResult.class, "bytes", "()Ljava/util/List;"));
             out.add(EditorTestFixtures.method(
                     p + "texture-images", FakeMocResult.class, "images", "()Ljava/util/List;"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.EXPORTED_MODEL_ALIAS,
+                    FakeMocResult.class,
+                    "exportedModel",
+                    "()" + EditorTestFixtures.type(FakeMocResult.class)));
+            out.add(StaticSelector.constructor(
+                    EditorMocExportSelectorContract.DISPLAY_INFO_CREATE_ALIAS,
+                    EditorTestFixtures.internal(FakeDisplayInfoFormatter.class),
+                    "()V",
+                    1));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
+                    FakeDisplayInfoFormatter.class,
+                    "format",
+                    "(" + EditorTestFixtures.type(FakeMocResult.class) + "ZZ)Ljava/lang/String;"));
+            out.add(StaticSelector.constructor(
+                    EditorMocExportSelectorContract.MODEL_JSON_CREATE_ALIAS,
+                    EditorTestFixtures.internal(FakeModelJsonBuilder.class),
+                    "()V",
+                    1));
+            out.add(StaticSelector.field(
+                    EditorMocExportSelectorContract.MODEL_JSON_FORMAT_V3_ALIAS,
+                    EditorTestFixtures.internal(FakeModelJsonFormat.class),
+                    "V3",
+                    EditorTestFixtures.type(FakeModelJsonFormat.class),
+                    9));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_FORMAT_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "setFormat",
+                    "(" + EditorTestFixtures.type(FakeModelJsonFormat.class) + ")V"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_MOC_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "setMoc",
+                    "(Ljava/lang/String;)V"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_TEXTURES_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "textures",
+                    "()Ljava/util/List;"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_PHYSICS_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "setPhysics",
+                    "(Ljava/lang/String;)V"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_DISPLAY_INFO_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "setDisplayInfo",
+                    "(Ljava/lang/String;)V"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_FORMAT_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "format",
+                    "(Z)Ljava/lang/String;"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.PHYSICS_SETTINGS_SET_ALIAS,
+                    FakeModelSource.class,
+                    "physicsSet",
+                    "()" + EditorTestFixtures.type(FakePhysicsSet.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.PHYSICS_VERIFIED_SET_ALIAS,
+                    FakePhysicsSet.class,
+                    "verified",
+                    "(" + EditorTestFixtures.type(FakeModelSource.class) + "Z)Ljava/lang/Object;"));
+            out.add(StaticSelector.constructor(
+                    EditorMocExportSelectorContract.PHYSICS_JSON_CREATE_ALIAS,
+                    EditorTestFixtures.internal(FakePhysicsExporter.class),
+                    "()V",
+                    1));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.PHYSICS_JSON_FORMAT_ALIAS,
+                    FakePhysicsExporter.class,
+                    "export",
+                    "(" + EditorTestFixtures.type(FakeModelSource.class) + "Ljava/lang/Object;)Ljava/lang/String;"));
             out.add(EditorTestFixtures.method(
                     "cubism.editor-model.model-source.current-instance",
                     FakeModelSource.class,
@@ -579,25 +869,25 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeModelSource {
-            final FakeObject object;
-            final FakeParam param;
+            final List<Object> objects;
+            final List<Object> params;
             final Object current = new Object();
             final List<Object> instances = new ArrayList<>(List.of(current));
             final FakeManager manager = new FakeManager();
             final FakePhysicsSet physicsSet = new FakePhysicsSet();
             int paramUpdateCount;
 
-            FakeModelSource(FakeObject object, FakeParam param) {
-                this.object = object;
-                this.param = param;
+            FakeModelSource(List<Object> objects, List<Object> params) {
+                this.objects = List.copyOf(objects);
+                this.params = List.copyOf(params);
             }
 
             public List<Object> allObjects() {
-                return List.of(object);
+                return objects;
             }
 
             public List<Object> allParameters() {
-                return List.of(param);
+                return params;
             }
 
             public void updateParamInstance(boolean flag) {
@@ -624,6 +914,7 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeObject {
             final String id;
             String localName;
+            boolean failNextRename;
 
             FakeObject(String id, String localName) {
                 this.id = id;
@@ -639,6 +930,10 @@ class VerifiedEditorFileCommandOperationsTest {
             }
 
             public void setLocalName(String name) {
+                if (failNextRename) {
+                    failNextRename = false;
+                    throw new IllegalStateException("injected rename failure");
+                }
                 this.localName = name;
             }
         }
@@ -651,6 +946,7 @@ class VerifiedEditorFileCommandOperationsTest {
             float max;
             boolean repeat;
             String description;
+            boolean failNextUpdate;
 
             FakeParam(String id, String name, float min, float def, float max, boolean repeat, String description) {
                 this.id = id;
@@ -671,6 +967,10 @@ class VerifiedEditorFileCommandOperationsTest {
             }
 
             public void setName(String name) {
+                if (failNextUpdate) {
+                    failNextUpdate = false;
+                    throw new IllegalStateException("injected param failure");
+                }
                 this.name = name;
             }
 
@@ -884,6 +1184,95 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public List<FakeImage> images() {
                 return images;
+            }
+
+            public FakeMocResult exportedModel() {
+                return this;
+            }
+        }
+
+        public enum FakeModelJsonFormat {
+            V3
+        }
+
+        public static final class FakeDisplayInfoFormatter {
+            public String format(FakeMocResult model, boolean a, boolean b) {
+                return "{\"Version\":3,\"DisplayInfo\":true}";
+            }
+        }
+
+        public static final class FakeModelJsonBuilder {
+            String moc;
+            final List<String> textures = new ArrayList<>();
+            String physics;
+            String displayInfo;
+
+            public void setFormat(FakeModelJsonFormat format) {}
+
+            public void setMoc(String moc) {
+                this.moc = moc;
+            }
+
+            public List<String> textures() {
+                return textures;
+            }
+
+            public void setPhysics(String physics) {
+                this.physics = physics;
+            }
+
+            public void setDisplayInfo(String displayInfo) {
+                this.displayInfo = displayInfo;
+            }
+
+            public String format(boolean pretty) {
+                return "{\"Version\":3,\"FileReferences\":{\"Moc\":\"" + moc + "\"}}";
+            }
+        }
+
+        public static final class FakeLegacyMotionExporter {
+            public String export(
+                    FakeSceneDoc scene,
+                    FakeModelTrack track,
+                    boolean a,
+                    int b,
+                    int c,
+                    int d,
+                    int e,
+                    int f,
+                    boolean g,
+                    boolean h,
+                    boolean i) {
+                return "{\"Version\":3,\"Meta\":{\"Source\":\"legacy-motion\"}}";
+            }
+        }
+
+        public static final class FakeV53MotionExporter {
+            public FakeV53MotionResult export(
+                    FakeSceneDoc scene,
+                    FakeModelTrack track,
+                    boolean a,
+                    int b,
+                    int c,
+                    int d,
+                    int e,
+                    int f,
+                    boolean g,
+                    boolean h,
+                    boolean i) {
+                return new FakeV53MotionResult("{\"Version\":3,\"Meta\":{\"Source\":\"v53-motion\"}}");
+            }
+        }
+
+        public static final class FakeV53MotionResult {
+            final String json;
+
+            FakeV53MotionResult(String json) {
+                this.json = json;
+            }
+
+            public String json() {
+                return json;
             }
         }
 

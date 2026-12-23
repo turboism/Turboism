@@ -126,6 +126,8 @@ final class VerifiedTypedEditorCommandOperations {
     private final VerifiedMemberResolver editorModelResolver;
     private final VerifiedMemberResolver externalAppResolver;
     private final String appInstanceAlias;
+    private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
+    private final java.util.function.Consumer<File> templateApplier;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -160,10 +162,37 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias,
             final VerifiedMemberResolver externalAppResolver) {
+        this(resolver, editorModelResolver, appInstanceAlias, externalAppResolver, null);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                authoringWriter,
+                dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge::applyFile);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.externalAppResolver = externalAppResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
+        this.authoringWriter = authoringWriter;
+        this.templateApplier = Objects.requireNonNull(templateApplier, "templateApplier");
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
@@ -182,8 +211,8 @@ final class VerifiedTypedEditorCommandOperations {
         if (!command.command().supports(resolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
-        final VerifiedEditorFileCommandOperations fileOps =
-                new VerifiedEditorFileCommandOperations(resolver, editorModelResolver, appInstanceAlias);
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
         return switch (command.command()) {
             case SAVE_AS -> saveAs(command);
             case OPEN -> openModel(command);
@@ -194,7 +223,7 @@ final class VerifiedTypedEditorCommandOperations {
             case IMPORT_SCENE_FROM_ANIMATION -> fileOps.importSceneFromAnimation(command);
             case EXPORT_AS_TEMPLATE -> fileOps.exportAsTemplate(command);
             case EXPORT_EMBEDDED_MODEL -> fileOps.exportEmbeddedModel(command);
-            case EXPORT_MOTION -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+            case EXPORT_MOTION -> fileOps.exportMotion(command);
             case EXPORT_PHYSICS_SETTINGS -> fileOps.exportPhysicsSettings(command);
             case MODELING_TEMPLATE -> fileOps.modelingTemplate(command);
             case REPLACE_MODEL -> fileOps.replaceModel(command);
