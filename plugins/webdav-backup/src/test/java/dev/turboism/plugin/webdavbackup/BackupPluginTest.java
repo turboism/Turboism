@@ -1012,6 +1012,216 @@ final class BackupPluginTest {
         }
     }
 
+    @Test
+    void openBackupWindowTriggersSingleAsyncLoadAndSaveRefreshesTargetOffEdt() throws Exception {
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        final java.util.concurrent.atomic.AtomicInteger readCount = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger completedReads =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger completedWrites =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<Void>> readGate =
+                new java.util.concurrent.atomic.AtomicReference<>(
+                        java.util.concurrent.CompletableFuture.completedFuture(null));
+        final java.util.concurrent.ScheduledExecutorService ioLane =
+                java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                    final Thread t = new Thread(r, "test-delayed-config-io");
+                    t.setDaemon(true);
+                    return t;
+                });
+        try {
+            final SettingsHost ui = new SettingsHost();
+            final BackupPluginTestFixtures.GatedRegistry delayedRegistry =
+                    new BackupPluginTestFixtures.GatedRegistry() {
+                        @Override
+                        public <T>
+                                java.util.concurrent.CompletionStage<dev.turboism.sdk.config.ConfigReadResult<T>> read(
+                                        final dev.turboism.sdk.config.ConfigKey<T> key) {
+                            readCount.incrementAndGet();
+                            final var result = super.read(key);
+                            final var gate = readGate.get();
+                            final var delayed = new java.util.concurrent.CompletableFuture<
+                                    dev.turboism.sdk.config.ConfigReadResult<T>>();
+                            gate.thenRun(() -> ioLane.schedule(
+                                    () -> result.whenComplete((v, err) -> {
+                                        completedReads.incrementAndGet();
+                                        if (err != null) {
+                                            delayed.completeExceptionally(err);
+                                        } else {
+                                            delayed.complete(v);
+                                        }
+                                    }),
+                                    100L,
+                                    java.util.concurrent.TimeUnit.MILLISECONDS));
+                            return delayed;
+                        }
+
+                        @Override
+                        public <T>
+                                java.util.concurrent.CompletionStage<dev.turboism.sdk.config.ConfigWriteResult> write(
+                                        final dev.turboism.sdk.config.ConfigKey<T> key,
+                                        final T value,
+                                        final long expectedRevision) {
+                            final var delayed = new java.util.concurrent.CompletableFuture<
+                                    dev.turboism.sdk.config.ConfigWriteResult>();
+                            ioLane.schedule(
+                                    () -> super.write(key, value, expectedRevision)
+                                            .whenComplete((v, err) -> {
+                                                completedWrites.incrementAndGet();
+                                                if (err != null) {
+                                                    delayed.completeExceptionally(err);
+                                                } else {
+                                                    delayed.complete(v);
+                                                }
+                                            }),
+                                    100L,
+                                    java.util.concurrent.TimeUnit.MILLISECONDS);
+                            return delayed;
+                        }
+                    };
+            final FakeContext context = new FakeContext(
+                    new dev.turboism.test.plugin.RecordingPluginLogger(),
+                    delayedRegistry,
+                    new dev.turboism.test.event.RecordingEventBus(),
+                    null,
+                    ui);
+            final BackupPlugin plugin =
+                    new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+            plugins.add(plugin);
+            plugin.init(context);
+            context.seed(savedConfig());
+            plugin.enable();
+            assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(5)));
+
+            // Gate subsequent reads so openBackupWindow() must return while all 10 reads are still in flight.
+            final var openReadGate = new java.util.concurrent.CompletableFuture<Void>();
+            readGate.set(openReadGate);
+            readCount.set(0);
+            completedReads.set(0);
+            completedWrites.set(0);
+
+            final var completedReadsAtOpenReturn = new java.util.concurrent.atomic.AtomicInteger(-1);
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                plugin.openBackupWindow();
+                completedReadsAtOpenReturn.set(completedReads.get());
+            });
+            assertTrue(plugin.backupWindowForTests() != null, "openBackupWindow must create the window");
+            assertEquals(
+                    0,
+                    completedReadsAtOpenReturn.get(),
+                    "openBackupWindow must not block the Swing EDT waiting for config reads");
+            assertEquals(
+                    10, readCount.get(), "first open must trigger exactly 1 config snapshot (10 key reads), not 20");
+
+            // Release gated reads and wait for the async config snapshot to populate the form.
+            openReadGate.complete(null);
+            final var window = plugin.backupWindowForTests();
+            final var populated = new java.util.concurrent.atomic.AtomicBoolean();
+            final long loadDeadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (System.nanoTime() < loadDeadline) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    final var userField =
+                            findComponent(window.dialogForTests(), "webdav.username", javax.swing.JTextField.class);
+                    populated.set("alice".equals(userField.getText()));
+                });
+                if (populated.get()) {
+                    break;
+                }
+                Thread.sleep(20L);
+            }
+            assertTrue(populated.get(), "async config load must populate username field");
+            assertEquals(
+                    10, readCount.get(), "first open must still have triggered only 1 config snapshot (10 key reads)");
+
+            final long targetReadyBeforeSave = context.logger.messages().stream()
+                    .filter(line -> line.contains("WEBDAV_TARGET_READY"))
+                    .count();
+            // Save updated username and verify EDT returns immediately and refreshTarget runs on success.
+            final var saveClickElapsedMs = new java.util.concurrent.atomic.AtomicLong();
+            final var completedWritesAtSaveReturn = new java.util.concurrent.atomic.AtomicInteger(-1);
+            final var saveDisabledDuringIo = new java.util.concurrent.atomic.AtomicBoolean();
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final var userField =
+                        findComponent(window.dialogForTests(), "webdav.username", javax.swing.JTextField.class);
+                final var saveBtn =
+                        findComponent(window.dialogForTests(), "webdav.saveSettings", javax.swing.JButton.class);
+                userField.setText("bob");
+                final long start = System.nanoTime();
+                saveBtn.doClick();
+                saveClickElapsedMs.set(
+                        Duration.ofNanos(System.nanoTime() - start).toMillis());
+                completedWritesAtSaveReturn.set(completedWrites.get());
+                saveDisabledDuringIo.set(!saveBtn.isEnabled());
+            });
+            assertEquals(
+                    0,
+                    completedWritesAtSaveReturn.get(),
+                    "Save click must not block the Swing EDT waiting for config writes");
+            assertTrue(
+                    saveClickElapsedMs.get() < 500L,
+                    "Save click must return promptly on Swing EDT, took " + saveClickElapsedMs.get() + " ms");
+            assertTrue(saveDisabledDuringIo.get(), "Save button must disable while async save is in flight");
+
+            final long saveDeadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            final var saveCompleted = new java.util.concurrent.atomic.AtomicBoolean();
+            while (System.nanoTime() < saveDeadline) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    final var saveBtn =
+                            findComponent(window.dialogForTests(), "webdav.saveSettings", javax.swing.JButton.class);
+                    saveCompleted.set(saveBtn.isEnabled());
+                });
+                if (saveCompleted.get()) {
+                    break;
+                }
+                Thread.sleep(25L);
+            }
+            assertTrue(saveCompleted.get(), "Save button must re-enable after async save completes");
+            assertEquals(
+                    "bob",
+                    delayedRegistry
+                            .get(dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.USERNAME)
+                            .orElseThrow());
+            final long refreshDeadline =
+                    System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (System.nanoTime() < refreshDeadline
+                    && context.logger.messages().stream()
+                                    .filter(line -> line.contains("WEBDAV_TARGET_READY"))
+                                    .count()
+                            <= targetReadyBeforeSave) {
+                Thread.sleep(25L);
+            }
+            assertTrue(
+                    context.logger.messages().stream()
+                                    .filter(line -> line.contains("WEBDAV_TARGET_READY"))
+                                    .count()
+                            > targetReadyBeforeSave,
+                    "successful async save must trigger refreshTarget()");
+
+            plugin.disable();
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+        } finally {
+            ioLane.shutdownNow();
+        }
+    }
+
+    private static <T extends java.awt.Component> T findComponent(
+            final java.awt.Container root, final String name, final Class<T> type) {
+        for (java.awt.Component child : root.getComponents()) {
+            if (name.equals(child.getName()) && type.isInstance(child)) {
+                return type.cast(child);
+            }
+            if (child instanceof java.awt.Container container) {
+                final T found = findComponent(container, name, type);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     /** Live threads owned by plugin worker executors. */
     private static List<Thread> workerThreads() {
         final List<Thread> threads = new ArrayList<>();
