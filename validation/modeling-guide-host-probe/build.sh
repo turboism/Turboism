@@ -8,6 +8,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../shared/probe-build.sh"
 
 probe_build_plugin_jar validation/modeling-guide-host-probe \
   build/modeling-guide-validation-exerciser.jar \
+  validation/shared/src/dev/turboism/validation/SessionGate.java \
   validation/shared/src/dev/turboism/validation/shared/verdict/ProbeTerminal.java \
   validation/shared/src/dev/turboism/validation/shared/verdict/ProbeAssertions.java \
   validation/modeling-guide-host-probe/src/dev/turboism/validation/modelingguide/ModelingGuideHostValidationPlugin.java

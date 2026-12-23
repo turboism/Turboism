@@ -639,5 +639,73 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(first, generated.read_bytes())
 
 
+class RepoAliasParityTest(unittest.TestCase):
+    def _plugin_dirs(self) -> set[str]:
+        return {
+            descriptor.parents[5].name
+            for descriptor in (ROOT / "plugins").glob(
+                f"*/{GEN.PLUGIN_DESCRIPTOR.as_posix()}"
+            )
+        }
+
+    def _catalog_tasks(self) -> dict[str, dict]:
+        catalog = json.loads(
+            (ROOT / "scripts/preview/host-validation-tasks.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        return catalog["tasks"]
+
+    def test_every_plugin_tagged_task_is_aliased_to_its_plugin(self) -> None:
+        plugin_dirs = self._plugin_dirs()
+        tasks = self._catalog_tasks()
+        for task_id, entry in sorted(tasks.items()):
+            plugin = entry.get("plugin")
+            if plugin is None:
+                continue
+            with self.subTest(task=task_id):
+                self.assertIn(
+                    plugin,
+                    plugin_dirs,
+                    f"task {task_id!r} references unknown plugin {plugin!r}",
+                )
+                self.assertIn(
+                    task_id,
+                    GEN.TASK_PLUGIN_ALIASES,
+                    f"task {task_id!r} is missing from TASK_PLUGIN_ALIASES",
+                )
+                self.assertEqual(
+                    plugin,
+                    GEN.TASK_PLUGIN_ALIASES[task_id],
+                    f"TASK_PLUGIN_ALIASES[{task_id!r}] disagrees with catalog plugin {plugin!r}",
+                )
+
+    def test_every_first_party_plugin_has_alias_and_runnable_task(self) -> None:
+        plugin_dirs = self._plugin_dirs()
+        tasks = self._catalog_tasks()
+        aliased_plugins = set(GEN.TASK_PLUGIN_ALIASES.values())
+        runnable_plugins = {
+            entry["plugin"]
+            for entry in tasks.values()
+            if entry.get("plugin") and entry.get("runnable", True)
+        }
+        missing_aliases = sorted(plugin_dirs - aliased_plugins)
+        missing_tasks = sorted(plugin_dirs - runnable_plugins)
+        self.assertEqual([], missing_aliases)
+        self.assertEqual([], missing_tasks)
+
+    def test_all_alias_targets_exist_as_first_party_plugins(self) -> None:
+        plugin_dirs = self._plugin_dirs()
+        for task_id, plugin in sorted(GEN.TASK_PLUGIN_ALIASES.items()):
+            if task_id == "toy":
+                continue
+            with self.subTest(task=task_id):
+                self.assertIn(
+                    plugin,
+                    plugin_dirs,
+                    f"TASK_PLUGIN_ALIASES[{task_id!r}] points to unknown plugin {plugin!r}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
