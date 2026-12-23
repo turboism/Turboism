@@ -22224,7 +22224,6 @@
       "cubism.editor-model.art-mesh.parameter-bindings.write",
       "cubism.editor-model.art-mesh.parameter-interpolation.write",
       "cubism.editor-model.art-mesh.write",
-      "cubism.editor-model.art-path-inspector.write",
       "cubism.editor-model.auto-yure.read",
       "cubism.editor-model.clip-mask.write",
       "cubism.editor-model.default-keyform-lock.read",
@@ -22269,8 +22268,8 @@
       "cubism.editor-model.edit.session.get-is-edit-approval",
       "cubism.editor-model.edit.session.notify-undo-cancel",
       "cubism.editor-model.glue-inspector.write",
-      "cubism.editor-model.moc-export.display-info",
       "cubism.editor-model.moc-export.read",
+      "cubism.editor-model.moc-export.display-info",
       "cubism.editor-model.model-instance.read",
       "cubism.editor-model.model-name.write",
       "cubism.editor-model.model-profile.read",
@@ -22329,7 +22328,8 @@
       "cubism.texture-atlas.dialog-injection",
       "cubism.texture-atlas.layout.write",
       "cubism.texture-atlas.native-layout-invocation",
-      "ui.object-context-menu.contribute"
+      "ui.object-context-menu.contribute",
+      "cubism.editor-model.art-path-inspector.write"
     ],
     "artifactName": "${artifactName}",
     "artifactSize": "${artifactSize}",
