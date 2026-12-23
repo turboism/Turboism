@@ -10,7 +10,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -41,7 +43,7 @@ import org.objectweb.asm.Opcodes;
  * Exact-artifact admission, fail-closed rejection, and state-change elision tests for
  * {@link ParameterRowRepaintTransformer} and {@link ParameterRowRepaintBridge}.
  */
-class ParameterRowRepaintArtifactTest {
+public class ParameterRowRepaintArtifactTest {
 
     private static final int EXPECTED_MATCHES = 1;
     private static final int MUTATION_OPCODE = Opcodes.NOP;
@@ -492,16 +494,16 @@ class ParameterRowRepaintArtifactTest {
                             SyntheticPaletteFixture.getField(bridge, "cache");
             final ParameterRowPass.ControllerSnapshot snapshot = cache.get(fixture.controller);
             assertNotNull(snapshot);
-            assertFalse(snapshot.rows.containsKey(unmountedRowA));
-            assertTrue(snapshot.rows.containsKey(unmountedRowB));
+            assertNull(snapshot.rows.get(unmountedRowA));
+            assertNotNull(snapshot.rows.get(unmountedRowB));
 
             // Re-adding the pruned row with an unchanged value forces a fresh write because its snapshot was pruned.
             flatRows.set(unmountedIndex, unmountedRowA);
             assertTrue(selectionUpdate.test(args));
             assertEquals(5L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
             assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
-            assertFalse(snapshot.rows.containsKey(unmountedRowB));
-            assertTrue(snapshot.rows.containsKey(unmountedRowA));
+            assertNull(snapshot.rows.get(unmountedRowB));
+            assertNotNull(snapshot.rows.get(unmountedRowA));
             SyntheticPaletteFixture.setField(unmountedRowA, "repaintCount", 0);
 
             // 5. A pass with a null parameterSet skips flat-row stamping, prunes unmounted flat rows, and forces a
@@ -510,13 +512,13 @@ class ParameterRowRepaintArtifactTest {
             assertTrue(selectionUpdate.test(args));
             assertEquals(6L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
             assertEquals(0, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
-            assertFalse(snapshot.rows.containsKey(unmountedRowA));
+            assertNull(snapshot.rows.get(unmountedRowA));
 
             SyntheticPaletteFixture.setField(fixture.model, "parameterSet", paramSet);
             assertTrue(selectionUpdate.test(args));
             assertEquals(7L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
             assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
-            assertTrue(snapshot.rows.containsKey(unmountedRowA));
+            assertNotNull(snapshot.rows.get(unmountedRowA));
             assertEquals(0L, bridge.snapshot().get(STAT_FAILURES));
         }
     }
@@ -789,6 +791,261 @@ class ParameterRowRepaintArtifactTest {
         assertEquals(List.of(0.5f), row3.getClass().getMethod("b").invoke(row3));
         assertEquals(2L, cache.cacheMisses());
         assertEquals(1L, cache.cacheHits());
+    }
+
+    @Test
+    void visualSyncWeakReferencesTreatClearedEntriesAsMismatches() {
+        final Object first = new Object();
+        final Object second = new Object();
+        final List<Object> withNull = new ArrayList<>();
+        withNull.add(first);
+        withNull.add(null);
+        withNull.add(second);
+
+        final WeakReference<Object>[] recorded = ParameterRowVisualSync.copyReferences(withNull);
+        assertTrue(ParameterRowVisualSync.sameElements(recorded, withNull));
+        assertTrue(ParameterRowVisualSync.containsReference(recorded, first));
+        assertTrue(ParameterRowVisualSync.containsReference(recorded, second));
+        assertTrue(ParameterRowVisualSync.containsReference(recorded, null));
+        assertFalse(ParameterRowVisualSync.containsReference(recorded, new Object()));
+
+        // Clearing a recorded non-null entry must not match even when the live list has null at that slot.
+        recorded[0].clear();
+        final List<Object> liveWithNullAtClearedSlot = new ArrayList<>();
+        liveWithNullAtClearedSlot.add(null);
+        liveWithNullAtClearedSlot.add(null);
+        liveWithNullAtClearedSlot.add(second);
+        assertFalse(ParameterRowVisualSync.sameElements(recorded, withNull));
+        assertFalse(ParameterRowVisualSync.sameElements(recorded, liveWithNullAtClearedSlot));
+        assertFalse(ParameterRowVisualSync.containsReference(recorded, first));
+
+        // A cleared entry does not pretend to be a recorded null entry.
+        final WeakReference<Object>[] onlyCleared = ParameterRowVisualSync.copyReferences(List.of(first));
+        onlyCleared[0].clear();
+        assertFalse(ParameterRowVisualSync.containsReference(onlyCleared, null));
+        Reference.reachabilityFence(first);
+        Reference.reachabilityFence(second);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void disposedControllerWithCyclicWidgetBackReferencesReleasesModelAndWidgetsForGc() throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+
+        try (ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
+                    System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+            assertNotNull(selectionUpdate);
+
+            final DisposedPaletteRefs refs = runPassWithCyclicControllerRefs(syntheticLoader, selectionUpdate);
+            awaitGarbageCollection(
+                    refs.controllerRef(), refs.docRef(), refs.modelRef(), refs.widgetRef(), refs.selectedObjectRef());
+
+            assertNull(refs.controllerRef().get(), "disposed controller with cyclic widget ref should be collected");
+            assertNull(refs.docRef().get(), "closed document should be collected");
+            assertNull(refs.modelRef().get(), "closed model should be collected");
+            assertNull(refs.widgetRef().get(), "row widget should be collected");
+            assertNull(refs.selectedObjectRef().get(), "selected model object should be collected");
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void releaseRetainedStateEvictsClosedModelForLiveControllerAndRebuildsForOpenModel() throws Throwable {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+
+        try (ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
+                    System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+            final MethodHandle morphKeys =
+                    (MethodHandle) System.getProperties().get(ParameterRowRepaintBridge.MORPH_KEYS_PROPERTY);
+            assertNotNull(selectionUpdate);
+            assertNotNull(morphKeys);
+
+            final Object liveController =
+                    SyntheticPaletteFixture.instantiate(syntheticLoader, TEST_SYNTHETIC_CONTROLLER);
+            final ClosedModelOnLiveControllerRefs closedRefs =
+                    runPassOnLiveControllerThenDetachModel(syntheticLoader, liveController, selectionUpdate, morphKeys);
+
+            // Model close evicts cached snapshots and morph entries while the controller remains alive.
+            ParameterRowRepaintBridge.releaseRetainedState();
+
+            awaitGarbageCollection(
+                    closedRefs.docRef(), closedRefs.modelRef(), closedRefs.widgetRef(), closedRefs.selectedObjectRef());
+
+            assertNull(closedRefs.docRef().get(), "closed document should be collected after releaseRetainedState");
+            assertNull(closedRefs.modelRef().get(), "closed model should be collected after releaseRetainedState");
+            assertNull(
+                    closedRefs.widgetRef().get(), "closed row widget should be collected after releaseRetainedState");
+            assertNull(
+                    closedRefs.selectedObjectRef().get(),
+                    "selected model object should be collected after releaseRetainedState");
+            Reference.reachabilityFence(liveController);
+
+            // A remaining open model rebuilds cleanly on the next pass, then resumes incremental elision.
+            final SyntheticPaletteFixture openModel = SyntheticPaletteFixture.create(syntheticLoader);
+            final Object[] openArgs = {openModel.controller, openModel.doc, openModel.model};
+            assertTrue(selectionUpdate.test(openArgs));
+            assertEquals(2L, bridge.snapshot().get(STAT_BASELINE_PASSES));
+            assertEquals(0L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            openModel.clearCounters();
+
+            assertTrue(selectionUpdate.test(openArgs));
+            assertEquals(2L, bridge.snapshot().get(STAT_BASELINE_PASSES));
+            assertEquals(1L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(0, openModel.totalRepaints());
+        }
+    }
+
+    private record DisposedPaletteRefs(
+            WeakReference<Object> controllerRef,
+            WeakReference<Object> docRef,
+            WeakReference<Object> modelRef,
+            WeakReference<Object> widgetRef,
+            WeakReference<Object> selectedObjectRef) {}
+
+    private record ClosedModelOnLiveControllerRefs(
+            WeakReference<Object> docRef,
+            WeakReference<Object> modelRef,
+            WeakReference<Object> widgetRef,
+            WeakReference<Object> selectedObjectRef) {}
+
+    @SuppressWarnings("unchecked")
+    private static DisposedPaletteRefs runPassWithCyclicControllerRefs(
+            final ClassLoader loader, final Predicate<Object[]> selectionUpdate) throws Exception {
+        final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(loader);
+        fixture.selectedObjects.add(fixture.objOne);
+        final List<Object> selectedRows =
+                (List<Object>) SyntheticPaletteFixture.getField(fixture.controller, "selectedRows");
+        selectedRows.add(fixture.singleWidgets.get(0));
+        // Create a strong back-reference cycle from row widget -> Swing component -> controller.
+        fixture.components.get(0).putClientProperty("ownerController", fixture.controller);
+
+        assertTrue(selectionUpdate.test(new Object[] {fixture.controller, fixture.doc, fixture.model}));
+        return new DisposedPaletteRefs(
+                new WeakReference<>(fixture.controller),
+                new WeakReference<>(fixture.doc),
+                new WeakReference<>(fixture.model),
+                new WeakReference<>(fixture.singleWidgets.get(0)),
+                new WeakReference<>(fixture.objOne));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ClosedModelOnLiveControllerRefs runPassOnLiveControllerThenDetachModel(
+            final ClassLoader loader,
+            final Object liveController,
+            final Predicate<Object[]> selectionUpdate,
+            final MethodHandle morphKeys)
+            throws Throwable {
+        final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(loader);
+        fixture.selectedObjects.add(fixture.objOne);
+        final Object rootLayout = SyntheticPaletteFixture.getField(fixture.controller, "d");
+        final Object flatRows = SyntheticPaletteFixture.getField(fixture.controller, "h");
+        final List<Object> selectedRows = new ArrayList<>();
+        selectedRows.add(fixture.singleWidgets.get(0));
+
+        SyntheticPaletteFixture.setField(liveController, "d", rootLayout);
+        SyntheticPaletteFixture.setField(liveController, "h", flatRows);
+        SyntheticPaletteFixture.setField(liveController, "selectedRows", selectedRows);
+        SyntheticPaletteFixture.setField(liveController, "showKeyforms", Boolean.TRUE);
+        SyntheticPaletteFixture.setField(liveController, "n", fixture.selectedObjects);
+
+        assertTrue(selectionUpdate.test(new Object[] {liveController, fixture.doc, fixture.model}));
+
+        // Also populate MorphTargetKeyCache for the closed model so releaseRetainedState clears both caches.
+        final Object rowInfo =
+                SyntheticPaletteFixture.instantiate(loader, "com.live2d.cubism.doc.model.morphTarget.ag$h");
+        assertTrue((boolean) morphKeys.invokeExact(rowInfo, fixture.model, fixture.paramGuids.get(0)));
+
+        // Detach the closed model and its row widgets from the live controller, simulating model close.
+        SyntheticPaletteFixture.setField(liveController, "d", null);
+        SyntheticPaletteFixture.setField(
+                liveController, "h", SyntheticPaletteFixture.instantiate(loader, "com.live2d.type.CArrayList"));
+        SyntheticPaletteFixture.setField(liveController, "selectedRows", new ArrayList<>());
+        SyntheticPaletteFixture.setField(liveController, "n", new ArrayList<>());
+
+        return new ClosedModelOnLiveControllerRefs(
+                new WeakReference<>(fixture.doc),
+                new WeakReference<>(fixture.model),
+                new WeakReference<>(fixture.singleWidgets.get(0)),
+                new WeakReference<>(fixture.objOne));
+    }
+
+    /**
+     * Reusable synthetic bridge session for cross-package lifecycle tests (such as {@code HostSessionTest}).
+     */
+    public static final class SyntheticBridgeSession implements AutoCloseable {
+        private final ParameterRowRepaintBridge bridge;
+        private final Predicate<Object[]> selectionUpdate;
+        private final Object[] args;
+
+        private SyntheticBridgeSession(
+                final ParameterRowRepaintBridge bridge,
+                final Predicate<Object[]> selectionUpdate,
+                final Object[] args) {
+            this.bridge = bridge;
+            this.selectionUpdate = selectionUpdate;
+            this.args = args;
+        }
+
+        /** Runs one palette selection pass against the installed synthetic bridge. */
+        public boolean runSelectionUpdate() {
+            return selectionUpdate.test(args);
+        }
+
+        /** Returns the recorded baseline pass count. */
+        public long baselinePasses() {
+            return bridge.snapshot().get(STAT_BASELINE_PASSES);
+        }
+
+        /** Returns the recorded incremental pass count. */
+        public long incrementalPasses() {
+            return bridge.snapshot().get(STAT_INCREMENTAL_PASSES);
+        }
+
+        @Override
+        public void close() {
+            bridge.close();
+        }
+    }
+
+    /** Installs a synthetic {@link ParameterRowRepaintBridge} for lifecycle integration tests. */
+    @SuppressWarnings("unchecked")
+    public static SyntheticBridgeSession openSyntheticBridge() throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(ParameterRowRepaintArtifactTest.class.getClassLoader(), stubBytecode);
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+        final ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(syntheticLoader, target);
+        bridge.install();
+        final Predicate<Object[]> selectionUpdate =
+                (Predicate<Object[]>) System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+        final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(syntheticLoader);
+        return new SyntheticBridgeSession(
+                bridge, selectionUpdate, new Object[] {fixture.controller, fixture.doc, fixture.model});
     }
 
     private record CyclicModelRefs(
