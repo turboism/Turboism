@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.16,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -38,7 +38,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.16,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** 5.1.02 through 5.3.05. The plugin needs the ordered `GetPartStructure` palette read, the native Copy/Paste editor commands, and model-object reparenting.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.

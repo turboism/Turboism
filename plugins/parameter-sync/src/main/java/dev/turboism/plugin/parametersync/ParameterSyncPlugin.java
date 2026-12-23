@@ -14,6 +14,9 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -68,6 +71,7 @@ public final class ParameterSyncPlugin implements CubismPlugin {
     private static final long WORKER_KEEP_ALIVE_SECONDS = 0L;
     private static final long SHUTDOWN_AWAIT_SECONDS = 2L;
     private static final float VALUE_CHANGE_TOLERANCE = 1e-4f;
+    private static final String SYNC_TRANSACTION_LABEL = "Turboism: Parameter Sync";
     private static final String WORKER_THREAD_NAME = "parameter-sync-worker";
 
     private PluginContext context;
@@ -263,6 +267,8 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         }
     }
 
+    private record PendingWrite(String targetId, Parameter parameter, float currentVal, float targetVal) {}
+
     private void flushPendingSync() {
         try {
             if (!enabled.get()) {
@@ -275,38 +281,64 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                 return;
             }
 
+            final List<PendingWrite> writes = new ArrayList<>();
             for (final String targetId : new ArrayList<>(pendingTargetValues.keySet())) {
                 final Float targetVal = pendingTargetValues.remove(targetId);
-                if (targetVal != null) {
-                    final Optional<Parameter> targetOpt = lookupCachedParameter(model, targetId);
-                    if (targetOpt.isPresent()) {
-                        final Parameter targetParam = targetOpt.get();
-                        final float currentVal;
-                        try {
-                            currentVal = targetParam.getValue();
-                            if (Math.abs(currentVal - targetVal) < VALUE_CHANGE_TOLERANCE) {
-                                lastAppliedValues.put(targetId, targetVal);
-                                continue;
-                            }
-                        } catch (RuntimeException stale) {
-                            parameterCache.remove(targetId);
-                            continue;
-                        }
-                        lastAppliedValues.put(targetId, targetVal);
-                        engine.suppressionGuard().markProgrammaticWrite(targetId, targetVal);
-                        try {
-                            targetParam.setValue(targetVal);
-                            final float afterVal = targetParam.getValue();
-                            if (Float.compare(currentVal, afterVal) == 0) {
-                                engine.suppressionGuard().clearParameter(targetId);
-                                lastAppliedValues.remove(targetId, targetVal);
-                            }
-                        } catch (RuntimeException ignored) {
-                            engine.suppressionGuard().clearParameter(targetId);
-                            lastAppliedValues.remove(targetId, targetVal);
-                        }
-                    }
+                if (targetVal == null) {
+                    continue;
                 }
+                final Optional<Parameter> targetOpt = lookupCachedParameter(model, targetId);
+                if (targetOpt.isEmpty()) {
+                    continue;
+                }
+                final Parameter targetParam = targetOpt.get();
+                final float currentVal;
+                try {
+                    currentVal = targetParam.getValue();
+                    if (Math.abs(currentVal - targetVal) < VALUE_CHANGE_TOLERANCE) {
+                        lastAppliedValues.put(targetId, targetVal);
+                        continue;
+                    }
+                } catch (RuntimeException stale) {
+                    parameterCache.remove(targetId);
+                    continue;
+                }
+                writes.add(new PendingWrite(targetId, targetParam, currentVal, targetVal));
+            }
+            if (writes.isEmpty()) {
+                return;
+            }
+
+            final AuthoringTransactionService transactions = context.services()
+                    .find(AuthoringTransactionService.class)
+                    .orElseGet(AuthoringTransactionService::unavailable);
+            final AuthoringTransactionResult<Void> result =
+                    transactions.execute(AuthoringTransactionOptions.of(SYNC_TRANSACTION_LABEL), () -> {
+                        for (final PendingWrite write : writes) {
+                            lastAppliedValues.put(write.targetId(), write.targetVal());
+                            engine.suppressionGuard().markProgrammaticWrite(write.targetId(), write.targetVal());
+                            try {
+                                write.parameter().setValue(write.targetVal());
+                                final float afterVal = write.parameter().getValue();
+                                if (Float.compare(write.currentVal(), afterVal) == 0) {
+                                    engine.suppressionGuard().clearParameter(write.targetId());
+                                    lastAppliedValues.remove(write.targetId(), write.targetVal());
+                                }
+                            } catch (RuntimeException ignored) {
+                                engine.suppressionGuard().clearParameter(write.targetId());
+                                lastAppliedValues.remove(write.targetId(), write.targetVal());
+                            }
+                        }
+                        return null;
+                    });
+            if (!result.successful()) {
+                for (final PendingWrite write : writes) {
+                    engine.suppressionGuard().clearParameter(write.targetId());
+                    lastAppliedValues.remove(write.targetId(), write.targetVal());
+                }
+                logger.warn("Parameter sync transaction did not commit: outcome="
+                        + result.outcome()
+                        + result.diagnosticId().map(id -> " diagnostic=" + id).orElse(""));
             }
         } finally {
             syncScheduled.set(false);
@@ -424,7 +456,8 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                         return;
                     }
                     closeActiveDialog();
-                    final ParameterSyncDialog dialog = new ParameterSyncDialog(model, focusedId, ruleSet, this, i18n);
+                    final ParameterSyncDialog dialog =
+                            new ParameterSyncDialog(model, focusedId, ruleSet, this, i18n, context.eventBus());
                     activeDialog = dialog;
                     dialog.setVisible(true);
                 }));

@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /** Runs one structure-preserving duplicate: native copy/paste, then reposition every copy. */
-final class InPlacePasteService {
+class InPlacePasteService {
 
     private static final String STATUS_ID = "paste-in-place.status";
     private static final String PASTE_IN_PLACE_TRANSACTION_LABEL = "Turboism: Paste in Place";

@@ -6,7 +6,7 @@
   "version": "0.1.2",
   "description": "Duplicates the selected Parts, Deformers and ArtMeshes in place: every copy stays under its original parent at the original palette position, including nested subtrees.",
   "entrypoints": [ "dev.turboism.plugin.pasteinplace.PasteInPlacePlugin" ],
-  "turboismApi": "[0.70.16,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

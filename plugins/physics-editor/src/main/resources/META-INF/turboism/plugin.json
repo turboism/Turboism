@@ -6,7 +6,7 @@
   "version": "0.68.5",
   "description": "Adds a native-parameter overview above the Physics Simulator parameter list, Physics Settings group select-all, reopen retention and preview GIF recording.",
   "entrypoints": [ "dev.turboism.plugin.physicseditor.PhysicsEditorPlugin" ],
-  "turboismApi": "[0.70.0,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

@@ -1,0 +1,39 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 2,
+  "id": "dev.turboism.validation.physics-editor",
+  "name": "Physics Editor Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for PreviewFrameService.subscribeFocusChanges and PhysicsEditorService contribution behind Physics Editor.",
+  "entrypoints": [
+    "dev.turboism.validation.physicseditor.PhysicsEditorHostValidationPlugin"
+  ],
+  "turboismApi": "[0.70.15,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.ui.viewport.read",
+      "scope": "application",
+      "reason": "Subscribes to PreviewFrameService focus lifecycle events."
+    }
+  ],
+  "capabilities": [
+    "cubism.preview.capture"
+  ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  }
+}

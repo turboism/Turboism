@@ -1,0 +1,47 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 2,
+  "id": "dev.turboism.validation.mirror-relation",
+  "name": "Mirror Relation Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for ProjectDocumentLifecycleEvent, ObjectMirrorRelationService, and PartsTreeCustomObjectRegistry behind Mirror Relation.",
+  "entrypoints": [
+    "dev.turboism.validation.mirrorrelation.MirrorRelationHostValidationPlugin"
+  ],
+  "turboismApi": "[0.70.15,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active model identity during host validation."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Subscribes to ProjectDocumentLifecycleEvent."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to ProjectDocumentLifecycleEvent on the event bus."
+    }
+  ],
+  "capabilities": [],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  }
+}

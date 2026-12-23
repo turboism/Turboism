@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.16,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -38,7 +38,7 @@ interface: none
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.16,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** 5.1.02 から 5.3.05。順序付き `GetPartStructure` パレット読み取り、ネイティブのコピー／貼り付けエディターコマンド、モデルオブジェクトの親変更が必要です。
 - **インターフェースモード:** `none`。
 - **プラグイン依存関係:** 宣言なし。

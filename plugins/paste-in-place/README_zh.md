@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.16,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -38,7 +38,7 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.16,)`。
+- **SDK API 范围：** `[0.70.19,)`。
 - **Cubism：** 5.1.02 至 5.3.05。本插件需要有序的 `GetPartStructure` 面板读取、原生复制/粘贴编辑器命令以及模型对象重设父级能力。
 - **界面模式：** `none`。
 - **插件依赖：** 未声明。
