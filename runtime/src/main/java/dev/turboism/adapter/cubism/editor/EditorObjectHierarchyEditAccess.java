@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -1279,6 +1280,7 @@ final class EditorObjectHierarchyEditAccess {
             final String action,
             final Runnable mutation) {
         EditorHostThread.requireHostThread("Cubism hierarchy edit");
+        HostReadEpoch.noteHostWrite();
         final List<Object> sources = List.copyOf(objectSources);
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
                 .subject("hierarchy:" + Integer.toHexString(System.identityHashCode(sources.get(0))) + ":" + action)

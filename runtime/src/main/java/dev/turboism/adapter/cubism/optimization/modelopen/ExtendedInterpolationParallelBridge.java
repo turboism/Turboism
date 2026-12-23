@@ -67,6 +67,24 @@ public final class ExtendedInterpolationParallelBridge {
     }
 
     /**
+     * Clears any unconsumed precomputed extended-interpolation markers on the current thread.
+     */
+    public static void clearPrecomputed() {
+        PRECOMPUTED_EXTENSIONS.remove();
+    }
+
+    static void setPrecomputedForTest(final Set<Object> completed) {
+        if (completed == null || completed.isEmpty()) {
+            PRECOMPUTED_EXTENSIONS.remove();
+            return;
+        }
+        final Set<Object> copy =
+                Collections.newSetFromMap(new IdentityHashMap<>(completed.size() * IDENTITY_MAP_CAPACITY_FACTOR));
+        copy.addAll(completed);
+        PRECOMPUTED_EXTENSIONS.set(copy);
+    }
+
+    /**
      * Consumes a precomputed completion marker for {@code extension} on the current setup thread.
      *
      * @param extension host {@code CExtendedInterpolationExtension} entering {@code setupFormStructure$default}

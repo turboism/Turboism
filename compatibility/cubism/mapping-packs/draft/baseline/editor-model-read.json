@@ -22103,7 +22103,7 @@
       "verifiedAt": null,
       "confidence": "high",
       "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/model/param/ACParameterControllableSource"
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource"
       },
       "intermediary": "",
       "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;)V"
@@ -26546,6 +26546,63 @@
       },
       "intermediary": "",
       "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.user_data_json_create",
+      "kind": "constructor",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.user-data-json-create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "descriptor": "()V",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.user_data_json_format",
+      "kind": "method",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.user-data-json-format",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Z)Ljava/lang/String;",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.model_json_set_user_data_cy",
+      "kind": "method",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.model-json-set-user-data",
+      "runtime": "d",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "descriptor": "(Ljava/lang/String;)V",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cy"
+      },
+      "intermediary": ""
     }
   ],
   "metadata": {
@@ -26555,9 +26612,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1427
+      "entryUnionCount": 1430
     },
-    "selectorCount": 1427,
+    "selectorCount": 1430,
     "capabilityCount": 137,
     "capabilityIds": [
       "cubism.editor-history.move",

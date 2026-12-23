@@ -99,73 +99,81 @@ Section "-PluginPayload" SecPluginPayload
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0022.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=physics-editor.jar" "${STAGING_DIR}/plugins/physics-editor.jar"
+    File "/oname=physics-editor-group-batch.jar" "${STAGING_DIR}/plugins/physics-editor-group-batch.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0023.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=project-work-time.jar" "${STAGING_DIR}/plugins/project-work-time.jar"
+    File "/oname=physics-gif-recorder.jar" "${STAGING_DIR}/plugins/physics-gif-recorder.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0024.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=protected-export.jar" "${STAGING_DIR}/plugins/protected-export.jar"
+    File "/oname=physics-runtime-parameter-monitor.jar" "${STAGING_DIR}/plugins/physics-runtime-parameter-monitor.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0025.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=psd-clip-mask-import.jar" "${STAGING_DIR}/plugins/psd-clip-mask-import.jar"
+    File "/oname=project-work-time.jar" "${STAGING_DIR}/plugins/project-work-time.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0026.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=recent-preview.jar" "${STAGING_DIR}/plugins/recent-preview.jar"
+    File "/oname=protected-export.jar" "${STAGING_DIR}/plugins/protected-export.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0027.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=recent-project-board.jar" "${STAGING_DIR}/plugins/recent-project-board.jar"
+    File "/oname=psd-clip-mask-import.jar" "${STAGING_DIR}/plugins/psd-clip-mask-import.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0028.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=scene-palette-enhancer.jar" "${STAGING_DIR}/plugins/scene-palette-enhancer.jar"
+    File "/oname=recent-preview.jar" "${STAGING_DIR}/plugins/recent-preview.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0029.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=selection-brush.jar" "${STAGING_DIR}/plugins/selection-brush.jar"
+    File "/oname=recent-project-board.jar" "${STAGING_DIR}/plugins/recent-project-board.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0030.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=atlas-maxrects-bssf.jar" "${STAGING_DIR}/plugins/atlas-maxrects-bssf.jar"
+    File "/oname=scene-palette-enhancer.jar" "${STAGING_DIR}/plugins/scene-palette-enhancer.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0031.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=atlas-dalsoo-polygon.jar" "${STAGING_DIR}/plugins/atlas-dalsoo-polygon.jar"
+    File "/oname=selection-brush.jar" "${STAGING_DIR}/plugins/selection-brush.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0032.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=atlas-folder-layout.jar" "${STAGING_DIR}/plugins/atlas-folder-layout.jar"
+    File "/oname=atlas-maxrects-bssf.jar" "${STAGING_DIR}/plugins/atlas-maxrects-bssf.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0033.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=atlas-bitmask-nesting.jar" "${STAGING_DIR}/plugins/atlas-bitmask-nesting.jar"
+    File "/oname=atlas-dalsoo-polygon.jar" "${STAGING_DIR}/plugins/atlas-dalsoo-polygon.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0034.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=texture-atlas-stats.jar" "${STAGING_DIR}/plugins/texture-atlas-stats.jar"
+    File "/oname=atlas-folder-layout.jar" "${STAGING_DIR}/plugins/atlas-folder-layout.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0035.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=turbo-mesh.jar" "${STAGING_DIR}/plugins/turbo-mesh.jar"
+    File "/oname=atlas-bitmask-nesting.jar" "${STAGING_DIR}/plugins/atlas-bitmask-nesting.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0036.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=ui-theme.jar" "${STAGING_DIR}/plugins/ui-theme.jar"
+    File "/oname=texture-atlas-stats.jar" "${STAGING_DIR}/plugins/texture-atlas-stats.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0037.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=warp-deformer-alt-symmetry.jar" "${STAGING_DIR}/plugins/warp-deformer-alt-symmetry.jar"
+    File "/oname=turbo-mesh.jar" "${STAGING_DIR}/plugins/turbo-mesh.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0038.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
-    File "/oname=warp-row-column-deform.jar" "${STAGING_DIR}/plugins/warp-row-column-deform.jar"
+    File "/oname=ui-theme.jar" "${STAGING_DIR}/plugins/ui-theme.jar"
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0039.need"
+    SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
+    File "/oname=warp-deformer-alt-symmetry.jar" "${STAGING_DIR}/plugins/warp-deformer-alt-symmetry.jar"
+  ${EndIf}
+  ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0040.need"
+    SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
+    File "/oname=warp-row-column-deform.jar" "${STAGING_DIR}/plugins/warp-row-column-deform.jar"
+  ${EndIf}
+  ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0041.need"
     SetOutPath "$PLUGINSDIR\Turboism-plugin-payload\plugins"
     File "/oname=webdav-backup.jar" "${STAGING_DIR}/plugins/webdav-backup.jar"
   ${EndIf}
@@ -221,6 +229,8 @@ Var PluginState_36
 Var PluginState_37
 Var PluginState_38
 Var PluginState_39
+Var PluginState_40
+Var PluginState_41
 
 LangString PLUGIN_NAME_dev_turboism_plugin_acp ${LANG_ENGLISH} "Turboism ACP 0.68.33"
 LangString PLUGIN_DESC_dev_turboism_plugin_acp ${LANG_ENGLISH} "ACP v1 Agent and Settings windows connecting a user-installed agent to the authenticated Turboism MCP server."
@@ -398,14 +408,30 @@ LangString PLUGIN_NAME_dev_turboism_plugin_perf_stats ${LANG_JAPANESE} "パフ�
 LangString PLUGIN_DESC_dev_turboism_plugin_perf_stats ${LANG_JAPANESE} "Turboism のパフォーマンス統計。"
 LangString PLUGIN_NAME_dev_turboism_plugin_perf_stats ${LANG_KOREAN} "성능 통계 0.68.5"
 LangString PLUGIN_DESC_dev_turboism_plugin_perf_stats ${LANG_KOREAN} "Turboism 성능 통계 플러그인입니다."
-LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor ${LANG_ENGLISH} "Physics Settings Enhancer 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor ${LANG_ENGLISH} "Adds a native-parameter overview above the Physics Simulator parameter list, Physics Settings group select-all, reopen retention and preview GIF recording."
-LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor ${LANG_SIMPCHINESE} "物理演算设置增强 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor ${LANG_SIMPCHINESE} "在物理模拟器参数列表上方添加原生参数概览，并为物理演算设置分组列表提供表头全选、重新打开时的状态保持与预览 GIF 录制。"
-LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor ${LANG_JAPANESE} "物理演算設定拡張 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor ${LANG_JAPANESE} "物理シミュレーターのパラメーターリスト上部にネイティブパラメーター概要を追加し、物理演算設定グループの表頭すべて選択・再表示時の状態保持と、プレビュー GIF 録画を追加します。"
-LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor ${LANG_KOREAN} "물리 연산 설정 확장 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor ${LANG_KOREAN} "물리 시뮬레이터 파라미터 목록 위에 네이티브 파라미터 개요를 추가하고, 물리 연산 설정 그룹의 전체 선택, 다시 열 때 상태 유지, 미리보기 GIF 녹화를 추가합니다."
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor_group_batch ${LANG_ENGLISH} "Physics Group Batch Control 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor_group_batch ${LANG_ENGLISH} "Adds a tri-state select-all checkbox to the Physics Settings group list header and retains enabled group states when reopening the dialog."
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor_group_batch ${LANG_SIMPCHINESE} "物理分组批量控制 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor_group_batch ${LANG_SIMPCHINESE} "为物理演算设置分组列表提供表头全选复选框，并在同一会话内重新打开窗口时保留各组启用状态。"
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor_group_batch ${LANG_JAPANESE} "物理グループ一括制御 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor_group_batch ${LANG_JAPANESE} "物理演算設定グループ一覧のヘッダーに一括選択チェックボックスを追加し、再表示時に各グループの有効状態を保持します。"
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_editor_group_batch ${LANG_KOREAN} "물리 그룹 일괄 제어 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_editor_group_batch ${LANG_KOREAN} "물리 연산 설정 그룹 목록 헤더에 전체 선택 체크박스를 추가하고, 창을 다시 열 때 그룹 활성화 상태를 유지합니다."
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_gif_recorder ${LANG_ENGLISH} "Physics GIF Recorder 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_gif_recorder ${LANG_ENGLISH} "Records the focused Physics Simulator preview surface and exports GIF or APNG animations with optional Gifsicle size optimization."
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_gif_recorder ${LANG_SIMPCHINESE} "物理预览 GIF 录制 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_gif_recorder ${LANG_SIMPCHINESE} "录制聚焦的物理模拟器预览画面并导出 GIF 或 APNG 动画，支持通过 Gifsicle 按目标大小优化。"
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_gif_recorder ${LANG_JAPANESE} "物理プレビュー GIF 録画 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_gif_recorder ${LANG_JAPANESE} "フォーカス中の物理シミュレータープレビューを録画し、GIF または APNG として書き出します（Gifsicle によるサイズ最適化対応）。"
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_gif_recorder ${LANG_KOREAN} "물리 미리보기 GIF 녹화 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_gif_recorder ${LANG_KOREAN} "포커스된 물리 시뮬레이터 미리보기를 녹화하여 GIF 또는 APNG 애니메이션으로 내보냅니다(Gifsicle 크기 최적화 지원)."
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_ENGLISH} "Physics Runtime Parameter Monitor 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_ENGLISH} "Adds a collapsible native input and output parameter overview above the Physics Simulator parameter list."
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_SIMPCHINESE} "物理运行时参数监视器 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_SIMPCHINESE} "在物理模拟器参数列表上方添加可折叠的原生输入输出参数概览，并持久化折叠状态。"
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_JAPANESE} "物理実行時パラメーターモニター 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_JAPANESE} "物理シミュレーターのパラメーターリスト上部に折りたたみ可能なネイティブ入出力パラメーター概要を追加します。"
+LangString PLUGIN_NAME_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_KOREAN} "물리 런타임 파라미터 모니터 0.1.0"
+LangString PLUGIN_DESC_dev_turboism_plugin_physics_runtime_parameter_monitor ${LANG_KOREAN} "물리 시뮬레이터 파라미터 목록 위에 접을 수 있는 네이티브 입출력 파라미터 개요를 추가합니다."
 LangString PLUGIN_NAME_dev_turboism_plugin_project_work_time ${LANG_ENGLISH} "Project Work Time 0.68.3"
 LangString PLUGIN_DESC_dev_turboism_plugin_project_work_time ${LANG_ENGLISH} "Shows Editor session time and the active project's cumulative work time in the Cubism status bar."
 LangString PLUGIN_NAME_dev_turboism_plugin_project_work_time ${LANG_SIMPCHINESE} "工程工作时间 0.68.3"
@@ -545,8 +571,8 @@ LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_KOREAN} "Cubism 자동 
 
 ; Initialize first-party plugin selection states (all selected by default).
 Function InitPluginSelectionDefaults
-  StrCpy $PluginTotalCount "40"
-  StrCpy $PluginSelectedCount "40"
+  StrCpy $PluginTotalCount "42"
+  StrCpy $PluginSelectedCount "42"
   StrCpy $PluginCurrentIndex "0"
   StrCpy $PluginReadmeDir ""
   StrCpy $PluginState_0 1
@@ -589,6 +615,8 @@ Function InitPluginSelectionDefaults
   StrCpy $PluginState_37 1
   StrCpy $PluginState_38 1
   StrCpy $PluginState_39 1
+  StrCpy $PluginState_40 1
+  StrCpy $PluginState_41 1
 FunctionEnd
 
 ; Extract rendered plugin RTF READMEs for the active UI language into a private installer temp directory.
@@ -642,6 +670,8 @@ Function StagePluginReadmeFiles
     File "/oname=plugin-37.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0037-chn.rtf"
     File "/oname=plugin-38.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0038-chn.rtf"
     File "/oname=plugin-39.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0039-chn.rtf"
+    File "/oname=plugin-40.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0040-chn.rtf"
+    File "/oname=plugin-41.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0041-chn.rtf"
   ${ElseIf} $LANGUAGE == ${LANG_JAPANESE}
     File "/oname=plugin-0.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0000-jpn.rtf"
     File "/oname=plugin-1.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0001-jpn.rtf"
@@ -683,6 +713,8 @@ Function StagePluginReadmeFiles
     File "/oname=plugin-37.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0037-jpn.rtf"
     File "/oname=plugin-38.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0038-jpn.rtf"
     File "/oname=plugin-39.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0039-jpn.rtf"
+    File "/oname=plugin-40.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0040-jpn.rtf"
+    File "/oname=plugin-41.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0041-jpn.rtf"
   ${ElseIf} $LANGUAGE == ${LANG_KOREAN}
     File "/oname=plugin-0.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0000-kor.rtf"
     File "/oname=plugin-1.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0001-kor.rtf"
@@ -724,6 +756,8 @@ Function StagePluginReadmeFiles
     File "/oname=plugin-37.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0037-kor.rtf"
     File "/oname=plugin-38.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0038-kor.rtf"
     File "/oname=plugin-39.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0039-kor.rtf"
+    File "/oname=plugin-40.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0040-kor.rtf"
+    File "/oname=plugin-41.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0041-kor.rtf"
   ${Else}
     File "/oname=plugin-0.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0000-eng.rtf"
     File "/oname=plugin-1.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0001-eng.rtf"
@@ -765,6 +799,8 @@ Function StagePluginReadmeFiles
     File "/oname=plugin-37.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0037-eng.rtf"
     File "/oname=plugin-38.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0038-eng.rtf"
     File "/oname=plugin-39.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0039-eng.rtf"
+    File "/oname=plugin-40.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0040-eng.rtf"
+    File "/oname=plugin-41.rtf" "${GENERATED_DIR}/plugin-readmes/plugin-0041-eng.rtf"
   ${EndIf}
 FunctionEnd
 
@@ -862,74 +898,82 @@ Function PopulatePluginSelectionList
   Call InsertPluginListViewItem
   StrCpy $0 22
   StrCpy $1 $PluginState_22
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_physics_editor)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_physics_editor_group_batch)"
   Call InsertPluginListViewItem
   StrCpy $0 23
   StrCpy $1 $PluginState_23
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_project_work_time)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_physics_gif_recorder)"
   Call InsertPluginListViewItem
   StrCpy $0 24
   StrCpy $1 $PluginState_24
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_protected_export)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_physics_runtime_parameter_monitor)"
   Call InsertPluginListViewItem
   StrCpy $0 25
   StrCpy $1 $PluginState_25
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_psd_clip_mask_import)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_project_work_time)"
   Call InsertPluginListViewItem
   StrCpy $0 26
   StrCpy $1 $PluginState_26
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_recent_preview)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_protected_export)"
   Call InsertPluginListViewItem
   StrCpy $0 27
   StrCpy $1 $PluginState_27
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_recent_project_board)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_psd_clip_mask_import)"
   Call InsertPluginListViewItem
   StrCpy $0 28
   StrCpy $1 $PluginState_28
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_scene_palette_enhancer)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_recent_preview)"
   Call InsertPluginListViewItem
   StrCpy $0 29
   StrCpy $1 $PluginState_29
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_selection_brush)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_recent_project_board)"
   Call InsertPluginListViewItem
   StrCpy $0 30
   StrCpy $1 $PluginState_30
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_scene_palette_enhancer)"
   Call InsertPluginListViewItem
   StrCpy $0 31
   StrCpy $1 $PluginState_31
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_dalsoo)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_selection_brush)"
   Call InsertPluginListViewItem
   StrCpy $0 32
   StrCpy $1 $PluginState_32
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_folders)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas)"
   Call InsertPluginListViewItem
   StrCpy $0 33
   StrCpy $1 $PluginState_33
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_nesting)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_dalsoo)"
   Call InsertPluginListViewItem
   StrCpy $0 34
   StrCpy $1 $PluginState_34
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_stats)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_folders)"
   Call InsertPluginListViewItem
   StrCpy $0 35
   StrCpy $1 $PluginState_35
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_turbo_mesh)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_nesting)"
   Call InsertPluginListViewItem
   StrCpy $0 36
   StrCpy $1 $PluginState_36
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_uitheme)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_texture_atlas_stats)"
   Call InsertPluginListViewItem
   StrCpy $0 37
   StrCpy $1 $PluginState_37
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_warp_deformer_alt_symmetry)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_turbo_mesh)"
   Call InsertPluginListViewItem
   StrCpy $0 38
   StrCpy $1 $PluginState_38
-  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_warp_row_column_deform)"
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_uitheme)"
   Call InsertPluginListViewItem
   StrCpy $0 39
   StrCpy $1 $PluginState_39
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_warp_deformer_alt_symmetry)"
+  Call InsertPluginListViewItem
+  StrCpy $0 40
+  StrCpy $1 $PluginState_40
+  StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_warp_row_column_deform)"
+  Call InsertPluginListViewItem
+  StrCpy $0 41
+  StrCpy $1 $PluginState_41
   StrCpy $2 "$(PLUGIN_NAME_dev_turboism_plugin_webdav)"
   Call InsertPluginListViewItem
   System::Call '*(i 8, i $PluginCurrentIndex, i 0, i 3, i 3, p 0, i 0, i 0, p 0) p .r3'
@@ -1423,6 +1467,30 @@ Function SyncPluginSelectionFromListView
     StrCpy $5 39
   ${EndIf}
   IntOp $4 $4 + $1
+  SendMessage $PluginSelectionList 0x102C 40 0xF000 $1
+  IntOp $1 $1 & 0xF000
+  ${If} $1 == 8192
+    StrCpy $1 1
+  ${Else}
+    StrCpy $1 0
+  ${EndIf}
+  ${If} $1 != $PluginState_40
+    StrCpy $PluginState_40 $1
+    StrCpy $5 40
+  ${EndIf}
+  IntOp $4 $4 + $1
+  SendMessage $PluginSelectionList 0x102C 41 0xF000 $1
+  IntOp $1 $1 & 0xF000
+  ${If} $1 == 8192
+    StrCpy $1 1
+  ${Else}
+    StrCpy $1 0
+  ${EndIf}
+  ${If} $1 != $PluginState_41
+    StrCpy $PluginState_41 $1
+    StrCpy $5 41
+  ${EndIf}
+  IntOp $4 $4 + $1
 FunctionEnd
 
 ; Select ($0=1) or deselect ($0=0) all first-party plugins.
@@ -1467,8 +1535,10 @@ Function SetAllPluginsSelected
   StrCpy $PluginState_37 $0
   StrCpy $PluginState_38 $0
   StrCpy $PluginState_39 $0
+  StrCpy $PluginState_40 $0
+  StrCpy $PluginState_41 $0
   ${If} $0 == 1
-    StrCpy $PluginSelectedCount "40"
+    StrCpy $PluginSelectedCount "42"
     StrCpy $4 0x2000
   ${Else}
     StrCpy $PluginSelectedCount "0"
@@ -1620,107 +1690,119 @@ Function WritePluginSelectionSkipMarkers
   ${If} $PluginState_22 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0022.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\physics-editor.jar"
+    Delete "$INSTDIR\plugins\physics-editor-group-batch.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0023.skip"
   ${If} $PluginState_23 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0023.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\project-work-time.jar"
+    Delete "$INSTDIR\plugins\physics-gif-recorder.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0024.skip"
   ${If} $PluginState_24 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0024.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\protected-export.jar"
+    Delete "$INSTDIR\plugins\physics-runtime-parameter-monitor.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0025.skip"
   ${If} $PluginState_25 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0025.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\psd-clip-mask-import.jar"
+    Delete "$INSTDIR\plugins\project-work-time.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0026.skip"
   ${If} $PluginState_26 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0026.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\recent-preview.jar"
+    Delete "$INSTDIR\plugins\protected-export.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0027.skip"
   ${If} $PluginState_27 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0027.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\recent-project-board.jar"
+    Delete "$INSTDIR\plugins\psd-clip-mask-import.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0028.skip"
   ${If} $PluginState_28 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0028.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\scene-palette-enhancer.jar"
+    Delete "$INSTDIR\plugins\recent-preview.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0029.skip"
   ${If} $PluginState_29 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0029.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\selection-brush.jar"
+    Delete "$INSTDIR\plugins\recent-project-board.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0030.skip"
   ${If} $PluginState_30 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0030.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\atlas-maxrects-bssf.jar"
+    Delete "$INSTDIR\plugins\scene-palette-enhancer.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0031.skip"
   ${If} $PluginState_31 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0031.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\atlas-dalsoo-polygon.jar"
+    Delete "$INSTDIR\plugins\selection-brush.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0032.skip"
   ${If} $PluginState_32 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0032.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\atlas-folder-layout.jar"
+    Delete "$INSTDIR\plugins\atlas-maxrects-bssf.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0033.skip"
   ${If} $PluginState_33 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0033.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\atlas-bitmask-nesting.jar"
+    Delete "$INSTDIR\plugins\atlas-dalsoo-polygon.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0034.skip"
   ${If} $PluginState_34 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0034.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\texture-atlas-stats.jar"
+    Delete "$INSTDIR\plugins\atlas-folder-layout.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0035.skip"
   ${If} $PluginState_35 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0035.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\turbo-mesh.jar"
+    Delete "$INSTDIR\plugins\atlas-bitmask-nesting.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0036.skip"
   ${If} $PluginState_36 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0036.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\ui-theme.jar"
+    Delete "$INSTDIR\plugins\texture-atlas-stats.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0037.skip"
   ${If} $PluginState_37 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0037.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\warp-deformer-alt-symmetry.jar"
+    Delete "$INSTDIR\plugins\turbo-mesh.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0038.skip"
   ${If} $PluginState_38 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0038.skip" w
     FileClose $0
-    Delete "$INSTDIR\plugins\warp-row-column-deform.jar"
+    Delete "$INSTDIR\plugins\ui-theme.jar"
   ${EndIf}
   Delete "$PLUGINSDIR\Turboism-plugin-plan\0039.skip"
   ${If} $PluginState_39 == 0
     FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0039.skip" w
+    FileClose $0
+    Delete "$INSTDIR\plugins\warp-deformer-alt-symmetry.jar"
+  ${EndIf}
+  Delete "$PLUGINSDIR\Turboism-plugin-plan\0040.skip"
+  ${If} $PluginState_40 == 0
+    FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0040.skip" w
+    FileClose $0
+    Delete "$INSTDIR\plugins\warp-row-column-deform.jar"
+  ${EndIf}
+  Delete "$PLUGINSDIR\Turboism-plugin-plan\0041.skip"
+  ${If} $PluginState_41 == 0
+    FileOpen $0 "$PLUGINSDIR\Turboism-plugin-plan\0041.skip" w
     FileClose $0
     Delete "$INSTDIR\plugins\webdav-backup.jar"
   ${EndIf}
@@ -1798,57 +1880,63 @@ Function WriteUncheckedPluginIdsFile
       FileWrite $0 "dev.turboism.plugin.perf-stats$\r$\n"
     ${EndIf}
     ${If} $PluginState_22 == 0
-      FileWrite $0 "dev.turboism.plugin.physics-editor$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.physics-editor-group-batch$\r$\n"
     ${EndIf}
     ${If} $PluginState_23 == 0
-      FileWrite $0 "dev.turboism.plugin.project-work-time$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.physics-gif-recorder$\r$\n"
     ${EndIf}
     ${If} $PluginState_24 == 0
-      FileWrite $0 "dev.turboism.plugin.protected-export$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.physics-runtime-parameter-monitor$\r$\n"
     ${EndIf}
     ${If} $PluginState_25 == 0
-      FileWrite $0 "dev.turboism.plugin.psd-clip-mask-import$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.project-work-time$\r$\n"
     ${EndIf}
     ${If} $PluginState_26 == 0
-      FileWrite $0 "dev.turboism.plugin.recent-preview$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.protected-export$\r$\n"
     ${EndIf}
     ${If} $PluginState_27 == 0
-      FileWrite $0 "dev.turboism.plugin.recent-project-board$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.psd-clip-mask-import$\r$\n"
     ${EndIf}
     ${If} $PluginState_28 == 0
-      FileWrite $0 "dev.turboism.plugin.scene-palette-enhancer$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.recent-preview$\r$\n"
     ${EndIf}
     ${If} $PluginState_29 == 0
-      FileWrite $0 "dev.turboism.plugin.selection-brush$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.recent-project-board$\r$\n"
     ${EndIf}
     ${If} $PluginState_30 == 0
-      FileWrite $0 "dev.turboism.plugin.texture-atlas$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.scene-palette-enhancer$\r$\n"
     ${EndIf}
     ${If} $PluginState_31 == 0
-      FileWrite $0 "dev.turboism.plugin.texture-atlas-dalsoo$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.selection-brush$\r$\n"
     ${EndIf}
     ${If} $PluginState_32 == 0
-      FileWrite $0 "dev.turboism.plugin.texture-atlas-folders$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.texture-atlas$\r$\n"
     ${EndIf}
     ${If} $PluginState_33 == 0
-      FileWrite $0 "dev.turboism.plugin.texture-atlas-nesting$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-dalsoo$\r$\n"
     ${EndIf}
     ${If} $PluginState_34 == 0
-      FileWrite $0 "dev.turboism.plugin.texture-atlas-stats$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-folders$\r$\n"
     ${EndIf}
     ${If} $PluginState_35 == 0
-      FileWrite $0 "dev.turboism.plugin.turbo-mesh$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-nesting$\r$\n"
     ${EndIf}
     ${If} $PluginState_36 == 0
-      FileWrite $0 "dev.turboism.plugin.uitheme$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-stats$\r$\n"
     ${EndIf}
     ${If} $PluginState_37 == 0
-      FileWrite $0 "dev.turboism.plugin.warp-deformer-alt-symmetry$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.turbo-mesh$\r$\n"
     ${EndIf}
     ${If} $PluginState_38 == 0
-      FileWrite $0 "dev.turboism.plugin.warp-row-column-deform$\r$\n"
+      FileWrite $0 "dev.turboism.plugin.uitheme$\r$\n"
     ${EndIf}
     ${If} $PluginState_39 == 0
+      FileWrite $0 "dev.turboism.plugin.warp-deformer-alt-symmetry$\r$\n"
+    ${EndIf}
+    ${If} $PluginState_40 == 0
+      FileWrite $0 "dev.turboism.plugin.warp-row-column-deform$\r$\n"
+    ${EndIf}
+    ${If} $PluginState_41 == 0
       FileWrite $0 "dev.turboism.plugin.webdav$\r$\n"
     ${EndIf}
     FileClose $0
@@ -1882,7 +1970,9 @@ Function WriteBundledPluginIdsFile
     FileWrite $0 "dev.turboism.plugin.parameter-sync$\r$\n"
     FileWrite $0 "dev.turboism.plugin.paste-in-place$\r$\n"
     FileWrite $0 "dev.turboism.plugin.perf-stats$\r$\n"
-    FileWrite $0 "dev.turboism.plugin.physics-editor$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.physics-editor-group-batch$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.physics-gif-recorder$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.physics-runtime-parameter-monitor$\r$\n"
     FileWrite $0 "dev.turboism.plugin.project-work-time$\r$\n"
     FileWrite $0 "dev.turboism.plugin.protected-export$\r$\n"
     FileWrite $0 "dev.turboism.plugin.psd-clip-mask-import$\r$\n"
@@ -1932,7 +2022,9 @@ Function un.DeleteInstallerPluginJars
   Delete "$INSTDIR\plugins\parameter-sync.jar"
   Delete "$INSTDIR\plugins\paste-in-place.jar"
   Delete "$INSTDIR\plugins\perf-stats.jar"
-  Delete "$INSTDIR\plugins\physics-editor.jar"
+  Delete "$INSTDIR\plugins\physics-editor-group-batch.jar"
+  Delete "$INSTDIR\plugins\physics-gif-recorder.jar"
+  Delete "$INSTDIR\plugins\physics-runtime-parameter-monitor.jar"
   Delete "$INSTDIR\plugins\project-work-time.jar"
   Delete "$INSTDIR\plugins\protected-export.jar"
   Delete "$INSTDIR\plugins\psd-clip-mask-import.jar"

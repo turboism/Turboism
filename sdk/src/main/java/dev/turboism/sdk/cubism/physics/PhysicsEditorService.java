@@ -3,7 +3,15 @@ package dev.turboism.sdk.cubism.physics;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.plugin.Registration;
 
-/** Preview registration seam for bounded Physics Settings workflows. */
+/**
+ * Preview registration seam for bounded Physics Settings workflows.
+ *
+ * @deprecated use {@link dev.turboism.sdk.ui.table.HostTableSurfaceService} for Physics Settings
+ *     group-list customization and {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} for
+ *     Physics Simulator panel slots. Retained for binary compatibility with existing third-party
+ *     plugins.
+ */
+@Deprecated
 @CubismEditor
 @FunctionalInterface
 public interface PhysicsEditorService {

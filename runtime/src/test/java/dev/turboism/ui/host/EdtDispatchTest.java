@@ -95,6 +95,74 @@ class EdtDispatchTest {
     }
 
     @Test
+    void hostReadEpochAttachmentsAreScopedClearedOnWriteAndDroppedOnExit() {
+        final Object key = new Object();
+        final AtomicInteger factoryCalls = new AtomicInteger();
+
+        // Outside an epoch, attachment returns null without invoking the factory.
+        assertEquals(null, HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+            factoryCalls.incrementAndGet();
+            return new StringBuilder("outside");
+        }));
+        assertEquals(0, factoryCalls.get());
+
+        final long sequenceBefore = HostReadEpoch.writeSequence();
+        HostReadEpoch.enter();
+        try {
+            final StringBuilder first = HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+                factoryCalls.incrementAndGet();
+                return new StringBuilder("first");
+            });
+            final StringBuilder again = HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+                factoryCalls.incrementAndGet();
+                return new StringBuilder("unexpected");
+            });
+            assertSame(first, again);
+            assertEquals(1, factoryCalls.get());
+
+            // A host write increments writeSequence and clears attachments in the active frame.
+            HostReadEpoch.noteHostWrite();
+            assertTrue(HostReadEpoch.writeSequence() > sequenceBefore);
+            final StringBuilder afterWrite = HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+                factoryCalls.incrementAndGet();
+                return new StringBuilder("after-write");
+            });
+            assertFalse(first == afterWrite);
+            assertEquals(2, factoryCalls.get());
+
+            // A nested epoch gets its own attachments and clears parent attachments on exit.
+            HostReadEpoch.enter();
+            try {
+                final StringBuilder nested = HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+                    factoryCalls.incrementAndGet();
+                    return new StringBuilder("nested");
+                });
+                assertFalse(afterWrite == nested);
+                assertEquals(3, factoryCalls.get());
+            } finally {
+                HostReadEpoch.exit();
+            }
+
+            final StringBuilder afterNestedExit = HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+                factoryCalls.incrementAndGet();
+                return new StringBuilder("after-nested");
+            });
+            assertFalse(afterWrite == afterNestedExit);
+            assertEquals(4, factoryCalls.get());
+        } finally {
+            HostReadEpoch.exit();
+        }
+
+        // After outer exit, no epoch or attachment leaks onto the thread.
+        assertEquals(0L, HostReadEpoch.current());
+        assertEquals(null, HostReadEpoch.attachment(key, StringBuilder.class, () -> {
+            factoryCalls.incrementAndGet();
+            return new StringBuilder("leaked");
+        }));
+        assertEquals(4, factoryCalls.get());
+    }
+
+    @Test
     void acceptTimeoutAbandonsAndSkipsTheQueuedBody() throws Exception {
         final CountDownLatch wedged = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);

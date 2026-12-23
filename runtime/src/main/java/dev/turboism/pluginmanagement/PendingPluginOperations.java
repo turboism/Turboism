@@ -496,8 +496,13 @@ public final class PendingPluginOperations {
             final List<Path> existing = installed(pluginId);
             // Renaming or consolidating packages needs the startup transaction:
             // no live classloader may retain a competing archive on Windows.
+            final Path canonicalJar = plugins.resolve(pluginId + ".jar");
+            final Path canonicalPythonDir = plugins.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
             return existing.isEmpty()
-                    || (existing.size() == 1 && existing.get(0).equals(plugins.resolve(pluginId + ".jar")));
+                    || (existing.size() == 1
+                            && (existing.get(0).equals(canonicalJar)
+                                    || (existing.get(0).equals(canonicalPythonDir)
+                                            && PythonPluginZipInstaller.isPythonPluginDirectory(existing.get(0)))));
         } catch (IOException | RuntimeException failure) {
             return false;
         }

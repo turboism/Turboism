@@ -10,6 +10,8 @@ import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -340,6 +342,30 @@ public final class ServiceGateInstaller {
                     "isAvailable",
                     null,
                     "cubism.physics.editor.available",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    HostTableSurfaceService.class,
+                    "subscribeTables",
+                    null,
+                    "cubism.ui.table.surface.subscribe",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    HostTableSurfaceService.class,
+                    "isAvailable",
+                    null,
+                    "cubism.ui.table.surface.available",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    HostPanelSurfaceService.class,
+                    "subscribeSurfaces",
+                    null,
+                    "cubism.ui.panel.surface.subscribe",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    HostPanelSurfaceService.class,
+                    "isAvailable",
+                    null,
+                    "cubism.ui.panel.surface.available",
                     ServiceGate.Access.READ));
 
     private ServiceGateInstaller() {}

@@ -216,6 +216,60 @@ public interface CubismModel {
         throw new UnsupportedOperationException("Cubism official MOC export is unavailable.");
     }
 
+    /**
+     * Exports a validated Cubism Expression3 ({@code .exp3.json}) document directly from this
+     * model without requiring an {@link AnimationScene}.
+     *
+     * <p>When {@code parameters} is empty, the current parameter values of {@link #parameters()}
+     * are captured with {@code "Overwrite"} blending.</p>
+     *
+     * @param fadeInTime fade-in duration in seconds ({@code >= 0})
+     * @param fadeOutTime fade-out duration in seconds ({@code >= 0})
+     * @param parameters explicit expression parameter entries, or empty to snapshot current model parameters
+     * @return validated {@code .exp3.json} document text
+     */
+    @CubismEditor
+    default String exportExpressionJson(
+            final double fadeInTime,
+            final double fadeOutTime,
+            final List<dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.ExpressionParameter> parameters) {
+        final var settings = new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings(
+                "expression",
+                java.util.Set.of(dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind.EXP3),
+                fadeInTime,
+                fadeOutTime,
+                parameters,
+                List.of(),
+                List.of());
+        return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportExp3Json(this, settings);
+    }
+
+    /**
+     * Exports a validated Cubism Pose3 ({@code .pose3.json}) document directly from this model
+     * without requiring an {@link AnimationScene}.
+     *
+     * <p>When {@code poseGroups} is empty, mutually exclusive part groups are derived from
+     * {@link #parts()} hierarchy metadata.</p>
+     *
+     * @param fadeInTime fade-in duration in seconds ({@code >= 0})
+     * @param poseGroups explicit pose part groups, or empty to derive from model part hierarchy
+     * @return validated {@code .pose3.json} document text
+     */
+    @CubismEditor
+    default String exportPoseJson(
+            final double fadeInTime,
+            final List<List<dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.PosePart>> poseGroups) {
+        final var settings = new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings(
+                "pose",
+                java.util.Set.of(dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind.POSE3),
+                fadeInTime,
+                0.0,
+                List.of(),
+                poseGroups,
+                List.of());
+        return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportPose3Json(this, settings);
+    }
+
     /** Returns the model's structural and render-resource statistics. */
     default ModelStatistics statistics() {
         return ModelStatisticsCalculator.calculate(this);

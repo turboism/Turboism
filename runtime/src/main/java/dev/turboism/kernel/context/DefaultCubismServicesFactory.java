@@ -247,6 +247,10 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider templateProvider
                         ? templateProvider.modelTemplateService()
                         : dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
+        final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
+                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider deformPathProvider
+                        ? deformPathProvider.deformPathService()
+                        : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
         final CubismModelAccess pluginModelAccess = PluginScopedCubismModelAccess.bind(
                 modelAccess,
                 dependencies.disposableScope(),
@@ -297,7 +301,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 editSessions,
                 warpMirror,
                 skinningService,
-                modelTemplateService);
+                modelTemplateService,
+                deformPathService);
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,
                 dependencies.m12ReadSnapshotSource(),
@@ -342,6 +347,26 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                                 ServiceGateInstaller.rowsFor(
                                         dev.turboism.sdk.cubism.physics.PhysicsEditorService.class))
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),
+                dependencies.permissions().stream()
+                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
+                        ? ServiceGateInstaller.install(
+                                dev.turboism.sdk.ui.table.HostTableSurfaceService.class,
+                                physicsEditorCoordinator,
+                                permissionChecker,
+                                dependencies.disposableScope(),
+                                () -> !scopeClosed.get(),
+                                ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.table.HostTableSurfaceService.class))
+                        : dev.turboism.sdk.ui.table.HostTableSurfaceService.unavailable(),
+                dependencies.permissions().stream()
+                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
+                        ? ServiceGateInstaller.install(
+                                dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class,
+                                physicsEditorCoordinator,
+                                permissionChecker,
+                                dependencies.disposableScope(),
+                                () -> !scopeClosed.get(),
+                                ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class))
+                        : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
                 new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
                         editorCommands,
