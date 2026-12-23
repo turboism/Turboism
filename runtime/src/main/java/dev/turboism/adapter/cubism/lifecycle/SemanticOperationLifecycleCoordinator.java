@@ -11,15 +11,21 @@ import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Runtime-owned lifecycle coordinator shared by typed model and Editor operations. */
 public final class SemanticOperationLifecycleCoordinator implements AutoCloseable {
+
+    private static final ThreadLocal<Map<CubismOperation, Integer>> ACTIVE_ON_THREAD =
+            ThreadLocal.withInitial(() -> new EnumMap<>(CubismOperation.class));
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final AtomicLong sequence = new AtomicLong();
@@ -113,6 +119,78 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             Objects.requireNonNull(invocation, "invocation").run();
             return true;
         });
+    }
+
+    /**
+     * Runs one operation whose confirmation is decided by its returned result, containing all
+     * event-publication failures so an observer error never alters the caller's result.
+     */
+    public <T> T runWithOutcome(
+            final CubismOperation operation,
+            final CubismOperationOrigin origin,
+            final Optional<String> subjectId,
+            final Supplier<T> invocation,
+            final Predicate<T> confirmedPredicate) {
+        final CubismOperation semantic = Objects.requireNonNull(operation, "operation");
+        final CubismOperationOrigin eventOrigin = Objects.requireNonNull(origin, "origin");
+        final Optional<String> eventSubject = Objects.requireNonNull(subjectId, "subjectId");
+        final Supplier<T> action = Objects.requireNonNull(invocation, "invocation");
+        final Predicate<T> isConfirmed = Objects.requireNonNull(confirmedPredicate, "confirmedPredicate");
+        final EnumSet<CubismOperation> operations = active.get();
+        final boolean addedToInstance = operations.add(semantic);
+        enterThreadOperation(semantic);
+        final CubismOperationEvent event = addedToInstance
+                ? new CubismOperationEvent(
+                        sequence.incrementAndGet(), semantic, eventOrigin, eventSubject, Optional.empty())
+                : null;
+        try {
+            if (event != null) {
+                publishBeforeSafely(event);
+            }
+            final T result = action.get();
+            if (event != null) {
+                final boolean confirmed = isConfirmed.test(result);
+                publishAfterSafely(event, confirmed);
+            }
+            return result;
+        } finally {
+            leaveThreadOperation(semantic);
+            if (addedToInstance) {
+                operations.remove(semantic);
+            }
+            if (operations.isEmpty()) {
+                active.remove();
+            }
+        }
+    }
+
+    /** Returns whether the given semantic operation is currently active on the calling thread. */
+    static boolean isActiveOnCurrentThread(final CubismOperation operation) {
+        Objects.requireNonNull(operation, "operation");
+        final Map<CubismOperation, Integer> counts = ACTIVE_ON_THREAD.get();
+        final boolean present = counts.getOrDefault(operation, 0) > 0;
+        if (counts.isEmpty()) {
+            ACTIVE_ON_THREAD.remove();
+        }
+        return present;
+    }
+
+    private static void enterThreadOperation(final CubismOperation operation) {
+        final Map<CubismOperation, Integer> counts = ACTIVE_ON_THREAD.get();
+        counts.merge(operation, 1, Integer::sum);
+    }
+
+    private static void leaveThreadOperation(final CubismOperation operation) {
+        final Map<CubismOperation, Integer> counts = ACTIVE_ON_THREAD.get();
+        final Integer current = counts.get(operation);
+        if (current == null || current <= 1) {
+            counts.remove(operation);
+        } else {
+            counts.put(operation, current - 1);
+        }
+        if (counts.isEmpty()) {
+            ACTIVE_ON_THREAD.remove();
+        }
     }
 
     /**
@@ -216,6 +294,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         if (!operations.add(semantic)) {
             throw new IllegalStateException("Recursive Cubism semantic lifecycle is not allowed: " + semantic.id());
         }
+        enterThreadOperation(semantic);
         final CubismOperationEvent event = new CubismOperationEvent(
                 sequence.incrementAndGet(),
                 semantic,
@@ -241,8 +320,39 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 publishModelUpdateAfter(broker, event, confirmed);
             }
         } finally {
+            leaveThreadOperation(semantic);
             operations.remove(semantic);
             if (operations.isEmpty()) active.remove();
+        }
+    }
+
+    private void publishBeforeSafely(final CubismOperationEvent event) {
+        try {
+            invokeBefore(event);
+            final RuntimeEventBroker broker = registrations.eventBroker();
+            if (broker != null) {
+                broker.publishRuntime(new CubismOperationLifecycleEvent.Before(event));
+                publishModelUpdateBefore(broker, event);
+            }
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void publishAfterSafely(final CubismOperationEvent event, final boolean confirmed) {
+        try {
+            publishCompletion(event, confirmed);
+            final RuntimeEventBroker broker = registrations.eventBroker();
+            if (broker != null) {
+                if (confirmed) {
+                    broker.publishRuntime(new CubismOperationLifecycleEvent.On(event));
+                    publishModelUpdateOn(broker, event);
+                }
+                broker.publishRuntime(new CubismOperationLifecycleEvent.After(event, confirmed));
+                publishModelUpdateAfter(broker, event, confirmed);
+            }
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 

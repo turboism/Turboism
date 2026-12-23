@@ -1,18 +1,24 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -25,6 +31,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     private final CubismPermissionGate permissions;
     private final EditorFileCommandResolver fileResolver;
     private final BooleanSupplier active;
+    private final SemanticOperationLifecycleCoordinator semanticLifecycle;
 
     public RuntimeEditorCommandService(final EditorCommandAdapter adapter, final CubismPermissionGate permissions) {
         this(adapter, permissions, EditorFileCommandResolver.unavailable());
@@ -42,10 +49,36 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final CubismPermissionGate permissions,
             final EditorFileCommandResolver fileResolver,
             final BooleanSupplier active) {
+        this(adapter, permissions, fileResolver, active, null, false);
+    }
+
+    public RuntimeEditorCommandService(
+            final EditorCommandAdapter adapter,
+            final CubismPermissionGate permissions,
+            final EditorFileCommandResolver fileResolver,
+            final BooleanSupplier active,
+            final SemanticOperationLifecycleCoordinator semanticLifecycle) {
+        this(
+                adapter,
+                permissions,
+                fileResolver,
+                active,
+                Objects.requireNonNull(semanticLifecycle, "semanticLifecycle"),
+                true);
+    }
+
+    private RuntimeEditorCommandService(
+            final EditorCommandAdapter adapter,
+            final CubismPermissionGate permissions,
+            final EditorFileCommandResolver fileResolver,
+            final BooleanSupplier active,
+            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final boolean ignored) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.fileResolver = Objects.requireNonNull(fileResolver, "fileResolver");
         this.active = Objects.requireNonNull(active, "active");
+        this.semanticLifecycle = semanticLifecycle;
     }
 
     @Override
@@ -71,11 +104,16 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         } catch (CubismPermissionException exception) {
             return result(command, EditorCommandResult.Status.PERMISSION_DENIED);
         }
-        try {
-            return adapter.execute(command);
-        } catch (RuntimeException exception) {
-            return result(command, EditorCommandResult.Status.FAILED);
+        final CubismOperation semanticOperation = semanticOperationOf(command);
+        if (semanticOperation == null || semanticLifecycle == null) {
+            return executeCommand(command);
         }
+        return semanticLifecycle.runWithOutcome(
+                semanticOperation,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of(command.id()),
+                () -> executeCommand(command),
+                EditorCommandResult::executed);
     }
 
     @Override
@@ -83,7 +121,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         Objects.requireNonNull(request, "request");
         if (!active.getAsBoolean()) return result(request.commandId(), EditorCommandResult.Status.UNAVAILABLE);
         try {
-            if (request.command() == dev.turboism.sdk.cubism.command.EditorFileCommand.OPEN)
+            if (request.command() == EditorFileCommand.OPEN)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
             permissions.require(
                     request.command().mode() == UserFileMode.READ ? READ_PERMISSION : WRITE_PERMISSION,
@@ -100,16 +138,84 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         try {
             resolved = fileResolver.resolve(request);
         } catch (RuntimeException exception) {
-            return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+            return publishRejectedIfMapped(request, null);
         }
         if (resolved == null) {
-            return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+            return publishRejectedIfMapped(request, null);
         }
+        final CubismOperation semanticOperation = semanticOperationOf(request, resolved);
+        if (semanticOperation == null || semanticLifecycle == null) {
+            return executeResolvedFileCommand(request, resolved);
+        }
+        return semanticLifecycle.runWithOutcome(
+                semanticOperation,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of(request.commandId()),
+                () -> executeResolvedFileCommand(request, resolved),
+                EditorCommandResult::executed);
+    }
+
+    private EditorCommandResult executeCommand(final EditorCommand command) {
+        try {
+            return adapter.execute(command);
+        } catch (RuntimeException exception) {
+            return result(command, EditorCommandResult.Status.FAILED);
+        }
+    }
+
+    private EditorCommandResult executeResolvedFileCommand(
+            final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
         try {
             return adapter.execute(resolved);
         } catch (RuntimeException exception) {
             return result(request.commandId(), EditorCommandResult.Status.FAILED);
         }
+    }
+
+    private EditorCommandResult publishRejectedIfMapped(
+            final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
+        final EditorCommandResult rejected = result(request.commandId(), EditorCommandResult.Status.REJECTED);
+        final CubismOperation semanticOperation = semanticOperationOf(request, resolved);
+        if (semanticOperation == null || semanticLifecycle == null) {
+            return rejected;
+        }
+        return semanticLifecycle.runWithOutcome(
+                semanticOperation,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of(request.commandId()),
+                () -> rejected,
+                EditorCommandResult::executed);
+    }
+
+    private static CubismOperation semanticOperationOf(final EditorCommand command) {
+        return command == EditorCommand.RELOAD_MODEL ? CubismOperation.RELOAD_DOCUMENT : null;
+    }
+
+    private static CubismOperation semanticOperationOf(
+            final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
+        return switch (request.command()) {
+            case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
+            case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
+            case IMPORT_SCENE_FROM_ANIMATION, MODELING_TEMPLATE -> CubismOperation.IMPORT_PROJECT;
+            case EXPORT_EMBEDDED_MODEL, EXPORT_AS_TEMPLATE, EXPORT_MOTION, EXPORT_PHYSICS_SETTINGS ->
+                CubismOperation.EXPORT_PROJECT;
+            case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
+            case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
+            case CSV_IMPORT_MODEL_IDS, CSV_EXPORT_MODEL_IDS, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> null;
+        };
+    }
+
+    private static boolean isPsdTarget(
+            final EditorFileCommandRequest request, final ResolvedEditorFileCommand resolved) {
+        if (resolved != null && resolved.file().getFileName() != null) {
+            return resolved.file()
+                    .getFileName()
+                    .toString()
+                    .toLowerCase(Locale.ROOT)
+                    .endsWith(".psd");
+        }
+        final String displayName = request.file().displayName();
+        return displayName != null && displayName.toLowerCase(Locale.ROOT).endsWith(".psd");
     }
 
     @Override
