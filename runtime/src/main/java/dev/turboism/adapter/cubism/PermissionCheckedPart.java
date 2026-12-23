@@ -201,15 +201,33 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     }
 
     @Override
+    public void setUseOffscreen(final boolean value) {
+        facade.requireModelWrite("part.setUseOffscreen");
+        delegate.setUseOffscreen(value);
+    }
+
+    @Override
     public boolean invertClippingMask() {
         facade.requireModelRead("part.invertClippingMask");
         return delegate.invertClippingMask();
     }
 
     @Override
+    public void setInvertClippingMask(final boolean value) {
+        facade.requireModelWrite("part.setInvertClippingMask");
+        delegate.setInvertClippingMask(value);
+    }
+
+    @Override
     public boolean enableDrawOrderGroup() {
         facade.requireModelRead("part.enableDrawOrderGroup");
         return delegate.enableDrawOrderGroup();
+    }
+
+    @Override
+    public void setEnableDrawOrderGroup(final boolean value) {
+        facade.requireModelWrite("part.setEnableDrawOrderGroup");
+        delegate.setEnableDrawOrderGroup(value);
     }
 
     @Override

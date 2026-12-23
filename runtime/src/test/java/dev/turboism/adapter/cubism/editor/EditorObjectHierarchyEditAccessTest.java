@@ -191,6 +191,61 @@ class EditorObjectHierarchyEditAccessTest {
         assertEquals(2, model.drawables().all().size());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"5.0.00", "5.2.03", "5.3.02"})
+    void createsGlueBetweenDistinctArtMeshesWithUndoAndRejectsInvalidInputs(final String cubismVersion) {
+        final Fixture fixture = new Fixture();
+        final ACDrawableSource meshB = new ACDrawableSource("MeshB", fixture.source);
+        meshB.localName = "MeshB";
+        fixture.source.drawableSet.sources.add(meshB);
+        fixture.source.allObjects.add(meshB);
+        fixture.source.model.meshes.add(new ArtMesh(meshB));
+        fixture.childPart.addChild(meshB, -1);
+        fixture.childPart.addChildCalls = 0;
+        Host.install(fixture);
+
+        final var access = new EditorBackedCubismModelAccess(resolver(cubismVersion), "session-a");
+        final var model = access.active();
+
+        final var created = model.glues().create("Seam Glue", new ArtMeshId("MeshA"), new ArtMeshId("MeshB"));
+        assertEquals("Seam Glue", created.name());
+        assertEquals(0, created.drawableA());
+        assertEquals(1, created.drawableB());
+        assertEquals(1, model.glues().all().size());
+        assertEquals(1, fixture.editMode.edits.size());
+        assertTrue(fixture.document.dirty);
+
+        // Undo removes the created Glue; redo restores it.
+        fixture.editMode.edits.get(0).undo();
+        assertEquals(0, model.glues().all().size());
+        fixture.editMode.edits.get(0).redo();
+        assertEquals(1, model.glues().all().size());
+
+        // Typed ModelObjectCreateRequest.Glue creates through the same runtime path.
+        final var service = new RuntimeModelObjectService(access, PermissionChecker.allowAll(), () -> true);
+        final var descriptor = service.create(
+                new ModelObjectCreateRequest.Glue("Seam Glue 2", new ArtMeshId("MeshA"), new ArtMeshId("MeshB")));
+        assertEquals(ModelObjectKind.GLUE, descriptor.reference().kind());
+        assertEquals("Seam Glue 2", descriptor.name());
+        assertEquals(2, model.glues().all().size());
+        assertEquals(2, fixture.editMode.edits.size());
+
+        // Distinct ArtMeshes and presence checks fail closed before writing.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> model.glues().create("Self Glue", new ArtMeshId("MeshA"), new ArtMeshId("MeshA")));
+        assertThrows(
+                NoSuchElementException.class,
+                () -> model.glues().create("Missing Target", new ArtMeshId("MeshA"), new ArtMeshId("Missing")));
+        assertEquals(2, fixture.editMode.edits.size());
+
+        // Stale model handle fails closed after document change.
+        Host.install(new Fixture());
+        assertThrows(
+                IllegalStateException.class,
+                () -> model.glues().create("Stale Glue", new ArtMeshId("MeshA"), new ArtMeshId("MeshB")));
+    }
+
     /** 5.3.02 rebuilds instances from the Part tree, not from the source registry. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
