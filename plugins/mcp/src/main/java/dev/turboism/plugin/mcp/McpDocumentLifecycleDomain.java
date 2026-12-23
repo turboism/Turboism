@@ -56,7 +56,7 @@ final class McpDocumentLifecycleDomain {
         try {
             fields(args);
             var state = capture();
-            if (!state.equals(capture())) throw new Stale();
+            if (!state.equals(capture())) throw new McpDomainSupport.Stale();
             String id = UUID.randomUUID().toString();
             synchronized (snapshots) {
                 prune();
@@ -97,7 +97,7 @@ final class McpDocumentLifecycleDomain {
                 || contents.stream()
                                 .mapToInt(c -> ((List<?>) c.get("documentIds")).size())
                                 .sum()
-                        >= 256) throw new Budget();
+                        >= 256) throw new McpDomainSupport.Budget();
     }
 
     Map<String, Object> expectedSnapshot(String id) {
@@ -128,7 +128,7 @@ final class McpDocumentLifecycleDomain {
                         || active.get().model().isEmpty()
                         || !model.get()
                                 .modelId()
-                                .equals(active.get().model().get().modelId()))) throw new Stale();
+                                .equals(active.get().model().get().modelId()))) throw new McpDomainSupport.Stale();
         if (active.isPresent()
                 && active.get().model().isPresent()
                 && (model.isEmpty()
@@ -136,30 +136,30 @@ final class McpDocumentLifecycleDomain {
                                 .model()
                                 .get()
                                 .modelId()
-                                .equals(model.get().modelId()))) throw new Stale();
+                                .equals(model.get().modelId()))) throw new McpDomainSupport.Stale();
         Map<String, Object> projectedProject = null;
         if (project.isPresent()) {
             var p = project.get();
-            if (p.documents().size() > 128 || p.contents().size() > 128) throw new Budget();
+            if (p.documents().size() > 128 || p.contents().size() > 128) throw new McpDomainSupport.Budget();
             var ids = new HashSet<String>();
             var models = new HashSet<String>();
             var docs = new ArrayList<Map<String, Object>>();
             for (var d : p.documents()) {
                 var row = document(d);
-                if (!ids.add(d.documentId())) throw new Stale();
-                if (d.model().isPresent() && !models.add(d.model().get().modelId())) throw new Stale();
+                if (!ids.add(d.documentId())) throw new McpDomainSupport.Stale();
+                if (d.model().isPresent() && !models.add(d.model().get().modelId())) throw new McpDomainSupport.Stale();
                 docs.add(row);
             }
-            if (active.isPresent() && !docs.contains(document(active.get()))) throw new Stale();
+            if (active.isPresent() && !docs.contains(document(active.get()))) throw new McpDomainSupport.Stale();
             var contents = new ArrayList<Map<String, Object>>();
             ids.clear();
             int associations = 0;
             for (var c : p.contents()) {
-                if (!ids.add(c.contentId())) throw new Stale();
+                if (!ids.add(c.contentId())) throw new McpDomainSupport.Stale();
                 associations += c.documentIds().size();
-                if (associations > 256) throw new Budget();
+                if (associations > 256) throw new McpDomainSupport.Budget();
                 var docIds = c.documentIds().stream().map(id -> text(id, 4096)).toList();
-                if (new HashSet<>(docIds).size() != docIds.size()) throw new Stale();
+                if (new HashSet<>(docIds).size() != docIds.size()) throw new McpDomainSupport.Stale();
                 contents.add(Map.of(
                         "contentId",
                         text(c.contentId(), 4096),
@@ -200,9 +200,9 @@ final class McpDocumentLifecycleDomain {
                 if (!candidate.get("modelId").equals(model.get().modelId())
                         || !candidate
                                 .get("documentId")
-                                .equals(active.orElseThrow().documentId())) throw new Stale();
+                                .equals(active.orElseThrow().documentId())) throw new McpDomainSupport.Stale();
                 binding = candidate;
-            } catch (Stale e) {
+            } catch (McpDomainSupport.Stale e) {
                 throw e;
             } catch (RuntimeException e) {
                 /* Read inventory remains useful when authoring/history is unavailable. */
@@ -215,7 +215,7 @@ final class McpDocumentLifecycleDomain {
                 active.map(McpDocumentLifecycleDomain::document).orElse(null));
         result.put("authoringState", binding);
         var frozen = Collections.unmodifiableMap(result);
-        if (McpParameterStructure.bytes(frozen) > 192 * 1024) throw new Budget();
+        if (McpParameterStructure.bytes(frozen) > 192 * 1024) throw new McpDomainSupport.Budget();
         return frozen;
     }
 
@@ -247,14 +247,8 @@ final class McpDocumentLifecycleDomain {
 
     private static String code(RuntimeException e) {
         if (e instanceof Rejected r) return r.code;
-        if (e instanceof Stale) return "STALE_STATE";
-        if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
         if (e instanceof java.util.concurrent.CancellationException) return "CANCELED_BEFORE_HOST";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_OR_ADMISSION_FAILED";
+        return McpDomainSupport.errorCode(e, "READ_OR_ADMISSION_FAILED");
     }
 
     private static void fields(Map<String, Object> args, String... fields) {
@@ -270,10 +264,6 @@ final class McpDocumentLifecycleDomain {
     }
 
     private record Snapshot(String session, Map<String, Object> state, long created) {}
-
-    private static final class Stale extends IllegalStateException {}
-
-    private static final class Budget extends IllegalArgumentException {}
 
     private static final class Rejected extends IllegalStateException {
         final String code;
