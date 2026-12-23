@@ -69,6 +69,10 @@ member devCheck validatePluginMeta
 member devCheck checkToolbarIconScaleVariants
 member devCheck checkPluginApiRanges
 member devCheck checkPluginApiFloors
+member devCheck verifyFirstPartyPluginReadmes
+member devCheck checkOfficialPluginI18nCompleteness
+member devCheck checkOfficialPluginReadmes
+member devCheck checkDraftPackMetadata
 member devCheck checkLocalizedChangelogs
 member devCheck checkStructuredChangelog
 member devCheck :runtime:checkHeadlessRuntimeClasspath
