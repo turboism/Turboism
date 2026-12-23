@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: physics, editing, simulation
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -28,7 +28,7 @@ GIF export requires **Gifsicle** installed locally: make `gifsicle` available on
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.physics-editor` |
 | Category | `modeling` |
 | Tags | physics, editing, simulation |
@@ -51,7 +51,7 @@ GIF export requires **Gifsicle** installed locally: make `gifsicle` available on
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -130,6 +130,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Header displays a minus/dash | The indeterminate state indicates that some groups are enabled and others are disabled. Clicking the checkbox will enable all groups. |
 
 ## Changelog
+
+### 0.68.6
+
+- Replace periodic preview focus polling with event-driven `PreviewFrameService.subscribeFocusChanges` and raise the SDK API floor to `[0.70.19,)`.
 
 ### 0.68.5
 

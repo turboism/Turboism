@@ -115,22 +115,61 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertTrue(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                assertEquals(McpGlueDomain.GLUES_WRITE, row.get("endpoint"));
-                assertTrue(Set.of("set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b")
-                        .contains(row.get("operation")));
+                final Map<String, Set<String>> allowedUndoable = Map.of(
+                        McpGlueDomain.GLUES_WRITE,
+                        Set.of(
+                                "set_name",
+                                "set_id",
+                                "set_intensity",
+                                "set_drawable_a",
+                                "set_drawable_b",
+                                "create",
+                                "delete"),
+                        McpProductionDomainCatalog.WRITE,
+                        Set.of("rename", "reparent", "create", "delete"),
+                        McpParameterDomain.PARAMETERS_WRITE,
+                        Set.of("create", "copy", "remove", "create_many", "remove_many", "reset_default", "set_value"),
+                        McpParameterDomain.BINDINGS_WRITE,
+                        Set.of(
+                                "bind",
+                                "create_point",
+                                "move_point",
+                                "delete_point",
+                                "unbind",
+                                "invert_all_bindings",
+                                "transfer",
+                                "transfer_clamped",
+                                "transfer_morph_clamped"),
+                        McpDrawableDomain.WRITE,
+                        Set.of("create", "create_with_source_geometry", "remove"));
+                final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
+                assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
+                assertTrue(
+                        ops.contains(row.get("operation")),
+                        "Unexpected MCP_WRITE_UNDOABLE operation " + row.get("operation") + " on "
+                                + row.get("endpoint"));
             }
             if ("MCP_WRITE_STANDALONE_UNDO".equals(classification)) {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertFalse(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                assertEquals("turboism.textures.write", row.get("endpoint"));
-                assertTrue(Set.of(
+                final Map<String, Set<String>> allowedStandalone = Map.of(
+                        McpTextureDomain.TEXTURES_WRITE,
+                        Set.of(
                                 "add_model_image_group",
                                 "remove_model_image",
                                 "add_texture_atlas",
+                                "append_texture_atlas_pages",
                                 "remove_texture_atlas",
-                                "remove_raw_image")
-                        .contains(row.get("operation")));
+                                "remove_raw_image"),
+                        McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                        Set.of("update_definition"));
+                final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
+                assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
+                assertTrue(
+                        ops.contains(row.get("operation")),
+                        "Unexpected MCP_WRITE_STANDALONE_UNDO operation " + row.get("operation") + " on "
+                                + row.get("endpoint"));
             }
             if ("MCP_TRANSACTION_CONTROL".equals(classification)) {
                 assertEquals("TRANSACTION_CONTROL", effect);
@@ -155,7 +194,9 @@ final class McpSdkCoverageGuardTest {
                                         McpBindingInitializationDomain.APPLY,
                                         "initialize_ordinary_grid",
                                         McpBlendShapeDomain.APPLY,
-                                        "blend_shape_operations")
+                                        "blend_shape_operations",
+                                        McpParameterInterpolationDomain.APPLY,
+                                        "parameter_interpolation_operations")
                                 .get(row.get("endpoint")),
                         row.get("operation"));
                 assertNotNull(row.get("operation"));
@@ -165,17 +206,31 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("EXTERNAL_SIDE_EFFECT", effect);
                 assertFalse(transactionEligible);
                 assertEquals("NOT_APPLICABLE", undoVerification);
-                assertEquals(McpMocExportDomain.EXECUTE, row.get("endpoint"));
-                assertEquals("authorized_moc_package_job", row.get("operation"));
+                assertEquals(
+                        Map.of(
+                                        McpMocExportDomain.EXECUTE,
+                                        "authorized_moc_package_job",
+                                        McpPsdRoundTripDomain.EXPORT,
+                                        "export_raw_image_psd_job")
+                                .get(row.get("endpoint")),
+                        row.get("operation"));
                 assertFalse(versions.isEmpty());
-                assertTrue(versions.stream().allMatch(version -> version.startsWith("5.3.")));
+                if (McpMocExportDomain.EXECUTE.equals(row.get("endpoint"))) {
+                    assertTrue(versions.stream().allMatch(version -> version.startsWith("5.3.")));
+                }
             }
             if ("MCP_NATIVE_UNDO_JOB".equals(classification)) {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertFalse(transactionEligible);
                 assertEquals("RUNTIME_VERIFIED", undoVerification);
-                assertEquals(McpAtlasDomain.APPLY, row.get("endpoint"));
-                assertEquals("complete_rectangle_apply_job", row.get("operation"));
+                assertEquals(
+                        Map.of(
+                                        McpAtlasDomain.APPLY,
+                                        "complete_rectangle_apply_job",
+                                        McpPsdRoundTripDomain.REPLACE,
+                                        "replace_raw_image_psd_job")
+                                .get(row.get("endpoint")),
+                        row.get("operation"));
                 assertFalse(versions.isEmpty());
             }
             if ("MCP_AUTHORIZED_JOB".equals(classification)) {
@@ -190,15 +245,7 @@ final class McpSdkCoverageGuardTest {
                 assertFalse(transactionEligible);
             }
             if ("MCP_LEGACY_WRITE".equals(classification)) {
-                assertFalse(transactionEligible);
-                assertEquals("EXTERNAL_SIDE_EFFECT", effect);
-                assertEquals("UNVERIFIED", undoVerification);
-                assertTrue(Set.of(
-                                McpProductionDomainCatalog.APPLY,
-                                McpParameterDomain.PARAMETERS_APPLY,
-                                McpParameterDomain.BINDINGS_APPLY)
-                        .contains(row.get("endpoint")));
-                assertFalse(text(row.get("reason")).isBlank());
+                throw new AssertionError("No MCP_LEGACY_WRITE entries may remain in the ledger: " + row);
             }
             if (Set.of("RUNTIME_UNAVAILABLE", "EXCLUDED_WITH_REASON").contains(classification)) {
                 assertFalse(text(row.get("reason")).isBlank());
@@ -207,33 +254,25 @@ final class McpSdkCoverageGuardTest {
     }
 
     @Test
-    void ledgerRecordsTemporaryApplyExceptionsAndGlueProviderGaps() throws Exception {
+    void ledgerHasNoTemporaryApplyExceptionsAndRecordsGlueProviderGaps() throws Exception {
         final Map<String, ?> ledger = ledger();
-        final Set<String> exceptions = objects(ledger.get("temporaryPublicExceptions")).stream()
-                .map(row -> text(row.get("endpoint")))
-                .collect(java.util.stream.Collectors.toSet());
-        assertEquals(
-                Set.of(
-                        McpProductionDomainCatalog.APPLY,
-                        McpParameterDomain.PARAMETERS_APPLY,
-                        McpParameterDomain.BINDINGS_APPLY),
-                exceptions);
-        assertFalse(exceptions.contains("turboism.history.move"));
-        for (Map<String, Object> exception : objects(ledger.get("temporaryPublicExceptions"))) {
-            assertFalse(text(exception.get("reason")).isBlank());
-            assertFalse(text(exception.get("replacement")).isBlank());
-        }
+        final List<Map<String, Object>> exceptions = objects(ledger.get("temporaryPublicExceptions"));
+        assertEquals(List.of(), exceptions, "All temporary public exceptions must be retired");
 
         final Map<String, Map<String, Object>> semantics = objects(ledger.get("entries")).stream()
                 .filter(row -> row.get("semanticCapability") instanceof String)
                 .collect(java.util.stream.Collectors.toMap(row -> text(row.get("semanticCapability")), row -> row));
-        for (String capability : List.of("glues.create", "glues.delete")) {
+        assertFalse(semantics.containsKey("glues.create"));
+        assertFalse(semantics.containsKey("glues.delete"));
+        final List<String> cubism53Versions = List.of("5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05");
+        for (String capability :
+                List.of("part.setUseOffscreen", "part.setInvertClippingMask", "part.setEnableDrawOrderGroup")) {
             final Map<String, Object> row = semantics.get(capability);
-            assertNotNull(row);
-            assertEquals("RUNTIME_UNAVAILABLE", row.get("classification"));
-            assertEquals(McpGlueDomain.GLUES_WRITE, row.get("endpoint"));
-            assertFalse(flag(row.get("transactionEligible")));
-            assertTrue(text(row.get("reason")).contains("verified Editor provider"));
+            assertNotNull(row, "missing semantic capability: " + capability);
+            assertEquals("MCP_TRANSACTION_CONTROL", row.get("classification"));
+            assertEquals(McpSourcePropertiesDomain.WRITE, row.get("endpoint"));
+            assertEquals("source_properties_batch", row.get("operation"));
+            assertEquals(cubism53Versions, strings(row.get("supportedVersions")));
         }
     }
 

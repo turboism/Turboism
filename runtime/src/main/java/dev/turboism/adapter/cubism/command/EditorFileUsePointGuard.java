@@ -28,6 +28,67 @@ final class EditorFileUsePointGuard {
         return admitWrite(file, command.overwritePolicy());
     }
 
+    /**
+     * Validates a single output artifact within a bundle-scoped write root before any subdirectory
+     * is created or any file is written. Rejects symlinks at the root, at any intermediate
+     * directory, or at the target leaf, rejects path traversal outside {@code bundleRoot}, and
+     * enforces {@code overwritePolicy} on existing target files.
+     */
+    static Result admitBundleWrite(
+            final Path bundleRoot, final Path candidatePath, final EditorOverwritePolicy overwritePolicy) {
+        Objects.requireNonNull(bundleRoot, "bundleRoot");
+        Objects.requireNonNull(candidatePath, "candidatePath");
+        Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        final Path normalizedRoot = bundleRoot.toAbsolutePath().normalize();
+        final Path normalizedCandidate = candidatePath.toAbsolutePath().normalize();
+        try {
+            if (!Files.isDirectory(normalizedRoot, LinkOption.NOFOLLOW_LINKS)) {
+                return Result.reject("bundle root is missing or not a directory");
+            }
+            final Path realRoot = normalizedRoot.toRealPath();
+            if (!realRoot.equals(normalizedRoot)) {
+                return Result.reject("bundle root path is not canonical (symlink or indirect path)");
+            }
+            if (!normalizedCandidate.startsWith(normalizedRoot) || normalizedCandidate.equals(normalizedRoot)) {
+                return Result.reject("bundle target escapes the granted bundle directory");
+            }
+            final Path relative = normalizedRoot.relativize(normalizedCandidate);
+            Path cursor = normalizedRoot;
+            for (int i = 0; i < relative.getNameCount(); i++) {
+                final Path segment = relative.getName(i);
+                cursor = cursor.resolve(segment);
+                if (Files.isSymbolicLink(cursor)) {
+                    return Result.reject("bundle path traverses or targets a symbolic link");
+                }
+                final boolean isLeaf = (i == relative.getNameCount() - 1);
+                if (Files.exists(cursor, LinkOption.NOFOLLOW_LINKS)) {
+                    if (!isLeaf) {
+                        if (!Files.isDirectory(cursor, LinkOption.NOFOLLOW_LINKS)) {
+                            return Result.reject("bundle intermediate path is not a directory");
+                        }
+                        if (!cursor.toRealPath().equals(cursor)) {
+                            return Result.reject("bundle intermediate directory is not canonical");
+                        }
+                    } else {
+                        if (!Files.isRegularFile(cursor, LinkOption.NOFOLLOW_LINKS)) {
+                            return Result.reject("existing bundle target is not a regular file");
+                        }
+                        if (!cursor.toRealPath().equals(cursor)) {
+                            return Result.reject("existing bundle target is not canonical");
+                        }
+                        if (overwritePolicy == EditorOverwritePolicy.REJECT_EXISTING) {
+                            return Result.reject("existing bundle target and overwrite policy rejects replacement");
+                        }
+                    }
+                }
+            }
+            return Result.allow();
+        } catch (IOException exception) {
+            return Result.reject("bundle target cannot be revalidated: "
+                    + exception.getClass().getSimpleName());
+        }
+    }
+
     private static Result admitRead(final Path file) {
         try {
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {

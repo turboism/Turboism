@@ -302,6 +302,16 @@ public final class EditorBackedCubismModelAccess
         return modelTemplateBridge;
     }
 
+    /**
+     * Returns the session-bound Model Template bridge so verified file commands can apply a
+     * user-chosen {@code .cmo3} template file through the connection's authoring writer.
+     *
+     * @return the session-bound {@link NativeModelTemplateBridge}
+     */
+    public NativeModelTemplateBridge modelTemplateBridge() {
+        return modelTemplateBridge;
+    }
+
     @Override
     public WarpMirrorService warpMirrorService(final String pluginId) {
         final String owner = Objects.requireNonNull(pluginId, "pluginId").strip();
@@ -400,6 +410,21 @@ public final class EditorBackedCubismModelAccess
                     parent.deformer(),
                     -1,
                     rotation.form());
+        } else if (request instanceof ModelObjectCreateRequest.Glue glue) {
+            if (glue.drawableA().equals(glue.drawableB())) {
+                throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
+            }
+            final Object drawableASource = EditorNativeSources.nativeSourceOf(
+                    editorModel.drawables().find(glue.drawableA()), "Glue drawableA");
+            final Object drawableBSource = EditorNativeSources.nativeSourceOf(
+                    editorModel.drawables().find(glue.drawableB()), "Glue drawableB");
+            created = hierarchyEditAccess.createGlueSource(
+                    editorModel.identity,
+                    editorModel.source,
+                    editorModel.model,
+                    glue.name(),
+                    drawableASource,
+                    drawableBSource);
         } else {
             throw new IllegalArgumentException("Unsupported model-object create request: "
                     + request.getClass().getName());

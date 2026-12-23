@@ -76,8 +76,9 @@ final class McpPromptCatalog {
                                 "edit_model_structure",
                                 "Edit model structure",
                                 "Plan and execute a minimal batch of model-object structural changes.",
-                                "Read the model hierarchy and selection, call turboism.model_objects.apply with the "
-                                        + "smallest operation list, then re-read the hierarchy to verify the result."),
+                                "Read the model hierarchy and selection via turboism.model_objects.read, call "
+                                        + "turboism.model_objects.write with expectedState and the smallest change, "
+                                        + "then re-read the hierarchy to verify the result."),
                         prompt(
                                 "normalize_parameters",
                                 "Normalize parameters",

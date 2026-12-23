@@ -45,7 +45,9 @@ final class HostSessionCoordinators {
     private final HostSnapshotSource modelAppearanceSource =
             PluginScopedCubismModelAccess.appearanceSource(dynamic.view().projectWorkspace(), dynamicModelAccess);
     private final DynamicCoreRuntimeInfo dynamicCoreRuntime = new DynamicCoreRuntimeInfo();
-    private final DynamicEditorCommandAdapter dynamicEditorCommands = new DynamicEditorCommandAdapter();
+    private final EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
+    private final DynamicEditorCommandAdapter dynamicEditorCommands =
+            new DynamicEditorCommandAdapter(editorObjectLifecycle.clipboardEvents());
     private final ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
     private final PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -65,7 +67,6 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection textureAtlasSelection;
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher
             textureAtlasAutoLayoutDispatch;
-    private final EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
     /**
      * Observes edits the Cubism user interface performed, which never enter the Turboism facade.
      * The listener itself only signals this session; every host read and publication is posted to
@@ -397,6 +398,7 @@ final class HostSessionCoordinators {
         dynamicCoreRuntime.deactivate();
         textureAtlasLayouts.deactivate();
         textureAtlasNativeInvocations.deactivate();
+        editorObjectLifecycle.clipboardEvents().deactivate();
         dynamicEditorCommands.deactivate();
         final Outcome outcome = Outcome.attempt(dynamic::deactivate);
         recordDetachStep(timeline, mark, "bindings");

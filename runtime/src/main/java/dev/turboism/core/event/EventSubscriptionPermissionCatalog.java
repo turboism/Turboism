@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
@@ -174,6 +175,7 @@ public final class EventSubscriptionPermissionCatalog {
             permissions.add(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
         }
         if (covers(subscriptionType, HistoryLifecycleEvent.class)
+                || covers(subscriptionType, EditorClipboardLifecycleEvent.class)
                 || covers(subscriptionType, TextureAtlasLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }

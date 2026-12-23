@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.27
+version: 0.68.28
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.18,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.27` |
+| Version | `0.68.28` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -37,7 +37,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.18,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`. A host-facing resource fails closed when its public SDK capability is unavailable; it never fabricates an empty success.
 - **Transport:** MCP Streamable HTTP using protocol `2025-11-25`, with compatibility negotiation for the supported earlier protocol versions.
 - **Interface mode:** `swing`, with a local connection-details window.
@@ -135,8 +135,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 | Tool | Purpose |
 |---|---|
-| `turboism.model_objects.apply` | Applies ordered create, rename, reparent, and delete operations. |
-| `turboism.parameters.apply` | Applies typed parameter value, definition, native group `labelColor`, and optional `labelTextColor` operations. |
+| `turboism.model_objects.read` | Reads bounded active model objects and returns the CAS `state` (`documentId`, `modelId`, `historyGeneration`, `historyRevision`) for guarded writes. |
+| `turboism.model_objects.write` | Applies ordered create, rename, reparent, and delete operations with `expectedState` CAS validation (`transactionEligible: true`; `delete` requires `confirmDelete: true`). |
+| `turboism.parameters.write` | Applies typed parameter value, creation, group, native `labelColor`, and optional `labelTextColor` operations with `expectedState` CAS validation (`transactionEligible: true`). |
+| `turboism.parameters.update_definition` | Updates an existing parameter definition with `expectedState` CAS validation and standalone native Undo (`transactionEligible: false`). |
 | `turboism.parameters.structure.read` | Read bounded parameter folder mixed order, definitions and explicit Combined metadata. |
 | `turboism.parameters.structure.plan` | Preview sequential folder/parameter organization edits, created references and exact deletion effects. |
 | `turboism.parameters.structure.apply` | Conditionally apply a session plan inside one owned native authoring transaction. |
@@ -157,7 +159,16 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.reference.transfer_parameters` | Create independent normal parameter definitions in a target model. |
 | `turboism.reference.transfer_deformers` | Fit a warp grid or rotation pivot to one target part. |
 | `turboism.reference.transfer_rigging` | Apply explicit mesh pairs from a matching native template in ADD mode. |
-| `turboism.parameter_bindings.apply` | Applies typed parameter-binding operations and native atomic transfers. |
+| `turboism.parameter_bindings.write` | Applies typed parameter-binding operations and native atomic transfers with `expectedState` CAS validation (`transactionEligible: true`). |
+| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, WarpDeformers, and RotationDeformers. |
+| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across targets and morphs. |
+| `turboism.drawables.read` | Reads typed drawable metadata and CAS `state` for active ArtMeshes. |
+| `turboism.drawables.select` | Selects explicit drawable IDs on the active model. |
+| `turboism.drawables.write` | Applies typed drawable writes with `expectedState` CAS validation (`transactionEligible: true`). |
+| `turboism.textures.psd.export` | Starts an authorized PSD export for an existing raw image. |
+| `turboism.textures.psd.status` | Queries retained status for an asynchronous PSD round-trip job. |
+| `turboism.textures.psd.replace` | Replaces an existing raw image from an authorized PSD grant. |
+| `turboism.textures.psd.release` | Releases retained PSD round-trip job state. |
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation. |
 | `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
@@ -232,10 +243,16 @@ The complete batch is checked against its input schema before the first write. A
 Send `{"operations":[{"operation":"help"}]}` alone to request operation signatures and a sample without accessing the model.
 The model object, parameter, binding, blend shape, and keyform batch tools support this request.
 
-This example calls `turboism.parameters.apply` with a group alias and a flat definition.
+This example calls `turboism.parameters.write` with `expectedState`, a group alias, and a flat definition.
 
 ```json
 {
+  "expectedState": {
+    "documentId": "...",
+    "modelId": "...",
+    "historyGeneration": 1,
+    "historyRevision": 0
+  },
   "operations": [
     {"operation":"create_group","groupId":"RigHead","name":"Head","labelColor":"#697CE4"},
     {"operation":"create","groupId":"RigHead","parameterId":"ParamPendant","name":"Pendant","minimumValue":-1,"defaultValue":0,"maximumValue":1}
@@ -270,7 +287,7 @@ The ambiguous parameter-binding operation `invert` is rejected before dispatch. 
 
 This is not single-parameter inversion and does not invert blend-shape bindings. The receipt includes the scope and affected parameter IDs; successful readback includes all affected normal bindings. A `parameterId` field is not accepted for this operation. Single-parameter inversion requires a separate verified provider contract.
 
-The three legacy `model_objects.apply`, `parameters.apply` and `parameter_bindings.apply` tools remain `transactionEligible: false`; `turboism.transaction.execute` rejects them before opening a transaction. This does not imply that their individual native operations lack Undo. `turboism.capabilities.read` exposes these temporary exceptions. Its coverage ledger now tracks eighteen explicitly listed SDK owners, including model-object, parameter, binding and texture APIs; it is not whole-SDK coverage. `MCP_LEGACY_WRITE` marks exposed legacy writes without claiming grouped transaction readiness. Empty `supportedVersions` on these added ledger rows means no exact-version claim is made by the ledger; actual provider admission still applies.
+The typed `turboism.model_objects.write`, `turboism.parameters.write`, and `turboism.parameter_bindings.write` tools replace the removed legacy `.apply` endpoints; all three enforce `expectedState` CAS checks and are `transactionEligible: true`, so `turboism.transaction.execute` can group them into one authoring transaction. Parameter definition changes are isolated in `turboism.parameters.update_definition` (`transactionEligible: false`, standalone native Undo) because `AuthoringTransactionService` rejects definition mutations inside ambient edits. `turboism.capabilities.read` exposes each tool's exact effect, transaction eligibility, and coverage ledger entry.
 
 ### Texture-library authoring
 
@@ -357,7 +374,7 @@ Each page includes matching bindings and their target assignments. Plan counts c
 Review the complete plan before applying it. Never use a preview filter to restrict a write.
 
 Single property and BlendShape reads return fields directly. Use `targets` for an `objects` array.
-`turboism.parameters.apply` returns operation receipts. Set `includeParameters:true` to request the final list.
+`turboism.parameters.write` returns operation receipts and `postState`. Set `includeParameters:true` to request the final list.
 
 | Resource URI | Purpose |
 |---|---|
@@ -492,6 +509,11 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.28
+
+- Add verified Glue creation and Cubism 5.3 Part compositing setters (`useOffscreen`, `invertClippingMask`, `enableDrawOrderGroup`) across MCP domains and raise the SDK API floor to `[0.70.19,)`.
+- Generalize parameter interpolation across ArtMesh/Warp/Rotation (`LINEAR`, `ELLIPSE`, `SNS_CURVE`) with `turboism.authoring.interpolation.read`/`.apply`, replace legacy `.apply` endpoints with CAS-guarded, transaction-eligible `.write` tools (`model_objects.write`, `parameters.write`, `parameter_bindings.write`, plus `parameters.update_definition`), and add `drawables.*` and `textures.psd.*` domains.
+
 ### 0.68.27
 
 - Delegate MCP ArtMesh texture contour extraction to the shared `ContourTracer`, including its self-intersection fallback guard.
@@ -607,7 +629,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to [0.70.18,), matching the SDK members this plugin uses.
+- Raised the minimum Turboism API to [0.70.19,), matching the SDK members this plugin uses.
 
 ### 0.1.0
 

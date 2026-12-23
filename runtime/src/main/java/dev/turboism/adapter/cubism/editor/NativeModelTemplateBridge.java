@@ -334,85 +334,133 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         Objects.requireNonNull(request, "request");
         try {
             final HostContext ctx = hostContext();
-            if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
-                throw new IllegalStateException(BUSY);
-            }
             final ResolvedTemplateFile templateFile =
                     resolveTemplateFile(ctx.api().directories(), request.templateId());
-            ensureModelImageTextureMode(ctx.source());
-            final TemplateSessionHandle session =
-                    openSession(ctx, templateFile.modelFile(), request.targetArtMeshIds());
-            applyExplicitMappings(session, request.artMeshMappings(), request.replaceAutoMappings());
-            final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
-
-            runApplyEngine(ctx.api(), session.session());
-
-            final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
-            final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
-
-            final Object mergeConfig = NativeModelTemplateResolver.buildMergeConfig(
-                    ctx.api(), request.idMergeMode().name(), request.mergeOptions());
-            final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
-
-            final AtomicReference<Object> editRef = new AtomicReference<>();
-            final AtomicReference<List<String>> deformersAfterRef = new AtomicReference<>();
-            final AtomicReference<List<String>> parametersAfterRef = new AtomicReference<>();
-            final AtomicReference<List<String>> addedDeformersRef = new AtomicReference<>(List.of());
-            final AtomicReference<List<String>> addedParametersRef = new AtomicReference<>(List.of());
-
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
-                    .subject("template:" + templateFile.canonicalId())
-                    .refusalLabel(REFUSAL_LABEL)
-                    .admit((edit, transactionLabel) -> {
-                        if (edit == null) {
-                            throw new IllegalStateException("Editor authoring edit group is unavailable.");
-                        }
-                        editRef.set(edit);
-                    })
-                    .mutate(() -> {
-                        try {
-                            final Object merged = invoke(
-                                    ctx.api().mergeWrapperApply(),
-                                    session.mergeWrapper(),
-                                    editRef.get(),
-                                    pairedTargetGuids,
-                                    mergeConfig);
-                            final Object refreshedSource = merged == null ? ctx.source() : merged;
-                            final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
-                            final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
-                            deformersAfterRef.set(deformersAfter);
-                            parametersAfterRef.set(parametersAfter);
-                            addedDeformersRef.set(deformersAfter.stream()
-                                    .filter(id -> !deformersBefore.contains(id))
-                                    .toList());
-                            addedParametersRef.set(parametersAfter.stream()
-                                    .filter(id -> !parametersBefore.contains(id))
-                                    .toList());
-                        } catch (ReflectiveOperationException | LinkageError failure) {
-                            throw new IllegalStateException(HOST_FAILURE, failure);
-                        }
-                    })
-                    .verifyApplied(() -> postconditionSatisfied(
-                            deformersBefore, parametersBefore, deformersAfterRef.get(), parametersAfterRef.get()))
-                    .restored(() ->
-                            templateChangesRestored(ctx.source(), addedDeformersRef.get(), addedParametersRef.get())
-                                    && authoringCoordinator.ambientGroupUndoApplied())
-                    .refresh(TEMPLATE_APPLY_REFRESH)
-                    .build());
-
-            final List<String> deformersAfter = deformersAfterRef.get();
-            final List<String> parametersAfter = parametersAfterRef.get();
-            return new ModelTemplateService.ApplyResult(
+            return applyResolvedFile(
+                    ctx,
                     templateFile.canonicalId(),
+                    templateFile.modelFile(),
+                    request.targetArtMeshIds(),
+                    request.artMeshMappings(),
+                    request.replaceAutoMappings(),
                     request.idMergeMode(),
-                    appliedMappings,
-                    addedDeformersRef.get(),
-                    addedParametersRef.get(),
-                    deformersAfter == null ? 0 : deformersAfter.size(),
-                    parametersAfter == null ? 0 : parametersAfter.size());
+                    request.mergeOptions());
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
+    }
+
+    /**
+     * Applies a user-chosen {@code .cmo3} template file directly to the active modeling document
+     * through the session authoring writer without opening dialogs or replacing the active document.
+     *
+     * @param templateModelFile the {@code .cmo3} template file to merge into the active modeling document
+     * @return the template application result summarizing merged items and mapping counts
+     */
+    public ModelTemplateService.ApplyResult applyFile(final File templateModelFile) {
+        requireUi();
+        Objects.requireNonNull(templateModelFile, "templateModelFile");
+        if (!templateModelFile.isFile()) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        try {
+            final HostContext ctx = hostContext();
+            return applyResolvedFile(
+                    ctx,
+                    templateModelFile.getName(),
+                    templateModelFile,
+                    List.of(),
+                    List.of(),
+                    false,
+                    ModelTemplateService.IdMergeMode.OVERWRITE,
+                    ModelTemplateService.MergeOptions.defaults());
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+    }
+
+    private ModelTemplateService.ApplyResult applyResolvedFile(
+            final HostContext ctx,
+            final String canonicalId,
+            final File modelFile,
+            final List<String> targetArtMeshIds,
+            final List<ModelTemplateService.ArtMeshMapping> artMeshMappings,
+            final boolean replaceAutoMappings,
+            final ModelTemplateService.IdMergeMode idMergeMode,
+            final ModelTemplateService.MergeOptions mergeOptions)
+            throws ReflectiveOperationException {
+        if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
+            throw new IllegalStateException(BUSY);
+        }
+        ensureModelImageTextureMode(ctx.source());
+        final TemplateSessionHandle session = openSession(ctx, modelFile, targetArtMeshIds);
+        applyExplicitMappings(session, artMeshMappings, replaceAutoMappings);
+        final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
+
+        runApplyEngine(ctx.api(), session.session());
+
+        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
+        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
+
+        final Object mergeConfig =
+                NativeModelTemplateResolver.buildMergeConfig(ctx.api(), idMergeMode.name(), mergeOptions);
+        final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
+
+        final AtomicReference<Object> editRef = new AtomicReference<>();
+        final AtomicReference<List<String>> deformersAfterRef = new AtomicReference<>();
+        final AtomicReference<List<String>> parametersAfterRef = new AtomicReference<>();
+        final AtomicReference<List<String>> addedDeformersRef = new AtomicReference<>(List.of());
+        final AtomicReference<List<String>> addedParametersRef = new AtomicReference<>(List.of());
+
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
+                .subject("template:" + canonicalId)
+                .refusalLabel(REFUSAL_LABEL)
+                .admit((edit, transactionLabel) -> {
+                    if (edit == null) {
+                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                    }
+                    editRef.set(edit);
+                })
+                .mutate(() -> {
+                    try {
+                        final Object merged = invoke(
+                                ctx.api().mergeWrapperApply(),
+                                session.mergeWrapper(),
+                                editRef.get(),
+                                pairedTargetGuids,
+                                mergeConfig);
+                        final Object refreshedSource = merged == null ? ctx.source() : merged;
+                        final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
+                        final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
+                        deformersAfterRef.set(deformersAfter);
+                        parametersAfterRef.set(parametersAfter);
+                        addedDeformersRef.set(deformersAfter.stream()
+                                .filter(id -> !deformersBefore.contains(id))
+                                .toList());
+                        addedParametersRef.set(parametersAfter.stream()
+                                .filter(id -> !parametersBefore.contains(id))
+                                .toList());
+                    } catch (ReflectiveOperationException | LinkageError failure) {
+                        throw new IllegalStateException(HOST_FAILURE, failure);
+                    }
+                })
+                .verifyApplied(() -> postconditionSatisfied(
+                        deformersBefore, parametersBefore, deformersAfterRef.get(), parametersAfterRef.get()))
+                .restored(() -> templateChangesRestored(ctx.source(), addedDeformersRef.get(), addedParametersRef.get())
+                        && authoringCoordinator.ambientGroupUndoApplied())
+                .refresh(TEMPLATE_APPLY_REFRESH)
+                .build());
+
+        final List<String> deformersAfter = deformersAfterRef.get();
+        final List<String> parametersAfter = parametersAfterRef.get();
+        return new ModelTemplateService.ApplyResult(
+                canonicalId,
+                idMergeMode,
+                appliedMappings,
+                addedDeformersRef.get(),
+                addedParametersRef.get(),
+                deformersAfter == null ? 0 : deformersAfter.size(),
+                parametersAfter == null ? 0 : parametersAfter.size());
     }
 
     private static boolean postconditionSatisfied(
@@ -450,7 +498,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             return false;
         }
     }
-
     /** Scans local and official template roots into detached metadata entries. */
     static List<ModelTemplateService.TemplateEntry> scanLibraries(final Path localRoot, final Path officialRoot) {
         final ArrayList<ModelTemplateService.TemplateEntry> entries = new ArrayList<>();

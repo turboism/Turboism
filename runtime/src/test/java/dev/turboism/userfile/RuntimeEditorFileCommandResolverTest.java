@@ -116,6 +116,22 @@ class RuntimeEditorFileCommandResolverTest {
                                     replacementHandle,
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .file());
+
+            var bundleHandle = service.requestBundleWrite(new UserFileRequest(
+                            "export-embedded",
+                            "Export embedded model",
+                            List.of("cmo3"),
+                            UserFileMode.WRITE,
+                            UserFileLifetime.ONE_OPERATION))
+                    .toCompletableFuture()
+                    .get(2, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            assertEquals(true, bundleHandle.isBundleGrant());
+            ResolvedEditorFileCommand resolvedBundle = service.resolve(new EditorFileCommandRequest(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL, bundleHandle, EditorOverwritePolicy.REPLACE_EXISTING));
+            assertEquals(selected.toRealPath(), resolvedBundle.file());
+            assertEquals(true, resolvedBundle.bundleScoped());
         } finally {
             scope.close();
             if (!scheduler.isClosed()) scheduler.shutdown();

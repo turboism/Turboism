@@ -135,6 +135,14 @@ final class McpTools {
         this.execution = Objects.requireNonNull(execution, "execution");
     }
 
+    CubismFacade cubism() {
+        return cubism;
+    }
+
+    McpExecutionBridge execution() {
+        return execution;
+    }
+
     List<Map<String, Object>> definitions() {
         return List.of(
                 tool(
@@ -335,10 +343,14 @@ final class McpTools {
     }
 
     private Map<String, Object> list(final Map<String, Object> arguments) {
+        return execution.ui(() -> listOnUi(arguments));
+    }
+
+    Map<String, Object> listOnUi(final Map<String, Object> arguments) {
         only(arguments, "kind");
         final Optional<ModelObjectKind> filter =
                 optionalString(arguments, "kind").map(McpTools::kind);
-        final List<Map<String, Object>> objects = execution.ui(service::list).stream()
+        final List<Map<String, Object>> objects = service.list().stream()
                 .filter(value -> filter.isEmpty() || value.reference().kind() == filter.orElseThrow())
                 .map(McpTools::descriptor)
                 .toList();
@@ -752,13 +764,21 @@ final class McpTools {
     }
 
     private Map<String, Object> rename(final Map<String, Object> arguments) {
+        return execution.ui(() -> renameOnUi(arguments));
+    }
+
+    Map<String, Object> renameOnUi(final Map<String, Object> arguments) {
         only(arguments, "kind", "id", "name");
         final ModelObjectReference target = reference(arguments);
         final String name = requiredString(arguments, "name", 256);
-        return linked(entry("ok", true), entry("object", descriptor(execution.ui(() -> service.rename(target, name)))));
+        return linked(entry("ok", true), entry("object", descriptor(service.rename(target, name))));
     }
 
     private Map<String, Object> reparent(final Map<String, Object> arguments) {
+        return execution.ui(() -> reparentOnUi(arguments));
+    }
+
+    Map<String, Object> reparentOnUi(final Map<String, Object> arguments) {
         only(arguments, "kind", "id", "parent", "index");
         final ModelObjectReference target = reference(arguments);
         final Object parentValue = arguments.get("parent");
@@ -770,12 +790,14 @@ final class McpTools {
         if (index < -1) {
             throw new ToolInputException("index must be -1 or greater");
         }
-        return linked(
-                entry("ok", true),
-                entry("object", descriptor(execution.ui(() -> service.reparent(target, parent, index)))));
+        return linked(entry("ok", true), entry("object", descriptor(service.reparent(target, parent, index))));
     }
 
     private Map<String, Object> reparentPartMeshes(final Map<String, Object> arguments) {
+        return execution.ui(() -> reparentPartMeshesOnUi(arguments, true));
+    }
+
+    Map<String, Object> reparentPartMeshesOnUi(final Map<String, Object> arguments, final boolean chunkTransactions) {
         only(arguments, "partIds", "parent", "includeDescendantParts", "index");
         final Object rawPartIds = arguments.get("partIds");
         if (!(rawPartIds instanceof List<?> list) || list.isEmpty() || list.size() > 128) {
@@ -798,53 +820,50 @@ final class McpTools {
         if (index < -1) {
             throw new ToolInputException("index must be -1 or non-negative");
         }
-        return execution.ui(() -> {
-            final CubismModel model = activeModel()
-                    .orElseThrow(() -> new ModelObjectOperationException(
-                            ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
-            final List<dev.turboism.sdk.cubism.model.Part> allParts =
-                    model.parts().all();
-            final java.util.Set<String> knownParts = new java.util.HashSet<>();
-            final Map<String, List<String>> childParts = new java.util.HashMap<>();
-            for (dev.turboism.sdk.cubism.model.Part part : allParts) {
-                final String id = part.id().value();
-                knownParts.add(id);
-                part.parentId()
-                        .ifPresent(parentId -> childParts
-                                .computeIfAbsent(parentId.value(), ignored -> new ArrayList<>())
-                                .add(id));
+        final CubismModel model = activeModel()
+                .orElseThrow(() -> new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
+        final List<dev.turboism.sdk.cubism.model.Part> allParts = model.parts().all();
+        final java.util.Set<String> knownParts = new java.util.HashSet<>();
+        final Map<String, List<String>> childParts = new java.util.HashMap<>();
+        for (dev.turboism.sdk.cubism.model.Part part : allParts) {
+            final String id = part.id().value();
+            knownParts.add(id);
+            part.parentId()
+                    .ifPresent(parentId -> childParts
+                            .computeIfAbsent(parentId.value(), ignored -> new ArrayList<>())
+                            .add(id));
+        }
+        for (String partId : requestedPartIds) {
+            if (!knownParts.contains(partId)) {
+                throw new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.NOT_FOUND, "Unknown part ID: " + partId);
             }
-            for (String partId : requestedPartIds) {
-                if (!knownParts.contains(partId)) {
-                    throw new ModelObjectOperationException(
-                            ModelObjectOperationException.Code.NOT_FOUND, "Unknown part ID: " + partId);
-                }
-            }
-            final java.util.Set<String> resolvedParts = new java.util.LinkedHashSet<>(requestedPartIds);
-            if (includeDescendants) {
-                final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(requestedPartIds);
-                while (!queue.isEmpty()) {
-                    final String current = queue.poll();
-                    for (String child : childParts.getOrDefault(current, List.of())) {
-                        if (resolvedParts.add(child)) {
-                            queue.add(child);
-                        }
+        }
+        final java.util.Set<String> resolvedParts = new java.util.LinkedHashSet<>(requestedPartIds);
+        if (includeDescendants) {
+            final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(requestedPartIds);
+            while (!queue.isEmpty()) {
+                final String current = queue.poll();
+                for (String child : childParts.getOrDefault(current, List.of())) {
+                    if (resolvedParts.add(child)) {
+                        queue.add(child);
                     }
                 }
             }
-            final List<ModelObjectReference> targets = new ArrayList<>();
-            for (dev.turboism.sdk.cubism.model.Drawable drawable :
-                    model.drawables().all()) {
-                final String partId =
-                        drawable.parentPartId().map(id -> id.value()).orElse(null);
-                if (partId == null || !resolvedParts.contains(partId)) {
-                    continue;
-                }
-                targets.add(new ModelObjectReference(
-                        ModelObjectKind.ART_MESH, drawable.id().value()));
+        }
+        final List<ModelObjectReference> targets = new ArrayList<>();
+        for (dev.turboism.sdk.cubism.model.Drawable drawable : model.drawables().all()) {
+            final String partId = drawable.parentPartId().map(id -> id.value()).orElse(null);
+            if (partId == null || !resolvedParts.contains(partId)) {
+                continue;
             }
-            final int batchSize = 48;
-            dev.turboism.sdk.cubism.transaction.AuthoringTransactionService transactions = null;
+            targets.add(new ModelObjectReference(
+                    ModelObjectKind.ART_MESH, drawable.id().value()));
+        }
+        final int batchSize = 48;
+        dev.turboism.sdk.cubism.transaction.AuthoringTransactionService transactions = null;
+        if (chunkTransactions) {
             try {
                 final var candidate = cubism.authoringTransactions();
                 if (candidate != null) {
@@ -853,43 +872,45 @@ final class McpTools {
             } catch (RuntimeException ignored) {
                 // Fall back to standalone reparent calls when grouped transactions are unavailable.
             }
-            int reparentedCount = 0;
-            if (transactions != null && !targets.isEmpty()) {
-                for (int start = 0; start < targets.size(); start += batchSize) {
-                    final List<ModelObjectReference> chunk =
-                            targets.subList(start, Math.min(start + batchSize, targets.size()));
-                    final var txResult = transactions.execute(
-                            dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of(
-                                    "MCP reparent part meshes"),
-                            () -> {
-                                for (ModelObjectReference target : chunk) {
-                                    service.reparent(target, parent, index);
-                                }
-                                return chunk.size();
-                            });
-                    if (txResult.outcome()
-                            != dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.COMMITTED) {
-                        throw new ModelObjectOperationException(
-                                ModelObjectOperationException.Code.FAILED,
-                                "Batched reparent transaction failed: " + txResult.outcome());
-                    }
-                    reparentedCount += chunk.size();
+        }
+        int reparentedCount = 0;
+        if (transactions != null && !targets.isEmpty()) {
+            for (int start = 0; start < targets.size(); start += batchSize) {
+                final List<ModelObjectReference> chunk =
+                        targets.subList(start, Math.min(start + batchSize, targets.size()));
+                final var txResult = transactions.execute(
+                        dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of("MCP reparent part meshes"),
+                        () -> {
+                            for (ModelObjectReference target : chunk) {
+                                service.reparent(target, parent, index);
+                            }
+                            return chunk.size();
+                        });
+                if (txResult.outcome() != dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.COMMITTED) {
+                    throw new ModelObjectOperationException(
+                            ModelObjectOperationException.Code.FAILED,
+                            "Batched reparent transaction failed: " + txResult.outcome());
                 }
-            } else {
-                for (ModelObjectReference target : targets) {
-                    service.reparent(target, parent, index);
-                    reparentedCount++;
-                }
+                reparentedCount += chunk.size();
             }
-            return linked(
-                    entry("ok", true),
-                    entry("matchedPartCount", resolvedParts.size()),
-                    entry("reparentedCount", reparentedCount),
-                    entry("targetParent", reference(parent)));
-        });
+        } else {
+            for (ModelObjectReference target : targets) {
+                service.reparent(target, parent, index);
+                reparentedCount++;
+            }
+        }
+        return linked(
+                entry("ok", true),
+                entry("matchedPartCount", resolvedParts.size()),
+                entry("reparentedCount", reparentedCount),
+                entry("targetParent", reference(parent)));
     }
 
     private Map<String, Object> create(final Map<String, Object> arguments) {
+        return execution.ui(() -> createOnUi(arguments));
+    }
+
+    Map<String, Object> createOnUi(final Map<String, Object> arguments) {
         only(
                 arguments,
                 "kind",
@@ -918,22 +939,18 @@ final class McpTools {
         final ModelObjectKind kind = kind(requiredString(arguments, "kind", 64));
         final String name = requiredString(arguments, "name", 256);
         final Optional<ModelObjectReference> parent = optionalParent(arguments);
-        return execution.ui(() -> {
-            final Map<String, Object> resolvedArgs = resolveAutoFitBounds(kind, arguments);
-            final ModelObjectCreateRequest request =
-                    switch (kind) {
-                        case PART -> new ModelObjectCreateRequest.Part(name, parent);
-                        case ART_MESH ->
-                            new ModelObjectCreateRequest.ArtMesh(name, parent, artMeshGeometry(resolvedArgs));
-                        case WARP_DEFORMER ->
-                            new ModelObjectCreateRequest.WarpDeformer(name, parent, warpGrid(resolvedArgs));
-                        case ROTATION_DEFORMER ->
-                            new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(resolvedArgs));
-                        case GLUE ->
-                            throw new ToolInputException("Creating glue objects is not supported by this tool");
-                    };
-            return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
-        });
+        final Map<String, Object> resolvedArgs = resolveAutoFitBounds(kind, arguments);
+        final ModelObjectCreateRequest request =
+                switch (kind) {
+                    case PART -> new ModelObjectCreateRequest.Part(name, parent);
+                    case ART_MESH -> new ModelObjectCreateRequest.ArtMesh(name, parent, artMeshGeometry(resolvedArgs));
+                    case WARP_DEFORMER ->
+                        new ModelObjectCreateRequest.WarpDeformer(name, parent, warpGrid(resolvedArgs));
+                    case ROTATION_DEFORMER ->
+                        new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(resolvedArgs));
+                    case GLUE -> throw new ToolInputException("Creating glue objects is not supported by this tool");
+                };
+        return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
     }
 
     /** Auto-computes deformer bounds or pivot from {@code fitPartIds} when requested. */
@@ -988,6 +1005,10 @@ final class McpTools {
     }
 
     private Map<String, Object> delete(final Map<String, Object> arguments) {
+        return execution.ui(() -> deleteOnUi(arguments));
+    }
+
+    Map<String, Object> deleteOnUi(final Map<String, Object> arguments) {
         only(arguments, "kind", "id", "policy");
         final ModelObjectReference target = reference(arguments);
         final ModelObjectDeletePolicy policy = optionalString(arguments, "policy")
@@ -997,15 +1018,45 @@ final class McpTools {
                     default -> throw new ToolInputException("policy must be reject_referenced or cascade");
                 })
                 .orElse(ModelObjectDeletePolicy.REJECT_REFERENCED);
-        execution.ui(() -> {
-            service.delete(target, policy);
-            return null;
-        });
+        service.delete(target, policy);
         return linked(
                 entry("ok", true),
                 entry("deleted", true),
                 entry("target", reference(target)),
                 entry("policy", policy == ModelObjectDeletePolicy.CASCADE ? "cascade" : "reject_referenced"));
+    }
+
+    Map<String, Object> callOnUi(final String name, final Map<String, Object> arguments) {
+        final String toolName = Objects.requireNonNull(name, "name");
+        final Map<String, Object> checkedArguments =
+                new LinkedHashMap<>(Objects.requireNonNull(arguments, "arguments"));
+        try {
+            McpRequestRegistry.throwIfCancelled();
+            final Map<String, Object> output =
+                    switch (toolName) {
+                        case LIST -> listOnUi(checkedArguments);
+                        case RENAME -> renameOnUi(checkedArguments);
+                        case REPARENT -> reparentOnUi(checkedArguments);
+                        case REPARENT_PART_MESHES -> reparentPartMeshesOnUi(checkedArguments, false);
+                        case CREATE -> createOnUi(checkedArguments);
+                        case DELETE -> deleteOnUi(checkedArguments);
+                        default -> throw new ToolInputException("Unknown MCP tool: " + toolName);
+                    };
+            return toolResult(output, false);
+        } catch (CancellationException failure) {
+            throw failure;
+        } catch (ToolInputException failure) {
+            return toolFailure("INVALID_ARGUMENT", failure.getMessage(), failure, false);
+        } catch (ModelObjectOperationException failure) {
+            if (failure.code() == ModelObjectOperationException.Code.COMMITTED && CREATE.equals(toolName)) {
+                return committedCreate(failure);
+            }
+            return toolFailure(failure.code().name(), "The model object operation failed", failure, false);
+        } catch (CubismPermissionException | SecurityException failure) {
+            return toolFailure("PERMISSION_DENIED", "The plugin lacks the required permission", failure, false);
+        } catch (RuntimeException failure) {
+            return toolFailure("FAILED", "The tool call failed unexpectedly", failure, true);
+        }
     }
 
     private Map<String, Object> committedCreate(final ModelObjectOperationException failure) {
