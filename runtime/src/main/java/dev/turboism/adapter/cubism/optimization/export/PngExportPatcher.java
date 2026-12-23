@@ -53,6 +53,8 @@ final class PngExportPatcher {
     private static final String FINISH_BYTES_DESC = "(Ljava/io/ByteArrayOutputStream;)[B";
     private static final String PRESTART_METHOD = "prestartFromSourceModel";
     private static final String PRESTART_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String CANCEL_SPECULATIVE_METHOD = "cancelSpeculative";
+    private static final String CANCEL_SPECULATIVE_DESC = "()V";
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final int MIN_EXPORT_PARAM_COUNT = 13;
     private static final int BUNDLE_ARG_INDEX = 2;
@@ -381,6 +383,10 @@ final class PngExportPatcher {
     private static final class ModelExporterMethodVisitor extends MethodVisitor {
         private final int modelSourceSlot;
         private final int managerSlot;
+        private final Label tryStart = new Label();
+        private final Label tryEnd = new Label();
+        private final Label catchHandler = new Label();
+        private boolean codeVisited;
 
         ModelExporterMethodVisitor(final MethodVisitor delegate, final int modelSourceSlot, final int managerSlot) {
             super(ASM9, delegate);
@@ -391,9 +397,34 @@ final class PngExportPatcher {
         @Override
         public void visitCode() {
             super.visitCode();
+            codeVisited = true;
             super.visitVarInsn(ALOAD, modelSourceSlot);
             super.visitVarInsn(ALOAD, managerSlot);
             super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, PRESTART_METHOD, PRESTART_DESC, false);
+            super.visitLabel(tryStart);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == ARETURN) {
+                super.visitMethodInsn(
+                        INVOKESTATIC, HELPER_INTERNAL, CANCEL_SPECULATIVE_METHOD, CANCEL_SPECULATIVE_DESC, false);
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            if (codeVisited) {
+                super.visitLabel(tryEnd);
+                super.visitLabel(catchHandler);
+                super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                super.visitMethodInsn(
+                        INVOKESTATIC, HELPER_INTERNAL, CANCEL_SPECULATIVE_METHOD, CANCEL_SPECULATIVE_DESC, false);
+                super.visitInsn(ATHROW);
+                super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+            }
+            super.visitMaxs(maxStack, maxLocals);
         }
     }
 }

@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeMetric;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeRecorder;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeReportWriter;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeRollbackWriter;
+import dev.turboism.adapter.cubism.performance.PerformanceProbeSessionMonitor;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
@@ -53,6 +54,12 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     /** Scenario name admitting the render and edit timing subset. */
     private static final String EDIT_SCENARIO = "edit";
 
+    /** Scenario name admitting runtime peak memory, OOM, and EDT freeze telemetry. */
+    private static final String MEMORY_SCENARIO = "memory";
+
+    /** Scenario name admitting core workflow latency and runtime peak memory telemetry. */
+    private static final String WORKFLOWS_SCENARIO = "workflows";
+
     /** Reviewed generations as the table declares them, oldest first. */
     private static final Set<String> PROBE_GENERATIONS =
             TargetClassTable.load(PROBE_TABLE).keySet();
@@ -88,6 +95,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     private volatile Path rollbackOutput;
     private volatile String variant;
     private volatile String scenario;
+    private volatile PerformanceProbeSessionMonitor sessionMonitor;
 
     VerifiedPerformanceProbeInstaller(
             final Instrumentation instrumentation,
@@ -194,6 +202,20 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                         "image performance diagnostics require a reviewed Cubism 5.3.x version");
             }
             return new ProbeProfile(cubismVersion, PerformanceProbeTargets.targetsFor(cubismVersion, true));
+        }
+        if (MEMORY_SCENARIO.equals(scenario)) {
+            if (!PROBE_GENERATIONS.contains(cubismVersion)) {
+                throw new IllegalArgumentException(
+                        "unsupported declared Cubism version for performance probe: " + cubismVersion);
+            }
+            return new ProbeProfile(cubismVersion, PerformanceProbeTargets.targetsFor(cubismVersion, false));
+        }
+        if (WORKFLOWS_SCENARIO.equals(scenario)) {
+            if (!PROBE_GENERATIONS.contains(cubismVersion)) {
+                throw new IllegalArgumentException(
+                        "unsupported declared Cubism version for performance probe: " + cubismVersion);
+            }
+            return new ProbeProfile(cubismVersion, PerformanceProbeTargets.targetsFor(cubismVersion, false, true));
         }
         if (!CAMERA_SCENARIO.equals(scenario) && !EDIT_SCENARIO.equals(scenario)) {
             throw new IllegalArgumentException("unsupported performance probe scenario");
@@ -308,22 +330,27 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * immediate check did.
      */
     private void awaitAdmission() throws InterruptedException {
-        final Set<String> owners = targets.stream()
+        final boolean allowLazyWorkflows = WORKFLOWS_SCENARIO.equals(scenario) || MEMORY_SCENARIO.equals(scenario);
+        final List<PerformanceProbeMethodTransformer.Target> requiredTargets = allowLazyWorkflows
+                ? targets.stream().filter(t -> !t.metric().isCoreWorkflow()).toList()
+                : targets;
+        final Set<String> owners = requiredTargets.stream()
                 .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
                 .collect(Collectors.toUnmodifiableSet());
         final long deadline = System.nanoTime() + ADMISSION_TIMEOUT.toNanos();
         while (true) {
             final Set<String> transformedOwners = transformer.wovenOwners();
-            final boolean everySelectorSingle =
-                    transformer.matchCounts().values().stream().allMatch(count -> count == 1);
+            final var counts = transformer.matchCounts();
+            final boolean everySelectorSingle = requiredTargets.stream()
+                    .allMatch(target -> Integer.valueOf(1).equals(counts.get(target)));
             if (transformedOwners.containsAll(owners) && everySelectorSingle) return;
             if (System.nanoTime() >= deadline) {
                 final Set<String> missing = new TreeSet<>(owners);
                 missing.removeAll(transformedOwners);
-                final List<String> badSelectors = transformer.matchCounts().entrySet().stream()
-                        .filter(entry -> entry.getValue() != 1)
-                        .map(entry -> entry.getKey().ownerInternalName() + "."
-                                + entry.getKey().methodName() + "=" + entry.getValue())
+                final List<String> badSelectors = requiredTargets.stream()
+                        .filter(target -> !Integer.valueOf(1).equals(counts.get(target)))
+                        .map(target ->
+                                target.ownerInternalName() + "." + target.methodName() + "=" + counts.get(target))
                         .toList();
                 throw new IllegalStateException("performance probe target admission was incomplete after "
                         + ADMISSION_TIMEOUT.toSeconds() + "s; missing owners=" + missing
@@ -363,6 +390,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
 
     private void scheduleCapture(
             final String scenario, final Duration delay, final Duration duration, final Path output) {
+        final boolean monitorSession = MEMORY_SCENARIO.equals(scenario) || WORKFLOWS_SCENARIO.equals(scenario);
         reporter.schedule(
                 () -> {
                     final long started = System.currentTimeMillis();
@@ -371,12 +399,25 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                                 "performance-probe", "Performance probe capture rejected safely");
                         return;
                     }
+                    final PerformanceProbeSessionMonitor monitor =
+                            monitorSession ? new PerformanceProbeSessionMonitor(recorder) : null;
+                    if (monitor != null) {
+                        sessionMonitor = monitor;
+                        monitor.start();
+                    }
                     PerformanceProbeCarrier.enable(metricMask(scenario));
                     reporter.schedule(
                             () -> {
                                 PerformanceProbeCarrier.disable();
                                 recorder.stopCapture();
                                 if (!recorder.awaitQuiescence(5_000L)) recorder.fail();
+                                final var memorySnapshot = monitor == null ? null : monitor.snapshot();
+                                if (monitor != null) {
+                                    monitor.close();
+                                    if (sessionMonitor == monitor) {
+                                        sessionMonitor = null;
+                                    }
+                                }
                                 try {
                                     new PerformanceProbeReportWriter()
                                             .write(
@@ -386,7 +427,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                                                     scenario,
                                                     started,
                                                     System.currentTimeMillis(),
-                                                    recorder.snapshot());
+                                                    recorder.snapshot(memorySnapshot));
                                 } catch (Throwable failure) {
                                     FatalErrors.rethrowIfFatal(failure);
                                     dev.turboism.runtime.log.RuntimeDiagnostics.error(
@@ -401,7 +442,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     }
 
     private long metricMask(final String scenario) {
-        if (scenario.equals(IMAGE_SCENARIO)) {
+        if (scenario.equals(IMAGE_SCENARIO) || scenario.equals(WORKFLOWS_SCENARIO)) {
             long mask = 0;
             for (PerformanceProbeMethodTransformer.Target target : targets)
                 mask |= target.metric().mask();
@@ -431,6 +472,11 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                 "performance-probe", "Performance probe close started; admitted=" + admitted.get());
         recorder.stopCapture();
         PerformanceProbeCarrier.disable();
+        final PerformanceProbeSessionMonitor monitor = sessionMonitor;
+        sessionMonitor = null;
+        if (monitor != null) {
+            monitor.close();
+        }
         reporter.shutdownNow();
         instrumentation.removeTransformer(transformer);
         Throwable cleanupFailure = null;

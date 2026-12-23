@@ -2,8 +2,10 @@ package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,8 @@ final class ExtendedInterpolationSetupBridgeTest {
     private static final String CONTROLLABLE = "com/live2d/cubism/doc/model/ACParameterControllableSource";
     private static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
     private static final String GUID = "com/live2d/type/Guid";
+    private static final String DEFORMER_GUID = "com/live2d/type/CDeformerGuid";
+    private static final String DEFORMER_GUID_COMPANION = OptimizationHostNames.DEFORMER_GUID_COMPANION_OWNER;
     private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
     private static final String GRID = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
     private static final String BINDING = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
@@ -34,17 +38,28 @@ final class ExtendedInterpolationSetupBridgeTest {
     public static final class Probe {
         private static final java.util.concurrent.atomic.AtomicInteger EXT_TYPE_INITIALIZATIONS =
                 new java.util.concurrent.atomic.AtomicInteger();
+        private static final java.util.concurrent.atomic.AtomicInteger DEFORMER_GUID_INITIALIZATIONS =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         public static void recordExtTypeInitialization() {
             EXT_TYPE_INITIALIZATIONS.incrementAndGet();
+        }
+
+        public static void recordDeformerGuidInitialization() {
+            DEFORMER_GUID_INITIALIZATIONS.incrementAndGet();
         }
 
         static int extTypeInitializations() {
             return EXT_TYPE_INITIALIZATIONS.get();
         }
 
+        static int deformerGuidInitializations() {
+            return DEFORMER_GUID_INITIALIZATIONS.get();
+        }
+
         static void reset() {
             EXT_TYPE_INITIALIZATIONS.set(0);
+            DEFORMER_GUID_INITIALIZATIONS.set(0);
         }
     }
 
@@ -86,6 +101,12 @@ final class ExtendedInterpolationSetupBridgeTest {
     }
 
     private static void defineAllFixtures(final FixtureLoader targetLoader) {
+        defineFixturesWithoutDeformerGuid(targetLoader);
+        targetLoader.define(DEFORMER_GUID_COMPANION, fixtureDeformerGuidCompanion());
+        targetLoader.define(DEFORMER_GUID, fixtureDeformerGuid());
+    }
+
+    private static void defineFixturesWithoutDeformerGuid(final FixtureLoader targetLoader) {
         targetLoader.define(GUID, fixtureGuid());
         targetLoader.define(FORM, fixtureForm());
         targetLoader.define(MODEL_SOURCE, fixtureModelSource());
@@ -119,6 +140,17 @@ final class ExtendedInterpolationSetupBridgeTest {
                 0,
                 Probe.extTypeInitializations(),
                 "bridge binding must not initialize the host enum before the editor language applies");
+        assertEquals(
+                0,
+                Probe.deformerGuidInitializations(),
+                "bridge binding must not initialize CDeformerGuid before runtime consult");
+    }
+
+    @Test
+    void constructorFailsWhenDeformerGuidCompanionIsMissing() {
+        final FixtureLoader incomplete = new FixtureLoader();
+        defineFixturesWithoutDeformerGuid(incomplete);
+        assertThrows(ReflectiveOperationException.class, () -> new ExtendedInterpolationSetupBridge(incomplete));
     }
 
     @Test
@@ -229,8 +261,8 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     @Test
     void reparentingTargetDeformerFallsBackToForcedRebuild() throws Exception {
-        final Object parentGuidA = newGuid("deformer-a");
-        final Object parentDeformerA = newControllable(newGuid("part-a"), null, List.of(newForm(1)));
+        final Object parentGuidA = newDeformerGuid("deformer-a");
+        final Object parentDeformerA = newControllable(newGuid("part-a"), rootDeformerGuid(), List.of(newForm(1)));
         modelObjects.put(parentGuidA, parentDeformerA);
         setControllableField(ownerObject, "targetDeformerGuid", parentGuidA);
 
@@ -240,8 +272,8 @@ final class ExtendedInterpolationSetupBridgeTest {
         assertEquals(Boolean.TRUE, consult(ext));
         assertEquals(1, updates());
 
-        final Object parentGuidB = newGuid("deformer-b");
-        final Object parentDeformerB = newControllable(newGuid("part-a"), null, List.of(newForm(1)));
+        final Object parentGuidB = newDeformerGuid("deformer-b");
+        final Object parentDeformerB = newControllable(newGuid("part-a"), rootDeformerGuid(), List.of(newForm(1)));
         modelObjects.put(parentGuidB, parentDeformerB);
         setControllableField(ownerObject, "targetDeformerGuid", parentGuidB);
 
@@ -252,12 +284,12 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     @Test
     void parentDeformerKeyformEditVersionBumpFallsBackToForcedRebuild() throws Exception {
-        final Object grandGuid = newGuid("deformer-grand");
+        final Object grandGuid = newDeformerGuid("deformer-grand");
         final Object grandForm = newForm(10);
-        final Object grandDeformer = newControllable(newGuid("part-root"), null, List.of(grandForm));
+        final Object grandDeformer = newControllable(newGuid("part-root"), rootDeformerGuid(), List.of(grandForm));
         modelObjects.put(grandGuid, grandDeformer);
 
-        final Object parentGuid = newGuid("deformer-parent");
+        final Object parentGuid = newDeformerGuid("deformer-parent");
         final Object parentForm = newForm(5);
         final Object parentDeformer = newControllable(newGuid("part-a"), grandGuid, List.of(parentForm));
         modelObjects.put(parentGuid, parentDeformer);
@@ -289,6 +321,32 @@ final class ExtendedInterpolationSetupBridgeTest {
         assertEquals(Boolean.FALSE, consult(ext));
         assertEquals(3, updates());
         assertEquals(3L, bridge.snapshot().get("fallback.ancestorChanged"));
+    }
+
+    @Test
+    void nullTargetDeformerGuidStillTerminatesSafely() throws Exception {
+        setControllableField(ownerObject, "targetDeformerGuid", null);
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
+        assertEquals(1, updates());
+    }
+
+    @Test
+    void nullCompanionReferenceFailsClosedToNativeRebuild() throws Exception {
+        final Object originalCompanion = loader.getStatic(DEFORMER_GUID, "Companion");
+        try {
+            loader.setStatic(DEFORMER_GUID, "Companion", null);
+            final Object ext = currentExtension();
+            ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+            assertEquals(Boolean.FALSE, consult(ext));
+            assertEquals(Boolean.FALSE, consult(ext));
+            assertEquals(0, updates());
+            assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
+        } finally {
+            loader.setStatic(DEFORMER_GUID, "Companion", originalCompanion);
+        }
     }
 
     @Test
@@ -377,7 +435,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         modelObjects = new HashMap<>();
         modelSourceObject = loader.type(MODEL_SOURCE).getDeclaredConstructor().newInstance();
         loader.type(MODEL_SOURCE).getField("objects").set(modelSourceObject, modelObjects);
-        ownerObject = newControllable(newGuid("part-a"), null, List.of(newForm(1)));
+        ownerObject = newControllable(newGuid("part-a"), rootDeformerGuid(), List.of(newForm(1)));
         final Object morph = loader.type(MORPH_SET).getDeclaredConstructor().newInstance();
         loader.setStatic(CONTROLLABLE, "grid", ownerGrid);
         loader.setStatic(EXTENSION, "enabledFlag", Boolean.TRUE);
@@ -393,6 +451,21 @@ final class ExtendedInterpolationSetupBridgeTest {
         final Object guid = cls.getDeclaredConstructor().newInstance();
         cls.getField("id").set(guid, id);
         return guid;
+    }
+
+    private Object newDeformerGuid(final String id) throws Exception {
+        final Class<?> cls = loader.type(DEFORMER_GUID);
+        final Object guid = cls.getDeclaredConstructor().newInstance();
+        cls.getField("id").set(guid, id);
+        return guid;
+    }
+
+    private Object rootDeformerGuid() throws Exception {
+        final Object companion = loader.getStatic(DEFORMER_GUID, "Companion");
+        return companion
+                .getClass()
+                .getMethod(OptimizationHostNames.GUID_ROOT_ACCESSOR)
+                .invoke(companion);
     }
 
     private Object newForm(final int editVersion) throws Exception {
@@ -573,7 +646,7 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     private static byte[] fixtureGuid() {
         final ClassWriter writer = writer();
-        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, GUID, null, "java/lang/Object", null);
+        writer.visit(V17, ACC_PUBLIC, GUID, null, "java/lang/Object", null);
         writer.visitField(ACC_PUBLIC, "id", "Ljava/lang/String;", null, null).visitEnd();
         emitDefaultCtor(writer);
 
@@ -613,6 +686,57 @@ final class ExtendedInterpolationSetupBridgeTest {
         hc.visitMaxs(0, 0);
         hc.visitEnd();
 
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureDeformerGuidCompanion() {
+        final ClassWriter writer = writer();
+        final String deformerGuidDesc = "L" + DEFORMER_GUID + ";";
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, DEFORMER_GUID_COMPANION, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "root", deformerGuidDesc, null, null).visitEnd();
+        emitDefaultCtor(writer);
+        emitFieldGetter(
+                writer, DEFORMER_GUID_COMPANION, OptimizationHostNames.GUID_ROOT_ACCESSOR, "root", deformerGuidDesc);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureDeformerGuid() {
+        final ClassWriter writer = writer();
+        final String companionDesc = "L" + DEFORMER_GUID_COMPANION + ";";
+        final String deformerGuidDesc = "L" + DEFORMER_GUID + ";";
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, DEFORMER_GUID, null, GUID, null);
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "Companion", companionDesc, null, null)
+                .visitEnd();
+        final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, GUID, "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor clinit = writer.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        clinit.visitMethodInsn(INVOKESTATIC, PROBE_CLASS, "recordDeformerGuidInitialization", "()V", false);
+        clinit.visitTypeInsn(NEW, DEFORMER_GUID);
+        clinit.visitInsn(DUP);
+        clinit.visitMethodInsn(INVOKESPECIAL, DEFORMER_GUID, "<init>", "()V", false);
+        clinit.visitInsn(DUP);
+        clinit.visitLdcInsn("ROOT");
+        clinit.visitFieldInsn(PUTFIELD, GUID, "id", "Ljava/lang/String;");
+        clinit.visitVarInsn(ASTORE, 0);
+        clinit.visitTypeInsn(NEW, DEFORMER_GUID_COMPANION);
+        clinit.visitInsn(DUP);
+        clinit.visitMethodInsn(INVOKESPECIAL, DEFORMER_GUID_COMPANION, "<init>", "()V", false);
+        clinit.visitInsn(DUP);
+        clinit.visitVarInsn(ALOAD, 0);
+        clinit.visitFieldInsn(PUTFIELD, DEFORMER_GUID_COMPANION, "root", deformerGuidDesc);
+        clinit.visitFieldInsn(PUTSTATIC, DEFORMER_GUID, "Companion", companionDesc);
+        clinit.visitInsn(RETURN);
+        clinit.visitMaxs(0, 0);
+        clinit.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();
     }

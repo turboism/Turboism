@@ -38,8 +38,7 @@ final class FpsHookContributor implements HookContributor {
                 environment.instrumentation(),
                 host.artifact(),
                 host.classLoader(),
-                environment.admittedRuntimeGeneration(),
-                environment.loadedClasses());
+                environment.admittedRuntimeGeneration());
         try {
             PerformanceFpsHookRegistry.publish(installer);
         } catch (Throwable failure) {

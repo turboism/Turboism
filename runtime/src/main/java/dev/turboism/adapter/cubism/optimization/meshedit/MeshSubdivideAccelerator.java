@@ -84,6 +84,7 @@ public final class MeshSubdivideAccelerator {
             bindings.initByIndices.invoke(editableMesh, result.positions, result.indices, bindings.coordType);
             bindings.setPositionUpdated.invoke(editableMesh);
             bindings.setEdgeUpdated.invoke(editableMesh);
+            EditableMeshTopologyOptimizer.invalidateMesh(editableMesh);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

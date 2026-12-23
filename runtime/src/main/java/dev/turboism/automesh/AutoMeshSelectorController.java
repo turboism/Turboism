@@ -263,10 +263,10 @@ public final class AutoMeshSelectorController {
     }
 
     /**
-     * Stores the accepted values of one dialog session.
+     * Stores one accepted value set.
      *
-     * <p>The whole accepted set goes to the selection state at once, because only the complete set
-     * can tell whether the session still equals the preset it opened with.</p>
+     * <p>An inline control and an accepted dialog both commit the whole set at once, because only
+     * the complete set can tell whether it still equals the preset it started from.</p>
      *
      * @param algorithm the algorithm the values belong to
      * @param values the canonical values to store
@@ -276,23 +276,6 @@ public final class AutoMeshSelectorController {
         Objects.requireNonNull(algorithm, "algorithm");
         Objects.requireNonNull(values, "values");
         source.selection().setParameterValues(algorithm, values);
-    }
-
-    /**
-     * Stores one intermediate value set without persisting it.
-     *
-     * <p>An inline control reports every step of a drag. The selection state must follow each step,
-     * because the next run reads it, but the preset file must not be forced on every step. The caller
-     * persists the final set with {@link #storeParameters}.</p>
-     *
-     * @param algorithm the algorithm the values belong to
-     * @param values the canonical values to store
-     * @throws IllegalArgumentException when a value fails its descriptor
-     */
-    public void storeParametersTransient(final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
-        Objects.requireNonNull(algorithm, "algorithm");
-        Objects.requireNonNull(values, "values");
-        source.selection().setParameterValuesTransient(algorithm, values);
     }
 
     /**

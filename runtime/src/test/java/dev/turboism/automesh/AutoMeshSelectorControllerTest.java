@@ -138,18 +138,22 @@ class AutoMeshSelectorControllerTest {
     }
 
     @Test
-    void storingParametersUpdatesTheSelectedPreset() {
+    void storingParametersUpdatesWorkingValuesWithoutMutatingPreset() {
         catalog.register(algorithm(), "plugin", 1L, () -> true);
         final AutoMeshSelectorController controller = controller();
         controller.selectAlgorithm(1);
         final AutoMeshAlgorithm algorithm = controller.selectedAlgorithm().orElseThrow();
+        final String originalDensity = controller.presets().get(0).values().get("density");
 
         controller.storeParameters(algorithm, Map.of("density", "64"));
 
         assertEquals(0, controller.selectedPresetIndex(), "the selected preset stays selected");
         assertEquals(Optional.of("Dense"), controller.selectedPresetName());
         assertEquals("64", controller.parameterModel().orElseThrow().values().get("density"));
-        assertEquals("64", controller.presets().get(0).values().get("density"));
+        assertEquals(
+                originalDensity,
+                controller.presets().get(0).values().get("density"),
+                "storing working values must leave the saved preset unchanged");
     }
 
     @Test

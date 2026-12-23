@@ -157,4 +157,113 @@ class PerformanceProbeReportWriterTest {
                 ReviewedHostArtifacts.CUBISM_5_3_03.sha256(),
                 root.path("artifactSha256").asText());
     }
+
+    @Test
+    void workflowsReportEmitsRuntimePeakMemoryAndCoreWorkflowLatencyTelemetry() throws Exception {
+        final long mib = 1024L * 1024L;
+        final var currentSample = new java.util.concurrent.atomic.AtomicReference<>(
+                new ProcessMemorySampler.MemorySample(256 * mib, 96 * mib, 512 * mib));
+        final PerformanceProbeRecorder recorder =
+                new PerformanceProbeRecorder(new ProcessMemorySampler(currentSample::get));
+        final PerformanceProbeMemoryTracker memoryTracker = new PerformanceProbeMemoryTracker(500L, Runnable::run);
+        memoryTracker.recordSample(currentSample.get(), true);
+
+        assertTrue(recorder.startCapture());
+        final long open = recorder.enter(PerformanceProbeMetric.WORKFLOW_OPEN_MODEL);
+        currentSample.set(new ProcessMemorySampler.MemorySample(384 * mib, 100 * mib, 640 * mib));
+        memoryTracker.recordSample(currentSample.get(), false);
+        recorder.exit(PerformanceProbeMetric.WORKFLOW_OPEN_MODEL, open);
+
+        final long export = recorder.enter(PerformanceProbeMetric.WORKFLOW_EXPORT_RUNTIME);
+        currentSample.set(new ProcessMemorySampler.MemorySample(416 * mib, 104 * mib, 704 * mib));
+        memoryTracker.recordSample(currentSample.get(), false);
+        recorder.exit(PerformanceProbeMetric.WORKFLOW_EXPORT_RUNTIME, export);
+        recorder.stopCapture();
+
+        final Path output = temporary.resolve("logs/workflows-probe.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        output,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "workflows",
+                        1_700_000_000_000L,
+                        1_700_000_030_000L,
+                        recorder.snapshot(memoryTracker.snapshot()));
+
+        final JsonNode root = JSON.readTree(Files.readAllBytes(output));
+        assertEquals("turboism.cubism.performance-probe", root.path("format").asText());
+        assertEquals(3, root.path("schemaVersion").asInt());
+        assertEquals("workflows", root.path("scenario").asText());
+        assertEquals(11, root.path("metrics").size());
+        assertEquals(
+                1L, root.path("metrics").path("workflowOpenModel").path("calls").asLong());
+
+        final JsonNode memory = root.path("runtimePeakMemory");
+        assertEquals("runtime-peak-memory", memory.path("metricId").asText());
+        assertTrue(memory.path("rssAvailable").asBoolean());
+        assertEquals(3L, memory.path("sampleCount").asLong());
+        assertEquals(256.0, memory.path("steadyStateMiB").path("jvmHeapMiB").asDouble(), 0.001);
+        assertEquals(512.0, memory.path("steadyStateMiB").path("processRssMiB").asDouble(), 0.001);
+        assertEquals(416.0, memory.path("peakMiB").path("jvmHeapMiB").asDouble(), 0.001);
+        assertEquals(704.0, memory.path("peakMiB").path("processRssMiB").asDouble(), 0.001);
+        assertFalse(memory.path("oom").path("detected").asBoolean());
+        assertEquals(0L, memory.path("oom").path("count").asLong());
+        assertFalse(memory.path("edtFreeze").path("detected").asBoolean());
+        assertEquals(0L, memory.path("edtFreeze").path("count").asLong());
+
+        final JsonNode workflows = root.path("coreWorkflowLatency");
+        assertEquals("core-workflow-latency", workflows.path("metricId").asText());
+        assertTrue(workflows.path("combinedWallClockLatencyMs").asDouble() >= 0.0);
+        final JsonNode items = workflows.path("workflows");
+        assertEquals(4, items.size());
+        assertEquals(1L, items.path("openModelProject").path("invocations").asLong());
+        assertEquals(
+                128.0, items.path("openModelProject").path("peakMemoryDeltaMiB").asDouble(), 0.001);
+        assertEquals(1L, items.path("exportRuntimeFiles").path("invocations").asLong());
+        assertEquals(
+                64.0,
+                items.path("exportRuntimeFiles").path("peakMemoryDeltaMiB").asDouble(),
+                0.001);
+        assertEquals(0L, items.path("openTextureAtlas").path("invocations").asLong());
+        assertEquals(0L, items.path("animationBaking").path("invocations").asLong());
+    }
+
+    @Test
+    void memoryReportDegradesGracefullyWithoutRssAndReportsOomAndEdtFreezes() throws Exception {
+        final long mib = 1024L * 1024L;
+        final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
+        final PerformanceProbeMemoryTracker tracker = new PerformanceProbeMemoryTracker(500L, Runnable::run);
+        tracker.recordSample(
+                new ProcessMemorySampler.MemorySample(128 * mib, 64 * mib, ProcessMemorySampler.UNAVAILABLE_BYTES),
+                true);
+        tracker.recordOutOfMemoryError();
+        tracker.recordEdtStallMillis(820L);
+
+        final Path output = temporary.resolve("logs/memory-probe.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        output,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "memory",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(tracker.snapshot()));
+
+        final JsonNode root = JSON.readTree(Files.readAllBytes(output));
+        assertEquals(3, root.path("schemaVersion").asInt());
+        assertEquals("memory", root.path("scenario").asText());
+        assertTrue(root.path("coreWorkflowLatency").isMissingNode());
+
+        final JsonNode memory = root.path("runtimePeakMemory");
+        assertFalse(memory.path("rssAvailable").asBoolean());
+        assertTrue(memory.path("steadyStateMiB").path("processRssMiB").isNull());
+        assertTrue(memory.path("peakMiB").path("processRssMiB").isNull());
+        assertTrue(memory.path("oom").path("detected").asBoolean());
+        assertEquals(1L, memory.path("oom").path("count").asLong());
+        assertTrue(memory.path("edtFreeze").path("detected").asBoolean());
+        assertEquals(1L, memory.path("edtFreeze").path("count").asLong());
+        assertEquals(820L, memory.path("edtFreeze").path("maxStallMs").asLong());
+    }
 }

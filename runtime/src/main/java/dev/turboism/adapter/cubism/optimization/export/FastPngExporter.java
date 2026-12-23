@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.optimization.save.ImageSaveFastPngSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -282,19 +281,12 @@ public final class FastPngExporter {
      */
     static byte[] renderAndEncodePage(final BufferedImage source, final int scale, final boolean extendEdgeColor)
             throws IOException {
-        if (source == null || source.getType() != BufferedImage.TYPE_INT_ARGB) {
-            return null;
-        }
-        final DataBuffer db = source.getRaster().getDataBuffer();
-        if (!(db instanceof DataBufferInt srcInt) || srcInt.getNumBanks() != 1 || srcInt.getOffset() != 0) {
+        final int[] srcPixels = FastPngEncoder.extractIntArgbData(source);
+        if (srcPixels == null) {
             return null;
         }
         final int srcW = source.getWidth();
         final int srcH = source.getHeight();
-        final int[] srcPixels = srcInt.getData();
-        if ((long) srcW * srcH > srcPixels.length || srcW <= 0 || srcH <= 0) {
-            return null;
-        }
 
         final int dstW = scale == SCALE_ONE ? srcW : (srcW / scale) + (srcW % scale != 0 ? 1 : 0);
         final int dstH = scale == SCALE_ONE ? srcH : (srcH / scale) + (srcH % scale != 0 ? 1 : 0);
@@ -374,7 +366,13 @@ public final class FastPngExporter {
         }
     }
 
-    private static void cancelSpeculative() {
+    /**
+     * Cancels any unconsumed speculative atlas encoding batch held for the current thread.
+     *
+     * <p>Leaves any active export batch untouched so nested or completed export paths only release
+     * pending speculative work.</p>
+     */
+    public static void cancelSpeculative() {
         final SpeculativeBatch speculative = SPECULATIVE_BATCH.get();
         if (speculative == null) {
             return;

@@ -95,4 +95,19 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
             }
         }
     }
+
+    @Test
+    void memoryAndWorkflowsProfilesResolveSafelyAcrossReviewedVersions() {
+        final var workflows5302 =
+                VerifiedPerformanceProbeInstaller.profileForArtifact(ReviewedHostArtifacts.CUBISM_5_3_02, "workflows");
+        assertEquals(11, workflows5302.targets().size());
+
+        final var workflows5203 =
+                VerifiedPerformanceProbeInstaller.profileForArtifact(ReviewedHostArtifacts.CUBISM_5_2_03, "workflows");
+        assertEquals(5, workflows5203.targets().size());
+
+        final var memory5203 =
+                VerifiedPerformanceProbeInstaller.profileForArtifact(ReviewedHostArtifacts.CUBISM_5_2_03, "memory");
+        assertEquals(1, memory5203.targets().size());
+    }
 }
