@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.Glues;
 import java.util.List;
 import java.util.Objects;
@@ -36,6 +37,17 @@ final class SessionGlues implements Glues {
     public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
         return host.guarded(
                 generation, () -> new SessionGlue(host, generation, delegate.create(name, drawableA, drawableB)));
+    }
+
+    @Override
+    public Glue create(
+            final String name,
+            final ArtMeshId drawableA,
+            final ArtMeshId drawableB,
+            final List<GlueVertexBinding> vertexBindings) {
+        return host.guarded(
+                generation,
+                () -> new SessionGlue(host, generation, delegate.create(name, drawableA, drawableB, vertexBindings)));
     }
 
     @Override
@@ -138,5 +150,15 @@ final class SessionGlue implements Glue {
     @Override
     public void setDrawableB(final ArtMeshId id) {
         host.guardedVoid(generation, () -> delegate.setDrawableB(id));
+    }
+
+    @Override
+    public List<GlueVertexBinding> vertexBindings() {
+        return host.guarded(generation, delegate::vertexBindings);
+    }
+
+    @Override
+    public void setVertexBindings(final List<GlueVertexBinding> vertexBindings) {
+        host.guardedVoid(generation, () -> delegate.setVertexBindings(vertexBindings));
     }
 }

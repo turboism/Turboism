@@ -56,14 +56,14 @@ final class McpRenderDomain {
                         McpVersionSupport.OperationSupport.available(
                                 "state",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "Document/history/live-pose discovery; does not probe the GPU renderer."),
                         McpVersionSupport.OperationSupport.available(
                                 "capture",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "SDK native renderPixels; exact Runtime authorization and GPU readiness checked on invocation. No fallback.")));

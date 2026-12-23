@@ -111,6 +111,34 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.EffectParameterGroups effectParameterGroups() {
+        return host.current(generation, CubismModel::effectParameterGroups, delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.EffectParameterGroups replaceEffectParameterGroups(
+            final dev.turboism.sdk.cubism.model.EffectParameterGroups.DocumentSpec spec) {
+        return host.current(generation, model -> model.replaceEffectParameterGroups(spec), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings motionSyncSettings() {
+        return host.current(generation, CubismModel::motionSyncSettings, delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings replaceMotionSyncSettings(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.DocumentSpec spec) {
+        return host.current(generation, model -> model.replaceMotionSyncSettings(spec), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+        return host.current(generation, model -> model.bakeMotionSync(request), delegate);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         return new SessionAutoYure(host, generation, host.current(generation, CubismModel::autoYure, delegate));
     }
@@ -205,6 +233,21 @@ final class SessionModel implements CubismModel {
                     }
 
                     @Override
+                    public void deleteKey(float key) {
+                        host.guardedVoid(generation, () -> blend.deleteKey(key));
+                    }
+
+                    @Override
+                    public void unbind() {
+                        host.guardedVoid(generation, blend::unbind);
+                    }
+
+                    @Override
+                    public void moveKey(float fromKey, float toKey) {
+                        host.guardedVoid(generation, () -> blend.moveKey(fromKey, toKey));
+                    }
+
+                    @Override
                     public void write(float key, Geometry geometry) {
                         host.guardedVoid(generation, () -> blend.write(key, geometry));
                     }
@@ -217,6 +260,36 @@ final class SessionModel implements CubismModel {
                     @Override
                     public java.util.Map<String, Float> formOpacities() {
                         return host.current(generation, ignored -> blend.formOpacities(), delegate);
+                    }
+
+                    @Override
+                    public void writeDrawOrder(float key, int drawOrder) {
+                        host.guardedVoid(generation, () -> blend.writeDrawOrder(key, drawOrder));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Integer> formDrawOrders() {
+                        return host.current(generation, ignored -> blend.formDrawOrders(), delegate);
+                    }
+
+                    @Override
+                    public void writeMultiplyColor(float key, dev.turboism.sdk.cubism.model.Color color) {
+                        host.guardedVoid(generation, () -> blend.writeMultiplyColor(key, color));
+                    }
+
+                    @Override
+                    public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formMultiplyColors() {
+                        return host.current(generation, ignored -> blend.formMultiplyColors(), delegate);
+                    }
+
+                    @Override
+                    public void writeScreenColor(float key, dev.turboism.sdk.cubism.model.Color color) {
+                        host.guardedVoid(generation, () -> blend.writeScreenColor(key, color));
+                    }
+
+                    @Override
+                    public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
+                        return host.current(generation, ignored -> blend.formScreenColors(), delegate);
                     }
 
                     @Override

@@ -279,10 +279,65 @@ class McpFileGrantDomainTest {
         assertEquals(1, handle.closes);
     }
 
+    @Test
+    void bundleScopedWriteGrantCallsRequestBundleWriteAndEnforcesMatchingScope() {
+        var f = new Fixture();
+        var readBundle = new LinkedHashMap<>(f.args("read-bundle"));
+        readBundle.put("bundleScoped", true);
+        assertEquals(
+                "INVALID_ARGUMENT",
+                f.call(McpFileGrantDomain.REQUEST, readBundle).get("error"));
+        assertEquals(0, f.calls);
+
+        var writeBundle = new LinkedHashMap<>(f.args("write-bundle"));
+        writeBundle.put("mode", "WRITE");
+        writeBundle.put("allowedExtensions", List.of("moc3"));
+        writeBundle.put("bundleScoped", true);
+        var pending = f.call(McpFileGrantDomain.REQUEST, writeBundle);
+        assertEquals("PENDING", pending.get("state"));
+        assertEquals(true, pending.get("bundleScoped"));
+        assertEquals(1, f.bundleCalls);
+
+        // Mismatched non-bundle native handle must fail and close handle
+        var wrongHandle = new Handle();
+        wrongHandle.mode = UserFileMode.WRITE;
+        wrongHandle.bundleGrant = false;
+        f.grant(wrongHandle);
+        assertEquals("FAILED", f.status("write-bundle").get("state"));
+        assertEquals(1, wrongHandle.closes);
+
+        // Matching bundle native handle succeeds and enforces bundleScoped on consume
+        var writeBundle2 = new LinkedHashMap<>(writeBundle);
+        writeBundle2.put("operationId", "write-bundle-2");
+        f.call(McpFileGrantDomain.REQUEST, writeBundle2);
+        var bundleHandle = new Handle();
+        bundleHandle.mode = UserFileMode.WRITE;
+        bundleHandle.bundleGrant = true;
+        f.grant(bundleHandle);
+        var granted = f.status("write-bundle-2");
+        assertEquals("GRANTED", granted.get("state"));
+        assertEquals(true, granted.get("bundleScoped"));
+        String id = (String) granted.get("grantId");
+
+        // Non-bundle consume rejects bundle grant without closing it
+        assertThrows(IllegalArgumentException.class, () -> f.domain.consume("session", id, UserFileMode.WRITE));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.domain.consumeAllowedExtensions("session", id, UserFileMode.WRITE, Set.of("moc3")));
+        assertEquals(0, bundleHandle.closes);
+
+        // Bundle-scoped consume succeeds
+        try (var lease = f.domain.consume("session", id, UserFileMode.WRITE, Set.of("moc3"), true)) {
+            assertSame(bundleHandle, lease.handle());
+        }
+        assertEquals(1, bundleHandle.closes);
+    }
+
     static class Handle implements UserFileHandle {
         UserFileMode mode = UserFileMode.READ;
         UserFileLifetime lifetime = UserFileLifetime.UNTIL_DISABLE;
         UserFileHandleState state = UserFileHandleState.ACTIVE;
+        boolean bundleGrant;
         int closes, revokes;
         boolean throwRevoke;
 
@@ -306,6 +361,11 @@ class McpFileGrantDomainTest {
             return state;
         }
 
+        @Override
+        public boolean isBundleGrant() {
+            return bundleGrant;
+        }
+
         public void revoke() {
             revokes++;
             if (throwRevoke) throw new IllegalStateException("secret");
@@ -323,7 +383,7 @@ class McpFileGrantDomainTest {
         Instant now = Instant.parse("2026-10-24T00:00:00Z");
         String session = "session";
         boolean available = true, throwRequest, immediate;
-        int calls;
+        int calls, bundleCalls;
         CompletableFuture<UserFileRequestResult> stage;
         final UserFileAccessService service = (UserFileAccessService) Proxy.newProxyInstance(
                 UserFileAccessService.class.getClassLoader(),
@@ -333,8 +393,10 @@ class McpFileGrantDomainTest {
                     if (m.getName().equals("readPsdLayers") && layers != null)
                         return CompletableFuture.completedFuture(
                                 new UserFileReadResult<>(Optional.of(layers), Optional.empty(), false));
-                    if (!m.getName().equals("request")) throw new AssertionError(m.getName());
+                    if (!m.getName().equals("request") && !m.getName().equals("requestBundleWrite"))
+                        throw new AssertionError(m.getName());
                     calls++;
+                    if (m.getName().equals("requestBundleWrite")) bundleCalls++;
                     if (throwRequest) throw new IllegalStateException("secret");
                     var request = (UserFileRequest) a[0];
                     assertEquals(UserFileLifetime.UNTIL_DISABLE, request.lifetime());

@@ -28,7 +28,6 @@ dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings
 dev.turboism.sdk.cubism.backup.EditorAutoBackupStatus
 dev.turboism.sdk.cubism.command.EditorParameterizedCommand
 dev.turboism.sdk.cubism.command.EditorParameterizedRequest
-dev.turboism.sdk.cubism.core.MocInfo
 dev.turboism.sdk.cubism.core.MocInspector
 dev.turboism.sdk.cubism.core.MocLoader
 dev.turboism.sdk.cubism.core.OwnedCanvasInfo
@@ -115,9 +114,7 @@ dev.turboism.sdk.cubism.mesh.MeshSnapshot
 dev.turboism.sdk.cubism.mesh.MirrorAxisState
 dev.turboism.sdk.cubism.mesh.VertexSelection
 dev.turboism.sdk.cubism.mesh.automesh.AutoMeshComputeException
-dev.turboism.sdk.cubism.model.AlphaComposition
 dev.turboism.sdk.cubism.model.AnimationAttributeKind
-dev.turboism.sdk.cubism.model.AnimationTrackKind
 dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
 dev.turboism.sdk.cubism.model.Deformers
@@ -140,6 +137,8 @@ dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot
 dev.turboism.sdk.cubism.model.RotationMorphSnapshot
 dev.turboism.sdk.cubism.model.WarpDeformers
 dev.turboism.sdk.cubism.model.WarpMorphSnapshot
+dev.turboism.sdk.cubism.physics.PhysicsEditorContribution
+dev.turboism.sdk.cubism.physics.PhysicsEditorService
 dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget

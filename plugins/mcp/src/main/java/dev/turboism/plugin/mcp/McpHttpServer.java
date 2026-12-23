@@ -7,6 +7,8 @@ import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.history.CubismHistory;
+import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
+import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
@@ -328,6 +330,13 @@ final class McpHttpServer implements AutoCloseable {
             stage.enter("context.services().find(EditorCommandService.class)");
             final EditorCommandService editorCommands =
                     context.services().find(EditorCommandService.class).orElseGet(EditorCommandService::unavailable);
+            stage.enter("context.services().find(ObjectMirrorRelationService.class)");
+            final ObjectMirrorRelationService objectMirror = context.services()
+                    .find(ObjectMirrorRelationService.class)
+                    .orElseGet(ObjectMirrorRelationService::unavailable);
+            stage.enter("context.services().find(ArtMeshMirrorService.class)");
+            final ArtMeshMirrorService artMeshMirror =
+                    context.services().find(ArtMeshMirrorService.class).orElseGet(ArtMeshMirrorService::unavailable);
             stage.enter("context.uiScheduler()");
             final UiScheduler uiScheduler = context.uiScheduler();
             stage.enter("context.userFiles()");
@@ -378,7 +387,9 @@ final class McpHttpServer implements AutoCloseable {
                             requestsPerMinute,
                             requireAuthForRead,
                             userFiles,
-                            sessionIdleTimeoutMinutes),
+                            sessionIdleTimeoutMinutes,
+                            objectMirror,
+                            artMeshMirror),
                     stage);
         } catch (McpStartupFailure failure) {
             throw failure;
@@ -543,6 +554,10 @@ final class McpHttpServer implements AutoCloseable {
         final McpPhysicsDomain physics = new McpPhysicsDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
+        final McpEffectParameterGroupsDomain effectParameterGroups =
+                new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
+        final McpMotionSyncDomain motionSync =
+                new McpMotionSyncDomain(checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
@@ -578,6 +593,8 @@ final class McpHttpServer implements AutoCloseable {
                 new McpModelTemplateDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
         final McpMaskDomain masks =
                 new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context, System::nanoTime, fileGrants);
+        final McpMirrorDomain mirror = new McpMirrorDomain(
+                checked.cubism(), checked.objectMirror(), checked.artMeshMirror(), execution, storedAuthoring::context);
         final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
         final McpHistoryCommandDomain historyCommands =
@@ -615,6 +632,8 @@ final class McpHttpServer implements AutoCloseable {
                         spatialSummary.tools(),
                         physics.tools(),
                         autoYure.tools(),
+                        effectParameterGroups.tools(),
+                        motionSync.tools(),
                         validation.tools(),
                         meshGeometry.tools(),
                         blendShapes.tools(),
@@ -624,6 +643,7 @@ final class McpHttpServer implements AutoCloseable {
                         templates.tools(),
                         keyforms.tools(),
                         masks.tools(),
+                        mirror.tools(),
                         properties.tools(),
                         atlas.tools(),
                         mocExport.tools(),
@@ -1418,7 +1438,53 @@ final class McpHttpServer implements AutoCloseable {
             int requestsPerMinute,
             boolean requireAuthForRead,
             UserFileAccessService userFiles,
-            int sessionIdleTimeoutMinutes) {
+            int sessionIdleTimeoutMinutes,
+            ObjectMirrorRelationService objectMirror,
+            ArtMeshMirrorService artMeshMirror) {
+        Dependencies(
+                PluginLogger logger,
+                ModelObjectService modelObjects,
+                ModelHierarchyQueryService hierarchyQuery,
+                SelectionQueryService selectionQuery,
+                CubismReadCapabilityService read,
+                CubismClipMaskService clipMasks,
+                CubismFacade cubism,
+                CubismHistory history,
+                WorkspaceService workspace,
+                WorkspaceLayoutService workspaceLayout,
+                DiagnosticReport diagnostics,
+                EditorCommandService editorCommands,
+                UiScheduler uiScheduler,
+                Path stateDir,
+                int port,
+                int requestsPerMinute,
+                boolean requireAuthForRead,
+                UserFileAccessService userFiles,
+                int sessionIdleTimeoutMinutes) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    ObjectMirrorRelationService.unavailable(),
+                    ArtMeshMirrorService.unavailable());
+        }
+
         Dependencies(
                 PluginLogger logger,
                 ModelObjectService modelObjects,
@@ -1587,6 +1653,8 @@ final class McpHttpServer implements AutoCloseable {
             diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
             editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
             userFiles = Objects.requireNonNull(userFiles, "userFiles");
+            objectMirror = Objects.requireNonNull(objectMirror, "objectMirror");
+            artMeshMirror = Objects.requireNonNull(artMeshMirror, "artMeshMirror");
             uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()

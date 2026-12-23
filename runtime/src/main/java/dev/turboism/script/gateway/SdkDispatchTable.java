@@ -31,6 +31,19 @@ public interface SdkDispatchTable {
     boolean requiresUiThread(int methodId);
 
     /**
+     * Returns whether {@code methodId} is classified as a read-only SDK operation at build time.
+     *
+     * <p>Implementations must fail closed and return {@code false} for negative, out-of-bounds, or
+     * unmapped method identifiers.</p>
+     *
+     * @param methodId build-time assigned method identifier
+     * @return {@code true} when execution does not mutate Cubism model or host state
+     */
+    default boolean isReadOnly(final int methodId) {
+        return false;
+    }
+
+    /**
      * Returns the Java member name (or {@code "<init>"}) assigned to {@code methodId}.
      *
      * @param methodId build-time assigned method identifier

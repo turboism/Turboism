@@ -420,6 +420,40 @@ class PhysicsEditorCoordinatorTest {
         scopeB.close();
     }
 
+    @Test
+    void hostTableSurfaceExposesHeaderCheckBoxAndBulkMutationWithoutLegacyContribution() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final java.util.concurrent.atomic.AtomicReference<dev.turboism.sdk.ui.table.HostTableSurface> opened =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final var subscription = coordinator.subscribeTables(
+                dev.turboism.sdk.ui.table.HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID,
+                event -> opened.set(event.surface()));
+
+        final Outer outer = new Outer(true, false);
+        final Panel panel = onEdt(() -> new Panel(outer));
+        onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+        flushEdt();
+
+        final var surface = opened.get();
+        org.junit.jupiter.api.Assertions.assertNotNull(surface);
+        assertEquals(2, surface.rows().size());
+        final AtomicBoolean clicked = new AtomicBoolean();
+        final var headerReg = surface.setColumnHeaderCheckBox(
+                0, dev.turboism.sdk.ui.table.HeaderCheckState.INDETERMINATE, () -> clicked.set(true));
+        flushEdt();
+
+        clickEnableHeader(panel.table);
+        assertTrue(clicked.get(), "left-clicking the decorated column header must invoke the plugin callback");
+
+        surface.applyRowEnabledStates(java.util.Map.of("g0", true, "g1", true));
+        flushEdt();
+        assertEquals(List.of(true, true), outer.values());
+
+        headerReg.close();
+        subscription.close();
+        coordinator.close();
+    }
+
     private static void clickEnableHeader(final JTable table) throws Exception {
         onEdt(() -> {
             final int x = table.getTableHeader().getHeaderRect(0).x + 2;

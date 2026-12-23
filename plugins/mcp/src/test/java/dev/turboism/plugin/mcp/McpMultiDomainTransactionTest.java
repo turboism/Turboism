@@ -42,17 +42,24 @@ final class McpMultiDomainTransactionTest {
             Set.of("EXTERNAL_SIDE_EFFECT", "HISTORY_CONTROL", "TRANSACTION_CONTROL");
     private static final Set<String> NON_JOINING_OR_INEXACT_TOOLS = Set.of(
             McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+            McpAtlasDomain.APPLY,
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
             McpSkinningDomain.APPLY,
             McpAutoYureDomain.APPLY,
+            McpEffectParameterGroupsDomain.APPLY,
+            McpMotionSyncDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,
             McpAnimationDomain.BAKE,
             McpAnimationExportDomain.PLAN,
             McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-            McpPsdRoundTripDomain.REPLACE);
+            McpPsdRoundTripDomain.REPLACE,
+            McpMirrorDomain.WARP,
+            McpMirrorDomain.INSPECT,
+            McpMirrorDomain.APPLY,
+            McpMirrorDomain.ART_MESH_READ);
 
     @TempDir
     Path temporaryDirectory;
@@ -94,6 +101,22 @@ final class McpMultiDomainTransactionTest {
                 final String affinity = (String) operation.get("affinity");
                 final boolean eligible = Boolean.TRUE.equals(operation.get("transactionEligible"));
                 byName.put(name, operation);
+
+                if (operation.get("operations") instanceof List<?> nestedOps) {
+                    for (Object rawNested : nestedOps) {
+                        @SuppressWarnings("unchecked")
+                        final Map<String, Object> nested = (Map<String, Object>) rawNested;
+                        if ("AVAILABLE".equals(nested.get("availability"))) {
+                            assertEquals(
+                                    eligible,
+                                    Boolean.TRUE.equals(nested.get("transactionEligible")),
+                                    "Top-level and OperationSupport transactionEligible must match for "
+                                            + name
+                                            + "/"
+                                            + nested.get("operation"));
+                        }
+                    }
+                }
 
                 if (INELIGIBLE_EFFECTS.contains(effect)
                         || "COMPLETION_STAGE".equals(affinity)
@@ -142,6 +165,7 @@ final class McpMultiDomainTransactionTest {
                         "Expected opted-in tool to be transactionEligible=true: " + expectedEligible);
             }
             for (String expectedIneligible : List.of(
+                    McpAtlasDomain.APPLY,
                     McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                     McpPsdRoundTripDomain.EXPORT,
                     McpPsdRoundTripDomain.REPLACE,
@@ -155,9 +179,206 @@ final class McpMultiDomainTransactionTest {
                         op != null && Boolean.FALSE.equals(op.get("transactionEligible")),
                         "Expected control tool to remain transactionEligible=false: " + expectedIneligible);
             }
+            assertEquals(
+                    "cubism.editor-model.physics.write",
+                    byName.get(McpPhysicsDomain.APPLY).get("providerCapabilityId"));
+            assertEquals(
+                    "cubism.editor-model.art-mesh.parameter-interpolation.read",
+                    byName.get(McpParameterInterpolationDomain.READ).get("providerCapabilityId"));
             assertTrue(eligibleCount >= 40, "Expected broad opt-in across MCP domains, got " + eligibleCount);
             assertTrue(ineligibleCount >= 5, "Expected control/external tools to remain ineligible");
         }
+    }
+
+    @Test
+    void transactionExecuteRejectsAtlasApplyAndLeavesUndoHistoryUntouched() throws Exception {
+        final FakeReadServices reads = new FakeReadServices();
+        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+                new CapturingLogger(),
+                new MutableObjects(),
+                reads.hierarchy,
+                reads.selection,
+                reads.read,
+                reads.clipMasks,
+                FakeDirectUiScheduler.immediateWithUnsupportedLater(),
+                temporaryDirectory,
+                0,
+                1000);
+
+        try (McpHttpServer server = McpHttpServer.start(deps)) {
+            final String token = Files.readString(
+                            temporaryDirectory.resolve(McpAccessToken.FILE_NAME), StandardCharsets.UTF_8)
+                    .strip();
+            final String session = initializeSession(server.endpoint(), token);
+            final Map<String, Object> historyBefore =
+                    callTool(server.endpoint(), token, session, McpHistoryCommandDomain.HISTORY_READ, Map.of());
+            final Map<String, Object> result = callTool(
+                    server.endpoint(),
+                    token,
+                    session,
+                    McpTransactionDomain.TRANSACTION_EXECUTE,
+                    Map.of(
+                            "label",
+                            "atlas-in-tx",
+                            "steps",
+                            List.of(Map.of("id", "step1", "tool", McpAtlasDomain.APPLY, "arguments", Map.of()))));
+            assertEquals(Boolean.FALSE, result.get("ok"), result.toString());
+            assertEquals("REJECTED_REQUEST", result.get("outcome"), result.toString());
+            assertEquals("mcp.transaction.tool_not_eligible", result.get("diagnosticId"), result.toString());
+            final Map<String, Object> historyAfter =
+                    callTool(server.endpoint(), token, session, McpHistoryCommandDomain.HISTORY_READ, Map.of());
+            assertEquals(
+                    historyBefore, historyAfter, "Rejected atlas.apply transaction must leave Undo history untouched");
+        }
+    }
+
+    @Test
+    void registeredToolRejectsParityAndCapabilitySuffixMismatches() {
+        final McpExecutionBridge bridge = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater());
+        final List<String> versions = List.of("5.3.05");
+
+        // Top-level true vs OperationSupport false
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> McpRegisteredTool.typed(
+                        minimalDef("turboism.test.mismatch_true_false"),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.physics.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "op",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Mismatch test."))),
+                        bridge,
+                        args -> Map.of("ok", true)));
+
+        // Top-level false vs OperationSupport true
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> McpRegisteredTool.typed(
+                        minimalDef("turboism.test.mismatch_false_true"),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.physics.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "op",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Mismatch test."))),
+                        bridge,
+                        args -> Map.of("ok", true)));
+
+        // READ effect with .write provider capability suffix
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> McpRegisteredTool.typed(
+                        minimalDef("turboism.test.read_with_write_cap"),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.art-mesh.parameter-interpolation.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "op",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Suffix mismatch test."))),
+                        bridge,
+                        args -> Map.of("ok", true)));
+
+        // UNDOABLE_WRITE effect with .read provider capability suffix
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> McpRegisteredTool.typed(
+                        minimalDef("turboism.test.write_with_read_cap"),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.physics.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "op",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        true,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Suffix mismatch test."))),
+                        bridge,
+                        args -> Map.of("ok", true)));
+    }
+
+    @Test
+    void transactionDomainRejectsStepWhenOperationSupportIsNotTransactionEligible() {
+        final List<String> versions = List.of("5.3.05");
+        final Map<String, Object> def = minimalDef("turboism.test.synthetic_mismatch");
+        @SuppressWarnings("unchecked")
+        final McpTransactionDomain.ToolDescriptor mismatchedDescriptor = new McpTransactionDomain.ToolDescriptor(
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.physics.write",
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "op",
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                false,
+                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                versions,
+                                "Non-joining operation."))),
+                (Map<String, Object>) def.get("inputSchema"),
+                (Map<String, Object>) def.get("outputSchema"));
+        final McpTransactionDomain.ToolSource source = new McpTransactionDomain.ToolSource() {
+            @Override
+            public java.util.Optional<McpTransactionDomain.ToolDescriptor> descriptor(final String name) {
+                return "turboism.test.synthetic_mismatch".equals(name)
+                        ? java.util.Optional.of(mismatchedDescriptor)
+                        : java.util.Optional.empty();
+            }
+
+            @Override
+            public Map<String, Object> callRaw(final String name, final Map<String, Object> arguments) {
+                throw new AssertionError("Ineligible step must not execute");
+            }
+        };
+        final AtomicInteger executeCalls = new AtomicInteger();
+        final AuthoringTransactionService txService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> action) {
+                executeCalls.incrementAndGet();
+                throw new AssertionError("Transaction must not begin when step parsing rejects");
+            }
+        };
+        final McpTransactionDomain domain = new McpTransactionDomain(source, txService);
+        final Map<String, Object> envelope = domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "reject-mismatch",
+                        "steps",
+                        List.of(Map.of(
+                                "id", "s1", "tool", "turboism.test.synthetic_mismatch", "arguments", Map.of()))));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> structured = (Map<String, Object>) envelope.get("structuredContent");
+        assertEquals(Boolean.FALSE, structured.get("ok"));
+        assertEquals("REJECTED_REQUEST", structured.get("outcome"));
+        assertEquals("mcp.transaction.tool_not_eligible", structured.get("diagnosticId"));
+        assertEquals(0, executeCalls.get());
     }
 
     @Test

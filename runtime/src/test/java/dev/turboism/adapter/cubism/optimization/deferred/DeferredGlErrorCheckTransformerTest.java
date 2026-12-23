@@ -513,9 +513,20 @@ class DeferredGlErrorCheckTransformerTest {
         }
 
         int runError() throws Exception {
+            return runError(gl);
+        }
+
+        int runError(final Object targetGl) throws Exception {
             return (int) errorType
                     .getMethod("a", gl.getClass().getInterfaces()[0], String.class, boolean.class)
-                    .invoke(errorInstance, gl, "draw", true);
+                    .invoke(errorInstance, targetGl, "draw", true);
+        }
+
+        Object newAlternateGl(final java.util.concurrent.atomic.AtomicInteger alternateQueries) {
+            return Proxy.newProxyInstance(loader, new Class<?>[] {gl.getClass().getInterfaces()[0]}, (p, m, a) -> {
+                alternateQueries.incrementAndGet();
+                return 1281;
+            });
         }
 
         void runFrame() throws Exception {
@@ -542,7 +553,7 @@ class DeferredGlErrorCheckTransformerTest {
 
     @Test
     void deferredActiveCondyFastPathSkipsMethodHandleAndFallsBackWhenClearedOrWrongType() throws Exception {
-        final var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+        final var active = new java.util.concurrent.atomic.AtomicReference<Object>();
         final var queries = new java.util.concurrent.atomic.AtomicInteger();
         System.getProperties().put(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY, active);
         System.getProperties()
@@ -561,23 +572,177 @@ class DeferredGlErrorCheckTransformerTest {
                                 .bindTo(queries));
         try {
             final Fixture fastHost = new Fixture();
+            active.set(new Object[] {Thread.currentThread(), fastHost.gl});
             assertEquals(0, fastHost.runError());
-            assertEquals(0, fastHost.errorQueries, "active AtomicBoolean must bypass native glGetError");
-            assertEquals(0, queries.get(), "active AtomicBoolean must bypass DEFER_QUERY_PROPERTY MethodHandle");
+            assertEquals(0, fastHost.errorQueries, "matching {thread, gl} must bypass native glGetError");
+            assertEquals(0, queries.get(), "matching {thread, gl} must bypass DEFER_QUERY_PROPERTY MethodHandle");
 
-            active.set(false);
+            // Alternate GL instance on the owning thread must fall back to real glGetError.
+            final var altQueries = new java.util.concurrent.atomic.AtomicInteger();
+            final Object altGl = fastHost.newAlternateGl(altQueries);
+            assertEquals(1281, fastHost.runError(altGl));
+            assertEquals(1, queries.get(), "alternate GL on owning thread must fall back through DEFER_QUERY_PROPERTY");
+            assertEquals(1, altQueries.get(), "alternate GL must run its own real glGetError");
+            assertEquals(0, fastHost.errorQueries, "owning GL must not be queried for alternate GL");
+
+            // Concurrent thread calling shader/A.a with the owning GL must fall back to real glGetError.
+            final var otherResult = new java.util.concurrent.atomic.AtomicInteger();
+            final var otherFailure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            final Thread otherThread = new Thread(() -> {
+                try {
+                    otherResult.set(fastHost.runError());
+                } catch (Throwable failure) {
+                    otherFailure.set(failure);
+                }
+            });
+            otherThread.start();
+            otherThread.join(5_000L);
+            assertNull(otherFailure.get(), "concurrent thread invocation must not throw");
+            assertEquals(1282, otherResult.get(), "concurrent thread must run real glGetError");
+            assertEquals(2, queries.get(), "concurrent thread must fall back through DEFER_QUERY_PROPERTY");
+            assertEquals(1, fastHost.errorQueries, "concurrent thread must invoke native glGetError");
+
+            // Non-array, short array, and null values inside AtomicReference must fail closed.
+            active.set("not-an-array");
             assertEquals(1282, fastHost.runError());
-            assertEquals(1, queries.get(), "inactive AtomicBoolean must fall back through DEFER_QUERY_PROPERTY");
-            assertEquals(1, fastHost.errorQueries, "fallback sentinel must run real glGetError");
+            assertEquals(3, queries.get());
+            assertEquals(2, fastHost.errorQueries);
+
+            active.set(new Object[] {Thread.currentThread()});
+            assertEquals(1282, fastHost.runError());
+            assertEquals(4, queries.get());
+            assertEquals(3, fastHost.errorQueries);
+
+            active.set(null);
+            assertEquals(1282, fastHost.runError());
+            assertEquals(5, queries.get(), "cleared AtomicReference must fall back through DEFER_QUERY_PROPERTY");
+            assertEquals(4, fastHost.errorQueries, "fallback sentinel must run real glGetError");
 
             System.getProperties().put(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY, "wrong-type");
             final Fixture mistypedHost = new Fixture();
             assertEquals(1282, mistypedHost.runError());
-            assertEquals(2, queries.get(), "mistyped active slot must fail closed to slow path");
+            assertEquals(6, queries.get(), "mistyped active slot must fail closed to slow path");
             assertEquals(1, mistypedHost.errorQueries);
         } finally {
             System.getProperties().remove(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
             System.getProperties().remove(UniformLocationHookBridge.DEFER_QUERY_PROPERTY);
+        }
+    }
+
+    @Test
+    void standaloneBridgeIsolatesReportsAndPreservesActiveScopeOnConcurrentOrNestedBegin() throws Exception {
+        final String priorEnabled = System.getProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+        System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "true");
+        try {
+            final Object ctx = new Object();
+            final var nextError = new java.util.concurrent.atomic.AtomicInteger(0);
+            final var logged = new java.util.ArrayList<Object>();
+            final Object gl = new Object();
+            final Object altGl = new Object();
+
+            final var frameAccessors =
+                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                            MethodHandles.identity(Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, ctx), 0, Object.class),
+                            MethodHandles.constant(Object.class, ctx),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
+            final var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+                    MethodHandles.dropArguments(
+                            MethodHandles.lookup()
+                                    .findVirtual(
+                                            java.util.concurrent.atomic.AtomicInteger.class,
+                                            "get",
+                                            MethodType.methodType(int.class))
+                                    .bindTo(nextError),
+                            0,
+                            Object.class),
+                    new Object(),
+                    MethodHandles.dropArguments(
+                                    MethodHandles.dropArguments(
+                                            MethodHandles.insertArguments(
+                                                    MethodHandles.lookup()
+                                                            .findVirtual(
+                                                                    java.util.List.class,
+                                                                    "add",
+                                                                    MethodType.methodType(boolean.class, Object.class)),
+                                                    0,
+                                                    logged),
+                                            0,
+                                            Object.class),
+                                    2,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)
+                            .asType(MethodType.methodType(
+                                    void.class,
+                                    Object.class,
+                                    Object.class,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)),
+                    MethodHandles.lookup()
+                            .findConstructor(RuntimeException.class, MethodType.methodType(void.class, String.class))
+                            .asType(MethodType.methodType(Throwable.class, String.class)));
+
+            try (var bridge = new DeferredGlErrorCheckBridge(frameAccessors, deferredAccessors, null)) {
+                bridge.install();
+                @SuppressWarnings("unchecked")
+                final var activeSlot = (java.util.concurrent.atomic.AtomicReference<Object[]>)
+                        System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+                assertNotNull(activeSlot);
+                assertNull(activeSlot.get());
+
+                // Open frame and activate deferral.
+                final long scope = bridge.begin(gl);
+                assertTrue(scope != 0L);
+                assertEquals(0, bridge.deferQuery(gl, "draw-1", true));
+                final Object[] pair = activeSlot.get();
+                assertNotNull(pair);
+                assertEquals(2, pair.length);
+                assertSame(Thread.currentThread(), pair[0]);
+                assertSame(gl, pair[1]);
+
+                // Nested begin() on the same thread must return 0L without clearing deferredActive.
+                assertEquals(0L, bridge.begin(gl));
+                assertSame(pair, activeSlot.get(), "nested begin() must preserve active fast-path pair");
+
+                // Concurrent begin() on another thread must return 0L without clearing deferredActive.
+                final var concurrentScope = new java.util.concurrent.atomic.AtomicLong(-1L);
+                final Thread other = new Thread(() -> concurrentScope.set(bridge.begin(altGl)));
+                other.start();
+                other.join(5_000L);
+                assertEquals(0L, concurrentScope.get(), "concurrent begin() must return 0L");
+                assertSame(pair, activeSlot.get(), "concurrent begin() must preserve active fast-path pair");
+
+                // End frame with error -> arms report on owning thread.
+                nextError.set(1282);
+                bridge.end(scope);
+                assertNull(activeSlot.get(), "end() must clear deferredActive");
+
+                // Another thread opening and closing a frame must not consume or disarm this thread's report.
+                final var otherReport = new java.util.concurrent.atomic.AtomicReference<Object>("sentinel");
+                final Thread worker = new Thread(() -> {
+                    nextError.set(0);
+                    final long workerScope = bridge.begin(altGl);
+                    assertTrue(workerScope != 0L);
+                    otherReport.set(bridge.consumeReport());
+                    bridge.end(workerScope);
+                });
+                worker.start();
+                worker.join(5_000L);
+                assertNull(otherReport.get(), "other thread must not see owning thread's armed report");
+
+                final Object ownReport = bridge.consumeReport();
+                assertNotNull(ownReport, "owning thread's armed report must survive another thread's begin()");
+                assertTrue(ownReport instanceof RuntimeException);
+                assertNull(bridge.consumeReport(), "consumeReport() must clear only the calling thread's report");
+            }
+        } finally {
+            if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+            else System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, priorEnabled);
         }
     }
 

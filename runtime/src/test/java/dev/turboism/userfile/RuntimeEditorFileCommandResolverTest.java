@@ -7,9 +7,13 @@ import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
+import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -221,6 +225,59 @@ class RuntimeEditorFileCommandResolverTest {
             assertNull(harness.service.resolve(replace));
             assertNull(harness.service.resolve(new EditorFileCommandRequest(
                     EditorFileCommand.SAVE_AS, handle, EditorOverwritePolicy.REJECT_EXISTING)));
+        }
+    }
+
+    @Test
+    void resolveForwardsTypedCommandOptions() throws Exception {
+        Path selected = temporary.resolve("scene.motion3.json");
+        try (Harness harness = new Harness(
+                Set.of(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST, PermissionIds.TURBOISM_FILE_WRITE), selected)) {
+            var motionHandle = harness.service
+                    .request(new UserFileRequest(
+                            "export-motion",
+                            "Export motion",
+                            List.of("json"),
+                            UserFileMode.WRITE,
+                            UserFileLifetime.ONE_OPERATION))
+                    .toCompletableFuture()
+                    .get(2, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            var motionOpts = new EditorMotionExportOptions(
+                    EditorModelTrackTarget.byIndex(1), true, 60, 0, 120, 4, 2, false, true, true);
+            ResolvedEditorFileCommand resolvedMotion = harness.service.resolve(new EditorFileCommandRequest(
+                    EditorFileCommand.EXPORT_MOTION,
+                    motionHandle,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    java.util.Optional.of(motionOpts)));
+            assertEquals(java.util.Optional.of(motionOpts), resolvedMotion.options());
+        }
+        Path mocSelected = temporary.resolve("model.moc3");
+        try (Harness bundleHarness = new Harness(
+                Set.of(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST, PermissionIds.TURBOISM_FILE_WRITE),
+                mocSelected)) {
+            var bundleHandle = bundleHarness
+                    .service
+                    .requestBundleWrite(new UserFileRequest(
+                            "export-embedded",
+                            "Export embedded",
+                            List.of("moc3"),
+                            UserFileMode.WRITE,
+                            UserFileLifetime.ONE_OPERATION))
+                    .toCompletableFuture()
+                    .get(2, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            var embOpts = new EditorEmbeddedModelExportOptions(new CubismMocExportSettings(
+                    0f, 0f, 1000f, false, false, false, false, true, true, java.util.Optional.empty(), true, true));
+            ResolvedEditorFileCommand resolvedEmb = bundleHarness.service.resolve(new EditorFileCommandRequest(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                    bundleHandle,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    java.util.Optional.of(embOpts)));
+            assertEquals(true, resolvedEmb.bundleScoped());
+            assertEquals(java.util.Optional.of(embOpts), resolvedEmb.options());
         }
     }
 

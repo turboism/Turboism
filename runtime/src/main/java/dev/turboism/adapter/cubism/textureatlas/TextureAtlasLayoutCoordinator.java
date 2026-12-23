@@ -16,6 +16,9 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     private TextureAtlasLayoutProvider provider;
     private dev.turboism.core.event.RuntimeEventBroker attachedBroker;
     private long generation;
+    private boolean connectedOnce;
+    private TextureAtlasAuthoringState lastObservedState;
+    private String lastObservedAtlasId;
     private boolean closed;
 
     /** Attaches the session broker used for runtime-owned texture-atlas observations. */
@@ -48,6 +51,13 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
             provider.attachEventBroker(attachedBroker);
         }
         generation++;
+        final boolean reinitialized = connectedOnce;
+        connectedOnce = true;
+        final Optional<String> atlasSubject = Optional.ofNullable(lastObservedAtlasId);
+        lastObservedState = null;
+        if (reinitialized) {
+            lifecycleEvents.reinitializeTextureAtlas(atlasSubject);
+        }
     }
 
     /**
@@ -61,20 +71,37 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     public synchronized void deactivate() {
         if (closed) return;
         provider = null;
+        lastObservedState = null;
         generation++;
     }
 
     synchronized Optional<Snapshot> current() {
         if (closed || provider == null) return Optional.empty();
         try {
-            return Objects.requireNonNull(provider.current(), "provider.current()")
-                    .map(state -> new Snapshot(generation, state));
+            final Optional<TextureAtlasAuthoringState> state =
+                    Objects.requireNonNull(provider.current(), "provider.current()");
+            state.ifPresent(this::observeAtlasState);
+            return state.map(value -> new Snapshot(generation, value));
         } catch (Error error) {
             deactivateAfterProviderFailure();
             throw error;
         } catch (RuntimeException exception) {
             LOG.log(System.Logger.Level.WARNING, "Texture atlas snapshot provider failed", exception);
             return Optional.empty();
+        }
+    }
+
+    private void observeAtlasState(final TextureAtlasAuthoringState state) {
+        final TextureAtlasAuthoringState previous = lastObservedState;
+        lastObservedState = state;
+        lastObservedAtlasId = state.atlasId();
+        if (previous == null) {
+            return;
+        }
+        final boolean sameModel = previous.documentId().equals(state.documentId())
+                && previous.modelId().equals(state.modelId());
+        if (sameModel && (!previous.atlasId().equals(state.atlasId()) || state.revision() < previous.revision())) {
+            lifecycleEvents.reinitializeTextureAtlas(Optional.of(state.atlasId()));
         }
     }
 
@@ -158,6 +185,7 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
 
     private void deactivateAfterProviderFailure() {
         provider = null;
+        lastObservedState = null;
         generation++;
     }
 
@@ -169,6 +197,8 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         provider = null;
+        lastObservedState = null;
+        lastObservedAtlasId = null;
         generation++;
         closed = true;
     }

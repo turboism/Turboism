@@ -290,6 +290,34 @@ public interface AnimationScene {
     }
 
     /**
+     * Adds a new root-level track of {@code kind} named {@code name} in one host undo step and returns its projection.
+     *
+     * <p>Supported kinds are {@link AnimationTrackKind#GROUP}, {@link AnimationTrackKind#LIVE2D_MODEL},
+     * {@link AnimationTrackKind#SOUND}, {@link AnimationTrackKind#SCENE}, {@link AnimationTrackKind#IMAGE},
+     * {@link AnimationTrackKind#GUIDE_IMAGE}, {@link AnimationTrackKind#TEXT}, and
+     * {@link AnimationTrackKind#MOC3}.</p>
+     *
+     * @param kind track kind to create (must not be {@code null} or {@link AnimationTrackKind#OTHER})
+     * @param name non-blank track name
+     * @return the newly created track projection
+     * @throws IllegalArgumentException when {@code kind} is {@code null} or {@link AnimationTrackKind#OTHER}, or {@code name} is null or blank
+     * @throws UnsupportedOperationException when scene track management lacks exact verified host evidence
+     */
+    default AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
+        if (kind == null || kind == AnimationTrackKind.OTHER) {
+            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("track name must be non-blank");
+        }
+        if (kind == AnimationTrackKind.GROUP) {
+            return addGroupTrack(name);
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene track management is unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Removes the track identified by {@code trackGuid} from this scene in one host undo step.
      *
      * @param trackGuid non-blank guid of the track to remove

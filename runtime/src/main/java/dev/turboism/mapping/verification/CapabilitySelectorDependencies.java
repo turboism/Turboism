@@ -21,7 +21,10 @@ import dev.turboism.mapping.verification.selector.EditorEditParameterStructureSe
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorGlueWeightsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryMoveSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -38,6 +41,9 @@ import dev.turboism.mapping.verification.selector.EditorModelProfileSelectorCont
 import dev.turboism.mapping.verification.selector.EditorModelTargetVersionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelTargetVersionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMorphTargetSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorNativeControlAppearanceReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorNativeControlAppearanceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectHierarchyEditSelectorContract;
@@ -143,6 +149,26 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
                 EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
+                EditorEffectParameterGroupsReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorEffectParameterGroupsWriteSelectorContract.CAPABILITY_ID,
+                EditorEffectParameterGroupsWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
+                EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorMotionSyncWriteSelectorContract.CAPABILITY_ID,
+                EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+                EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorClipMaskReadSelectorContract.CAPABILITY_ID,
@@ -311,6 +337,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorGlueInspectorSelectorContract.CAPABILITY_ID,
                 EditorGlueInspectorSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorGlueWeightsSelectorContract.CAPABILITY_ID,
+                EditorGlueWeightsSelectorContract.REQUIRED_ALIASES);
         add(result, EditorArtPathSelectorContract.CAPABILITY_ID, EditorArtPathSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
@@ -467,6 +497,10 @@ final class CapabilitySelectorDependencies {
                 EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
+                EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID,
+                EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
                 EditorParameterCombinedWriteSelectorContract.CAPABILITY_ID,
                 EditorParameterCombinedWriteSelectorContract.REQUIRED_ALIASES);
         add(
@@ -477,6 +511,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorParameterGroupsReadSelectorContract.CAPABILITY_ID,
                 EditorParameterGroupsReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.READ_REQUIRED_ALIASES);
         add(
                 result,
                 EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
@@ -543,6 +581,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorPhysicsReadSelectorContract.CAPABILITY_ID,
                 EditorPhysicsReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
+                EditorPhysicsReadSelectorContract.WRITE_REQUIRED_ALIASES);
         add(
                 result,
                 EditorPsdSnapshotSelectorContract.CAPABILITY_ID,

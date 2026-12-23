@@ -45,7 +45,7 @@ final class McpAssetSourceDomain {
                                     McpVersionSupport.OperationSupport.available(
                                             name.equals(SOURCES) ? "scoped_sources" : "texture_relations",
                                             McpOperationEffect.READ,
-                                            false,
+                                            true,
                                             McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                             versions,
                                             "Typed exact-host source metadata only; current source and candidates remain distinct. Runtime permissions/selectors/generation remain authoritative. No pixels, file grants, semantic inference or real-host acceptance."))),

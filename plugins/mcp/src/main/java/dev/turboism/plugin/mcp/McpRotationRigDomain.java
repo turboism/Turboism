@@ -38,14 +38,14 @@ final class McpRotationRigDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "single_axis_rotation_plan",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Read-only legacy single-axis native-angle replacement preview; no semantic inference or visual acceptance."),
                                 McpVersionSupport.OperationSupport.available(
                                         "multi_axis_rotation_plan",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Read-only additive angle plan for explicit one to three ordinary axis GUIDs, complete independent grids only; no rotation composition or visual acceptance."))),

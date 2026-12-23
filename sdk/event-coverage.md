@@ -193,13 +193,47 @@ bytecode hooks are installed for object mutation methods. Exact host admission
 and available native evidence determine what can be observed; a catalog enum by
 itself does not enable a producer.
 
-The project/document and UI operation values `OPEN_DOCUMENT`, `SAVE_DOCUMENT`,
-`CLOSE_DOCUMENT`, `SWITCH_DOCUMENT`, `OPEN_PROJECT`, `CLOSE_PROJECT`,
-`CHANGE_SELECTION`, `OPEN_CONTEXT_MENU`, and `SET_PARAMETER_GROUP_LABEL_COLOR`
-now have runtime producers:
+The project/document, command, and model-maintenance operation values
+`OPEN_DOCUMENT`, `SAVE_DOCUMENT`, `SAVE_DOCUMENT_AS`, `CLOSE_DOCUMENT`,
+`SWITCH_DOCUMENT`, `RELOAD_DOCUMENT`, `OPEN_PROJECT`, `CLOSE_PROJECT`,
+`IMPORT_PROJECT`, `EXPORT_PROJECT`, `IMPORT_PARAMETER_VALUES`,
+`EXPORT_PARAMETER_VALUES`, `REINITIALIZE_MODEL`,
+`REINITIALIZE_TEXTURE_ATLAS`, `CHANGE_SELECTION`, `OPEN_CONTEXT_MENU`, and
+`SET_PARAMETER_GROUP_LABEL_COLOR` now have runtime producers:
 
 - `OPEN_DOCUMENT`, `SAVE_DOCUMENT`, `CLOSE_DOCUMENT`: published by the
   project-file coordinator when it settles a model or animation file operation.
+  While an SDK `SAVE_DOCUMENT_AS` command is active on the same thread, the
+  duplicate `SAVE_DOCUMENT` semantic event is suppressed.
+- `SAVE_DOCUMENT_AS`: published by `RuntimeEditorCommandService`
+  (`TURBOISM_API`, `Before`/`On`/`After`, subject = command ID) when executing
+  `EditorFileCommand.SAVE_AS`.
+- `RELOAD_DOCUMENT`: published by `RuntimeEditorCommandService` (`TURBOISM_API`,
+  `Before`/`On`/`After`, subject = command ID) when executing
+  `EditorCommand.RELOAD_MODEL`, and observed post-facto by
+  `SelectionObservationPublisher` (`HOST_UI`, `On`/`After`, subject = document
+  ID) when an active document reloads (same `contentId` with a new document ID,
+  or the same document ID returning after a transient absence).
+- `IMPORT_PROJECT`: published by `RuntimeEditorCommandService` (`TURBOISM_API`,
+  `Before`/`On`/`After`, subject = command ID) when executing
+  `EditorFileCommand.OPEN` on `.psd` files, `IMPORT_SCENE_FROM_ANIMATION`, or
+  `MODELING_TEMPLATE`.
+- `EXPORT_PROJECT`: published by `RuntimeEditorCommandService` (`TURBOISM_API`,
+  `Before`/`On`/`After`, subject = command ID) when executing
+  `EXPORT_EMBEDDED_MODEL`, `EXPORT_AS_TEMPLATE`, `EXPORT_MOTION`, or
+  `EXPORT_PHYSICS_SETTINGS`.
+- `IMPORT_PARAMETER_VALUES` and `EXPORT_PARAMETER_VALUES`: published by
+  `RuntimeEditorCommandService` (`TURBOISM_API`, `Before`/`On`/`After`,
+  subject = command ID) when executing `CSV_IMPORT_MODEL_IDS_PARAMETER` and
+  `CSV_EXPORT_MODEL_IDS_PARAMETER`.
+- `REINITIALIZE_MODEL`: observed post-facto by `SelectionObservationPublisher`
+  (`HOST_UI`, `On`/`After`, subject = model ID) when the active model identity
+  resets within the same document.
+- `REINITIALIZE_TEXTURE_ATLAS`: observed post-facto by
+  `TextureAtlasLayoutCoordinator` (`HOST_UI`, `On`/`After`, subject = atlas ID
+  when known) when the texture-atlas provider reconnects after initial
+  attachment or when the observed atlas identity or revision resets for the
+  same document and model.
 - `SWITCH_DOCUMENT` and `CHANGE_SELECTION`: published by the selection observer
   (`SelectionObservationPublisher`) on active-document and selection
   transitions (and `CHANGE_SELECTION` is also classified from native selection
@@ -211,11 +245,12 @@ now have runtime producers:
 - `SET_PARAMETER_GROUP_LABEL_COLOR`: classified structurally from decoded
   native `PropertyUndo` entries targeting a parameter group's `labelColor`.
 
-The remaining project/document/model-maintenance values without a verified
-non-bytecode native listener surface (`IMPORT_PROJECT`, `EXPORT_PROJECT`,
-`SAVE_DOCUMENT_AS`, `RELOAD_DOCUMENT`, `REINITIALIZE_MODEL`,
-`REINITIALIZE_TEXTURE_ATLAS`, `IMPORT_PARAMETER_VALUES`, and
-`EXPORT_PARAMETER_VALUES`) still have no semantic-operation producer.
+Remaining `HOST_UI` gaps: host-UI native menu exports (`EXPORT_PROJECT`),
+native menu imports (`IMPORT_PROJECT`), Save As (`SAVE_DOCUMENT_AS`), and CSV
+parameter transfers (`IMPORT_PARAMETER_VALUES`, `EXPORT_PARAMETER_VALUES`)
+leave no observable session-snapshot diff and remain unsupported for `HOST_UI`
+origin under Turboism's non-bytecode observation policy (they are emitted for
+`TURBOISM_API` invocations only).
 
 ## Trusted compatibility paths
 
