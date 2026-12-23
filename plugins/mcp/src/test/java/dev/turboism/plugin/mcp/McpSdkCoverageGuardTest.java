@@ -98,7 +98,7 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedUndoable = Map.of(
                         McpArtPathDomain.ART_PATHS_WRITE,
-                        Set.of("rename", "set_id", "edit", "delete"),
+                        Set.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete"),
                         McpGlueDomain.GLUES_WRITE,
                         Set.of(
                                 "set_name",
@@ -137,29 +137,39 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertFalse(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                final Map<String, Set<String>> allowedStandalone = Map.of(
-                        McpTextureDomain.TEXTURES_WRITE,
-                        Set.of(
-                                "add_model_image_group",
-                                "remove_model_image",
-                                "add_texture_atlas",
-                                "append_texture_atlas_pages",
-                                "remove_texture_atlas",
-                                "remove_raw_image"),
-                        McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-                        Set.of("update_definition"),
-                        McpAutoYureDomain.APPLY,
-                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING),
-                        McpMirrorDomain.WARP,
-                        Set.of(McpMirrorDomain.OP_WARP_MIRROR),
-                        McpMirrorDomain.APPLY,
-                        Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW),
-                        McpEffectParameterGroupsDomain.APPLY,
-                        Set.of("replace"),
-                        McpMotionSyncDomain.APPLY,
-                        Set.of("replace", "bake"),
-                        McpAnimationDomain.BAKE,
-                        Set.of("animation_physics_bake"));
+                final Map<String, Set<String>> allowedStandalone = Map.ofEntries(
+                        Map.entry(
+                                McpTextureDomain.TEXTURES_WRITE,
+                                Set.of(
+                                        "add_model_image_group",
+                                        "remove_model_image",
+                                        "add_texture_atlas",
+                                        "append_texture_atlas_pages",
+                                        "remove_texture_atlas",
+                                        "remove_raw_image")),
+                        Map.entry(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION, Set.of("update_definition")),
+                        Map.entry(
+                                McpAutoYureDomain.APPLY,
+                                Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING)),
+                        Map.entry(McpMirrorDomain.WARP, Set.of(McpMirrorDomain.OP_WARP_MIRROR)),
+                        Map.entry(
+                                McpMirrorDomain.APPLY,
+                                Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW)),
+                        Map.entry(
+                                McpRotate3DDomain.APPLY,
+                                Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING)),
+                        Map.entry(
+                                McpParameterControllerDomain.APPLY,
+                                Set.of(
+                                        McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                        McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
+                                        McpParameterControllerDomain.OP_IMPORT_JSON)),
+                        Map.entry(
+                                McpAutoFaceDomain.APPLY,
+                                Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION)),
+                        Map.entry(McpEffectParameterGroupsDomain.APPLY, Set.of("replace")),
+                        Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace", "bake")),
+                        Map.entry(McpAnimationDomain.BAKE, Set.of("animation_physics_bake")));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(
