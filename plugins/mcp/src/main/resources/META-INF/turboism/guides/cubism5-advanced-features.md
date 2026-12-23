@@ -231,6 +231,7 @@ This tool supports partial shape paste and mirrored paste for Cubism 5.2 and lat
   Example: copy state A to state B without changing the mesh vertices.
 - Enable horizontal flip around the canvas center or vertical axis for Warp Deformer or ArtMesh shapes.
 - Use mirrored paste to copy a finished right face or right sleeve shape to the left side.
+- In Turboism MCP, use `turboism.authoring.mirror.inspect`, `mirror.warp`, `mirror.apply`, `mirror.art_mesh.read`, and `mirror.art_mesh.control` to inspect counterparts and apply symmetric mirroring cleanly.
 - Check seams and asymmetric details after the paste. Mirrored shapes do not copy unique artwork details.
 
 ### 6.2 Restore Deformer Shape
@@ -265,6 +266,7 @@ The Part first composites all child layers into a separate memory texture. Then 
 - Apply one clipping mask, one Reversed Mask, unified color tint, or one blend mode to the whole Part.
 - Keep large animated Parts in mind. Offscreen buffers add GPU memory and draw cost.
 - Keep advanced blend layers inside an Offscreen Drawing Part when the runtime requires it.
+- In Turboism MCP on Cubism `5.3.00–5.3.05`, read and write Part properties (`alphaComposition`, `multiplyColor`, `screenColor`, `maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`) and Drawable `alphaComposition` through `turboism.authoring.properties.read` / `.write`, and update Part clipping masks and `invertClippingMask` through `turboism.authoring.masks.read` / `.write` with `kind: "part"`. Pre-5.3 hosts fail closed without partial writes.
 
 **Color Blend modes (18):**
 
