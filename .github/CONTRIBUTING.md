@@ -61,14 +61,21 @@ python3 scripts/check_remote_hygiene.py --outgoing main..HEAD
 
 Replace `main` with the intended remote base when pushing another branch lineage. The `--all` mode audits all reachable historical commits and is reserved for history-cleanup work; existing remote history is not a normal change gate.
 
-Local `pre-commit` and `pre-push` hooks are installed (untracked, local-only)
-with:
+Activate the versioned `pre-commit`, `commit-msg`, and `pre-push` hooks in `.githooks/` with:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Do not add AI coding agent `Co-authored-by` trailers (such as Claude, Copilot, Codex, Cursor, Devin, DeepSeek, Gemini, Aider, GLM, OpenHands, or Sisyphus) to commit messages. Human `Co-authored-by` trailers and accepted workspace bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`) remain permitted.
+
+**Warning:** `core.hooksPath` overrides `.git/hooks/`, so any scripts placed only in `.git/hooks/` will not run while `core.hooksPath` is set. `.githooks/pre-commit` and `.githooks/pre-push` wrap `scripts/check_remote_hygiene.py --staged` and `--outgoing-stdin` directly so enabling `core.hooksPath` preserves all existing hygiene checks alongside `.githooks/commit-msg`. Avoid bypassing local hooks with `--no-verify` or unsetting `core.hooksPath` without keeping equivalent checks active. If you rely on custom hooks in `.git/hooks/`, you can still install the untracked local `pre-commit` and `pre-push` hooks with:
 
 ```sh
 python3 scripts/check_remote_hygiene.py --install-hooks
 ```
 
-The hooks fail closed: if the checker is missing or errors, the commit or
+The hooks fail closed: if the checker or `python3` is missing or errors, the commit or
 push is refused.
 
 ## Test corpus

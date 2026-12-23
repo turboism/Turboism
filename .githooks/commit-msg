@@ -1,0 +1,50 @@
+#!/bin/sh
+# Rejects disallowed AI coding agent Co-authored-by trailers at commit time.
+# Human Co-authored-by trailers and accepted workspace bots
+# (google-labs-stitch[bot], github-actions[bot],
+# turboism-plugin-directory[bot], turboism[bot], turboism-agent)
+# are explicitly permitted.
+set -eu
+
+if [ "$#" -lt 1 ] || [ -z "$1" ] || [ ! -r "$1" ]; then
+  printf '%s\n' "commit-msg: commit message file is missing or unreadable; refusing commit (fail closed)." >&2
+  exit 1
+fi
+
+msg_file="$1"
+
+# Keep aligned with turboism/Turboism scripts/check_remote_hygiene.py
+# (ASSISTANT_COAUTHOR_IDENTITIES).
+disallowed_pattern='^[[:space:]]*co-authored-by:(.*[^[:alnum:]_])?(aider|claude|codex|copilot|cursor|devin|deepseek|gemini|glm|openhands|sisyphus)([^[:alnum:]_]|$)'
+allowed_bot_pattern='^[[:space:]]*co-authored-by:[[:space:]]*(google-labs-stitch\[bot\]|github-actions\[bot\]|turboism-plugin-directory\[bot\]|turboism\[bot\]|turboism-agent)([[:space:]]|<|$)'
+
+status=0
+candidates="$(LC_ALL=C grep -iE -- "$disallowed_pattern" "$msg_file")" || status=$?
+if [ "$status" -gt 1 ]; then
+  printf '%s\n' "commit-msg: failed to scan commit message (exit $status); refusing commit (fail closed)." >&2
+  exit 1
+fi
+
+if [ "$status" -eq 1 ] || [ -z "$candidates" ]; then
+  exit 0
+fi
+
+filter_status=0
+violations="$(printf '%s\n' "$candidates" | LC_ALL=C grep -ivE -- "$allowed_bot_pattern")" || filter_status=$?
+if [ "$filter_status" -gt 1 ]; then
+  printf '%s\n' "commit-msg: failed to evaluate allowed bot list (exit $filter_status); refusing commit (fail closed)." >&2
+  exit 1
+fi
+
+if [ "$filter_status" -eq 0 ] && [ -n "$violations" ]; then
+  {
+    printf '%s\n' "commit-msg: rejected disallowed AI coding agent Co-authored-by trailer:"
+    printf '%s\n' "$violations"
+    printf '\n'
+    printf '%s\n' "Remove the AI assistant Co-authored-by trailer and retry the commit."
+    printf '%s\n' "Human Co-authored-by trailers and accepted workspace bots remain permitted."
+  } >&2
+  exit 1
+fi
+
+exit 0
