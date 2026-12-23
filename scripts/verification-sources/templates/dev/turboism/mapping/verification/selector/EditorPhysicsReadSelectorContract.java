@@ -21,6 +21,9 @@ public final class EditorPhysicsReadSelectorContract {
 
     public static final String CAPABILITY_ID = "cubism.editor-model.physics.read";
 
+    /** Write capability identifier for replacing Editor physics settings documents. */
+    public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.physics.write";
+
     public static final Set<String> REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.model-source.physics-settings-source-set",
         "cubism.editor-model.physics-settings-source-set.class",
@@ -39,6 +42,34 @@ public final class EditorPhysicsReadSelectorContract {
         "cubism.editor-model.vector2.x",
         "cubism.editor-model.vector2.y",
         "cubism.editor-model.id.value"
+    );
+
+    /** Selector aliases required to replace Editor physics settings documents. */
+    public static final Set<String> WRITE_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.model-source.physics-settings-source-set",
+        "cubism.editor-model.physics-settings-source-set.class",
+        "cubism.editor-model.physics-settings-source-set.gravity",
+        "cubism.editor-model.physics-settings-source-set.wind",
+        "cubism.editor-model.physics-settings-source-set.setting-fps",
+        "cubism.editor-model.physics-settings-source-set.sources",
+        "cubism.editor-model.physics-settings-source.class",
+        "cubism.editor-model.physics-settings-source.id",
+        "cubism.editor-model.physics-settings-source.name",
+        "cubism.editor-model.physics-settings-source.total-angle",
+        "cubism.editor-model.physics-settings-source.inputs",
+        "cubism.editor-model.physics-settings-source.outputs",
+        "cubism.editor-model.physics-settings-source.vertices",
+        "cubism.editor-model.vector2.class",
+        "cubism.editor-model.vector2.x",
+        "cubism.editor-model.vector2.y",
+        "cubism.editor-model.id.value",
+        "cubism.editor-model.model.parameter-set",
+        "cubism.editor-model.parameter-set.parameters",
+        "cubism.editor-model.parameter.source",
+        "cubism.editor-model.parameter.id",
+        "cubism.editor-model.parameter-source.guid",
+        "cubism.editor-model.guid.value",
+        "cubism.editor-model.model-source.update-instances"
     );
 
     private EditorPhysicsReadSelectorContract() {

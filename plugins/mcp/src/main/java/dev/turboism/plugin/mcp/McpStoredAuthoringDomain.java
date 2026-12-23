@@ -64,7 +64,7 @@ final class McpStoredAuthoringDomain {
                                     McpVersionSupport.OperationSupport.available(
                                             "stored_snapshot",
                                             McpOperationEffect.READ,
-                                            false,
+                                            true,
                                             McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                             versions,
                                             "SDK stored authoring snapshot and per-form ordinary writer grid eligibility. Read admission is observed; host write admission is UNPROVEN. Runtime checks exact selector authorization. No evaluated/source substitution."))),

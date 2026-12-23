@@ -36,14 +36,14 @@ final class McpWarpRigDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "landmark_warp_plan",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Read-only landmark displacement field planning on a complete one to three axis stored Warp grid; no anatomical or visual acceptance."),
                                 McpVersionSupport.OperationSupport.available(
                                         "head_volume_warp_plan",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Explicit image-defined ellipsoidal depth field and camera projection on stored default controls; no anatomy inference, surface evaluation or visual acceptance."))),

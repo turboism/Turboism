@@ -92,6 +92,7 @@ mkdir -p "$tmp/$probe_class_dir" "$tmp/META-INF/turboism/i18n"
 find "$test_classes/$probe_class_dir" -maxdepth 1 -type f \
   \( -name "$seed_class.class" -o -name "$seed_class\$*.class" \
      -o -name "$probe_class.class" -o -name "$probe_class\$*.class" \
+     -o -name "$host_close_class.class" -o -name "$host_close_class\$*.class" \
      -o -name 'WindowsProbeHarness.class' -o -name 'WindowsProbeHarness\$*.class' \) \
   -exec cp {} "$tmp/$probe_class_dir/" \;
 cp "$seed_descriptor" "$tmp/META-INF/turboism/plugin.json"

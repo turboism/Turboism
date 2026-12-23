@@ -52,7 +52,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -169,9 +169,9 @@ final class CondySlotRetransformRollbackTest {
             final DeferredGlErrorCheckBridge bridge = newBridgeInstance(frameAccessors, deferredAccessors, glImplType);
             bridge.install();
             final Object publishedActive = System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
-            assertTrue(publishedActive instanceof AtomicBoolean);
-            final AtomicBoolean deferredActive = (AtomicBoolean) publishedActive;
-            assertFalse(deferredActive.get(), "deferredActive starts false outside an active render3d frame");
+            assertTrue(publishedActive instanceof AtomicReference<?>);
+            final AtomicReference<?> deferredActive = (AtomicReference<?>) publishedActive;
+            assertNull(deferredActive.get(), "deferredActive starts null outside an active render3d frame");
 
             final DeferredGlErrorCheckTransformer transformer = new DeferredGlErrorCheckTransformer(
                     cycleLoader, artifact, pristineError, pristineFrame, target, true);
@@ -210,12 +210,12 @@ final class CondySlotRetransformRollbackTest {
                     1L,
                     bridge.statistics().get("deferredChecks"),
                     "cycle " + cycle
-                            + ": only call #1 invokes deferQuery; remaining calls use AtomicBoolean fast path");
+                            + ": only call #1 invokes deferQuery; remaining calls use AtomicReference fast path");
             assertEquals(1L, bridge.statistics().get("deferredFrames"));
-            assertFalse(deferredActive.get(), "deferredActive resets false at end of frame");
+            assertNull(deferredActive.get(), "deferredActive resets to null at end of frame");
 
             bridge.close();
-            assertFalse(deferredActive.get(), "close() must clear deferredActive");
+            assertNull(deferredActive.get(), "close() must clear deferredActive");
             assertNull(System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY));
             assertEquals(0, (int) errorCheck.invoke(errorHelper, gl, "post-close", true));
             assertEquals(3, glImplType.getField("queries").getInt(gl));
@@ -405,8 +405,8 @@ final class CondySlotRetransformRollbackTest {
                     bridge.install();
                     final Object published =
                             System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
-                    assertTrue(published instanceof AtomicBoolean);
-                    assertFalse(((AtomicBoolean) published).get());
+                    assertTrue(published instanceof AtomicReference<?>);
+                    assertNull(((AtomicReference<?>) published).get());
 
                     final UniformLocationLifecycleTransformer errorLifecycle = new UniformLocationLifecycleTransformer(
                             loader, artifact, rawError, UniformLocationLifecycleTransformer.Role.ERROR, digest);

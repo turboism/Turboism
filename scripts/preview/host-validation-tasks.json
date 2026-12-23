@@ -38,7 +38,8 @@
         "head-qa": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.headPoseQA=true" ],
         "native-edit": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.readOnlyInspection=true", "--jvm-option", "-Dturboism.validation.nativeEditing=true" ],
         "native-observe": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.readOnlyInspection=true", "--jvm-option", "-Dturboism.validation.nativeObservation=true" ]
-      }
+      },
+      "plugin": "mcp"
     },
     "atlas": {
       "description": "Fixed single-invocation current-page layout timing+memory validation; circle/geometry 100/500/1000 across native/new/polygon on 5203/5302/5303.",
@@ -121,7 +122,8 @@
         "host-slot": 1,
         "display-input": 1,
         "performance-host": 1
-      }
+      },
+      "plugin": "atlas-maxrects-bssf"
     },
     "backup": {
       "description": "Automated backup host validation.",
@@ -136,7 +138,8 @@
         "reduced": [ "{version}", "{runLabel}-reduced", "--windows-env", "TURBOISM_REDUCE_AUTO_BACKUP=1" ],
         "reduced-assisted": [ "{version}", "{runLabel}-reduced", "--windows-env", "TURBOISM_REDUCE_AUTO_BACKUP=1", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "defaultVariant": "default"
+      "defaultVariant": "default",
+      "plugin": "webdav-backup"
     },
     "backup-webdav": {
       "description": "WebDAV backup end-to-end host validation: production webdav plugin uploads to the probe's recording WebDAV mock after a semantic SAVE.",
@@ -149,7 +152,8 @@
       },
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "webdav-backup"
     },
     "backup-interactive": {
       "description": "Human-operated WebDAV backup session.",
@@ -175,7 +179,8 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
-      }
+      },
+      "plugin": "clipmask-viewer"
     },
     "core-acquisition": {
       "description": "Cubism Core acquisition validation.",
@@ -228,7 +233,8 @@
         "d3d-assisted-gl": [ "{version}", "{runLabel}-d3d", "--jvm-option", "-Dturboism.validation.fps.sustained=true", "--jvm-option", "-Dturboism.validation.fps.settleSeconds=75", "--jvm-option", "-Dsun.java2d.d3d=true", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=true", "--jvm-option", "-Dturboism.optimization.uniformLocationCache=true", "--linux-env", "mesa_glthread=true" ],
         "d3d-assisted": [ "{version}", "{runLabel}-d3d", "--jvm-option", "-Dturboism.validation.fps.sustained=true", "--jvm-option", "-Dturboism.validation.fps.settleSeconds=75", "--jvm-option", "-Dsun.java2d.d3d=true", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "defaultVariant": "default"
+      "defaultVariant": "default",
+      "plugin": "perf-stats"
     },
     "host-locale": {
       "description": "Host locale projection validation.",
@@ -375,7 +381,8 @@
       },
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "parameter"
     },
     "parameter-batch-transfer": {
       "description": "Parameter batch-transfer SDK validation.",
@@ -388,7 +395,8 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
-      }
+      },
+      "plugin": "parameter-batch-transfer"
     },
     "psd-clip-mask": {
       "description": "PSD clip-mask read/write/Undo/Redo validation.",
@@ -403,7 +411,8 @@
       },
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "psd-clip-mask-import"
     },
     "protected-export": {
       "description": "Protected-export export-settings hook validation for the reviewed 5.2.03, 5.3.02 and 5.3.03 editors: the contributed option must be visible in the native Embedded-Model Export Settings dialog and default-off, an unchecked confirmation must continue the native export path unchanged, a checked candidate must be rejected by the decision gate without a continuation window, and a cancel must reach the bridge cleanup without a continuation window. The copy-binding variant additionally proves the disposable-copy open/restore path before any mutation is admitted. The staged candidate plugin is not part of any release.",
@@ -438,7 +447,8 @@
       "defaultVariant": "dialog",
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "protected-export"
     },
     "recent-preview": {
       "description": "Recent-file preview and popup validation.",
@@ -451,7 +461,8 @@
       },
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "recent-preview"
     },
     "selection-brush": {
       "description": "Selection Brush gestures, native selection, real input, lifecycle and invariant verification.",
@@ -465,7 +476,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "selection-brush"
     },
     "selection-lag": {
       "description": "Selection latency evidence; machine-exclusive to keep thresholds meaningful.",
@@ -536,7 +548,8 @@
       },
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "ui-theme"
     },
     "update-check": {
       "description": "Stable update-check request, comparison and rendered UI on an exact host.",
@@ -641,7 +654,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "warp-deformer-alt-symmetry"
     },
     "boundingbox-warp-mirror": {
       "description": "BoundingBox overlay whole-object Warp mirror: four-direction SDK applies with label/result verification, descendant canvas preservation, atomic Undo/Redo, NO_CHANGE, and fail-closed rejection on 5.3.03.",
@@ -655,7 +669,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "boundingbox-warp-mirror"
     },
     "core-owned-moc": {
       "description": "Production SDK owned-MOC structural reads, evaluation and ownership closure; separate from Editor persistence and full MCP.",
@@ -719,7 +734,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "acp"
     },
     "official-viewer": {
       "description": "Official Viewer observation without Turboism; private display and contained queue only.",
@@ -747,7 +763,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "model-import-3d"
     },
     "model-import-3d": {
       "description": "N2 task-new blank model, native ArtMesh/grid snapshot and Undo/Redo investigation; not full importer acceptance.",
@@ -756,7 +773,8 @@
       "arguments": [ "{version}", "{runLabel}" ],
       "resources": {
         "host-slot": 1
-      }
+      },
+      "plugin": "model-import-3d"
     },
     "atlas-image": {
       "description": "T036 minimal Circle100 atlas-image observation; no layout, sort, save, or performance measurement.",
@@ -782,7 +800,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "atlas-dalsoo-polygon"
     },
     "bounding-box-overlay": {
       "description": "Public-SDK bounding-box overlay contribution visibility, stability, clickability, and close detachment validation.",
@@ -810,7 +829,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "external-psd-edit"
     },
     "external-psd-fixture-preparation": {
       "description": "Official PSD new-model fixture preparation and mediated SAVE_AS validation probe.",
@@ -828,7 +848,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "external-psd-edit"
     },
     "float-array": {
       "description": "Float-array parse cache optimization exact-host validation across off/on/shadow modes.",
@@ -885,7 +906,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "mesh-edit-mirror-axis-enhance"
     },
     "plugin-management-chooser": {
       "description": "Two-phase plugin management direct-JAR staging and restart verification.",
@@ -932,7 +954,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "history-panel"
     },
     "semantic-history-native-ui": {
       "description": "Operator-driven native Editor UI history ingress validation.",
@@ -945,7 +968,8 @@
         "interactive-desktop": 1
       },
       "runnable": false,
-      "blockedReason": "Operator-driven native UI history ingress requires human desktop interaction unless explicitly automated."
+      "blockedReason": "Operator-driven native UI history ingress requires human desktop interaction unless explicitly automated.",
+      "plugin": "history-panel"
     },
     "semantic-history-primary": {
       "description": "Hook-free semantic-history primary capability validation.",
@@ -959,7 +983,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "history-panel"
     },
     "settings-page": {
       "description": "Settings dialog Performance tab and mesh-triangulation toggle round-trip validation.",
@@ -1045,7 +1070,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "atlas-bitmask-nesting"
     },
     "atlas-folders": {
       "description": "Folder atlas production modal, hierarchy split, page dimensions, undo/redo, save and reopen on an isolated fixture.",
@@ -1060,7 +1086,8 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
-      }
+      },
+      "plugin": "atlas-folder-layout"
     },
     "automesh": {
       "description": "Auto Mesh framework end-to-end validation: algorithm registry, native funnel guard, custom dispatch with Undo/Redo, multi-keyform bank preservation and the selector row.",
@@ -1073,7 +1100,8 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
-      }
+      },
+      "plugin": "turbo-mesh"
     },
     "deformer-rename": {
       "description": "Deformer batch-rename read and write cost on the exact host.",
@@ -1085,7 +1113,8 @@
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ]
-      }
+      },
+      "plugin": "deformer-batch-rename"
     },
     "paste-in-place": {
       "description": "Paste-in-place real-host probe: EditorClipboardLifecycleEvent observation, native Copy/Paste, and parts-tree reparenting.",
@@ -1097,7 +1126,8 @@
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ]
-      }
+      },
+      "plugin": "paste-in-place"
     },
     "mirror-relation": {
       "description": "Mirror-relation real-host probe: ProjectDocumentLifecycleEvent observation, active model discovery, and mirror-relation service availability.",
@@ -1109,7 +1139,8 @@
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ]
-      }
+      },
+      "plugin": "mirror-relation"
     },
     "physics-editor": {
       "description": "Physics-editor real-host probe: PreviewFrameService.subscribeFocusChanges and PhysicsEditorService availability.",
@@ -1121,7 +1152,8 @@
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ]
-      }
+      },
+      "plugin": "physics-editor"
     },
     "parameter-sync": {
       "description": "Parameter-sync real-host probe: ParameterValueEvent.On observation and grouped multi-parameter writes inside AuthoringTransactionService.",
@@ -1133,6 +1165,228 @@
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ]
+      },
+      "plugin": "parameter-sync"
+    },
+    "parameter-lock": {
+      "description": "Parameter-lock real-host probe: active model discovery, document file-identity scoping, and row lock override/restoration.",
+      "plugin": "parameter-lock",
+      "command": "scripts/preview/run-parameter-lock-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
+    },
+    "scene-palette-enhancer": {
+      "description": "Scene-palette-enhancer real-host probe: SceneTableService temporary view-only sorting, restoration, and manual reordering.",
+      "plugin": "scene-palette-enhancer",
+      "command": "scripts/preview/run-scene-palette-enhancer-host-validation.sh",
+      "versions": [ "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
+    },
+    "modeling-guide": {
+      "description": "Modeling-guide real-host probe: ModelingGuideService availability, direction constraint toggle, guide angle update, and explicit reset.",
+      "plugin": "modeling-guide",
+      "command": "scripts/preview/run-modeling-guide-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ]
+      }
+    },
+    "artmesh-mirror": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for artmesh-mirror.",
+      "plugin": "artmesh-mirror",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "artmesh-mirror", "{version}", "{runLabel}" ]
+      }
+    },
+    "command-palette": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for command-palette.",
+      "plugin": "command-palette",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "command-palette", "{version}", "{runLabel}" ]
+      }
+    },
+    "cubism-tab-filter": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for cubism-tab-filter.",
+      "plugin": "cubism-tab-filter",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "cubism-tab-filter", "{version}", "{runLabel}" ]
+      }
+    },
+    "demo": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for demo.",
+      "plugin": "demo",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "demo", "{version}", "{runLabel}" ]
+      }
+    },
+    "frame-animation-import": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for frame-animation-import.",
+      "plugin": "frame-animation-import",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "frame-animation-import", "{version}", "{runLabel}" ]
+      }
+    },
+    "geometric-mesh-layout": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for geometric-mesh-layout.",
+      "plugin": "geometric-mesh-layout",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "geometric-mesh-layout", "{version}", "{runLabel}" ]
+      }
+    },
+    "main-view-ime-lock": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for main-view-ime-lock.",
+      "plugin": "main-view-ime-lock",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "main-view-ime-lock", "{version}", "{runLabel}" ]
+      }
+    },
+    "palette-flyout": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for palette-flyout.",
+      "plugin": "palette-flyout",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "palette-flyout", "{version}", "{runLabel}" ]
+      }
+    },
+    "palette-label-style": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for palette-label-style.",
+      "plugin": "palette-label-style",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "palette-label-style", "{version}", "{runLabel}" ]
+      }
+    },
+    "project-inspector": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for project-inspector.",
+      "plugin": "project-inspector",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "project-inspector", "{version}", "{runLabel}" ]
+      }
+    },
+    "project-work-time": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for project-work-time.",
+      "plugin": "project-work-time",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "project-work-time", "{version}", "{runLabel}" ]
+      }
+    },
+    "recent-project-board": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for recent-project-board.",
+      "plugin": "recent-project-board",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "recent-project-board", "{version}", "{runLabel}" ]
+      }
+    },
+    "texture-atlas-stats": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for texture-atlas-stats.",
+      "plugin": "texture-atlas-stats",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "texture-atlas-stats", "{version}", "{runLabel}" ]
+      }
+    },
+    "warp-row-column-deform": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for warp-row-column-deform.",
+      "plugin": "warp-row-column-deform",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "warp-row-column-deform", "{version}", "{runLabel}" ]
       }
     }
   }

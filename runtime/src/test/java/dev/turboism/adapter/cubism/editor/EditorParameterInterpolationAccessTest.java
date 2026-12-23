@@ -1131,6 +1131,7 @@ class EditorParameterInterpolationAccessTest {
                 StaticSelector.classSelector(
                         M + "undo-listener.class", Listener.class.getName().replace('.', '/')));
         var caps = new HashSet<>(EditorArtMeshAuthoringReadSelectorContract.CAPABILITY_IDS);
+        caps.add(EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID);
         caps.add(EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
         caps.add(EditorParameterBindingWriteSelectorContract.ART_MESH_CAPABILITY_ID);
         caps.add(EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID);
@@ -1764,6 +1765,7 @@ class EditorParameterInterpolationAccessTest {
         caps.addAll(EditorWarpAuthoringSelectorContract.CAPABILITY_IDS);
         caps.addAll(EditorRotationAuthoringSelectorContract.CAPABILITY_IDS);
         caps.add("cubism.editor-model.read");
+        caps.add(EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID);
         caps.add(EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
         caps.add(EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID);
         caps.add(EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID);

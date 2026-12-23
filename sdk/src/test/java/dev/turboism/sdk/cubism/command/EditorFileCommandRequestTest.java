@@ -2,11 +2,14 @@ package dev.turboism.sdk.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class EditorFileCommandRequestTest {
@@ -81,6 +84,97 @@ class EditorFileCommandRequestTest {
                 IllegalArgumentException.class,
                 () -> new EditorFileCommandRequest(
                         EditorFileCommand.EXPORT_MOTION, bundleWrite, EditorOverwritePolicy.REPLACE_EXISTING));
+    }
+
+    @Test
+    void typedOptionsValidateCommandCompatibilityAndBounds() {
+        UserFileHandle read = handle(UserFileMode.READ, UserFileHandleState.ACTIVE, false);
+        UserFileHandle write = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+        UserFileHandle bundleWrite = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, true);
+
+        // 3-arg constructor produces empty options
+        EditorFileCommandRequest legacy =
+                new EditorFileCommandRequest(EditorFileCommand.SAVE_AS, write, EditorOverwritePolicy.REJECT_EXISTING);
+        assertTrue(legacy.options().isEmpty());
+
+        // Valid EXPORT_EMBEDDED_MODEL options
+        EditorEmbeddedModelExportOptions embeddedOpts =
+                new EditorEmbeddedModelExportOptions(new CubismMocExportSettings(
+                        0f, 0f, 1000f, false, false, false, false, true, true, Optional.empty(), true, true));
+        EditorFileCommandRequest embeddedReq = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                bundleWrite,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                Optional.of(embeddedOpts));
+        assertEquals(Optional.of(embeddedOpts), embeddedReq.options());
+
+        // Valid EXPORT_MOTION options
+        EditorMotionExportOptions motionOpts = EditorMotionExportOptions.defaults();
+        EditorFileCommandRequest motionReq = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_MOTION, write, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(motionOpts));
+        assertEquals(Optional.of(motionOpts), motionReq.options());
+
+        // Valid REPLACE_MODEL / REPLACE_MODEL_RESOURCE options
+        EditorModelTrackSelectionOptions trackOpts =
+                new EditorModelTrackSelectionOptions(EditorModelTrackTarget.byIndex(2));
+        assertEquals(
+                Optional.of(trackOpts),
+                new EditorFileCommandRequest(
+                                EditorFileCommand.REPLACE_MODEL,
+                                read,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                Optional.of(trackOpts))
+                        .options());
+        assertEquals(
+                Optional.of(trackOpts),
+                new EditorFileCommandRequest(
+                                EditorFileCommand.REPLACE_MODEL_RESOURCE,
+                                read,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                Optional.of(trackOpts))
+                        .options());
+
+        // Mismatched options rejected
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.SAVE_AS,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(motionOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MOTION,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(trackOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                        bundleWrite,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(motionOpts)));
+
+        // Target & motion option validation
+        assertTrue(EditorModelTrackTarget.first().trackIndex().isEmpty());
+        assertTrue(EditorModelTrackTarget.first().trackId().isEmpty());
+        assertEquals(0, EditorModelTrackTarget.byIndex(0).trackIndex().orElseThrow());
+        assertEquals("track-1", EditorModelTrackTarget.byId("track-1").trackId().orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> EditorModelTrackTarget.byIndex(-1));
+        assertThrows(IllegalArgumentException.class, () -> EditorModelTrackTarget.byId("  "));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorModelTrackTarget(java.util.OptionalInt.of(0), Optional.of("id")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorMotionExportOptions(
+                        EditorModelTrackTarget.first(), false, -1, 0, -1, 3, 3, true, true, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorMotionExportOptions(
+                        EditorModelTrackTarget.first(), false, 30, 10, 5, 3, 3, true, true, false));
     }
 
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {

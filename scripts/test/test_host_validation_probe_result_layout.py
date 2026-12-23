@@ -39,10 +39,13 @@ PROBES = {
     "atlas-polygon": ("atlaspolygon/AtlasPolygonHostValidationPlugin.java", "status"),
     "clipmask-viewer": ("clipmaskviewer/ClipMaskViewerHostValidationPlugin.java", "status"),
     "mirror-relation": ("mirrorrelation/MirrorRelationHostValidationPlugin.java", "status"),
+    "modeling-guide": ("modelingguide/ModelingGuideHostValidationPlugin.java", "status"),
     "parameter-batch-transfer": ("parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java", "status"),
+    "parameter-lock": ("parameterlock/ParameterLockHostValidationPlugin.java", "status"),
     "parameter-sync": ("parametersync/ParameterSyncHostValidationPlugin.java", "status"),
     "paste-in-place": ("pasteinplace/PasteInPlaceHostValidationPlugin.java", "status"),
     "physics-editor": ("physicseditor/PhysicsEditorHostValidationPlugin.java", "status"),
+    "scene-palette-enhancer": ("scenepalette/ScenePaletteEnhancerHostValidationPlugin.java", "status"),
 }
 
 BUILD_TOOLS = ("bash", "javac", "java", "jar")
