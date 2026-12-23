@@ -495,6 +495,8 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.27
 
 - Add Cubism 5 ArtPath inspection and editing tools (`turboism.art_paths.read`, `turboism.art_paths.write`) and support `art_path` object kinds across MCP model tools.
+- Delegate MCP ArtMesh texture contour extraction to the shared `ContourTracer`, including its self-intersection fallback guard.
+- Consolidate shared MCP domain error-code mapping, `parent_space` snapshot verification, and landmark rig input parsing helpers without changing wire contracts or runtime behavior.
 
 ### 0.68.26
 
