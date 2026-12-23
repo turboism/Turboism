@@ -1322,6 +1322,16 @@
     "supportedVersions": [ ],
     "reason": "Asynchronous SDK chooser; session-bound opaque grant, five-minute TTL, bounded exact replay and late-result cleanup. No file content or document command."
   }, {
+    "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#requestBundleWrite(Ldev/turboism/sdk/ui/UserFileRequest;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "bundle_write_grant",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Not exposed by grant bridge. Bundle-scoped directory write authorization for multi-file embedded model export requires a separate MCP bundle-grant contract and consumer; no raw paths or serialized native handles."
+  }, {
     "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#isAvailable()Z",
     "classification": "MCP_READ",
     "endpoint": "turboism.files.request_grant",
