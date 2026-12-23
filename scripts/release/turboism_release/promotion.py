@@ -284,19 +284,38 @@ def release_by_id(github, release):
             "release identity is unavailable")
     return github.api(f"releases/{release['id']}")
 
-def promote(github, source_root, bundle_root, run_id, source_sha, attempt, confirmation, *, verify_only=False):
+def promote(github, source_root, bundle_root, run_id, source_sha, attempt, confirmation, *,
+            verify_only=False, framework_publish=None, framework_reactivate=False):
     require(confirmation == f"publish-github-only:{source_sha}", "explicit source confirmation required")
     require(re.fullmatch(r"[1-9][0-9]{0,19}", str(run_id)), "invalid candidate run id")
+    require(framework_publish in (None, "admit", "initialize", "none"),
+            f"unsupported framework publish mode: {framework_publish}")
+    require(isinstance(framework_reactivate, bool), "framework_reactivate must be a boolean")
     run = github.api(f"actions/runs/{run_id}")
     validate_run(run, run_id, source_sha, attempt)
     warn_on_diverged_head(source_sha)
     if run.get("path") == PLUGIN_WORKFLOW:
+        require(framework_publish != "initialize",
+                "plugin candidates do not support framework_publish=initialize")
+        require(not framework_reactivate,
+                "plugin candidates do not support framework_reactivate")
         document = read_document(unique_file(Path(bundle_root), "candidate.json"), "candidate")
         require(document.get("source") == {"repository": REPOSITORY, "revision": source_sha, "tag": None},
                 "plugin candidate source binding mismatch")
         require(isinstance(document.get("framework"), dict) and document["framework"].get("eligible") is False,
                 "plugin candidate must not be framework-eligible")
         return "plugins"
+    if verify_only and framework_publish not in (None, "none"):
+        bundle = Path(bundle_root)
+        evidence = bundle / "release-orchestrator" / "framework-bootstrap-evidence.json"
+        update_dir = bundle / "release-orchestrator" / "framework-update"
+        require(
+            evidence.is_file() and not evidence.is_symlink()
+            and update_dir.is_dir() and not update_dir.is_symlink(),
+            "product candidate is missing signed framework update documents "
+            "(release-orchestrator/framework-bootstrap-evidence.json and "
+            "release-orchestrator/framework-update); pass framework_publish=none for GitHub-only",
+        )
     prerelease_files = list(Path(bundle_root).rglob("prerelease-candidate.json"))
     if prerelease_files:
         require(len(prerelease_files) == 1 and not list(Path(bundle_root).rglob("candidate.json")),

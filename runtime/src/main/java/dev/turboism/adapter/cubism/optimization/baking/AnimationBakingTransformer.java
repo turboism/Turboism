@@ -27,15 +27,9 @@ import org.objectweb.asm.Type;
 /**
  * Fail-closed ASM transformer for Cubism animation baking acceleration.
  *
- * <p>Supports two admission modes:</p>
- * <ul>
- *   <li>Premain mode ({@link #AnimationBakingTransformer()}): scopes to reviewed target owners from
- *       {@link AnimationBakingTarget}, verifies structural method anchors, and skips any class
- *       already woven or lacking expected signatures.</li>
- *   <li>Reference-validated mode ({@link #AnimationBakingTransformer(ClassLoader, Path, Map, AnimationBakingTarget)}):
- *       enforces loader, {@link HostCodeSource}, and exact {@link ReviewedMethodShape} equality
- *       against attested reference bytes before rewriting.</li>
- * </ul>
+ * <p>Enforces loader, {@link HostCodeSource}, and exact {@link ReviewedMethodShape} equality
+ * against attested reference bytes (or attested upstream composed shapes) before rewriting the
+ * verified session-entry, repaint-suppression, and form-animation invalidation sites.</p>
  *
  * <p>All rewritten host code communicates exclusively through JDK functional interfaces published
  * in {@link System#getProperties()} via {@link SlotBridgeEmitter}, so woven host classes never
@@ -57,14 +51,10 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         SOURCE_REJECTED
     }
 
-    private static final String OBJECT_OWNER = "java/lang/Object";
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
     private static final String CONSUMER_OWNER = "java/util/function/Consumer";
     private static final String CONSUMER_ACCEPT = "accept";
     private static final String CONSUMER_ACCEPT_DESC = "(Ljava/lang/Object;)V";
-    private static final String BIFUNCTION_OWNER = "java/util/function/BiFunction";
-    private static final String BIFUNCTION_APPLY = "apply";
-    private static final String BIFUNCTION_APPLY_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
 
     private final ClassLoader permittedLoader;
     private final Path permittedArtifact;
@@ -73,7 +63,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     private final Set<String> targetOwners;
     private final Set<String> bakePhysicsMethods;
     private final Set<String> bakeMotionSyncMethods;
-    private final String sceneBakeMethod;
     private final String viewportDisplayMethod;
     private final Map<MethodKey, List<String>> composedShapes;
     private final int expectedTotalSites;
@@ -84,21 +73,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     private final Map<String, Integer> ownerMatches = new LinkedHashMap<>();
     private final AtomicInteger transformedClasses = new AtomicInteger(0);
     private final AtomicInteger transformedSites = new AtomicInteger(0);
-
-    /** Constructs a premain transformer covering all reviewed Cubism versions. */
-    public AnimationBakingTransformer() {
-        this.permittedLoader = null;
-        this.permittedArtifact = null;
-        this.target = null;
-        this.references = Map.of();
-        this.targetOwners = AnimationBakingTarget.allReviewedTargetOwners();
-        this.bakePhysicsMethods = AnimationBakingTarget.allReviewedBakePhysicsMethods();
-        this.bakeMotionSyncMethods = AnimationBakingTarget.allReviewedBakeMotionSyncMethods();
-        this.sceneBakeMethod = "updateSceneForBake";
-        this.viewportDisplayMethod = "display";
-        this.composedShapes = Map.of();
-        this.expectedTotalSites = 0;
-    }
 
     /**
      * Constructs a reference-validated transformer bound to one reviewed host artifact.
@@ -140,7 +114,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         this.targetOwners = Set.copyOf(target.rewrittenOwners());
         this.bakePhysicsMethods = Set.of(target.bakePhysicsMethod());
         this.bakeMotionSyncMethods = Set.of(target.bakeMotionSyncMethod());
-        this.sceneBakeMethod = target.sceneBakeMethod();
         this.viewportDisplayMethod = target.viewportDisplayMethod();
         this.composedShapes = Map.copyOf(Objects.requireNonNull(composedShapes, "composedShapes"));
         int expectedSites = 0;
@@ -208,7 +181,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         return transformedSites.get();
     }
 
-    /** Resolved version-specific target, or {@code null} in premain multi-version mode. */
+    /** Resolved version-specific target. */
     public AnimationBakingTarget target() {
         return target;
     }
@@ -280,9 +253,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                         AnimationBakingTarget.VIEWPORT_CANVAS_FIELD,
                         AnimationBakingTarget.VIEWPORT_CANVAS_FIELD_DESCRIPTOR)) {
             return false;
-        }
-        if (references.isEmpty()) {
-            return true;
         }
         final byte[] referenceBytes = references.get(owner);
         if (referenceBytes == null) {
@@ -361,16 +331,12 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     private static boolean isTransformerSlotMarker(final String value) {
         return AnimationBakingBridge.SLOT_ENTER_SESSION.equals(value)
                 || AnimationBakingBridge.SLOT_SUPPRESS_REPAINT.equals(value)
-                || AnimationBakingBridge.SLOT_LOOKUP_TRACK.equals(value)
-                || AnimationBakingBridge.SLOT_LOOKUP_CURVE.equals(value)
                 || AnimationBakingBridge.SLOT_INVALIDATE_STRUCTURE.equals(value);
     }
 
     private static boolean isTransformerCondyMarker(final String condyName) {
         return condyName.contains("enterSession")
                 || condyName.contains("suppressRepaint")
-                || condyName.contains("lookupTrack")
-                || condyName.contains("lookupCurve")
                 || condyName.contains("invalidateStructure");
     }
 
@@ -439,24 +405,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                     sites[0]++;
                     return new StructuralInvalidationVisitor(delegate);
                 }
-                if (isTrackLookupMethod(owner, name, descriptor)) {
-                    sites[0]++;
-                    return new CachedLookupVisitor(
-                            descriptor,
-                            findNextLocalSlot(bytes, name, descriptor),
-                            delegate,
-                            AnimationBakingBridge.SLOT_LOOKUP_TRACK,
-                            AnimationBakingBridge.SLOT_STORE_TRACK);
-                }
-                if (isCurveLookupMethod(owner, name, descriptor)) {
-                    sites[0]++;
-                    return new CachedLookupVisitor(
-                            descriptor,
-                            findNextLocalSlot(bytes, name, descriptor),
-                            delegate,
-                            AnimationBakingBridge.SLOT_LOOKUP_CURVE,
-                            AnimationBakingBridge.SLOT_STORE_CURVE);
-                }
                 return delegate;
             }
         };
@@ -471,19 +419,13 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         }
         return isSessionEntryMethod(owner, name, descriptor)
                 || isRepaintSuppressionMethod(owner, name, descriptor)
-                || isFormAnimationMethod(owner, name)
-                || isTrackLookupMethod(owner, name, descriptor)
-                || isCurveLookupMethod(owner, name, descriptor);
+                || isFormAnimationMethod(owner, name);
     }
 
     private boolean isSessionEntryMethod(final String owner, final String name, final String descriptor) {
         if (AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER.equals(owner)) {
             return AnimationBakingTarget.BAKE_COMMAND_DESCRIPTOR.equals(descriptor)
                     && (bakePhysicsMethods.contains(name) || bakeMotionSyncMethods.contains(name));
-        }
-        if (AnimationBakingTarget.SCENE_INSTANCE_OWNER.equals(owner)) {
-            return sceneBakeMethod.equals(name)
-                    && Type.getReturnType(descriptor).equals(Type.VOID_TYPE);
         }
         return false;
     }
@@ -504,24 +446,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     private boolean isFormAnimationMethod(final String owner, final String name) {
         return AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER.equals(owner)
                 && AnimationBakingTarget.UPDATE_TRACK_GROUP_FOR_FA_METHOD.equals(name);
-    }
-
-    private boolean isTrackLookupMethod(final String owner, final String name, final String descriptor) {
-        return AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER.equals(owner)
-                && AnimationBakingTarget.FIND_PARAMETER_TRACK_METHOD.equals(name)
-                && isSingleObjectArgObjectReturn(descriptor);
-    }
-
-    private boolean isCurveLookupMethod(final String owner, final String name, final String descriptor) {
-        return AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER.equals(owner)
-                && AnimationBakingTarget.FIND_CURVE_BUILDER_METHOD.equals(name)
-                && isSingleObjectArgObjectReturn(descriptor);
-    }
-
-    private static boolean isSingleObjectArgObjectReturn(final String descriptor) {
-        final Type[] args = Type.getArgumentTypes(descriptor);
-        final Type ret = Type.getReturnType(descriptor);
-        return args.length == 1 && args[0].getSort() == Type.OBJECT && ret.getSort() == Type.OBJECT;
     }
 
     private static int findNextLocalSlot(final byte[] bytes, final String methodName, final String methodDesc) {
@@ -738,97 +662,6 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             mv.visitLabel(fallback);
             mv.visitInsn(Opcodes.POP);
             mv.visitLabel(proceed);
-        }
-    }
-
-    /**
-     * Wraps a single-argument instance lookup method with a bake-scoped cache consult on entry and
-     * cache population before {@code ARETURN}.
-     */
-    private static final class CachedLookupVisitor extends MethodVisitor {
-        private final String lookupSlot;
-        private final String storeSlot;
-        private final String returnInternalName;
-        private final int cachedLocal;
-
-        CachedLookupVisitor(
-                final String descriptor,
-                final int nextLocal,
-                final MethodVisitor mv,
-                final String lookupSlot,
-                final String storeSlot) {
-            super(Opcodes.ASM9, mv);
-            this.lookupSlot = lookupSlot;
-            this.storeSlot = storeSlot;
-            this.returnInternalName = Type.getReturnType(descriptor).getInternalName();
-            this.cachedLocal = nextLocal;
-        }
-
-        @Override
-        public void visitCode() {
-            super.visitCode();
-
-            final Label fallback = new Label();
-            final Label miss = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, lookupSlot);
-            mv.visitInsn(Opcodes.DUP);
-            mv.visitTypeInsn(Opcodes.INSTANCEOF, BIFUNCTION_OWNER);
-            mv.visitJumpInsn(Opcodes.IFEQ, fallback);
-            mv.visitTypeInsn(Opcodes.CHECKCAST, BIFUNCTION_OWNER);
-            mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitVarInsn(Opcodes.ALOAD, 1);
-            mv.visitMethodInsn(
-                    Opcodes.INVOKEINTERFACE, BIFUNCTION_OWNER, BIFUNCTION_APPLY, BIFUNCTION_APPLY_DESC, true);
-            mv.visitInsn(Opcodes.DUP);
-            mv.visitJumpInsn(Opcodes.IFNULL, fallback);
-            if (!OBJECT_OWNER.equals(returnInternalName)) {
-                mv.visitTypeInsn(Opcodes.CHECKCAST, returnInternalName);
-            }
-            mv.visitInsn(Opcodes.ARETURN);
-
-            mv.visitLabel(fallback);
-            mv.visitInsn(Opcodes.POP);
-            mv.visitLabel(miss);
-        }
-
-        @Override
-        public void visitInsn(final int opcode) {
-            if (opcode == Opcodes.ARETURN) {
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitVarInsn(Opcodes.ASTORE, cachedLocal);
-
-                final Label storeFallback = new Label();
-                final Label storeDone = new Label();
-                SlotBridgeEmitter.emitGetSlot(mv, storeSlot);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
-                mv.visitJumpInsn(Opcodes.IFEQ, storeFallback);
-                mv.visitTypeInsn(Opcodes.CHECKCAST, CONSUMER_OWNER);
-
-                mv.visitInsn(Opcodes.ICONST_3);
-                mv.visitTypeInsn(Opcodes.ANEWARRAY, OBJECT_OWNER);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitInsn(Opcodes.ICONST_0);
-                mv.visitVarInsn(Opcodes.ALOAD, 0);
-                mv.visitInsn(Opcodes.AASTORE);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitInsn(Opcodes.ICONST_1);
-                mv.visitVarInsn(Opcodes.ALOAD, 1);
-                mv.visitInsn(Opcodes.AASTORE);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitInsn(Opcodes.ICONST_2);
-                mv.visitVarInsn(Opcodes.ALOAD, cachedLocal);
-                mv.visitInsn(Opcodes.AASTORE);
-
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEINTERFACE, CONSUMER_OWNER, CONSUMER_ACCEPT, CONSUMER_ACCEPT_DESC, true);
-                mv.visitJumpInsn(Opcodes.GOTO, storeDone);
-
-                mv.visitLabel(storeFallback);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitLabel(storeDone);
-            }
-            super.visitInsn(opcode);
         }
     }
 }

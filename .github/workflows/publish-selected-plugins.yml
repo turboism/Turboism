@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: Restore remote-hygiene boundary cache
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/remote-hygiene-boundary.json
           key: remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -126,7 +126,7 @@ jobs:
             --candidate build/release-orchestrator/candidate.json
 
       - name: Upload release-plan candidate
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-plugin-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/release-orchestrator/candidate.json
@@ -135,7 +135,7 @@ jobs:
 
       - name: Upload market publication bundle
         if: steps.market.outputs.staged != '0' && steps.market.outputs.staged != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-market-release-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/market-release
