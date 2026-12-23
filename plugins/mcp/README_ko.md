@@ -21,7 +21,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.29` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 126 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 130 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -225,7 +225,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 126개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 130개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -299,6 +299,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.29
 
+- Cubism Editor 5.0.00–5.3.05용 눈 깜빡임 및 립싱크 효과 파라미터 그룹 도구(`turboism.effect_parameter_groups.read`, `turboism.effect_parameter_groups.apply`)를 추가했으며 UI 팔레트 파라미터 폴더와 구분됩니다.
+- Cubism Editor 5.1.00–5.3.05용 MotionSync 설정 조회, Undo 지원 교체 및 비대화형 프로그래밍 WAV 베이크 도구(`turboism.motion_sync.read`, `turboism.motion_sync.apply`)를 추가했습니다.
+- Glue 정점 가중치 편집(`turboism.glues.read` 조회 및 `turboism.glues.write`의 `set_vertex_bindings`)과 `turboism.parameter_bindings.write`의 트랜잭션 `GLUE` 파라미터 바인딩 대상을 추가했습니다.
+- `turboism.authoring.blend_shapes.read`/`.apply`에 `delete_key`, `unbind`, `move_key`, `drawOrder`, `multiplyColor`, `screenColor` 모프 편집 지원을 추가했습니다.
 - `turboism.authoring.properties.read`/`.write`에 Cubism 5.3 Part 속성 읽기/쓰기(`alphaComposition`, `multiplyColor`, `screenColor`, `maskIds`, `defaultOrder`, `shortName`, `editColor`, `sketch`)와 `Drawable#setAlphaComposition` 지원을 추가했습니다.
 - `turboism.authoring.masks.read`/`.write`에 선택적 `kind` 선택자(기본값 `art_mesh`, `part` 지원)를 추가하여 Cubism 5.3 Part 클리핑 마스크 및 `invertClippingMask` 일괄 업데이트를 지원합니다.
 - 무상태 `turboism.authoring.mirror.*` 도메인(`warp`, `inspect`, `apply`, `art_mesh.read`, `art_mesh.control`)을 추가하고, `McpSdkCoverageGuardTest`가 전체 공개 `dev.turboism.sdk.cubism` 인터페이스를 자동 스캔하도록 업그레이드했습니다.

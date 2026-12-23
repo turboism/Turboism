@@ -43,6 +43,7 @@ spotless {
             "distribution/release-notes/**",
             "docs/architecture/dependency-inventory.json",
             "packaging/market-plugins.json",
+            "sdk/api-contracts/python-current.json",
             "validation/**",
         )
         jackson().version(libs.versions.jackson.get())

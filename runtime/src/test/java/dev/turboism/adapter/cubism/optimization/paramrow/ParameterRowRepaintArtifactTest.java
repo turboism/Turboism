@@ -404,6 +404,151 @@ public class ParameterRowRepaintArtifactTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void unmountedFlatRowElidesUnchangedWritesAndPrunesWhenRemoved() throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+
+        try (ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
+                    System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+            assertNotNull(selectionUpdate);
+
+            final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(syntheticLoader);
+            final Object paramSet = SyntheticPaletteFixture.getField(fixture.model, "parameterSet");
+            final Map<Object, Object> paramMap =
+                    (Map<Object, Object>) SyntheticPaletteFixture.getField(paramSet, "map");
+            final List<Object> flatRows = (List<Object>) SyntheticPaletteFixture.getField(fixture.controller, "h");
+
+            final Object unmountedParamA = SyntheticPaletteFixture.instantiate(
+                    syntheticLoader, "com.live2d.cubism.doc.model.param.CParameter");
+            SyntheticPaletteFixture.setField(unmountedParamA, "value", INITIAL_PARAM_VALUE);
+            final Object unmountedRowA = createUnmountedSingleRow(
+                    syntheticLoader,
+                    "P_UNMOUNTED_A",
+                    "ParamUnmountedA",
+                    fixture.paramTypeEnum,
+                    paramMap,
+                    unmountedParamA);
+
+            final Object unmountedParamB = SyntheticPaletteFixture.instantiate(
+                    syntheticLoader, "com.live2d.cubism.doc.model.param.CParameter");
+            SyntheticPaletteFixture.setField(unmountedParamB, "value", INITIAL_PARAM_VALUE);
+            final Object unmountedRowB = createUnmountedSingleRow(
+                    syntheticLoader,
+                    "P_UNMOUNTED_B",
+                    "ParamUnmountedB",
+                    fixture.paramTypeEnum,
+                    paramMap,
+                    unmountedParamB);
+
+            final int unmountedIndex = flatRows.size();
+            flatRows.add(unmountedRowA);
+
+            final Object[] args = {fixture.controller, fixture.doc, fixture.model};
+
+            // 1. First pass writes the unmounted flat row's value and retains its RowSnapshot.
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(1L, bridge.snapshot().get(STAT_BASELINE_PASSES));
+            assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertEquals(INITIAL_PARAM_VALUE, (float) SyntheticPaletteFixture.getField(unmountedRowA, "currentVal"));
+            SyntheticPaletteFixture.setField(unmountedRowA, "repaintCount", 0);
+            fixture.clearCounters();
+
+            // 2. Second unchanged pass elides the unmounted flat row write instead of forcing a resync.
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(1L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(0, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertEquals(0, fixture.totalRepaints());
+
+            // 3. Updating the unmounted parameter value writes again, and a subsequent unchanged pass elides.
+            SyntheticPaletteFixture.setField(unmountedParamA, "value", UPDATED_PARAM_VALUE);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(2L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertEquals(UPDATED_PARAM_VALUE, (float) SyntheticPaletteFixture.getField(unmountedRowA, "currentVal"));
+            SyntheticPaletteFixture.setField(unmountedRowA, "repaintCount", 0);
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(3L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(0, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+
+            // 4. Removing the row from both the widget tree and flatRows (swapping in-place to keep the pass
+            //    incremental) prunes its snapshot while syncing the replacement row.
+            flatRows.set(unmountedIndex, unmountedRowB);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(4L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(0, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowB, "repaintCount"));
+
+            final Map<Object, ParameterRowPass.ControllerSnapshot> cache =
+                    (Map<Object, ParameterRowPass.ControllerSnapshot>)
+                            SyntheticPaletteFixture.getField(bridge, "cache");
+            final ParameterRowPass.ControllerSnapshot snapshot = cache.get(fixture.controller);
+            assertNotNull(snapshot);
+            assertNull(snapshot.rows.get(unmountedRowA));
+            assertNotNull(snapshot.rows.get(unmountedRowB));
+
+            // Re-adding the pruned row with an unchanged value forces a fresh write because its snapshot was pruned.
+            flatRows.set(unmountedIndex, unmountedRowA);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(5L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertNull(snapshot.rows.get(unmountedRowB));
+            assertNotNull(snapshot.rows.get(unmountedRowA));
+            SyntheticPaletteFixture.setField(unmountedRowA, "repaintCount", 0);
+
+            // 5. A pass with a null parameterSet skips flat-row stamping, prunes unmounted flat rows, and forces a
+            //    fresh sync once parameterSet returns.
+            SyntheticPaletteFixture.setField(fixture.model, "parameterSet", null);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(6L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(0, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertNull(snapshot.rows.get(unmountedRowA));
+
+            SyntheticPaletteFixture.setField(fixture.model, "parameterSet", paramSet);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(7L, bridge.snapshot().get(STAT_INCREMENTAL_PASSES));
+            assertEquals(1, (int) SyntheticPaletteFixture.getField(unmountedRowA, "repaintCount"));
+            assertNotNull(snapshot.rows.get(unmountedRowA));
+            assertEquals(0L, bridge.snapshot().get(STAT_FAILURES));
+        }
+    }
+
+    private static Object createUnmountedSingleRow(
+            final ClassLoader loader,
+            final String guidKey,
+            final String paramName,
+            final Object paramTypeEnum,
+            final Map<Object, Object> paramMap,
+            final Object param)
+            throws Exception {
+        final Object guid = SyntheticPaletteFixture.createGuid(loader, guidKey);
+        final Object src = SyntheticPaletteFixture.createParamSource(loader, guid, paramName, paramTypeEnum);
+        paramMap.put(SyntheticPaletteFixture.getField(src, "id"), param);
+
+        final Object row = SyntheticPaletteFixture.instantiate(
+                loader, "com.live2d.cubism.view.palette.parameter.ui.SingleParameterRowWidget");
+        final Object main = SyntheticPaletteFixture.instantiate(loader, "com.live2d.ui.CWidget");
+        SyntheticPaletteFixture.setupWidgetVisuals(loader, row, Color.GRAY);
+        SyntheticPaletteFixture.setupWidgetVisuals(loader, main, Color.GRAY);
+        SyntheticPaletteFixture.setField(row, "parameter", src);
+        SyntheticPaletteFixture.setField(
+                row, "blocker", SyntheticPaletteFixture.instantiate(loader, "com.live2d.ui.control.CBlocker"));
+        SyntheticPaletteFixture.setField(row, "mainWidget", main);
+        return row;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void morphTargetKeyCacheMemoizesAcrossRowsAndInvalidatesOnEveryMutation() throws Exception {
         final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
         final ParameterRowRepaintTarget target = ParameterRowRepaintTarget.all()

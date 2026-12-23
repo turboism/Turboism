@@ -25,7 +25,9 @@
 :plugins:parameter-sync
 :plugins:paste-in-place
 :plugins:perf-stats
-:plugins:physics-editor
+:plugins:physics-editor-group-batch
+:plugins:physics-gif-recorder
+:plugins:physics-runtime-parameter-monitor
 :plugins:project-work-time
 :plugins:protected-export
 :plugins:psd-clip-mask-import

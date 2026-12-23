@@ -9,6 +9,11 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorCont
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockWriteSelectorContract;
@@ -363,6 +368,11 @@ public final class EditorModelVerificationManifest {
         EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+        EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
+        EditorEffectParameterGroupsWriteSelectorContract.CAPABILITY_ID,
+        EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
+        EditorMotionSyncWriteSelectorContract.CAPABILITY_ID,
+        EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
         EditorAnimationReadSelectorContract.CAPABILITY_ID,
         EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
         EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
@@ -1014,8 +1024,23 @@ public final class EditorModelVerificationManifest {
                 union(
                     EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
                     union(
-                        EditorAutoYureReadSelectorContract.REQUIRED_ALIASES,
-                        EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES
+                        union(
+                            EditorAutoYureReadSelectorContract.REQUIRED_ALIASES,
+                            EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES
+                        ),
+                        union(
+                            union(
+                                EditorEffectParameterGroupsReadSelectorContract.REQUIRED_ALIASES,
+                                EditorEffectParameterGroupsWriteSelectorContract.REQUIRED_ALIASES
+                            ),
+                            union(
+                                EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES,
+                                union(
+                                    EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES,
+                                    EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES
+                                )
+                            )
+                        )
                     )
                 ),
                 union(
@@ -1284,6 +1309,8 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.write",
             "cubism.mesh-tool.session",
             "cubism.editor-model.moc-export.display-info",
+            "cubism.editor-model.effect-parameter-groups.read",
+            "cubism.editor-model.effect-parameter-groups.write",
             "cubism.editor-model.moc-export.read",
             "cubism.texture-atlas.auto-layout-hook",
             "cubism.texture-atlas.data-model-hook",
@@ -1323,6 +1350,9 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-path-inspector.write",
             "cubism.editor-model.auto-yure.read",
             "cubism.editor-model.auto-yure.write",
+            "cubism.editor-model.motion-sync.bake",
+            "cubism.editor-model.motion-sync.read",
+            "cubism.editor-model.motion-sync.write",
             "cubism.integration.external-app-settings.edit-toggle"
         ));
     }
@@ -2550,6 +2580,16 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.official-export.model-json-set-display-info",
             "cubism.editor-model.official-export.model-json-set-format",
             "cubism.editor-model.official-export.model-json-set-moc",
+            "cubism.editor-model.effect-parameter-groups.add-all",
+            "cubism.editor-model.effect-parameter-groups.class",
+            "cubism.editor-model.effect-parameter-groups.clear",
+            "cubism.editor-model.effect-parameter-groups.get-group",
+            "cubism.editor-model.effect-parameter-groups.update",
+            "cubism.editor-model.effect-parameter-type.class",
+            "cubism.editor-model.effect-parameter-type.eye-blink",
+            "cubism.editor-model.effect-parameter-type.lipsync",
+            "cubism.editor-model.model-info.effect-parameter-groups",
+            "cubism.editor-model.official-export.model-json-set-effect-groups",
             "cubism.editor-model.official-export.model-json-set-physics",
             "cubism.editor-model.official-export.model-json-textures",
             "cubism.editor-model.official-export.physics-json-create",
@@ -2636,6 +2676,84 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.yure-deform-config.create",
             "cubism.editor-model.yure-deform-config.decay-level",
             "cubism.editor-model.yure-deform-config.expand-scale",
+            "cubism.editor-model.model-source.motion-sync-setting-source-set",
+            "cubism.editor-model.motion-sync-audio-param.audio-id",
+            "cubism.editor-model.motion-sync-audio-param.create",
+            "cubism.editor-model.motion-sync-audio-param.enabled",
+            "cubism.editor-model.motion-sync-audio-param.max",
+            "cubism.editor-model.motion-sync-audio-param.min",
+            "cubism.editor-model.motion-sync-audio-param.name",
+            "cubism.editor-model.motion-sync-audio-param.scale",
+            "cubism.editor-model.motion-sync-bake-setting.create",
+            "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len",
+            "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio",
+            "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit",
+            "cubism.editor-model.motion-sync-bake-setting.set-making-curve",
+            "cubism.editor-model.motion-sync-bake-setting.set-mic-input",
+            "cubism.editor-model.motion-sync-cri-analyzer.analyze",
+            "cubism.editor-model.motion-sync-cri-analyzer.create",
+            "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
+            "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
+            "cubism.editor-model.motion-sync-cubism-param.create",
+            "cubism.editor-model.motion-sync-cubism-param.damper",
+            "cubism.editor-model.motion-sync-cubism-param.max",
+            "cubism.editor-model.motion-sync-cubism-param.min",
+            "cubism.editor-model.motion-sync-cubism-param.name",
+            "cubism.editor-model.motion-sync-cubism-param.parameter-id",
+            "cubism.editor-model.motion-sync-cubism-param.smooth",
+            "cubism.editor-model.motion-sync-detail.audio-id",
+            "cubism.editor-model.motion-sync-id.create",
+            "cubism.editor-model.motion-sync-influency-detail.class",
+            "cubism.editor-model.motion-sync-influency-detail.create",
+            "cubism.editor-model.motion-sync-influency-detail.influence",
+            "cubism.editor-model.motion-sync-influency-detail.reverse",
+            "cubism.editor-model.motion-sync-influency-detail.scale",
+            "cubism.editor-model.motion-sync-mapping-item.audio-id",
+            "cubism.editor-model.motion-sync-mapping-item.create",
+            "cubism.editor-model.motion-sync-mapping-item.details",
+            "cubism.editor-model.motion-sync-mapping-item.set-type",
+            "cubism.editor-model.motion-sync-mapping-item.type",
+            "cubism.editor-model.motion-sync-mapping.audio-parameters",
+            "cubism.editor-model.motion-sync-mapping.create",
+            "cubism.editor-model.motion-sync-mapping.cubism-parameters",
+            "cubism.editor-model.motion-sync-mapping.mapping-map",
+            "cubism.editor-model.motion-sync-mapping.set-use-case",
+            "cubism.editor-model.motion-sync-mapping.sync-type",
+            "cubism.editor-model.motion-sync-mapping.use-case",
+            "cubism.editor-model.motion-sync-post-proc.blend-percentage",
+            "cubism.editor-model.motion-sync-post-proc.create",
+            "cubism.editor-model.motion-sync-post-proc.sample-rate",
+            "cubism.editor-model.motion-sync-post-proc.set-blend-percentage",
+            "cubism.editor-model.motion-sync-post-proc.set-sample-rate",
+            "cubism.editor-model.motion-sync-post-proc.set-smooth-amount",
+            "cubism.editor-model.motion-sync-post-proc.smooth-amount",
+            "cubism.editor-model.motion-sync-resampler.instance",
+            "cubism.editor-model.motion-sync-resampler.resample",
+            "cubism.editor-model.motion-sync-set.add-or-update-item",
+            "cubism.editor-model.motion-sync-set.class",
+            "cubism.editor-model.motion-sync-set.remove-all",
+            "cubism.editor-model.motion-sync-set.sources",
+            "cubism.editor-model.motion-sync-set.update-last-modified-state",
+            "cubism.editor-model.motion-sync-set.verified-sources-for-sdk",
+            "cubism.editor-model.motion-sync-setting-type.influency",
+            "cubism.editor-model.motion-sync-setting-type.shape",
+            "cubism.editor-model.motion-sync-shape-detail.class",
+            "cubism.editor-model.motion-sync-shape-detail.create",
+            "cubism.editor-model.motion-sync-shape-detail.target",
+            "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
+            "cubism.editor-model.motion-sync-source.class",
+            "cubism.editor-model.motion-sync-source.create",
+            "cubism.editor-model.motion-sync-source.id",
+            "cubism.editor-model.motion-sync-source.mapping",
+            "cubism.editor-model.motion-sync-source.name",
+            "cubism.editor-model.motion-sync-source.post-proc-setting",
+            "cubism.editor-model.motion-sync-source.set-name",
+            "cubism.editor-model.motion-sync-sync-type.cri",
+            "cubism.editor-model.motion-sync-use-case.common",
+            "cubism.editor-model.motion-sync-use-case.mouth",
+            "cubism.editor-model.official-export.model-json-set-motion-sync",
+            "cubism.editor-model.official-export.motion-sync-json-format",
+            "cubism.editor-model.official-export.motion-sync-json-instance",
             "cubism.editor-model.yure-deform-config.scale-percent-x",
             "cubism.editor-model.yure-deform-config.scale-percent-y",
             "cubism.integration.external-app-settings.dialog.build",
@@ -2990,6 +3108,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
+        values.add(EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         return Set.copyOf(values);
@@ -3481,6 +3600,7 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.morph-target-set.remove",
                             "cubism.editor-model.morph-target.set-parameter",
                             "cubism.editor-model.morph-target.set-parameter-and-key-value",
+                            "cubism.editor-model.motion-sync-set.verified-sources-for-sdk",
                             "cubism.editor-model.official-export.display-info-create",
                             "cubism.editor-model.official-export.display-info-format",
                             "cubism.editor-model.official-export.export",
@@ -3497,10 +3617,14 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.official-export.model-json-format",
                             "cubism.editor-model.official-export.model-json-format-v3",
                             "cubism.editor-model.official-export.model-json-set-display-info",
+                            "cubism.editor-model.official-export.model-json-set-effect-groups",
                             "cubism.editor-model.official-export.model-json-set-format",
                             "cubism.editor-model.official-export.model-json-set-moc",
+                            "cubism.editor-model.official-export.model-json-set-motion-sync",
                             "cubism.editor-model.official-export.model-json-set-physics",
                             "cubism.editor-model.official-export.model-json-textures",
+                            "cubism.editor-model.official-export.motion-sync-json-format",
+                            "cubism.editor-model.official-export.motion-sync-json-instance",
                             "cubism.editor-model.official-export.physics-json-create",
                             "cubism.editor-model.official-export.physics-json-format",
                             "cubism.editor-model.official-export.physics-settings-set",

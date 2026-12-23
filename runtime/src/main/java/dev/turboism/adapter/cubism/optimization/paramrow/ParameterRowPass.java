@@ -255,8 +255,8 @@ final class ParameterRowPass {
                 baseline);
 
         processWidgetList(rootChildren, context);
-        pruneUnvisitedRows(snapshot, passId);
         syncRemainingFlatRows(flatRows, paramSet, snapshot, passId);
+        pruneUnvisitedRows(snapshot, passId);
         return new Outcome(snapshot, baseline, keyformHashed, repaintedRows, elidedRows, resizedDoubles);
     }
 
