@@ -398,6 +398,11 @@ final class PaletteFlyoutHostTest {
                     assertEquals(520, firstDialog.getHeight());
 
                     // Simulate dragging the header and releasing to persist the new location.
+                    final int dragDeltaX = 40;
+                    final int dragDeltaY = 30;
+                    final java.awt.Rectangle beforeDrag = firstDialog.getBounds();
+                    final java.awt.Rectangle expectedMovedBounds = new java.awt.Rectangle(
+                            beforeDrag.x + dragDeltaX, beforeDrag.y + dragDeltaY, beforeDrag.width, beforeDrag.height);
                     final java.awt.Point headerOnScreen = header.getLocationOnScreen();
                     final long now = System.currentTimeMillis();
                     header.dispatchEvent(new java.awt.event.MouseEvent(
@@ -417,10 +422,10 @@ final class PaletteFlyoutHostTest {
                             java.awt.event.MouseEvent.MOUSE_DRAGGED,
                             now + 10,
                             0,
-                            50,
-                            40,
-                            headerOnScreen.x + 50,
-                            headerOnScreen.y + 40,
+                            10 + dragDeltaX,
+                            10 + dragDeltaY,
+                            headerOnScreen.x + 10 + dragDeltaX,
+                            headerOnScreen.y + 10 + dragDeltaY,
                             0,
                             false,
                             java.awt.event.MouseEvent.BUTTON1));
@@ -429,16 +434,15 @@ final class PaletteFlyoutHostTest {
                             java.awt.event.MouseEvent.MOUSE_RELEASED,
                             now + 20,
                             0,
-                            50,
-                            40,
-                            headerOnScreen.x + 50,
-                            headerOnScreen.y + 40,
+                            10 + dragDeltaX,
+                            10 + dragDeltaY,
+                            headerOnScreen.x + 10 + dragDeltaX,
+                            headerOnScreen.y + 10 + dragDeltaY,
                             1,
                             false,
                             java.awt.event.MouseEvent.BUTTON1));
 
-                    final java.awt.Rectangle movedBounds = firstDialog.getBounds();
-                    assertEquals(java.util.Optional.of(movedBounds), store.read("palette.deformer"));
+                    assertEquals(java.util.Optional.of(expectedMovedBounds), store.read("palette.deformer"));
 
                     // Closing and reopening restores the newly persisted bounds.
                     host.close(firstToken);
@@ -450,7 +454,7 @@ final class PaletteFlyoutHostTest {
                             null);
                     final JDialog reopenedDialog = host.dialogForTest(reopenedToken);
                     assertNotNull(reopenedDialog);
-                    assertEquals(movedBounds, reopenedDialog.getBounds());
+                    assertEquals(expectedMovedBounds, reopenedDialog.getBounds());
                     host.close(reopenedToken);
                 } finally {
                     host.dispose();
