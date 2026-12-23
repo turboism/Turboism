@@ -43,16 +43,18 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
     private static final long LAF_POLL_MILLIS = 100L;
 
     private final Instrumentation instrumentation;
+    private final Path hostArtifact;
     private final ClassLoader hostClassLoader;
     private final List<PerformanceProbeMethodTransformer.Target> targets;
-    private final PerformanceProbeMethodTransformer transformer;
     private final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
     private final AtomicBoolean installed = new AtomicBoolean();
     private final Object lifecycleLock = new Object();
+    private PerformanceProbeMethodTransformer transformer;
     private PerformanceProbeCallback callback;
     private boolean carrierOwned;
+    private long lifecycleGeneration;
+    private Thread deferredRetransformThread;
     private final long lafReadyTimeoutMillis;
-    private final LoadedClassIndex loadedClasses;
 
     public PerformanceFpsHookInstaller(
             final Instrumentation instrumentation, final Path hostArtifact, final ClassLoader hostClassLoader)
@@ -75,27 +77,12 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
             final ClassLoader hostClassLoader,
             final java.util.Optional<String> admittedGeneration)
             throws Exception {
-        this(instrumentation, hostArtifact, hostClassLoader, admittedGeneration, null);
-    }
-
-    /**
-     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
-     *     enumerate the loaded classes when the deferred pass runs
-     */
-    PerformanceFpsHookInstaller(
-            final Instrumentation instrumentation,
-            final Path hostArtifact,
-            final ClassLoader hostClassLoader,
-            final java.util.Optional<String> admittedGeneration,
-            final LoadedClassIndex loadedClasses)
-            throws Exception {
         this(
                 instrumentation,
                 hostArtifact,
                 hostClassLoader,
                 fpsTargets(HostArtifactDigest.cached(hostArtifact), admittedGeneration),
-                LAF_READY_TIMEOUT_MILLIS,
-                loadedClasses);
+                LAF_READY_TIMEOUT_MILLIS);
     }
 
     private static List<PerformanceProbeMethodTransformer.Target> fpsTargets(
@@ -136,26 +123,11 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
             final ClassLoader hostClassLoader,
             final List<PerformanceProbeMethodTransformer.Target> targets,
             final long lafReadyTimeoutMillis) {
-        this(instrumentation, hostArtifact, hostClassLoader, targets, lafReadyTimeoutMillis, null);
-    }
-
-    /**
-     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
-     *     enumerate the loaded classes when the deferred pass runs
-     */
-    PerformanceFpsHookInstaller(
-            final Instrumentation instrumentation,
-            final Path hostArtifact,
-            final ClassLoader hostClassLoader,
-            final List<PerformanceProbeMethodTransformer.Target> targets,
-            final long lafReadyTimeoutMillis,
-            final LoadedClassIndex loadedClasses) {
         this.instrumentation = Objects.requireNonNull(instrumentation, "instrumentation");
+        this.hostArtifact = hostArtifact;
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         this.targets = List.copyOf(targets);
-        this.transformer = new PerformanceProbeMethodTransformer(hostClassLoader, hostArtifact, targets);
         this.lafReadyTimeoutMillis = lafReadyTimeoutMillis;
-        this.loadedClasses = loadedClasses;
     }
 
     /**
@@ -175,7 +147,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                 installed.set(false);
                 throw new IllegalStateException("Class retransformation is unavailable.");
             }
-            callback = new PerformanceProbeCallback() {
+            final PerformanceProbeCallback mounted = new PerformanceProbeCallback() {
                 @Override
                 public long enter(final int metricId) {
                     return NativePerformanceProbeBridge.enter(recorder, metricId);
@@ -186,11 +158,41 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                     NativePerformanceProbeBridge.exit(recorder, metricId, startedNanos);
                 }
             };
-            PerformanceProbeCarrier.install(callback);
-            carrierOwned = true;
-            PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
-            instrumentation.addTransformer(transformer, true);
-            deferLoadedTargetRetransform();
+            final PerformanceProbeMethodTransformer activeTransformer =
+                    new PerformanceProbeMethodTransformer(hostClassLoader, hostArtifact, targets);
+            boolean completed = false;
+            boolean carrierInstalled = false;
+            boolean transformerAdded = false;
+            try {
+                PerformanceProbeCarrier.install(mounted);
+                carrierInstalled = true;
+                PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
+                instrumentation.addTransformer(activeTransformer, true);
+                transformerAdded = true;
+                callback = mounted;
+                carrierOwned = true;
+                transformer = activeTransformer;
+                final long generation = ++lifecycleGeneration;
+                deferredRetransformThread = deferLoadedTargetRetransform(generation, activeTransformer);
+                completed = true;
+            } finally {
+                if (!completed) {
+                    try {
+                        if (transformerAdded) {
+                            instrumentation.removeTransformer(activeTransformer);
+                        }
+                    } finally {
+                        if (carrierInstalled) {
+                            PerformanceProbeCarrier.clear(mounted);
+                        }
+                        callback = null;
+                        carrierOwned = false;
+                        transformer = null;
+                        deferredRetransformThread = null;
+                        installed.set(false);
+                    }
+                }
+            }
         }
     }
 
@@ -207,26 +209,34 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
      * timeout — the startup race window is gone by then, and a late pass is
      * preferable to a lost count.
      */
-    private void deferLoadedTargetRetransform() {
+    private Thread deferLoadedTargetRetransform(
+            final long generation, final PerformanceProbeMethodTransformer activeTransformer) {
         final Thread thread = new Thread(
                 () -> {
                     waitForHostLafReady(lafReadyTimeoutMillis);
                     synchronized (lifecycleLock) {
-                        if (!installed.get()) return; // closed before the deferred pass ran
+                        if (!installed.get() || lifecycleGeneration != generation || transformer != activeTransformer) {
+                            return; // closed or superseded before the deferred pass ran
+                        }
                         try {
-                            retransformLoadedTargets();
+                            retransformLoadedTargets(activeTransformer);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
                             // Fail-open diagnostic: on-load instrumentation keeps
                             // counting; only pre-install loaded classes are missed.
                             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                                     "performance", "FPS counting hook deferred retransform failed safely", failure);
+                        } finally {
+                            if (deferredRetransformThread == Thread.currentThread()) {
+                                deferredRetransformThread = null;
+                            }
                         }
                     }
                 },
                 "turboism-fps-laf-ready");
         thread.setDaemon(true);
         thread.start();
+        return thread;
     }
 
     /**
@@ -261,10 +271,10 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
      * skipped so the deferred pass can never double-instrument and double
      * count.
      */
-    private void retransformLoadedTargets() {
+    private void retransformLoadedTargets(final PerformanceProbeMethodTransformer activeTransformer) {
         try {
             // Already-instrumented owners are skipped so the deferred pass cannot double-count.
-            final Set<String> woven = transformer.wovenOwners();
+            final Set<String> woven = activeTransformer.wovenOwners();
             VerifiedHookInstallerSupport.retransformAll(
                     instrumentation,
                     loadedTargetClasses().stream()
@@ -280,17 +290,9 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                 .map(target -> VerifiedHookInstallerSupport.toBinaryName(target.ownerInternalName()))
                 .distinct()
                 .toList();
-        return loadedClasses().select(targetNames, hostClassLoader).stream()
+        return LoadedClassIndex.captureFresh(instrumentation).select(targetNames, hostClassLoader).stream()
                 .filter(instrumentation::isModifiableClass)
                 .toList();
-    }
-
-    /**
-     * @return the phase snapshot this installer was handed, or a fresh one when it installs on its
-     *     own outside a phase pass
-     */
-    private LoadedClassIndex loadedClasses() {
-        return loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation);
     }
 
     @Override
@@ -305,28 +307,42 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
 
     @Override
     public void close() {
-        final PerformanceProbeCallback mounted;
         synchronized (lifecycleLock) {
             if (!installed.compareAndSet(true, false)) return;
-            mounted = callback;
-        }
-        if (carrierOwned) {
-            PerformanceProbeCarrier.disable();
-        }
-        instrumentation.removeTransformer(transformer);
-        Throwable cleanupFailure = null;
-        try {
-            VerifiedHookInstallerSupport.retransformAll(instrumentation, loadedTargetClasses());
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            cleanupFailure = failure;
-        } finally {
-            if (carrierOwned) {
-                PerformanceProbeCarrier.clear(mounted);
+            lifecycleGeneration++;
+            final PerformanceProbeCallback mounted = callback;
+            final boolean owned = carrierOwned;
+            final PerformanceProbeMethodTransformer activeTransformer = transformer;
+            final Thread deferred = deferredRetransformThread;
+            if (deferred != null) {
+                deferred.interrupt();
             }
-        }
-        if (cleanupFailure != null) {
-            throw new IllegalStateException("performance FPS hook bytecode restoration failed", cleanupFailure);
+            Throwable cleanupFailure = null;
+            try {
+                if (owned) {
+                    PerformanceProbeCarrier.disable();
+                }
+                if (activeTransformer != null) {
+                    instrumentation.removeTransformer(activeTransformer);
+                }
+                try {
+                    VerifiedHookInstallerSupport.retransformAll(instrumentation, loadedTargetClasses());
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    cleanupFailure = failure;
+                }
+            } finally {
+                if (owned) {
+                    PerformanceProbeCarrier.clear(mounted);
+                }
+                carrierOwned = false;
+                callback = null;
+                transformer = null;
+                deferredRetransformThread = null;
+            }
+            if (cleanupFailure != null) {
+                throw new IllegalStateException("performance FPS hook bytecode restoration failed", cleanupFailure);
+            }
         }
     }
 }
