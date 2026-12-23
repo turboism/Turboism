@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 
@@ -59,10 +59,10 @@ final class ParameterRowPass {
     static final class ControllerSnapshot {
         final WeakReference<Object> docRef;
         final WeakReference<Object> modelRef;
-        final IdentityHashMap<Object, RowSnapshot> rows = new IdentityHashMap<>();
+        final WeakIdentityMap<Object, RowSnapshot> rows = new WeakIdentityMap<>();
         final HashMap<Object, long[]> keyformHashes = new HashMap<>();
-        Object[] selectedObjects = ParameterRowVisualSync.EMPTY_REFERENCES;
-        Object[] selectedPaletteRows = ParameterRowVisualSync.EMPTY_REFERENCES;
+        WeakReference<Object>[] selectedObjects = ParameterRowVisualSync.EMPTY_REFERENCES;
+        WeakReference<Object>[] selectedPaletteRows = ParameterRowVisualSync.EMPTY_REFERENCES;
         boolean showKeyforms;
         int rootChildrenCount;
         int flatRowsCount;
@@ -165,7 +165,7 @@ final class ParameterRowPass {
     private record PassContext(
             Object paramSet,
             List<?> selectedObjects,
-            Object[] selectedPaletteRows,
+            WeakReference<Object>[] selectedPaletteRows,
             boolean showKeyforms,
             boolean selectionChanged,
             Object highlightGuid,
@@ -256,9 +256,7 @@ final class ParameterRowPass {
 
         processWidgetList(rootChildren, context);
         syncRemainingFlatRows(flatRows, paramSet, snapshot, passId);
-        if (snapshot.rows.size() > countVisitedRows(snapshot, passId)) {
-            pruneUnvisitedRows(snapshot, passId);
-        }
+        pruneUnvisitedRows(snapshot, passId);
         return new Outcome(snapshot, baseline, keyformHashed, repaintedRows, elidedRows, resizedDoubles);
     }
 
@@ -321,8 +319,10 @@ final class ParameterRowPass {
     }
 
     private void processSingleRow(final Object widget, final PassContext context) throws Throwable {
-        final boolean isNew = !context.snapshot().rows.containsKey(widget);
-        final RowSnapshot state = context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot());
+        final RowSnapshot existing = context.snapshot().rows.get(widget);
+        final boolean isNew = existing == null;
+        final RowSnapshot state =
+                isNew ? context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot()) : existing;
         state.lastVisitedPass = context.passId();
 
         final boolean needSelectedObjectsUpdate = context.baseline() || isNew || context.selectionChanged();
@@ -363,8 +363,10 @@ final class ParameterRowPass {
     }
 
     private void processDoubleRow(final Object widget, final PassContext context) throws Throwable {
-        final boolean isNew = !context.snapshot().rows.containsKey(widget);
-        final RowSnapshot state = context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot());
+        final RowSnapshot existing = context.snapshot().rows.get(widget);
+        final boolean isNew = existing == null;
+        final RowSnapshot state =
+                isNew ? context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot()) : existing;
         state.lastVisitedPass = context.passId();
 
         final ParameterRowHostAccess.DoubleRowProbe probe = host.readDoubleRow(widget);
@@ -424,8 +426,10 @@ final class ParameterRowPass {
             processWidgetList(probe.children(), context);
         }
 
-        final boolean isNew = !context.snapshot().rows.containsKey(widget);
-        final RowSnapshot state = context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot());
+        final RowSnapshot existing = context.snapshot().rows.get(widget);
+        final boolean isNew = existing == null;
+        final RowSnapshot state =
+                isNew ? context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot()) : existing;
         state.lastVisitedPass = context.passId();
 
         final boolean rowSelected = ParameterRowVisualSync.containsReference(context.selectedPaletteRows(), widget);
@@ -451,8 +455,10 @@ final class ParameterRowPass {
     }
 
     private void processGenericWidget(final Object widget, final PassContext context) throws Throwable {
-        final boolean isNew = !context.snapshot().rows.containsKey(widget);
-        final RowSnapshot state = context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot());
+        final RowSnapshot existing = context.snapshot().rows.get(widget);
+        final boolean isNew = existing == null;
+        final RowSnapshot state =
+                isNew ? context.snapshot().rows.computeIfAbsent(widget, ignored -> new RowSnapshot()) : existing;
         state.lastVisitedPass = context.passId();
 
         final long hash = visualSync.mixWidget(ParameterRowKeyformHasher.genericRowSeed(), widget);
@@ -505,17 +511,7 @@ final class ParameterRowPass {
         }
     }
 
-    private static int countVisitedRows(final ControllerSnapshot snapshot, final long passId) {
-        int visited = 0;
-        for (final RowSnapshot state : snapshot.rows.values()) {
-            if (state.lastVisitedPass == passId) {
-                visited++;
-            }
-        }
-        return visited;
-    }
-
     private static void pruneUnvisitedRows(final ControllerSnapshot snapshot, final long passId) {
-        snapshot.rows.entrySet().removeIf(entry -> entry.getValue().lastVisitedPass != passId);
+        snapshot.rows.removeIfValue(state -> state.lastVisitedPass != passId);
     }
 }
