@@ -1010,6 +1010,7 @@ final class EditorObjectInspectorAccess {
             final boolean artPathBasicSettings,
             final Runnable mutation) {
         EditorHostThread.requireHostThread("Cubism inspector write");
+        core.invalidateReadSnapshot();
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
                 .subject("object:" + core.objectId(objectSource) + ":" + action)
@@ -1071,6 +1072,7 @@ final class EditorObjectInspectorAccess {
     private void changeDeformerTarget(
             final Object modelSource, final Object model, final Object deformerSource, final Object targetGuid) {
         EditorHostThread.requireHostThread("Cubism inspector write");
+        core.invalidateReadSnapshot();
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of("cubism.deformer.change-target", CHANGE_TARGET_ACTION)
                 .subject("deformer:" + core.objectId(deformerSource) + ":target")

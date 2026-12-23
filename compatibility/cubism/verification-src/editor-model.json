@@ -52419,7 +52419,7 @@
       "base": {
         "alias": "cubism.editor-model.parameter-controllable-source.remove-extension",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/param/ACParameterControllableSource",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
         "memberName": "removeExtension",
         "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;)V",
         "requiredAccessFlags": 1,
