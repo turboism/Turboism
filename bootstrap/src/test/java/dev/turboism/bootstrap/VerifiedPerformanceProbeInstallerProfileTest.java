@@ -109,5 +109,13 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
         final var memory5203 =
                 VerifiedPerformanceProbeInstaller.profileForArtifact(ReviewedHostArtifacts.CUBISM_5_2_03, "memory");
         assertEquals(1, memory5203.targets().size());
+
+        final var startup5302 =
+                VerifiedPerformanceProbeInstaller.profileForArtifact(ReviewedHostArtifacts.CUBISM_5_3_02, "startup");
+        assertEquals(7, startup5302.targets().size());
+
+        final var startup5203 =
+                VerifiedPerformanceProbeInstaller.profileForArtifact(ReviewedHostArtifacts.CUBISM_5_2_03, "startup");
+        assertEquals(1, startup5203.targets().size());
     }
 }

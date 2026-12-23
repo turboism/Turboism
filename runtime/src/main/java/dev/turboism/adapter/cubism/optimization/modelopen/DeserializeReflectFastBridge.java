@@ -74,6 +74,27 @@ public final class DeserializeReflectFastBridge {
         if (property == null || target == null) {
             return false;
         }
+        return getOrResolveMutableAccessor(propertySet, property, backingField).tryAssign(target, value);
+    }
+
+    /**
+     * Reports whether assigning a Kotlin {@code KMutableProperty1} dispatches to a host setter
+     * method or falls back to Kotlin reflection, rather than writing a backing field directly.
+     *
+     * @param propertySet owning {@code PropertySet} instance used as cache key
+     * @param property Kotlin {@code KMutableProperty1} descriptor
+     * @param backingField optional JVM backing field from {@code PropertySet}
+     * @return {@code true} when a host setter or Kotlin fallback will run
+     */
+    static boolean invokesHostSetter(final Object propertySet, final Object property, final Field backingField) {
+        if (property == null) {
+            return true;
+        }
+        return getOrResolveMutableAccessor(propertySet, property, backingField).invokesHostSetter;
+    }
+
+    private static PropertyAccessor getOrResolveMutableAccessor(
+            final Object propertySet, final Object property, final Field backingField) {
         final Object cacheOwner = propertySet != null ? propertySet : property;
         final ConcurrentHashMap<Object, PropertyAccessor> map = PROPERTY_CACHE.get(cacheOwner.getClass());
         PropertyAccessor accessor = map.get(cacheOwner);
@@ -84,7 +105,7 @@ public final class DeserializeReflectFastBridge {
                 accessor = existing;
             }
         }
-        return accessor.tryAssign(target, value);
+        return accessor;
     }
 
     /**
@@ -163,7 +184,7 @@ public final class DeserializeReflectFastBridge {
         if (handle == null) {
             return PropertyAccessor.FALLBACK;
         }
-        return PropertyAccessor.forHandle(
+        return PropertyAccessor.forSetterHandle(
                 handle, setterMethod.getDeclaringClass(), setterMethod.getParameterTypes()[0]);
     }
 
@@ -174,7 +195,7 @@ public final class DeserializeReflectFastBridge {
         if (!Modifier.isFinal(field.getModifiers())) {
             final MethodHandle handle = unreflectFieldSetter(field);
             if (handle != null) {
-                return PropertyAccessor.forHandle(handle, field.getDeclaringClass(), field.getType());
+                return PropertyAccessor.forFieldHandle(handle, field.getDeclaringClass(), field.getType());
             }
         }
         try {
@@ -349,8 +370,9 @@ public final class DeserializeReflectFastBridge {
     }
 
     private static final class PropertyAccessor {
-        static final PropertyAccessor FALLBACK = new PropertyAccessor(null, null, null, null, false);
+        static final PropertyAccessor FALLBACK = new PropertyAccessor(null, null, null, null, false, true);
 
+        final boolean invokesHostSetter;
         private final MethodHandle handle;
         private final Field openedField;
         private final Class<?> receiverType;
@@ -362,23 +384,32 @@ public final class DeserializeReflectFastBridge {
                 final Field openedField,
                 final Class<?> receiverType,
                 final Class<?> valueBoxType,
-                final boolean primitiveValue) {
+                final boolean primitiveValue,
+                final boolean invokesHostSetter) {
             this.handle = handle;
             this.openedField = openedField;
             this.receiverType = receiverType;
             this.valueBoxType = valueBoxType;
             this.primitiveValue = primitiveValue;
+            this.invokesHostSetter = invokesHostSetter;
         }
 
-        static PropertyAccessor forHandle(
+        static PropertyAccessor forSetterHandle(
                 final MethodHandle handle, final Class<?> receiverType, final Class<?> valueType) {
-            return new PropertyAccessor(handle, null, receiverType, wrapperFor(valueType), valueType.isPrimitive());
+            return new PropertyAccessor(
+                    handle, null, receiverType, wrapperFor(valueType), valueType.isPrimitive(), true);
+        }
+
+        static PropertyAccessor forFieldHandle(
+                final MethodHandle handle, final Class<?> receiverType, final Class<?> valueType) {
+            return new PropertyAccessor(
+                    handle, null, receiverType, wrapperFor(valueType), valueType.isPrimitive(), false);
         }
 
         static PropertyAccessor forOpenedField(
                 final Field openedField, final Class<?> receiverType, final Class<?> valueType) {
             return new PropertyAccessor(
-                    null, openedField, receiverType, wrapperFor(valueType), valueType.isPrimitive());
+                    null, openedField, receiverType, wrapperFor(valueType), valueType.isPrimitive(), false);
         }
 
         boolean tryAssign(final Object target, final Object value) throws Throwable {

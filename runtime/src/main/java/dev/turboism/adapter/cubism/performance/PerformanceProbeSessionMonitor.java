@@ -32,12 +32,16 @@ public final class PerformanceProbeSessionMonitor implements AutoCloseable {
     private Thread.UncaughtExceptionHandler installedUncaughtHandler;
 
     /**
-     * Creates a session monitor with the default platform memory sampler and 250 ms sampling cadence.
+     * Creates a session monitor sharing the recorder's memory sampler with a 250 ms sampling cadence.
      *
      * @param recorder active performance probe recorder
      */
     public PerformanceProbeSessionMonitor(final PerformanceProbeRecorder recorder) {
-        this(new ProcessMemorySampler(), new PerformanceProbeMemoryTracker(), recorder, DEFAULT_SAMPLE_INTERVAL);
+        this(
+                Objects.requireNonNull(recorder, "recorder").memorySampler(),
+                new PerformanceProbeMemoryTracker(),
+                recorder,
+                DEFAULT_SAMPLE_INTERVAL);
     }
 
     /**
