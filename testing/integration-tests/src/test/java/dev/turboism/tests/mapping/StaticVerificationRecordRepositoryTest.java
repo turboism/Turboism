@@ -210,7 +210,7 @@ class StaticVerificationRecordRepositoryTest {
                                     EditorModelVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    1830,
+                                    1863,
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.3.02-editor-model.json"),
