@@ -13,7 +13,11 @@
     "status": "VERIFIED_STATIC",
     "verifiedBy": "turboism-ow-expression-pose-static-verifier",
     "safeMode": "Fail closed when OWViewer is closed or unverified.",
-    "capabilityConditions": {}
+    "capabilityConditions": {
+      "cubism.ow.expression-pose": [
+        "structure"
+      ]
+    }
   },
   "fieldRanges": [
     {

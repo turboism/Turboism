@@ -110,10 +110,16 @@ final class HostConnectionBinding {
         bindParameterSurfaces(candidate);
         bindControlAppearance(candidate);
         bindPhysicsAuthoring(candidate);
-        if (candidate.editorModelResolver() != null) {
+        bindExpressionPose(candidate);
+    }
+
+    private void bindExpressionPose(final HostAdapterConnection candidate) {
+        try {
+            final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(
-                    candidate.editorModelResolver().admittedCubismVersion(),
-                    candidate.editorModelResolver().hostClassLoader());
+                    resolver.admittedCubismVersion(), resolver.hostClassLoader());
+        } catch (IllegalStateException unavailable) {
+            // Editor model resolver is optional on minimal or synthetic host connections.
         }
     }
 

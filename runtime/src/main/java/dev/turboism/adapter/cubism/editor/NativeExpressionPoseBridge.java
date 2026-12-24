@@ -637,9 +637,16 @@ public final class NativeExpressionPoseBridge {
         };
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object enumConstant(final Class<?> enumClass, final String name) {
-        return Enum.valueOf((Class<? extends Enum>) enumClass, name);
+        final Object[] constants = enumClass.getEnumConstants();
+        if (constants != null) {
+            for (final Object constant : constants) {
+                if (constant instanceof Enum<?> enumValue && enumValue.name().equals(name)) {
+                    return enumValue;
+                }
+            }
+        }
+        throw new IllegalArgumentException("No enum constant " + enumClass.getName() + "." + name);
     }
 
     private static Object invoke(final Object target, final String methodName, final Object... args) {
