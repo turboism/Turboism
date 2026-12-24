@@ -260,6 +260,16 @@ public final class EditorBackedCubismModelAccess
         this.physicsCommitPublisher = publisher == null ? (subject, label) -> {} : publisher;
     }
 
+    /**
+     * Binds the semantic event publisher for committed edit-session mutations.
+     *
+     * @param publisher callback receiving each buffered operation after the session commits
+     */
+    public void bindEditSessionCommitPublisher(
+            final dev.turboism.adapter.cubism.edit.EditSessionCommitPublisher publisher) {
+        this.editSessionManager.bindCommitPublisher(publisher);
+    }
+
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.adapter.cubism.editor.history.EditorHistoryMetadataRegistry;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.edit.CancelSource;
@@ -13,9 +14,11 @@ import dev.turboism.sdk.cubism.edit.EditSessionState;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.DocumentId;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -48,13 +51,17 @@ public final class RuntimeEditSessionManager {
     private static final String CODE_CLOSE_FAILED = "cubism.edit.close-failed";
     private static final String CODE_CANCEL_FAILED = "cubism.edit.cancel-failed";
 
+    private static final EditSessionCommitPublisher NOOP_PUBLISHER = (operation, subjectId, label) -> {};
+
     private final EditorEditSessionHost host;
     private final AtomicBoolean editScopeGate;
     private final EditSessionUiLockFactory uiLockFactory;
     private final EditSessionRecovery.Selector recoverySelector;
     private final Object lock = new Object();
+    private final AtomicLong provenanceSequence = new AtomicLong();
 
     private volatile RuntimeEditSession active;
+    private volatile EditSessionCommitPublisher commitPublisher = NOOP_PUBLISHER;
 
     /**
      * Creates a manager over one session host sharing the editing-scope gate with the authoring
@@ -103,6 +110,16 @@ public final class RuntimeEditSessionManager {
     }
 
     /**
+     * Binds the semantic event publisher invoked after a session's native undo group commits.
+     *
+     * @param publisher callback receiving committed session operations, or {@code null} to reset
+     *     to a no-op publisher
+     */
+    public void bindCommitPublisher(final EditSessionCommitPublisher publisher) {
+        this.commitPublisher = publisher == null ? NOOP_PUBLISHER : publisher;
+    }
+
+    /**
      * Reports whether an admitted session is currently open — the signal the authoring
      * coordinator consults to reject new roots. Safe to call from any thread.
      */
@@ -145,6 +162,7 @@ public final class RuntimeEditSessionManager {
                     throw sessionUnavailable(session);
                 }
                 session.markCancelled(source);
+                session.clearRecordedOperations();
                 active = null;
             }
             EditSessionCloseResult result;
@@ -214,18 +232,25 @@ public final class RuntimeEditSessionManager {
                                             }
                                         }));
                     } catch (EditSessionException | RuntimeException reconcileFailure) {
+                        session.clearRecordedOperations();
                         disengage(session);
                         editScopeGate.set(false);
                         return EditSessionCloseResult.failed(host.diagnosticId(CODE_CLOSE_FAILED, reconcileFailure));
                     }
+                    session.clearRecordedOperations();
                     disengage(session);
                     editScopeGate.set(false);
                     return EditSessionCloseResult.failed(host.diagnosticId(
                             CODE_CLOSE_FAILED,
                             new IllegalStateException("Editor edit session group was displaced by a host-side edit")));
                 }
+                // Claim provenance on the native edit token BEFORE host.endEdit exposes the
+                // entry to NativeEditIngress so duplicate HOST_UI events are suppressed.
+                EditorHistoryMetadataRegistry.registerTransaction(
+                        session.editToken(), "edit-session-" + provenanceSequence.incrementAndGet());
                 host.endEdit(session.binding(), session.editToken(), false);
             } catch (RuntimeException failure) {
+                session.clearRecordedOperations();
                 try {
                     host.endEdit(session.binding(), session.editToken(), true);
                 } catch (RuntimeException abortFailure) {
@@ -242,6 +267,7 @@ public final class RuntimeEditSessionManager {
             }
             disengage(session);
             editScopeGate.set(false);
+            flushCommittedOperations(session);
             return EditSessionCloseResult.committed();
         });
     }
@@ -440,6 +466,21 @@ public final class RuntimeEditSessionManager {
             listener.orElseThrow().onUndoCancelled(session, source);
         } catch (RuntimeException ignored) {
             // a listener failure must never mask the cancellation outcome
+        }
+    }
+
+    private void flushCommittedOperations(final RuntimeEditSession session) {
+        final List<RecordedEditOperation> committed = session.drainRecordedOperations();
+        if (committed.isEmpty()) {
+            return;
+        }
+        final EditSessionCommitPublisher publisher = commitPublisher;
+        for (final RecordedEditOperation recorded : committed) {
+            try {
+                publisher.publish(recorded.operation(), recorded.subjectId(), recorded.label());
+            } catch (RuntimeException ignored) {
+                // a listener/publisher failure must never mask a committed session close
+            }
         }
     }
 }
