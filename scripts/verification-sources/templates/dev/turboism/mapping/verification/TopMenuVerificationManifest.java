@@ -328,12 +328,23 @@ public final class TopMenuVerificationManifest {
         "cubism.editor-command.param-ctrl-display.set-show-when-hide-track"
     );
 
+    /**
+     * Returns the full set of required top-menu aliases for Cubism 5.2.00 and later, including
+     * Parameter Controller display setting selectors.
+     *
+     * @return immutable set of verified aliases for Cubism 5.2.00+
+     */
+    public static Set<String> cubism52PlusAliases() {
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
+        aliases.addAll(PARAM_CONTROLLER_DISPLAY_SETTINGS_ALIASES);
+        return Set.copyOf(aliases);
+    }
+
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "top-menu");
-        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
-        if (record.cubismVersion().compareTo("5.2.00") >= 0) {
-            aliases.addAll(PARAM_CONTROLLER_DISPLAY_SETTINGS_ALIASES);
-        }
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(
+            record.cubismVersion().compareTo("5.2.00") >= 0 ? cubism52PlusAliases() : REQUIRED_ALIASES
+        );
         if (record.cubismVersion().equals(CUBISM_VERSION_5_3_03)) {
             aliases.add("cubism.editor-command.file.open-model");
         }
