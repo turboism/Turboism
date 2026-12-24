@@ -446,8 +446,8 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             final var firstAttrs = firstView.getElement().getAttributes();
             if (firstAttrs.getAttribute(TOOL_STATUS_ICON) instanceof AcpIcons.ToolStatus status
                     && firstAttrs.getAttribute(TOOL_STATUS_COLOR) instanceof Color iconColor) {
-                // The live spinner phase rotates the running ring; the transcript timer repaints
-                // while any tool is running, and reduced-motion settings freeze it at 0.
+                // The event-driven spinner phase rotates the running ring as tool updates arrive;
+                // reduced-motion settings freeze it at 0.
                 AcpIcons.toolStatusIcon(status, iconColor, TOOL_CARD_ICON_SIZE, spinnerPhase.getAsDouble())
                         .paintIcon(null, g, bounds.x + TOOL_CARD_ICON_LEFT, centerY - TOOL_CARD_ICON_SIZE / 2);
             }

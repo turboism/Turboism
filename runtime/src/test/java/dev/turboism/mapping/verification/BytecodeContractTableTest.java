@@ -63,6 +63,59 @@ class BytecodeContractTableTest {
     }
 
     @Test
+    void parsesVersionBoundariesRangeOverridesAndNullUnsupportedMarkers() {
+        final String json = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "boundary-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.2-5.3",
+                  "supportedSince": "5.1.00",
+                  "methods": {
+                    "only53": {
+                      "owner": "com/example/NewOnly",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "supportedRange": "5.3.00..5.3.05",
+                      "overrides": {
+                        "5.3.00..5.3.02": {
+                          "descriptor": "(I)V"
+                        },
+                        "5.3.05": null
+                      }
+                    }
+                  }
+                }
+                """;
+        final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.parse(json, "boundary-test");
+        assertFalse(contract.supportsVersion("5.0.06"));
+        assertTrue(contract.supportsVersion("5.1.00"));
+        assertTrue(contract.supportsVersion("5.3.05"));
+
+        final BytecodeContractTable.MethodContract method = contract.method("only53");
+        assertFalse(method.supportsVersion("5.2.03"));
+        assertTrue(method.supportsVersion("5.3.00"));
+        assertTrue(method.supportsVersion("5.3.04"));
+        assertFalse(method.supportsVersion("5.3.05"));
+        assertEquals("(I)V", method.forVersion("5.3.01").descriptor());
+        assertEquals("()V", method.forVersion("5.3.04").descriptor());
+
+        final String badRangeJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "bad-range",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "supportedRange": "5.3.05..5.3.00",
+                  "methods": { "m": { "method": "a", "descriptor": "()V" } }
+                }
+                """;
+        assertThrows(IllegalStateException.class, () -> BytecodeContractTable.parse(badRangeJson, "bad-range"));
+    }
+
+    @Test
     void failsClosedOnMissingOrUnverifiedOrMismatchedContract() {
         assertThrows(IllegalStateException.class, () -> BytecodeContractTable.load("does-not-exist-xyz"));
 

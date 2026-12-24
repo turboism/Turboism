@@ -493,6 +493,15 @@ final class AcpChatWindowTest {
     }
 
     @Test
+    void chatWindowDeclaresNoSwingTimerFields() {
+        for (java.lang.reflect.Field field : AcpChatWindow.class.getDeclaredFields()) {
+            assertFalse(
+                    javax.swing.Timer.class.isAssignableFrom(field.getType()),
+                    "AcpChatWindow must remain timer-free, found: " + field.getName());
+        }
+    }
+
+    @Test
     void toolMetadataIsBoundedWithoutSplittingSurrogatePairs() {
         final String prefix = "x".repeat(4095);
         final String bounded = AcpChatWindow.boundedToolMetadata(prefix + "😀suffix");
