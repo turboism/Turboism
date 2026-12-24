@@ -7,13 +7,18 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTemplate;
+import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
+import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -30,6 +35,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -45,6 +52,10 @@ final class McpAnimationDomain {
     static final String BAKE = "turboism.animation.bake";
     static final String FORM_READ = "turboism.animation.form.read";
     static final String FORM_WRITE = "turboism.animation.form.write";
+    static final String EFFECTS_READ = "turboism.animation.effects.read";
+    static final String EFFECTS_WRITE = "turboism.animation.effects.write";
+    static final String TEMPLATE_READ = "turboism.animation.template.read";
+    static final String TEMPLATE_APPLY = "turboism.animation.template.apply";
 
     private static final int MAX_RESULTS_PER_SESSION = 128;
     private static final Set<String> SOUND_EXTENSIONS = Set.of("wav", "mp3", "ogg", "m4a");
@@ -70,8 +81,7 @@ final class McpAnimationDomain {
     McpToolCatalog tools() {
         final List<String> allReviewedVersions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        final List<String> evalVersions =
-                ReviewedVersions.since("5.2.00").stream().sorted().toList();
+        final List<String> evalVersions = allReviewedVersions;
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.readDefinition(),
@@ -203,7 +213,77 @@ final class McpAnimationDomain {
                                                 allReviewedVersions,
                                                 "Creates, updates, or removes Form Animation keyframes inside a single native Undo envelope."))),
                         execution,
-                        this::formWrite)));
+                        this::formWrite),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.effectsReadDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                allReviewedVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "animation_effects_read",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        allReviewedVersions,
+                                        "Reads timeline EyeBlink and LipSync effects on a Live2D model track."))),
+                        execution,
+                        this::effectsRead),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.effectsWriteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_effects_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Updates timeline EyeBlink or LipSync effect on a Live2D model track inside a single native Undo step."))),
+                        execution,
+                        this::effectsWrite),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.templateReadDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                allReviewedVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "animation_template_read",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        allReviewedVersions,
+                                        "Captures an animation template from a track over a frame range."))),
+                        execution,
+                        this::templateRead),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.templateApplyDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_template_apply",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Applies an animation template onto a target track inside a single native Undo step."))),
+                        execution,
+                        this::templateApply)));
     }
 
     synchronized void dropSession(final String sessionId) {
@@ -542,6 +622,27 @@ final class McpAnimationDomain {
                     if (!updated) {
                         throw new IllegalArgumentException(
                                 "setAttributeProperties requires at least one of active or editable");
+                    }
+                    affected = 1;
+                }
+                case "setFade" -> {
+                    final boolean hasIn = args.containsKey("fadeInMillis");
+                    final boolean hasOut = args.containsKey("fadeOutMillis");
+                    if (!hasIn && !hasOut) {
+                        throw new IllegalArgumentException(
+                                "setFade requires at least one of fadeInMillis or fadeOutMillis");
+                    }
+                    final OptionalInt inMillis =
+                            hasIn ? optionalNullableInt(args.get("fadeInMillis"), "fadeInMillis") : OptionalInt.empty();
+                    final OptionalInt outMillis = hasOut
+                            ? optionalNullableInt(args.get("fadeOutMillis"), "fadeOutMillis")
+                            : OptionalInt.empty();
+                    if (hasIn && hasOut) {
+                        attribute.setFadeMillis(inMillis, outMillis);
+                    } else if (hasIn) {
+                        attribute.setFadeInMillis(inMillis);
+                    } else {
+                        attribute.setFadeOutMillis(outMillis);
                     }
                     affected = 1;
                 }
@@ -1058,6 +1159,12 @@ final class McpAnimationDomain {
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> userDataEvents.put(String.valueOf(entry.getKey()), entry.getValue()));
         out.put("userDataEvents", userDataEvents);
+        out.put(
+                "eyeBlinkEffect",
+                track.eyeBlinkEffect().map(McpAnimationDomain::projectEyeBlink).orElse(null));
+        out.put(
+                "lipSyncEffect",
+                track.lipSyncEffect().map(McpAnimationDomain::projectLipSync).orElse(null));
         if (includeFormAnimation) {
             out.put(
                     "formAnimation",
@@ -1092,6 +1199,14 @@ final class McpAnimationDomain {
         out.put("kind", attribute.kind().name());
         out.put("active", attribute.active());
         out.put("editable", attribute.editable());
+        out.put(
+                "fadeInMillis",
+                attribute.fadeInMillis().isPresent() ? attribute.fadeInMillis().getAsInt() : null);
+        out.put(
+                "fadeOutMillis",
+                attribute.fadeOutMillis().isPresent()
+                        ? attribute.fadeOutMillis().getAsInt()
+                        : null);
         if (includeKeyframes) {
             out.put(
                     "keyframes",
@@ -1205,6 +1320,219 @@ final class McpAnimationDomain {
             throw new IllegalArgumentException(name + " must be a boolean");
         }
         return value;
+    }
+
+    private Map<String, Object> effectsRead(final Map<String, Object> args) {
+        try {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("sceneGuid", scene.guid());
+            out.put("trackGuid", track.guid());
+            out.put(
+                    "eyeBlinkEffect",
+                    track.eyeBlinkEffect()
+                            .map(McpAnimationDomain::projectEyeBlink)
+                            .orElse(null));
+            out.put(
+                    "lipSyncEffect",
+                    track.lipSyncEffect()
+                            .map(McpAnimationDomain::projectLipSync)
+                            .orElse(null));
+            return McpWriteResults.envelope(out);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+    }
+
+    private Map<String, Object> effectsWrite(final Map<String, Object> args) {
+        return idempotentWrite(EFFECTS_WRITE, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final String action = requireText(args.get("action"), "action");
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+            final boolean active = requireBool(args.get("active"), "active");
+            final String name = requireString(args.get("name"), "name");
+            final List<ParameterId> targetParameterIds = parseParameterIds(args.get("targetParameterIds"));
+            final boolean invert = requireBool(args.get("invert"), "invert");
+            final boolean relative = requireBool(args.get("relative"), "relative");
+            switch (action) {
+                case "setEyeBlink" ->
+                    track.setEyeBlinkEffect(
+                            new AnimationEyeBlinkEffect(active, name, targetParameterIds, invert, relative));
+                case "setLipSync" -> {
+                    final String syncGuid = optionalText(args.get("syncTrackGuid"));
+                    track.setLipSyncEffect(new AnimationLipSyncEffect(
+                            active, name, targetParameterIds, Optional.ofNullable(syncGuid), invert, relative));
+                }
+                default -> throw new IllegalArgumentException("Unsupported effects action: " + action);
+            }
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
+        });
+    }
+
+    private Map<String, Object> templateRead(final Map<String, Object> args) {
+        try {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+            final int startFrame = requireInt(args.get("startFrame"), "startFrame");
+            final int endFrame = requireInt(args.get("endFrame"), "endFrame");
+            final AnimationTemplate template = scene.captureTemplate(trackGuid, startFrame, endFrame);
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("sceneGuid", scene.guid());
+            out.put("trackGuid", trackGuid);
+            out.put("startFrame", template.startFrame());
+            out.put("endFrame", template.endFrame());
+            out.put(
+                    "rows",
+                    template.rows().stream()
+                            .map(McpAnimationDomain::projectTemplateRow)
+                            .toList());
+            return McpWriteResults.envelope(out);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+    }
+
+    private Map<String, Object> templateApply(final Map<String, Object> args) {
+        return idempotentWrite(TEMPLATE_APPLY, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String targetTrackGuid = requireText(args.get("targetTrackGuid"), "targetTrackGuid");
+            final int targetStartFrame = requireInt(args.get("targetStartFrame"), "targetStartFrame");
+            final boolean replaceExisting = Boolean.TRUE.equals(args.get("replaceExisting"));
+            final AnimationTemplate template = parseTemplate(args.get("template"));
+            final AnimationTemplateApplyResult result =
+                    scene.applyTemplate(template, targetTrackGuid, targetStartFrame, replaceExisting);
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("operationId", requireText(args.get("operationId"), "operationId"));
+            out.put("action", "applyTemplate");
+            out.put("affectedCount", result.writtenKeyframes());
+            out.put("createdGuid", null);
+            out.put("matchedAttributes", result.matchedAttributes());
+            out.put("writtenKeyframes", result.writtenKeyframes());
+            out.put("unmatchedAttributeIds", result.unmatchedAttributeIds());
+            return McpWriteResults.envelope(out);
+        });
+    }
+
+    private static Map<String, Object> projectEyeBlink(final AnimationEyeBlinkEffect effect) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("active", effect.active());
+        out.put("name", effect.name());
+        out.put(
+                "targetParameterIds",
+                effect.targetParameterIds().stream().map(ParameterId::value).toList());
+        out.put("invert", effect.invert());
+        out.put("relative", effect.relative());
+        return out;
+    }
+
+    private static Map<String, Object> projectLipSync(final AnimationLipSyncEffect effect) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("active", effect.active());
+        out.put("name", effect.name());
+        out.put(
+                "targetParameterIds",
+                effect.targetParameterIds().stream().map(ParameterId::value).toList());
+        out.put("syncTrackGuid", effect.syncTrackGuid().orElse(null));
+        out.put("invert", effect.invert());
+        out.put("relative", effect.relative());
+        return out;
+    }
+
+    private static Map<String, Object> projectTemplateRow(final AnimationTemplateRow row) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("attributeId", row.attributeId());
+        out.put(
+                "keyframes",
+                row.keyframes().stream()
+                        .map(McpAnimationDomain::projectKeyframe)
+                        .toList());
+        out.put("rangeMin", row.rangeMin().isPresent() ? row.rangeMin().getAsDouble() : null);
+        out.put("rangeMax", row.rangeMax().isPresent() ? row.rangeMax().getAsDouble() : null);
+        out.put("orderNumber", row.orderNumber().isPresent() ? row.orderNumber().getAsInt() : null);
+        return out;
+    }
+
+    private static AnimationTemplate parseTemplate(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("template must be an object");
+        }
+        final int startFrame = requireInt(map.get("startFrame"), "template.startFrame");
+        final int endFrame = requireInt(map.get("endFrame"), "template.endFrame");
+        final Object rawRows = map.get("rows");
+        if (!(rawRows instanceof List<?> list)) {
+            throw new IllegalArgumentException("template.rows must be an array");
+        }
+        final List<AnimationTemplateRow> rows = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            if (!(item instanceof Map<?, ?> rowMap)) {
+                throw new IllegalArgumentException("template.rows entries must be objects");
+            }
+            final String attrId = requireText(rowMap.get("attributeId"), "row.attributeId");
+            final Object rawKfs = rowMap.get("keyframes");
+            if (!(rawKfs instanceof List<?> kfList)) {
+                throw new IllegalArgumentException("row.keyframes must be an array");
+            }
+            final List<AnimationKeyframe> keyframes = new ArrayList<>(kfList.size());
+            for (final Object kfObj : kfList) {
+                if (!(kfObj instanceof Map<?, ?> kfMap)) {
+                    throw new IllegalArgumentException("row.keyframes entries must be objects");
+                }
+                final int frame = requireInt(kfMap.get("frame"), "keyframe.frame");
+                final Object ptObj = kfMap.get("pointValue");
+                if (ptObj instanceof Map<?, ?> ptMap) {
+                    final float px = (float) requireDouble(ptMap.get("x"), "pointValue.x");
+                    final float py = (float) requireDouble(ptMap.get("y"), "pointValue.y");
+                    keyframes.add(AnimationKeyframe.point(frame, px, py));
+                } else {
+                    final double val = requireDouble(kfMap.get("value"), "keyframe.value");
+                    final Object rawCt = kfMap.get("curveType");
+                    if (rawCt == null) {
+                        keyframes.add(AnimationKeyframe.scalar(frame, val));
+                    } else {
+                        final AnimationCurveType ct = parseCurveType(rawCt);
+                        final AnimationBezierHandle inH = optionalHandle(kfMap.get("inHandle"));
+                        final AnimationBezierHandle outH = optionalHandle(kfMap.get("outHandle"));
+                        keyframes.add(AnimationKeyframe.scalar(
+                                frame, val, ct, Optional.ofNullable(inH), Optional.ofNullable(outH)));
+                    }
+                }
+            }
+            final OptionalDouble rangeMin = rowMap.get("rangeMin") == null
+                    ? OptionalDouble.empty()
+                    : OptionalDouble.of(requireDouble(rowMap.get("rangeMin"), "row.rangeMin"));
+            final OptionalDouble rangeMax = rowMap.get("rangeMax") == null
+                    ? OptionalDouble.empty()
+                    : OptionalDouble.of(requireDouble(rowMap.get("rangeMax"), "row.rangeMax"));
+            final OptionalInt orderNumber = optionalNullableInt(rowMap.get("orderNumber"), "row.orderNumber");
+            rows.add(new AnimationTemplateRow(attrId, keyframes, rangeMin, rangeMax, orderNumber));
+        }
+        return new AnimationTemplate(startFrame, endFrame, rows);
+    }
+
+    private static List<ParameterId> parseParameterIds(final Object raw) {
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("targetParameterIds must be an array");
+        }
+        final List<ParameterId> ids = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            ids.add(new ParameterId(requireText(item, "targetParameterIds[]")));
+        }
+        return List.copyOf(ids);
+    }
+
+    private static OptionalInt optionalNullableInt(final Object raw, final String name) {
+        if (raw == null) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(requireInt(raw, name));
     }
 
     private static Map<String, Object> writeResult(

@@ -3,7 +3,9 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -267,5 +269,31 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
                 delegate.guid(),
                 () -> delegate.setParameterKeyframes(parameterKeyframes, durationFrames),
                 count -> count > 0);
+    }
+
+    @Override
+    public Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
+        facade.requireModelRead("model.animationTrack.eyeBlinkEffect");
+        return delegate.eyeBlinkEffect();
+    }
+
+    @Override
+    public void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
+        facade.requireModelWrite("model.animationTrack.setEyeBlinkEffect");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setEyeBlinkEffect(effect));
+    }
+
+    @Override
+    public Optional<AnimationLipSyncEffect> lipSyncEffect() {
+        facade.requireModelRead("model.animationTrack.lipSyncEffect");
+        return delegate.lipSyncEffect();
+    }
+
+    @Override
+    public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
+        facade.requireModelWrite("model.animationTrack.setLipSyncEffect");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setLipSyncEffect(effect));
     }
 }

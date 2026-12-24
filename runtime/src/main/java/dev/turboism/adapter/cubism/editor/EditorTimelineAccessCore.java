@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
@@ -8,6 +9,7 @@ import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * Verified host plumbing shared by the animation timeline projection in
@@ -170,7 +172,8 @@ final class EditorTimelineAccessCore {
             final String label,
             final Runnable undoAction,
             final Runnable redoAction,
-            final Runnable mutation) {
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         write(
                 sceneDocument,
                 label,
@@ -188,7 +191,8 @@ final class EditorTimelineAccessCore {
                     return resolver.construct(
                             "cubism.editor-model.lambda-undo.create", label, targetData, undoFn, redoFn, null);
                 },
-                mutation);
+                mutation,
+                verifyApplied);
     }
 
     /**
@@ -199,7 +203,11 @@ final class EditorTimelineAccessCore {
      * edit group, and the scene edit mode commits it as one undo step.
      */
     void writeWithSceneBasicDataUndo(
-            final Object sceneDocument, final Object sceneSource, final String label, final Runnable mutation) {
+            final Object sceneDocument,
+            final Object sceneSource,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         write(
                 sceneDocument,
                 label,
@@ -207,22 +215,31 @@ final class EditorTimelineAccessCore {
                         "cubism.editor-model.scene-handler.basic-undo",
                         resolver.construct("cubism.editor-model.scene-handler.create", sceneSource),
                         label),
-                mutation);
+                mutation,
+                verifyApplied);
     }
 
-    void write(final Object sceneDocument, final Object undoTarget, final String label, final Runnable mutation) {
+    void write(
+            final Object sceneDocument,
+            final Object undoTarget,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         write(
                 sceneDocument,
                 label,
                 () -> resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null),
-                mutation);
+                mutation,
+                verifyApplied);
     }
 
     void write(
             final Object sceneDocument,
             final String label,
             final java.util.function.Supplier<Object> undoFactory,
-            final Runnable mutation) {
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
+        Objects.requireNonNull(verifyApplied, "verifyApplied");
         EditorHostThread.requireHostThread("Cubism animation timeline write");
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
@@ -233,13 +250,16 @@ final class EditorTimelineAccessCore {
         }
         final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
         final Object edit = resolver.invoke("cubism.editor-model.edit-mode-base.begin", editMode, label);
+        boolean undoAdmitted = false;
         boolean completed = false;
+        Throwable primaryFailure = null;
         try {
             final Object undo = undoFactory.get();
             final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
             if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
             }
+            undoAdmitted = true;
             final Object listener =
                     resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                         resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
@@ -248,12 +268,18 @@ final class EditorTimelineAccessCore {
                     });
             resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
             mutation.run();
+            if (!verifyApplied.getAsBoolean()) {
+                throw new IllegalStateException("Animation timeline postcondition failed: " + label);
+            }
             resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
             resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
             resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
             completed = true;
+        } catch (Throwable failure) {
+            primaryFailure = failure;
+            throw failure;
         } finally {
-            resolver.invoke("cubism.editor-model.edit-mode-base.end", editMode, Boolean.valueOf(!completed), null);
+            finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure);
         }
     }
 
@@ -264,11 +290,16 @@ final class EditorTimelineAccessCore {
      * {@code updateProject()}, {@code repaintCanvas(true)}, and {@code updateModified()}.
      */
     void writeBatch(
-            final Object sceneDocument, final List<?> undoTargets, final String label, final Runnable mutation) {
+            final Object sceneDocument,
+            final List<?> undoTargets,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         Objects.requireNonNull(sceneDocument, "sceneDocument");
         Objects.requireNonNull(undoTargets, "undoTargets");
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(mutation, "mutation");
+        Objects.requireNonNull(verifyApplied, "verifyApplied");
         if (undoTargets.isEmpty()) {
             throw new IllegalArgumentException("Batch timeline write requires at least one undo target.");
         }
@@ -282,7 +313,9 @@ final class EditorTimelineAccessCore {
         }
         final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
         final Object edit = resolver.invoke("cubism.editor-model.edit-mode-base.begin", editMode, label);
+        boolean undoAdmitted = false;
         boolean completed = false;
+        Throwable primaryFailure = null;
         try {
             final Object listener =
                     resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
@@ -302,14 +335,59 @@ final class EditorTimelineAccessCore {
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
+                undoAdmitted = true;
             }
             mutation.run();
+            if (!verifyApplied.getAsBoolean()) {
+                throw new IllegalStateException("Animation timeline postcondition failed: " + label);
+            }
             resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
             resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
             resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
             completed = true;
+        } catch (Throwable failure) {
+            primaryFailure = failure;
+            throw failure;
         } finally {
+            finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure);
+        }
+    }
+
+    private void finishEdit(
+            final Object editMode,
+            final Object edit,
+            final String label,
+            final boolean completed,
+            final boolean undoAdmitted,
+            final Throwable primaryFailure) {
+        Throwable cleanupFailure = null;
+        if (!completed && undoAdmitted) {
+            try {
+                resolver.invoke("cubism.editor-model.undo.group-undo", edit);
+            } catch (Throwable rollbackFailure) {
+                // @containment-exempt: edit-mode end must run before rethrowing with fatal error prioritized
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, rollbackFailure);
+            }
+        }
+        try {
             resolver.invoke("cubism.editor-model.edit-mode-base.end", editMode, Boolean.valueOf(!completed), null);
+        } catch (Throwable endFailure) {
+            // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
+            cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
+        }
+        if (cleanupFailure != null) {
+            if (primaryFailure != null) {
+                final Throwable merged = FatalErrors.mergeForCleanup(primaryFailure, cleanupFailure);
+                if (merged != primaryFailure) {
+                    throw FatalErrors.propagate(merged);
+                }
+            } else if (cleanupFailure instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            } else if (cleanupFailure instanceof Error error) {
+                throw error;
+            } else {
+                throw new IllegalStateException("Animation timeline rollback failed: " + label, cleanupFailure);
+            }
         }
     }
 

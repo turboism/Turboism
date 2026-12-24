@@ -40,6 +40,7 @@ final class EditorArtMeshMorphState {
     final Object targetList;
     final Object targetSet;
     final Object constraints;
+    final EditorExtendedMorphSnapshot extendedMorphSnapshot;
 
     private EditorArtMeshMorphState(
             final Object source,
@@ -57,7 +58,8 @@ final class EditorArtMeshMorphState {
             final Object formList,
             final Object targetList,
             final Object targetSet,
-            final Object constraints) {
+            final Object constraints,
+            final EditorExtendedMorphSnapshot extendedMorphSnapshot) {
         this.source = source;
         this.parentDeformer = parentDeformer;
         this.parentPart = parentPart;
@@ -74,6 +76,7 @@ final class EditorArtMeshMorphState {
         this.targetList = targetList;
         this.targetSet = targetSet;
         this.constraints = constraints;
+        this.extendedMorphSnapshot = extendedMorphSnapshot;
     }
 
     static void requireAuthorized(final VerifiedMemberResolver resolver) {
@@ -103,9 +106,13 @@ final class EditorArtMeshMorphState {
             final Object model) {
         requireAuthorized(r);
         if (Boolean.TRUE.equals(
-                        call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source))
-                || call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source) != null)
+                call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source)))
             throw unsupported();
+        final Object extendedMorphSet =
+                call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source);
+        if (extendedMorphSet != null && !ExtendedInterpolationSync.isSupported(r, source)) throw unsupported();
+        final EditorExtendedMorphSnapshot extendedMorphSnapshot =
+                EditorExtendedMorphSnapshot.capture(r, source, extendedMorphSet);
         final Object parentDeformer =
                 call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
         final Object root = call(r, "cubism.editor-model.model-source.root-part", modelSource);
@@ -196,7 +203,8 @@ final class EditorArtMeshMorphState {
                 forms,
                 targets,
                 set,
-                constraints);
+                constraints,
+                extendedMorphSnapshot);
     }
 
     private static Object findParentPart(final VerifiedMemberResolver r, final Object rootPart, final Object target) {
@@ -320,7 +328,8 @@ final class EditorArtMeshMorphState {
         return sameBindings(other)
                 && snapshot.equals(other.snapshot)
                 && attributes.equals(other.attributes)
-                && values.equals(other.values);
+                && values.equals(other.values)
+                && extendedMorphSnapshot.equals(other.extendedMorphSnapshot);
     }
 
     /** Only the morph membership/content domain may be rebuilt by captured native snapshots. */
@@ -331,7 +340,8 @@ final class EditorArtMeshMorphState {
                 || !snapshot.sourceGeometry().equals(other.snapshot.sourceGeometry())
                 || !snapshot.axes().equals(other.snapshot.axes())
                 || !snapshot.cells().equals(other.snapshot.cells())
-                || !values.equals(other.values)) return false;
+                || !values.equals(other.values)
+                || !extendedMorphSnapshot.settingsEqual(other.extendedMorphSnapshot)) return false;
         for (final var cell : snapshot.cells()) {
             final String guid = cell.formGuid();
             if (formObjects.get(guid) != other.formObjects.get(guid)

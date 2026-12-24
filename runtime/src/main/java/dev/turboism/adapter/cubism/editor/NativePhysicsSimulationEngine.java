@@ -268,7 +268,8 @@ final class NativePhysicsSimulationEngine {
                                             invoke(loader, JSON_LOADER_IMPORT, context.source(), source, null);
                                     refreshPhysics(context);
                                 })
-                                .verifyApplied(() -> invoke(context.settingsSet(), GET_SOURCES) != null)
+                                .verifyApplied(() ->
+                                        verifyPhysicsImportApplied(context.settingsSet(), backup, importedHolder[0]))
                                 .compensate(() -> restoreSettingsBackup(context, backup))
                                 .restored(() -> verifySettingsBackup(context.settingsSet(), backup))
                                 .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
@@ -599,6 +600,39 @@ final class NativePhysicsSimulationEngine {
         return currentSettingFps(settingsSet) == backup.fps()
                 && asList(invoke(settingsSet, GET_SOURCES)).size()
                         == backup.sources().size();
+    }
+
+    private static boolean verifyPhysicsImportApplied(
+            final Object settingsSet, final SettingsBackup backup, final Object imported) {
+        if (!Boolean.TRUE.equals(imported)) {
+            return false;
+        }
+        final Object rawSources = invoke(settingsSet, GET_SOURCES);
+        if (!(rawSources instanceof List<?> currentSources)) {
+            return false;
+        }
+        if (!sameSourceList(currentSources, backup.sources())) {
+            return true;
+        }
+        if (currentSettingFps(settingsSet) != backup.fps()) {
+            return true;
+        }
+        if (!Objects.equals(invoke(settingsSet, GET_GRAVITY), backup.gravity())) {
+            return true;
+        }
+        return !Objects.equals(invoke(settingsSet, GET_WIND), backup.wind());
+    }
+
+    private static boolean sameSourceList(final List<?> current, final List<Object> backup) {
+        if (current.size() != backup.size()) {
+            return false;
+        }
+        for (int index = 0; index < current.size(); index++) {
+            if (current.get(index) != backup.get(index)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static PlannedPrune planPruneBindings(final Object parameterSources, final Object nativeGroup) {

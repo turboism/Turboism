@@ -148,8 +148,8 @@ class McpAnimationDomainTest {
                         .filter(op -> "animation_curve_bake".equals(op.operation()))
                         .findFirst()
                         .orElseThrow();
-        assertFalse(curveBakeSubCap.supportedVersions().contains("5.0.00"));
-        assertFalse(curveBakeSubCap.supportedVersions().contains("5.1.03"));
+        assertTrue(curveBakeSubCap.supportedVersions().contains("5.0.00"));
+        assertTrue(curveBakeSubCap.supportedVersions().contains("5.1.03"));
         assertTrue(curveBakeSubCap.supportedVersions().contains("5.2.00"));
         assertTrue(curveBakeSubCap.supportedVersions().contains("5.3.05"));
 
@@ -497,6 +497,128 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    void readsAndWritesEffectsNativeFadesAndAnimationTemplates() {
+        final var fixture = new Fixture();
+
+        // Read effects
+        final var effectsRead =
+                fixture.call(McpAnimationDomain.EFFECTS_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1"));
+        assertEquals(true, effectsRead.get("ok"));
+        assertEquals(true, ((Map<?, ?>) effectsRead.get("eyeBlinkEffect")).get("active"));
+        assertEquals(true, ((Map<?, ?>) effectsRead.get("lipSyncEffect")).get("active"));
+
+        // Write EyeBlink & LipSync effects
+        final var eyeBlinkWrite = fixture.call(
+                McpAnimationDomain.EFFECTS_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-effects-eb",
+                        "action",
+                        "setEyeBlink",
+                        "trackGuid",
+                        "track-1",
+                        "active",
+                        true,
+                        "name",
+                        "EyeBlink",
+                        "targetParameterIds",
+                        List.of("ParamEyeLOpen", "ParamEyeROpen"),
+                        "invert",
+                        false,
+                        "relative",
+                        false));
+        assertEquals(true, eyeBlinkWrite.get("ok"));
+        assertTrue(fixture.calls.contains("track.setEyeBlinkEffect:true:EyeBlink:false"));
+
+        final var lipSyncWrite = fixture.call(
+                McpAnimationDomain.EFFECTS_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-effects-ls",
+                        "action",
+                        "setLipSync",
+                        "trackGuid",
+                        "track-1",
+                        "active",
+                        false,
+                        "name",
+                        "LipSync",
+                        "targetParameterIds",
+                        List.of("ParamMouthOpenY"),
+                        "syncTrackGuid",
+                        "audio-1",
+                        "invert",
+                        false,
+                        "relative",
+                        true));
+        assertEquals(true, lipSyncWrite.get("ok"));
+        assertTrue(fixture.calls.contains("track.setLipSyncEffect:false:LipSync:true"));
+
+        // Native fade write & clear via keyframe.write setFade
+        final var fadeWrite = fixture.call(
+                McpAnimationDomain.KEYFRAME_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-fade-1",
+                        "action",
+                        "setFade",
+                        "attributeGuid",
+                        "attr-1",
+                        "fadeInMillis",
+                        250,
+                        "fadeOutMillis",
+                        500));
+        assertEquals(true, fadeWrite.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setFadeMillis:250:500"));
+
+        final var clearArgs = new java.util.LinkedHashMap<String, Object>();
+        clearArgs.put("operationId", "op-fade-clear");
+        clearArgs.put("action", "setFade");
+        clearArgs.put("attributeGuid", "attr-1");
+        clearArgs.put("fadeInMillis", null);
+        clearArgs.put("fadeOutMillis", null);
+        final var fadeClear = fixture.call(McpAnimationDomain.KEYFRAME_WRITE, clearArgs);
+        assertEquals(true, fadeClear.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setFadeMillis:clear:clear"));
+
+        // Capture & apply animation template
+        final var templateRead = fixture.call(
+                McpAnimationDomain.TEMPLATE_READ,
+                Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "startFrame", 0, "endFrame", 10));
+        assertEquals(true, templateRead.get("ok"));
+        assertEquals(1, ((List<?>) templateRead.get("rows")).size());
+
+        final var templateApply = fixture.call(
+                McpAnimationDomain.TEMPLATE_APPLY,
+                Map.of(
+                        "operationId",
+                        "op-tpl-1",
+                        "sceneGuid",
+                        "scene-1",
+                        "targetTrackGuid",
+                        "track-1",
+                        "targetStartFrame",
+                        15,
+                        "replaceExisting",
+                        false,
+                        "template",
+                        Map.of(
+                                "startFrame",
+                                0,
+                                "endFrame",
+                                10,
+                                "rows",
+                                List.of(Map.of(
+                                        "attributeId",
+                                        "ParamAngleX",
+                                        "keyframes",
+                                        List.of(Map.of("frame", 0, "value", 1.5)))))));
+        assertEquals(true, templateApply.get("ok"));
+        assertEquals(1, templateApply.get("matchedAttributes"));
+        assertTrue(fixture.calls.contains("scene.applyTemplate:track-1:15:false"));
+    }
+
+    @Test
     void physicsBakeDoesNotBlockUiThreadWhileAsyncStageIsPending() throws Exception {
         final var uiExecutor =
                 java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
@@ -731,6 +853,36 @@ class McpAnimationDomainTest {
                 public void setEditable(final boolean editable) {
                     calls.add("attr.setEditable:" + editable);
                 }
+
+                @Override
+                public java.util.OptionalInt fadeInMillis() {
+                    return java.util.OptionalInt.of(250);
+                }
+
+                @Override
+                public java.util.OptionalInt fadeOutMillis() {
+                    return java.util.OptionalInt.of(500);
+                }
+
+                @Override
+                public void setFadeMillis(
+                        final java.util.OptionalInt fadeInMillis, final java.util.OptionalInt fadeOutMillis) {
+                    calls.add("attr.setFadeMillis:"
+                            + (fadeInMillis.isPresent() ? fadeInMillis.getAsInt() : "clear")
+                            + ":"
+                            + (fadeOutMillis.isPresent() ? fadeOutMillis.getAsInt() : "clear"));
+                }
+
+                @Override
+                public void setFadeInMillis(final java.util.OptionalInt fadeInMillis) {
+                    calls.add("attr.setFadeInMillis:" + (fadeInMillis.isPresent() ? fadeInMillis.getAsInt() : "clear"));
+                }
+
+                @Override
+                public void setFadeOutMillis(final java.util.OptionalInt fadeOutMillis) {
+                    calls.add("attr.setFadeOutMillis:"
+                            + (fadeOutMillis.isPresent() ? fadeOutMillis.getAsInt() : "clear"));
+                }
             };
             final AnimationTrack track = new AnimationTrack() {
                 @Override
@@ -868,6 +1020,35 @@ class McpAnimationDomainTest {
                 @Override
                 public void removeChild(final String childTrackGuid) {
                     calls.add("track.removeChild:" + childTrackGuid);
+                }
+
+                @Override
+                public Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
+                    return Optional.of(new AnimationEyeBlinkEffect(
+                            true, "EyeBlink", List.of(new ParameterId("ParamEyeLOpen")), false, false));
+                }
+
+                @Override
+                public void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
+                    calls.add(
+                            "track.setEyeBlinkEffect:" + effect.active() + ":" + effect.name() + ":" + effect.invert());
+                }
+
+                @Override
+                public Optional<AnimationLipSyncEffect> lipSyncEffect() {
+                    return Optional.of(new AnimationLipSyncEffect(
+                            true,
+                            "LipSync",
+                            List.of(new ParameterId("ParamMouthOpenY")),
+                            Optional.empty(),
+                            false,
+                            true));
+                }
+
+                @Override
+                public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
+                    calls.add("track.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":"
+                            + effect.relative());
                 }
             };
             final AnimationScene scene = new AnimationScene() {
@@ -1026,6 +1207,33 @@ class McpAnimationDomainTest {
                 @Override
                 public void reorderTrack(final String trackGuid, final int targetIndex) {
                     calls.add("scene.reorderTrack:" + trackGuid + ":" + targetIndex);
+                }
+
+                @Override
+                public AnimationTemplate captureTemplate(
+                        final String trackGuid, final int startFrame, final int endFrame) {
+                    calls.add("scene.captureTemplate:" + trackGuid + ":" + startFrame + ":" + endFrame);
+                    return new AnimationTemplate(
+                            startFrame,
+                            endFrame,
+                            List.of(new AnimationTemplateRow(
+                                    "live2dParam_ParamAngleX",
+                                    List.of(AnimationKeyframe.scalar(0, 10.0)),
+                                    java.util.OptionalDouble.empty(),
+                                    java.util.OptionalDouble.empty(),
+                                    java.util.OptionalInt.of(0))));
+                }
+
+                @Override
+                public AnimationTemplateApplyResult applyTemplate(
+                        final AnimationTemplate template,
+                        final String targetTrackGuid,
+                        final int targetStartFrame,
+                        final boolean replaceExisting) {
+                    calls.add(
+                            "scene.applyTemplate:" + targetTrackGuid + ":" + targetStartFrame + ":" + replaceExisting);
+                    return new AnimationTemplateApplyResult(
+                            template.rows().size(), template.rows().size(), List.of());
                 }
             };
             final AnimationDocument doc = new AnimationDocument() {
