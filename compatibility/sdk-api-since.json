@@ -719,6 +719,8 @@
     "dev.turboism.sdk.cubism.model.CubismModel#autoFace:()Ldev/turboism/sdk/cubism/model/AutoFace;": "0.70.19",
     "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync:(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;": "0.70.19",
     "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync:(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;": "0.70.19",
+    "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync:(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest;)Ljava/util/concurrent/CompletionStage;": "0.70.19",
+    "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync:(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ljava/util/concurrent/CompletionStage;": "0.70.19",
     "dev.turboism.sdk.cubism.model.CubismModel#bakePhysics:(Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeRequest;)Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeResult;": "0.70.19",
     "dev.turboism.sdk.cubism.model.CubismModel#bakePhysicsAsync:(Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeRequest;)Ljava/util/concurrent/CompletionStage;": "0.70.19",
     "dev.turboism.sdk.cubism.model.CubismModel#effectParameterGroups:()Ldev/turboism/sdk/cubism/model/EffectParameterGroups;": "0.70.19",

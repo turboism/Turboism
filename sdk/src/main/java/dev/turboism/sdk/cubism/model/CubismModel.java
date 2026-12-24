@@ -690,10 +690,33 @@ public interface CubismModel {
      * @return baked parameter keyframes and write summary
      * @throws IllegalArgumentException when {@code request} is null, references an unknown setting or parameter,
      *     or specifies an invalid audio file
+     * @throws IllegalStateException when invoked synchronously on the Swing EDT instead of
+     *     {@link #bakeMotionSyncAsync(MotionSyncSettings.BakeRequest)}
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog MotionSync baking
      */
     @CubismEditor(from = "5.1.00")
     default MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.BakeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
+    }
+
+    /**
+     * Performs event-driven asynchronous non-dialog programmatic MotionSync baking using the host's
+     * verified MotionSync analyzer and baking acceleration hooks.
+     *
+     * <p>Stage 1 snapshots the model and setting briefly on the Swing EDT, Stage 2 runs CRI audio
+     * analysis, resampling, and frame stepping off-EDT, and Stage 3 commits the baked keyframes on
+     * the EDT when an animation target is present.</p>
+     *
+     * @param request baking request specifying setting ID, audio file, FPS, options, and optional timeline target
+     * @return completion stage yielding baked parameter keyframes and write summary
+     * @throws IllegalArgumentException when {@code request} is null, references an unknown setting or parameter,
+     *     or specifies an invalid audio file
+     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog MotionSync baking
+     */
+    @CubismEditor(from = "5.1.00")
+    default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.BakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
         throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
     }
@@ -707,11 +730,36 @@ public interface CubismModel {
      * @return baked parameter keyframes and write summary
      * @throws IllegalArgumentException when {@code request} is null, references an unknown setting
      *     or parameter, or carries an invalid, revoked, or unreadable file grant
+     * @throws IllegalStateException when invoked synchronously on the Swing EDT instead of
+     *     {@link #bakeMotionSyncAsync(MotionSyncSettings.UserFileBakeRequest)}
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
      *     MotionSync baking
      */
     @CubismEditor(from = "5.1.00")
     default MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.UserFileBakeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
+    }
+
+    /**
+     * Performs event-driven asynchronous non-dialog programmatic MotionSync baking using an opaque
+     * {@code UserFileHandle} read grant instead of a raw filesystem path.
+     *
+     * <p>Stage 1 resolves the grant and snapshots the model and setting briefly on the Swing EDT,
+     * Stage 2 runs CRI audio analysis, resampling, and frame stepping off-EDT, and Stage 3 commits
+     * the baked keyframes on the EDT when an animation target is present.</p>
+     *
+     * @param request capability-safe baking request specifying setting ID, active read grant, FPS,
+     *     options, and optional timeline target
+     * @return completion stage yielding baked parameter keyframes and write summary
+     * @throws IllegalArgumentException when {@code request} is null, references an unknown setting
+     *     or parameter, or carries an invalid, revoked, or unreadable file grant
+     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
+     *     MotionSync baking
+     */
+    @CubismEditor(from = "5.1.00")
+    default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.UserFileBakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
         throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
     }
