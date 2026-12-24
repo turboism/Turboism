@@ -6,7 +6,9 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -16,12 +18,14 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingOperations;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
+import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -318,6 +322,14 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                 family = "glue";
                 capability = EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID;
             }
+            case PART -> {
+                family = "part";
+                capability = EditorPartKeyformSelectorContract.CAPABILITY_ID;
+            }
+            case ALIAS -> {
+                family = "alias";
+                capability = EditorAliasSelectorContract.CAPABILITY_ID;
+            }
             default ->
                 throw new UnsupportedOperationException(
                         "Transactional binding requires a verified stored authoring snapshot.");
@@ -417,6 +429,8 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                         EditorRefreshRequirement.PARAMETER_PALETTE,
                         target.type() == ParameterBindingTargetType.ART_MESH
                                         || target.type() == ParameterBindingTargetType.GLUE
+                                        || target.type() == ParameterBindingTargetType.PART
+                                        || target.type() == ParameterBindingTargetType.ALIAS
                                 ? EditorRefreshRequirement.PART_PALETTE
                                 : EditorRefreshRequirement.DEFORMER_PALETTE,
                         EditorRefreshRequirement.CANVAS,
@@ -495,6 +509,24 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                             .map(a -> new BindingAxis(a.parameterId(), a.keys(), a))
                             .toList());
         }
+        if (target.type() == ParameterBindingTargetType.PART) {
+            final var value = new EditorPartAuthoringReadAccess(resolver).read(new PartId(target.id()), source);
+            return new BindingSnapshot(
+                    value,
+                    List.of(value.sourceGuid(), value.useOffscreen(), value.morphKeys()),
+                    value.axes().stream()
+                            .map(a -> new BindingAxis(a.parameterId(), a.keys(), a))
+                            .toList());
+        }
+        if (target.type() == ParameterBindingTargetType.ALIAS) {
+            final var value = EditorAliasAccess.readSnapshot(resolver, new AliasId(target.id()), source);
+            return new BindingSnapshot(
+                    value,
+                    List.of(value.sourceGuid(), value.referenceObjectGuid(), value.useOffscreen(), value.morphKeys()),
+                    value.axes().stream()
+                            .map(a -> new BindingAxis(a.parameterId(), a.keys(), a))
+                            .toList());
+        }
         final var value = new EditorWarpAuthoringReadAccess(resolver).read(new DeformerId(target.id()), source);
         return new BindingSnapshot(
                 value,
@@ -517,7 +549,9 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
         resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
         if (type == ParameterBindingTargetType.ART_MESH
                 || type == ParameterBindingTargetType.ART_PATH
-                || type == ParameterBindingTargetType.GLUE) {
+                || type == ParameterBindingTargetType.GLUE
+                || type == ParameterBindingTargetType.PART
+                || type == ParameterBindingTargetType.ALIAS) {
             resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         } else {
             resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
@@ -565,6 +599,8 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
                     case WARP_DEFORMER -> EditorParameterBindingWriteSelectorContract.WARP_CAPABILITY_ID;
                     case ROTATION_DEFORMER -> EditorParameterBindingWriteSelectorContract.ROTATION_CAPABILITY_ID;
                     case GLUE -> EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID;
+                    case PART -> EditorPartKeyformSelectorContract.CAPABILITY_ID;
+                    case ALIAS -> EditorAliasSelectorContract.CAPABILITY_ID;
                 };
         if (!resolver.authorizesFeature(
                 EditorParameterBindingWriteSelectorContract.ADAPTER_SLICE_ID,

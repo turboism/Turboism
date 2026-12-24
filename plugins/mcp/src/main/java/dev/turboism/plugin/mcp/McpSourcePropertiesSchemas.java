@@ -11,7 +11,7 @@ final class McpSourcePropertiesSchemas {
     private static final int MAX_TARGETS = 64;
     private static final int MAX_MASK_IDS = 64;
     private static final List<String> KINDS =
-            List.of("art_mesh", "warp_deformer", "rotation_deformer", "part", "parameter_group", "parameter");
+            List.of("art_mesh", "warp_deformer", "rotation_deformer", "part", "alias", "parameter_group", "parameter");
     private static final List<String> COLOR_COMPOSITIONS =
             Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
     private static final List<String> ALPHA_COMPOSITIONS = Arrays.stream(AlphaComposition.values())
@@ -79,6 +79,9 @@ final class McpSourcePropertiesSchemas {
                         entry("blendMode", stringSchema()),
                         entry("alphaComposition", enumSchema(ALPHA_COMPOSITIONS)),
                         entry("maskIds", array(stringSchema())),
+                        entry("referenceObjectId", stringSchema()),
+                        entry("referenceObjectKind", stringSchema()),
+                        entry("circulated", booleanSchema()),
                         entry("multiplyColor", colorOut),
                         entry("screenColor", colorOut),
                         entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorOutputSchema()),
@@ -169,6 +172,8 @@ final class McpSourcePropertiesSchemas {
                         entry("colorComposition", enumSchema(COLOR_COMPOSITIONS)),
                         entry("alphaComposition", enumSchema(ALPHA_COMPOSITIONS)),
                         entry("maskIds", boundedArray(id(), MAX_MASK_IDS)),
+                        entry("referenceObjectId", id()),
+                        entry("referenceObjectKind", stringSchema()),
                         entry("multiplyColor", colorSchema),
                         entry("screenColor", colorSchema),
                         entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorInputSchema()),
@@ -206,8 +211,9 @@ final class McpSourcePropertiesSchemas {
                         "description",
                         "Updates name, id (ArtMesh, Deformer, Part), shortName/defaultOrder/sketch/editColor (Part), "
                                 + "visibility, lock, culling, opacity, drawOrder, invertedMask, Part compositing "
-                                + "(useOffscreen, invertClippingMask, enableDrawOrderGroup, alphaComposition, maskIds, "
-                                + "multiplyColor, screenColor on Cubism 5.3+), ArtMesh colorComposition and "
+                                + "(useOffscreen, invertClippingMask, enableDrawOrderGroup, colorComposition, alphaComposition, maskIds, "
+                                + "multiplyColor, screenColor on Cubism 5.3+), Model Alias properties (Cubism 5.3+), "
+                                + "ArtMesh colorComposition and "
                                 + "alphaComposition (Cubism 5.3+), multiplyColor, screenColor, "
                                 + "native labelColor (ParameterGroup, Part, Deformer, ArtMesh), or optional palette "
                                 + "labelTextColor on up to 64 objects in one batch. Use partId and parentDeformerId ([Root] detaches). "

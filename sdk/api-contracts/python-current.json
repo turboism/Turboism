@@ -15143,6 +15143,11 @@
               "has_default": false,
               "order": 13
             },
+            "MANAGE_ALIASES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 112
+            },
             "MANAGE_ANIMATION_SCENES": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15492,6 +15497,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 50
+            },
+            "UPDATE_ALIAS_PROPERTIES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 113
             },
             "UPDATE_ANIMATION_ATTRIBUTE": {
               "annotation": "CubismOperation",
@@ -28011,6 +28021,910 @@
     },
     "turboism.cubism.model": {
       "classes": {
+        "Alias": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "alpha_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AlphaComposition"
+              }
+            ],
+            "authoring_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AliasAuthoringSnapshot"
+              }
+            ],
+            "blend_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "BlendMode"
+              }
+            ],
+            "circulated": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "get_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "get_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
+              }
+            ],
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AliasId"
+              }
+            ],
+            "index": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "invert_clipping_mask": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "locked_in_hierarchy": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "mask_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[_sdk_cubism_id.ArtMeshId]"
+              }
+            ],
+            "multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color"
+              }
+            ],
+            "name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "ordinary_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[AliasAuthoringSnapshot.Coordinate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "AliasKeyform"
+              }
+            ],
+            "ordinary_keyform_write_support": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OrdinaryKeyformWriteSupport"
+              }
+            ],
+            "parent_part_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PartId | None"
+              }
+            ],
+            "reference_object": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelObjectReference | None"
+              }
+            ],
+            "reference_object_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color"
+              }
+            ],
+            "set_alpha_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AlphaComposition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ColorComposition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AliasId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_invert_clipping_mask": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_mask_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_ordinary_keyform_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AliasAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "list[AliasKeyformValues]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_parent": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_reference_object": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_use_offscreen": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "use_offscreen": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "visible_in_hierarchy": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "AliasAuthoringSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "alias_id": {
+              "annotation": "AliasId",
+              "has_default": true,
+              "order": 0
+            },
+            "axes": {
+              "annotation": "list[AliasAuthoringSnapshot.Axis]",
+              "has_default": true,
+              "order": 4
+            },
+            "cells": {
+              "annotation": "list[AliasAuthoringSnapshot.Cell]",
+              "has_default": true,
+              "order": 5
+            },
+            "forms": {
+              "annotation": "list[AliasAuthoringSnapshot.Form]",
+              "has_default": true,
+              "order": 6
+            },
+            "morph_keys": {
+              "annotation": "list[AliasAuthoringSnapshot.MorphKey]",
+              "has_default": true,
+              "order": 7
+            },
+            "reference_object_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "use_offscreen": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasAuthoringSnapshot.Axis": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "keys": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            },
+            "maximum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "minimum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasAuthoringSnapshot.Cell": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[AliasAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasAuthoringSnapshot.Coordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasAuthoringSnapshot.Form": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasAuthoringSnapshot.MorphKey": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "key_value": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasId": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AliasKeyform": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "coordinates": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AliasAuthoringSnapshot.Coordinate]"
+              }
+            ],
+            "default_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AliasAuthoringSnapshot.Form"
+              }
+            ]
+          }
+        },
+        "AliasKeyformValues": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[AliasAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 0
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 3
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "Aliases": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "all": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[Alias]"
+              }
+            ],
+            "create": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "Alias"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "PartId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "Alias"
+              }
+            ],
+            "find": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AliasId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "Alias"
+              }
+            ],
+            "provider_version": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "remove": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Alias",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AliasId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
         "AlphaComposition": {
           "bases": [
             "SdkEnum"
@@ -33889,6 +34803,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "aliases": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Aliases"
+              }
+            ],
             "animation_documents": [
               {
                 "is_async": false,
@@ -37964,6 +38886,11 @@
             "SdkEnum"
           ],
           "fields": {
+            "ALIAS": {
+              "annotation": "ModelObjectKind",
+              "has_default": false,
+              "order": 6
+            },
             "ART_MESH": {
               "annotation": "ModelObjectKind",
               "has_default": false,
@@ -40363,6 +41290,21 @@
           },
           "is_dataclass": true,
           "methods": {
+            "alias": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AliasId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ParameterBindingTarget"
+              }
+            ],
             "art_mesh": [
               {
                 "is_async": false,
@@ -40408,6 +41350,21 @@
                 "return_annotation": "ParameterBindingTarget"
               }
             ],
+            "part": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PartId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ParameterBindingTarget"
+              }
+            ],
             "rotation_deformer": [
               {
                 "is_async": false,
@@ -40445,6 +41402,11 @@
             "SdkEnum"
           ],
           "fields": {
+            "ALIAS": {
+              "annotation": "ParameterBindingTargetType",
+              "has_default": false,
+              "order": 6
+            },
             "ART_MESH": {
               "annotation": "ParameterBindingTargetType",
               "has_default": false,
@@ -40459,6 +41421,11 @@
               "annotation": "ParameterBindingTargetType",
               "has_default": false,
               "order": 3
+            },
+            "PART": {
+              "annotation": "ParameterBindingTargetType",
+              "has_default": false,
+              "order": 5
             },
             "ROTATION_DEFORMER": {
               "annotation": "ParameterBindingTargetType",
@@ -41549,6 +42516,22 @@
                 "return_annotation": "AlphaComposition"
               }
             ],
+            "authoring_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PartAuthoringSnapshot"
+              }
+            ],
+            "blend_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "BlendMode"
+              }
+            ],
             "child_ids": [
               {
                 "is_async": false,
@@ -41587,6 +42570,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "float"
+              }
+            ],
+            "get_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
               }
             ],
             "id": [
@@ -41661,6 +42652,29 @@
                 "return_annotation": "str"
               }
             ],
+            "ordinary_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[PartAuthoringSnapshot.Coordinate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "PartKeyform"
+              }
+            ],
+            "ordinary_keyform_write_support": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OrdinaryKeyformWriteSupport"
+              }
+            ],
             "palette_child_ids": [
               {
                 "is_async": false,
@@ -41700,6 +42714,21 @@
                 "params": [
                   {
                     "annotation": "AlphaComposition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ColorComposition",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -41853,6 +42882,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_ordinary_keyform_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PartAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "list[PartKeyformValues]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
                   }
                 ],
                 "return_annotation": "None"
@@ -42013,6 +43063,185 @@
             ]
           }
         },
+        "PartAuthoringSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "axes": {
+              "annotation": "list[PartAuthoringSnapshot.Axis]",
+              "has_default": true,
+              "order": 3
+            },
+            "cells": {
+              "annotation": "list[PartAuthoringSnapshot.Cell]",
+              "has_default": true,
+              "order": 4
+            },
+            "forms": {
+              "annotation": "list[PartAuthoringSnapshot.Form]",
+              "has_default": true,
+              "order": 5
+            },
+            "morph_keys": {
+              "annotation": "list[PartAuthoringSnapshot.MorphKey]",
+              "has_default": true,
+              "order": 6
+            },
+            "part_id": {
+              "annotation": "PartId",
+              "has_default": true,
+              "order": 0
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "use_offscreen": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartAuthoringSnapshot.Axis": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "keys": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            },
+            "maximum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "minimum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartAuthoringSnapshot.Cell": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[PartAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartAuthoringSnapshot.Coordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartAuthoringSnapshot.Form": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartAuthoringSnapshot.MorphKey": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "key_value": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "PartId": {
           "bases": [
             "SdkRecord"
@@ -42022,6 +43251,138 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartKeyform": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "coordinates": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[PartAuthoringSnapshot.Coordinate]"
+              }
+            ],
+            "default_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PartAuthoringSnapshot.Form"
+              }
+            ]
+          }
+        },
+        "PartKeyformValues": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[PartAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 0
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 3
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -45703,6 +47064,12 @@
         }
       },
       "exports": [
+        "Alias",
+        "AliasAuthoringSnapshot",
+        "AliasId",
+        "AliasKeyform",
+        "AliasKeyformValues",
+        "Aliases",
         "AlphaComposition",
         "AnimationAttribute",
         "AnimationAttributeKind",
@@ -45874,8 +47241,11 @@
         "Parameters",
         "Part",
         "PartAppearanceAccess",
+        "PartAuthoringSnapshot",
         "PartEntry",
         "PartId",
+        "PartKeyform",
+        "PartKeyformValues",
         "Parts",
         "PendulumVertex",
         "PhysicsBakeRequest",

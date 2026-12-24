@@ -341,4 +341,80 @@ final class SessionPart implements Part {
     public void setScreenColor(final Color color) {
         host.guardedVoid(generation, () -> delegate.setScreenColor(color));
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.BlendMode blendMode() {
+        return host.guarded(generation, delegate::blendMode);
+    }
+
+    @Override
+    public void setColorComposition(final dev.turboism.sdk.cubism.model.ColorComposition composition) {
+        host.guardedVoid(generation, () -> delegate.setColorComposition(composition));
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
+        return host.guarded(generation, delegate::getParameterBindings);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        return host.guarded(generation, delegate::ordinaryKeyformWriteSupport);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.PartAuthoringSnapshot authoringSnapshot() {
+        return host.guarded(generation, delegate::authoringSnapshot);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.PartKeyform ordinaryKeyform(
+            final List<dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Coordinate> coordinates) {
+        final dev.turboism.sdk.cubism.model.PartKeyform target =
+                host.guarded(generation, () -> delegate.ordinaryKeyform(coordinates));
+        return new dev.turboism.sdk.cubism.model.PartKeyform() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Coordinate> coordinates() {
+                return host.guarded(generation, target::coordinates);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Form snapshot() {
+                return host.guarded(generation, target::snapshot);
+            }
+
+            @Override
+            public boolean defaultKeyform() {
+                return host.guarded(generation, target::defaultKeyform);
+            }
+
+            @Override
+            public void setOpacity(final float opacity) {
+                host.guardedVoid(generation, () -> target.setOpacity(opacity));
+            }
+
+            @Override
+            public void setDrawOrder(final int drawOrder) {
+                host.guardedVoid(generation, () -> target.setDrawOrder(drawOrder));
+            }
+
+            @Override
+            public void setMultiplyColor(final Color color) {
+                host.guardedVoid(generation, () -> target.setMultiplyColor(color));
+            }
+
+            @Override
+            public void setScreenColor(final Color color) {
+                host.guardedVoid(generation, () -> target.setScreenColor(color));
+            }
+        };
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.PartAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.PartKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }

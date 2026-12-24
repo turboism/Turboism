@@ -11,11 +11,13 @@ import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -90,6 +92,44 @@ final class EditorObjectBindingReadAccess {
                         .forEach(result::add);
             }
         }
+        if (resolver.hasAlias("cubism.editor-model.part-source.keyforms")
+                && resolver.hasAlias("cubism.editor-model.model-source.parts")
+                && resolver.hasAlias("cubism.editor-model.part-source.class")) {
+            for (Object partSource :
+                    list(resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources")) {
+                if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
+                final String partId = text(
+                        resolver.invoke(
+                                "cubism.editor-model.id.value",
+                                resolver.invoke("cubism.editor-model.part-source.id", partSource)),
+                        "Editor Part ID");
+                parameterBindings(identity, source, model, partSource, ParameterBindingTarget.part(new PartId(partId)))
+                        .stream()
+                        .filter(binding -> binding.parameterId().equals(parameterId))
+                        .forEach(result::add);
+            }
+        }
+        if (resolver.hasAlias("cubism.editor-model.model-source.aliases")
+                && resolver.hasAlias("cubism.editor-model.alias-source.class")) {
+            for (Object aliasSource :
+                    list(resolver.invoke("cubism.editor-model.model-source.aliases", source), "Editor Alias sources")) {
+                if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
+                final String aliasId = text(
+                        resolver.invoke(
+                                "cubism.editor-model.id.value",
+                                resolver.invoke("cubism.editor-model.alias-source.id", aliasSource)),
+                        "Editor Alias ID");
+                parameterBindings(
+                                identity,
+                                source,
+                                model,
+                                aliasSource,
+                                ParameterBindingTarget.alias(new AliasId(aliasId)))
+                        .stream()
+                        .filter(binding -> binding.parameterId().equals(parameterId))
+                        .forEach(result::add);
+            }
+        }
         return List.copyOf(result);
     }
 
@@ -136,6 +176,47 @@ final class EditorObjectBindingReadAccess {
                         .map(GlueRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("Glue", target.id()));
+            case PART -> {
+                if (!resolver.hasAlias("cubism.editor-model.part-source.keyforms")
+                        || !resolver.hasAlias("cubism.editor-model.model-source.parts")
+                        || !resolver.hasAlias("cubism.editor-model.part-source.class")) {
+                    throw new UnsupportedOperationException(
+                            "Part parameter bindings require Cubism 5.3+ verified host evidence.");
+                }
+                for (Object partSource : list(
+                        resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources")) {
+                    if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
+                    final String partId = text(
+                            resolver.invoke(
+                                    "cubism.editor-model.id.value",
+                                    resolver.invoke("cubism.editor-model.part-source.id", partSource)),
+                            "Editor Part ID");
+                    if (partId.equals(target.id())) {
+                        yield partSource;
+                    }
+                }
+                throw stale("Part", target.id());
+            }
+            case ALIAS -> {
+                if (!resolver.hasAlias("cubism.editor-model.model-source.aliases")
+                        || !resolver.hasAlias("cubism.editor-model.alias-source.class")) {
+                    throw new UnsupportedOperationException(
+                            "Alias parameter bindings require Cubism 5.3+ verified host evidence.");
+                }
+                for (Object aliasSource : list(
+                        resolver.invoke("cubism.editor-model.model-source.aliases", source), "Editor Alias sources")) {
+                    if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
+                    final String aliasId = text(
+                            resolver.invoke(
+                                    "cubism.editor-model.id.value",
+                                    resolver.invoke("cubism.editor-model.alias-source.id", aliasSource)),
+                            "Editor Alias ID");
+                    if (aliasId.equals(target.id())) {
+                        yield aliasSource;
+                    }
+                }
+                throw stale("Alias", target.id());
+            }
         };
     }
 

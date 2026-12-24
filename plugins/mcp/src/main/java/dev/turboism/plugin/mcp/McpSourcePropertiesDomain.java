@@ -31,11 +31,18 @@ final class McpSourcePropertiesDomain {
     private static final String KIND_WARP_DEFORMER = "warp_deformer";
     private static final String KIND_ROTATION_DEFORMER = "rotation_deformer";
     private static final String KIND_PART = "part";
+    private static final String KIND_ALIAS = "alias";
     private static final String KIND_PARAMETER_GROUP = "parameter_group";
     private static final String KIND_PARAMETER = "parameter";
     private static final String OUTCOME_UI_ONLY = "NOT_REQUIRED";
     private static final Set<String> KINDS = Set.of(
-            KIND_ART_MESH, KIND_WARP_DEFORMER, KIND_ROTATION_DEFORMER, KIND_PART, KIND_PARAMETER_GROUP, KIND_PARAMETER);
+            KIND_ART_MESH,
+            KIND_WARP_DEFORMER,
+            KIND_ROTATION_DEFORMER,
+            KIND_PART,
+            KIND_ALIAS,
+            KIND_PARAMETER_GROUP,
+            KIND_PARAMETER);
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -280,6 +287,10 @@ final class McpSourcePropertiesDomain {
                 if (alphaComposition != null && alphaComposition != AlphaComposition.UNKNOWN) {
                     out.put("alphaComposition", alphaComposition.name());
                 }
+                final String partBlendMode = safeCall(() -> p.blendMode().name(), null);
+                if (partBlendMode != null) {
+                    out.put("blendMode", partBlendMode);
+                }
                 safeColor(p::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
                 safeColor(p::screenColor).ifPresent(c -> out.put("screenColor", c));
                 final List<String> maskIds = safeCall(
@@ -288,6 +299,49 @@ final class McpSourcePropertiesDomain {
                     out.put("maskIds", maskIds);
                 }
                 putLabelStyles(out, () -> p.ui().nativeLabelColor(), () -> p.ui().partPaletteEntry());
+            }
+            case KIND_ALIAS -> {
+                final Alias a = model.aliases().find(new AliasId(id));
+                out.put("name", safeCall(a::name, id));
+                out.put("visible", safeCall(a::visible, true));
+                out.put("locked", safeCall(a::locked, false));
+                out.put("opacity", (double) safeCall(a::getOpacity, 1.0F));
+                final Integer drawOrder = safeCall(a::drawOrder, null);
+                if (drawOrder != null) {
+                    out.put("drawOrder", drawOrder);
+                }
+                final Boolean useOffscreen = safeCall(a::useOffscreen, null);
+                if (useOffscreen != null) {
+                    out.put("useOffscreen", useOffscreen);
+                }
+                final Boolean invertClippingMask = safeCall(a::invertClippingMask, null);
+                if (invertClippingMask != null) {
+                    out.put("invertClippingMask", invertClippingMask);
+                }
+                final String aliasBlendMode = safeCall(() -> a.blendMode().name(), null);
+                if (aliasBlendMode != null) {
+                    out.put("blendMode", aliasBlendMode);
+                }
+                final AlphaComposition alphaComposition = safeCall(a::alphaComposition, null);
+                if (alphaComposition != null && alphaComposition != AlphaComposition.UNKNOWN) {
+                    out.put("alphaComposition", alphaComposition.name());
+                }
+                safeColor(a::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
+                safeColor(a::screenColor).ifPresent(c -> out.put("screenColor", c));
+                final List<String> maskIds = safeCall(
+                        () -> a.maskIds().stream().map(ArtMeshId::value).toList(), null);
+                if (maskIds != null) {
+                    out.put("maskIds", maskIds);
+                }
+                final Optional<ModelObjectReference> ref = safeCall(a::referenceObject, Optional.empty());
+                if (ref != null && ref.isPresent()) {
+                    out.put("referenceObjectId", ref.get().id());
+                    out.put("referenceObjectKind", ref.get().kind().name().toLowerCase(Locale.ROOT));
+                }
+                final Boolean circulated = safeCall(a::circulated, null);
+                if (circulated != null) {
+                    out.put("circulated", circulated);
+                }
             }
             case KIND_PARAMETER_GROUP -> {
                 final ParameterGroup g = model.parameterGroups().find(new ParameterGroupId(id));
@@ -433,6 +487,9 @@ final class McpSourcePropertiesDomain {
                             p.setInvertClippingMask(requireBool(entry.getValue(), "invertClippingMask"));
                         case "enableDrawOrderGroup" ->
                             p.setEnableDrawOrderGroup(requireBool(entry.getValue(), "enableDrawOrderGroup"));
+                        case "colorComposition" ->
+                            p.setColorComposition(
+                                    ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
                         case "alphaComposition" -> p.setAlphaComposition(parseAlphaComposition(entry.getValue()));
                         case "multiplyColor" -> p.setMultiplyColor(parseColor(entry.getValue()));
                         case "screenColor" -> p.setScreenColor(parseColor(entry.getValue()));
@@ -444,6 +501,48 @@ final class McpSourcePropertiesDomain {
                             p.ui().setNativeLabelColor((NativeLabelColor) entry.getValue());
                         default -> throw new IllegalArgumentException("Unsupported Part property: " + entry.getKey());
                     }
+                }
+            }
+            case KIND_ALIAS -> {
+                final Alias a = model.aliases().find(new AliasId(item.objectId()));
+                String pendingRefId = null;
+                String pendingRefKind = null;
+                for (Map.Entry<String, Object> entry : ordered) {
+                    switch (entry.getKey()) {
+                        case "name" -> a.setName(McpDomainSupport.text(entry.getValue(), MAX_NAME_LENGTH));
+                        case "id" -> a.setId(new AliasId(McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH)));
+                        case "visible" -> a.setVisible(requireBool(entry.getValue(), "visible"));
+                        case "locked" -> a.setLocked(requireBool(entry.getValue(), "locked"));
+                        case "opacity" -> a.setOpacity(requireOpacity(entry.getValue()));
+                        case "drawOrder" -> a.setDrawOrder(requireDrawOrder(entry.getValue()));
+                        case "useOffscreen" -> a.setUseOffscreen(requireBool(entry.getValue(), "useOffscreen"));
+                        case "invertClippingMask" ->
+                            a.setInvertClippingMask(requireBool(entry.getValue(), "invertClippingMask"));
+                        case "colorComposition" ->
+                            a.setColorComposition(
+                                    ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                        case "alphaComposition" -> a.setAlphaComposition(parseAlphaComposition(entry.getValue()));
+                        case "multiplyColor" -> a.setMultiplyColor(parseColor(entry.getValue()));
+                        case "screenColor" -> a.setScreenColor(parseColor(entry.getValue()));
+                        case "maskIds" ->
+                            a.setMaskIds(parseMaskIds(entry.getValue()).stream()
+                                    .map(ArtMeshId::new)
+                                    .toList());
+                        case "referenceObjectId" ->
+                            pendingRefId = McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH);
+                        case "referenceObjectKind" -> pendingRefKind = McpDomainSupport.text(entry.getValue(), 64);
+                        default -> throw new IllegalArgumentException("Unsupported Alias property: " + entry.getKey());
+                    }
+                }
+                if (pendingRefId != null || pendingRefKind != null) {
+                    if (pendingRefId == null || pendingRefKind == null) {
+                        throw new IllegalArgumentException(
+                                "Alias referenceObjectId and referenceObjectKind must be provided together");
+                    }
+                    final dev.turboism.sdk.cubism.model.ModelObjectKind refKind =
+                            dev.turboism.sdk.cubism.model.ModelObjectKind.valueOf(
+                                    pendingRefKind.trim().toUpperCase(Locale.ROOT));
+                    a.setReferenceObject(new ModelObjectReference(refKind, pendingRefId));
                 }
             }
             case KIND_PARAMETER_GROUP -> {
@@ -509,6 +608,7 @@ final class McpSourcePropertiesDomain {
                 yield new ResolvedTextColor(
                         McpLabelStyleSupport.PALETTE_PART, id, p.ui().partPaletteEntry(), item.textColor());
             }
+            case KIND_ALIAS -> throw new IllegalArgumentException("Alias does not support palette label text color");
             case KIND_PARAMETER_GROUP -> {
                 final ParameterGroup g = model.parameterGroups().find(new ParameterGroupId(id));
                 yield new ResolvedTextColor(

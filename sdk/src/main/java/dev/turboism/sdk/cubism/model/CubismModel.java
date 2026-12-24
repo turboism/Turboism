@@ -555,6 +555,17 @@ public interface CubismModel {
     }
 
     /**
+     * Returns the model's Cubism 5.3+ Model Alias collection.
+     *
+     * @return Alias collection for this model
+     * @throws UnsupportedOperationException when the backend does not expose Model Aliases
+     */
+    @CubismEditor(from = "5.3.00")
+    default Aliases aliases() {
+        throw new UnsupportedOperationException("Cubism Model Alias access is unavailable.");
+    }
+
+    /**
      * Returns the model's Eye Blink and Lip Sync parameter groups ({@code CEffectParameterGroups}).
      *
      * <p>These groups are separate from UI parameter palette folders ({@link #parameterGroups()}).</p>

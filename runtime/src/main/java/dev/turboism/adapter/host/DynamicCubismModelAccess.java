@@ -645,6 +645,14 @@ final class DynamicCubismModelAccess
         return wrapped.delegate;
     }
 
+    dev.turboism.sdk.cubism.model.Alias unwrapAlias(
+            final long expectedGeneration, final dev.turboism.sdk.cubism.model.Alias value) {
+        if (!(value instanceof SessionAlias wrapped) || wrapped.generation != expectedGeneration) {
+            throw staleFailure();
+        }
+        return wrapped.delegate;
+    }
+
     private dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess() {
         synchronized (callGate) {
             return appearanceAccess;

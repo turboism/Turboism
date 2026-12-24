@@ -84,4 +84,26 @@ public record ParameterBindingTarget(ParameterBindingTargetType type, String id)
                 ParameterBindingTargetType.GLUE,
                 Objects.requireNonNull(id, "id").value());
     }
+
+    /**
+     * @param id Part that owns the binding (Cubism 5.3+)
+     * @return a target naming that Part
+     * @throws NullPointerException if {@code id} is {@code null}
+     */
+    public static ParameterBindingTarget part(final PartId id) {
+        return new ParameterBindingTarget(
+                ParameterBindingTargetType.PART,
+                Objects.requireNonNull(id, "id").value());
+    }
+
+    /**
+     * @param id Model Alias that owns the binding (Cubism 5.3+)
+     * @return a target naming that Alias
+     * @throws NullPointerException if {@code id} is {@code null}
+     */
+    public static ParameterBindingTarget alias(final AliasId id) {
+        return new ParameterBindingTarget(
+                ParameterBindingTargetType.ALIAS,
+                Objects.requireNonNull(id, "id").value());
+    }
 }

@@ -222,7 +222,8 @@ final class McpKeyformWriteSchemas {
                                 "project_head_volume",
                                 "project_head_3d")));
         opProps.put(
-                "objectKind", Map.of("enum", List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer")));
+                "objectKind",
+                Map.of("enum", List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "part", "alias")));
         opProps.put("objectId", text(4096));
         opProps.put(
                 "rows",

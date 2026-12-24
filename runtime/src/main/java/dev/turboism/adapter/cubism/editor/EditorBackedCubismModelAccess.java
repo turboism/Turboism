@@ -42,6 +42,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorService;
+import dev.turboism.sdk.cubism.model.Aliases;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Canvas;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -101,6 +102,7 @@ public final class EditorBackedCubismModelAccess
     private final EditorModelEditLevelAccess editLevelAccess;
     private final EditorModelTargetVersionAccess targetVersionAccess;
     private final EditorPartOpacityAccess partOpacityAccess;
+    private final EditorAliasAccess aliasAccess;
     private final EditorPartStructureAccess partStructureAccess;
     private final EditorParameterStructureAccess parameterStructureAccess;
     private final EditorMorphTargetAccess morphTargetAccess;
@@ -197,13 +199,6 @@ public final class EditorBackedCubismModelAccess
                 this.authoringCoordinator,
                 this::authoringParticipationBinding);
         this.modelProfileAccess = new EditorModelProfileAccess(resolver, this::requireCurrent, this.authoringWriter);
-        this.partOpacityAccess = new EditorPartOpacityAccess(
-                resolver,
-                this::requireCurrent,
-                this.partStructureAccess,
-                this.morphTargetAccess,
-                this.hierarchyEditAccess,
-                this.authoringWriter);
         this.evaluatedJoin = evaluatedJoin;
         this.objectReadAccess = new EditorObjectReadAccess(
                 resolver,
@@ -213,6 +208,16 @@ public final class EditorBackedCubismModelAccess
                 this.hierarchyEditAccess,
                 this.authoringCoordinator,
                 this::authoringParticipationBinding);
+        this.partOpacityAccess = new EditorPartOpacityAccess(
+                resolver,
+                this::requireCurrent,
+                this.partStructureAccess,
+                this.morphTargetAccess,
+                this.hierarchyEditAccess,
+                this.authoringWriter,
+                this.objectReadAccess.bindingReads());
+        this.aliasAccess = new EditorAliasAccess(
+                resolver, this::requireCurrent, this.objectReadAccess.bindingReads(), this.authoringWriter);
         this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent);
         this.psdSnapshotAccess = new EditorPsdSnapshotAccess(resolver, this::requireCurrent);
         this.nativeControlAppearanceAccess =
@@ -482,6 +487,7 @@ public final class EditorBackedCubismModelAccess
                     case ART_MESH -> throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
                     case ART_PATH -> throw new IllegalArgumentException("an ArtPath cannot be used as a parent");
                     case GLUE -> throw new IllegalArgumentException("a Glue cannot be used as a parent");
+                    case ALIAS -> throw new IllegalArgumentException("an Alias cannot be used as a parent");
                     case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(parent.id()));
                     case ROTATION_DEFORMER -> model.rotationDeformers().find(new DeformerId(parent.id()));
                 };
@@ -1463,6 +1469,12 @@ public final class EditorBackedCubismModelAccess
         public ArtPaths artPaths() {
             current();
             return objectReadAccess.artPaths(identity, source, model);
+        }
+
+        @Override
+        public Aliases aliases() {
+            current();
+            return aliasAccess.aliases(identity, source, model);
         }
 
         @Override

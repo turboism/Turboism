@@ -2268,17 +2268,22 @@ final class McpKeyformWriteDomain {
             case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            case "part" -> ParameterBindingTarget.part(new PartId(id));
+            case "alias" -> ParameterBindingTarget.alias(new AliasId(id));
             default -> throw new IllegalArgumentException("Unsupported objectKind: " + kind);
         };
     }
 
     private static List<ParameterBindingPoint> existingBindingPoints(
             final CubismModel model, final String kind, final String id, final ParameterId paramId) {
-        final List<ParameterBinding> bindings = "art_mesh".equals(kind)
-                ? model.drawables().find(new ArtMeshId(id)).getParameterBindings()
-                : "art_path".equals(kind)
-                        ? model.artPaths().find(new ArtPathId(id)).getParameterBindings()
-                        : model.deformers().find(new DeformerId(id)).getParameterBindings();
+        final List<ParameterBinding> bindings =
+                switch (kind) {
+                    case "art_mesh" -> model.drawables().find(new ArtMeshId(id)).getParameterBindings();
+                    case "art_path" -> model.artPaths().find(new ArtPathId(id)).getParameterBindings();
+                    case "part" -> model.parts().find(new PartId(id)).getParameterBindings();
+                    case "alias" -> model.aliases().find(new AliasId(id)).getParameterBindings();
+                    default -> model.deformers().find(new DeformerId(id)).getParameterBindings();
+                };
         for (final ParameterBinding b : bindings) {
             if (b.parameterId().equals(paramId)) {
                 return b.points();

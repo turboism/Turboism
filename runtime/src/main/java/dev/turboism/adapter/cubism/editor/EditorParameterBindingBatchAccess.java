@@ -949,6 +949,8 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                     target.type() == ParameterBindingTargetType.ART_MESH
                                     || target.type() == ParameterBindingTargetType.ART_PATH
                                     || target.type() == ParameterBindingTargetType.GLUE
+                                    || target.type() == ParameterBindingTargetType.PART
+                                    || target.type() == ParameterBindingTargetType.ALIAS
                             ? EditorRefreshRequirement.PART_PALETTE
                             : EditorRefreshRequirement.DEFORMER_PALETTE);
         }
@@ -965,13 +967,17 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         if (targets.stream()
                 .anyMatch(target -> target.type() == ParameterBindingTargetType.ART_MESH
                         || target.type() == ParameterBindingTargetType.ART_PATH
-                        || target.type() == ParameterBindingTargetType.GLUE)) {
+                        || target.type() == ParameterBindingTargetType.GLUE
+                        || target.type() == ParameterBindingTargetType.PART
+                        || target.type() == ParameterBindingTargetType.ALIAS)) {
             resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         }
         if (targets.stream()
                 .anyMatch(target -> target.type() != ParameterBindingTargetType.ART_MESH
                         && target.type() != ParameterBindingTargetType.ART_PATH
-                        && target.type() != ParameterBindingTargetType.GLUE)) {
+                        && target.type() != ParameterBindingTargetType.GLUE
+                        && target.type() != ParameterBindingTargetType.PART
+                        && target.type() != ParameterBindingTargetType.ALIAS)) {
             resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
         }
         resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);

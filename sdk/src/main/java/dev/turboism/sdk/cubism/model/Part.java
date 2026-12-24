@@ -402,6 +402,90 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part screen-color editing");
     }
 
+    /**
+     * Returns this Part's blend mode derived from its color composition (Cubism 5.3+).
+     *
+     * @return the blend mode
+     */
+    @CubismEditor(from = "5.3.00")
+    default BlendMode blendMode() {
+        throw unavailable("Part blend mode");
+    }
+
+    /**
+     * Writes this Part's color-composition mode inside the native Undo envelope (Cubism 5.3+).
+     *
+     * @param composition the color composition
+     */
+    @CubismEditor(from = "5.3.00")
+    default void setColorComposition(final ColorComposition composition) {
+        throw unavailable("Part color-composition editing");
+    }
+
+    /**
+     * Returns this Part's generation-bound Editor authoring parameter bindings in stable host
+     * order (Cubism 5.3+).
+     *
+     * @return immutable list of parameter bindings targeting this Part
+     */
+    @CubismEditor(from = "5.3.00")
+    default List<ParameterBinding> getParameterBindings() {
+        throw unavailable("Part parameter binding projection");
+    }
+
+    /**
+     * Observes stored ordinary keyform writer prerequisites without probing setters or starting
+     * a transaction (Cubism 5.3+).
+     *
+     * @return read-only observation of stored ordinary keyform writer prerequisites
+     */
+    @CubismEditor(from = "5.3.00")
+    default OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        return OrdinaryKeyformWriteSupport.unknown();
+    }
+
+    /**
+     * Reads detached stored Part forms ({@code CPartForm}), bound parameter axes, grid rows, and
+     * morph keys together without moving Editor sliders (Cubism 5.3+).
+     *
+     * @return detached stored authoring snapshot
+     * @throws UnsupportedOperationException when exact-version stored authoring reads are unavailable
+     */
+    @CubismEditor(from = "5.3.00")
+    default PartAuthoringSnapshot authoringSnapshot() {
+        throw unavailable("Part stored authoring snapshot");
+    }
+
+    /**
+     * Locates one existing ordinary Part keyform by its complete parameter-GUID tuple (Cubism 5.3+).
+     *
+     * @param coordinates every bound ordinary parameter's GUID and exact key value
+     * @return generation-bound stored-form reference, not an evaluated form
+     * @throws IllegalArgumentException for invalid or ambiguous coordinates/layout
+     * @throws java.util.NoSuchElementException when the existing tuple is missing
+     * @throws UnsupportedOperationException when exact-version keyform access is unavailable
+     */
+    @CubismEditor(from = "5.3.00")
+    default PartKeyform ordinaryKeyform(final List<PartAuthoringSnapshot.Coordinate> coordinates) {
+        throw unavailable("Part ordinary keyform");
+    }
+
+    /**
+     * Writes sparse opacity, draw order, multiply color, and/or screen color for a bounded batch
+     * of existing independent, non-default ordinary Part forms in one native Undo contribution
+     * (Cubism 5.3+).
+     *
+     * @param expected detached state read from this Part before planning the edits
+     * @param edits bounded list of sparse non-default ordinary keyform value edits
+     * @throws IllegalStateException when the expected state or owning generation is stale
+     * @throws IllegalArgumentException for invalid, duplicate, shared, or mismatched targets
+     * @throws UnsupportedOperationException for default forms or unavailable verified authoring
+     */
+    @CubismEditor(from = "5.3.00")
+    default void setOrdinaryKeyformValues(final PartAuthoringSnapshot expected, final List<PartKeyformValues> edits) {
+        throw unavailable("Part ordinary keyform values batch");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

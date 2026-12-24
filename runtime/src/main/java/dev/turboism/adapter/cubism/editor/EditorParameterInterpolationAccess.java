@@ -498,6 +498,9 @@ final class EditorParameterInterpolationAccess {
             case GLUE ->
                 throw new UnsupportedOperationException(
                         "Extended parameter interpolation is not supported for Glue targets.");
+            case PART, ALIAS ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for " + type + " targets.");
         };
     }
 
@@ -779,6 +782,9 @@ final class EditorParameterInterpolationAccess {
             case GLUE ->
                 throw new UnsupportedOperationException(
                         "Extended parameter interpolation is not supported for Glue targets.");
+            case PART, ALIAS ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for " + target.type() + " targets.");
         };
     }
 
@@ -1022,6 +1028,9 @@ final class EditorParameterInterpolationAccess {
             case GLUE ->
                 throw new UnsupportedOperationException(
                         "Extended parameter interpolation is not supported for Glue targets.");
+            case PART, ALIAS ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for " + type + " targets.");
         };
     }
 
@@ -1292,6 +1301,9 @@ final class EditorParameterInterpolationAccess {
                     case GLUE ->
                         throw new UnsupportedOperationException(
                                 "Native extended interpolation is not supported for GLUE targets.");
+                    case PART, ALIAS ->
+                        throw new UnsupportedOperationException(
+                                "Native extended interpolation is not supported for " + type + " targets.");
                 });
         String capabilityId = type == ParameterBindingTargetType.ART_PATH
                 ? EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID
@@ -1314,6 +1326,8 @@ final class EditorParameterInterpolationAccess {
             case WARP_DEFORMER -> "warp-deformer";
             case ROTATION_DEFORMER -> "rotation-deformer";
             case GLUE -> "glue";
+            case PART -> "part";
+            case ALIAS -> "alias";
         };
     }
 

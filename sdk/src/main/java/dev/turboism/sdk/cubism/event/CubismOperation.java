@@ -242,7 +242,11 @@ public enum CubismOperation {
     /** Creates, updates, removes, imports, converts, splits, reverses, or reorders Parameter Controllers. */
     MANAGE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.manage"),
     /** Runs a Parameter Controller preview bake onto animation curves. */
-    BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake");
+    BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake"),
+    /** Creates or removes Cubism 5.3+ Model Aliases. */
+    MANAGE_ALIASES("cubism.model.alias.manage"),
+    /** Updates Cubism 5.3+ Model Alias properties, compositing, or keyforms. */
+    UPDATE_ALIAS_PROPERTIES("cubism.model.alias.update-properties");
 
     private final String id;
 
