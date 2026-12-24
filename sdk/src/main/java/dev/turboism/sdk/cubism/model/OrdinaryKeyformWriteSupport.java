@@ -52,7 +52,17 @@ public record OrdinaryKeyformWriteSupport(
         /** Sparse ordinary ArtPath keyform control-point and draw-order batch writes. */
         ART_PATH_VALUES,
         /** Sparse ordinary ArtPath keyform control-point, draw-order, and opacity batch writes. */
-        ART_PATH_VALUES_WITH_OPACITY
+        ART_PATH_VALUES_WITH_OPACITY,
+        /** Art mesh values with stored multiply/screen colors option. */
+        ART_MESH_VALUES_WITH_COLORS,
+        /** Warp values with stored multiply/screen colors option. */
+        WARP_VALUES_WITH_COLORS,
+        /** Rotation values with stored multiply/screen colors option. */
+        ROTATION_VALUES_WITH_COLORS,
+        /** Sparse ordinary ArtPath keyform writes including stored multiply/screen colors. */
+        ART_PATH_VALUES_WITH_COLORS,
+        /** Sparse ordinary Glue keyform intensity batch writes. */
+        GLUE_VALUES
     }
 
     /**

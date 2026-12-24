@@ -507,6 +507,16 @@ final class SessionDrawable implements Drawable {
             public void setOpacity(final float opacity) {
                 host.guardedVoid(generation, () -> target.setOpacity(opacity));
             }
+
+            @Override
+            public void setMultiplyColor(final Color color) {
+                host.guardedVoid(generation, () -> target.setMultiplyColor(color));
+            }
+
+            @Override
+            public void setScreenColor(final Color color) {
+                host.guardedVoid(generation, () -> target.setScreenColor(color));
+            }
         };
     }
 

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.Color;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -38,7 +39,12 @@ final class EditorDeformerKeyformSupport {
 
     @FunctionalInterface
     interface SnapshotRebuilder<S, V> {
-        S rebuild(S expected, Map<String, V> values, Map<String, Float> opacities);
+        S rebuild(
+                S expected,
+                Map<String, V> values,
+                Map<String, Float> opacities,
+                Map<String, Color> multiplyColors,
+                Map<String, Color> screenColors);
     }
 
     @FunctionalInterface
@@ -52,13 +58,26 @@ final class EditorDeformerKeyformSupport {
 
     record Cell(String formGuid, List<Coordinate> coordinates) {}
 
-    record Form<V>(String formGuid, V value, Optional<Float> opacity) {}
+    record Form<V>(
+            String formGuid,
+            V value,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {}
 
-    record KeyformEdit<V>(List<Coordinate> coordinates, String formGuid, Optional<V> value, Optional<Float> opacity) {}
+    record KeyformEdit<V>(
+            List<Coordinate> coordinates,
+            String formGuid,
+            Optional<V> value,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {}
 
     record ValuePlan<V>(
             Map<String, V> values,
             Map<String, Float> opacities,
+            Map<String, Color> multiplyColors,
+            Map<String, Color> screenColors,
             Set<String> targetGuids,
             Optional<String> defaultFormGuid) {}
 
@@ -68,6 +87,7 @@ final class EditorDeformerKeyformSupport {
             String writeCapabilityId,
             Set<String> writeAliases,
             Set<String> opacityWriteAliases,
+            Set<String> colorWriteAliases,
             String nativeKeyformsAlias,
             SnapshotReader<S> snapshotReader,
             Function<S, List<Axis>> axes,
@@ -83,6 +103,7 @@ final class EditorDeformerKeyformSupport {
             Objects.requireNonNull(writeCapabilityId, "writeCapabilityId");
             writeAliases = Set.copyOf(Objects.requireNonNull(writeAliases, "writeAliases"));
             opacityWriteAliases = Set.copyOf(Objects.requireNonNull(opacityWriteAliases, "opacityWriteAliases"));
+            colorWriteAliases = Set.copyOf(Objects.requireNonNull(colorWriteAliases, "colorWriteAliases"));
             Objects.requireNonNull(nativeKeyformsAlias, "nativeKeyformsAlias");
             Objects.requireNonNull(snapshotReader, "snapshotReader");
             Objects.requireNonNull(axes, "axes");
@@ -108,6 +129,7 @@ final class EditorDeformerKeyformSupport {
             String property,
             String actionLabel,
             boolean opacityWrite,
+            boolean colorWrite,
             Runnable requireTransaction,
             Writer writer) {
         EditorHostThread.dispatch(dispatchLabel, () -> {
@@ -122,6 +144,12 @@ final class EditorDeformerKeyformSupport {
                 throw new UnsupportedOperationException(
                         "verified " + codec.label() + " stored opacity writes unavailable");
             }
+            if (colorWrite
+                    && !resolver.authorizesFeature(
+                            codec.adapterSliceId(), codec.writeCapabilityId(), codec.colorWriteAliases())) {
+                throw new UnsupportedOperationException(
+                        "verified " + codec.label() + " stored color writes unavailable");
+            }
             requireTransaction.run();
             Object source = currentSource.get();
             Supplier<S> read = () -> {
@@ -135,7 +163,8 @@ final class EditorDeformerKeyformSupport {
                     && plan.targetGuids().contains(plan.defaultFormGuid().get())) {
                 EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
             }
-            S after = codec.rebuildSnapshot().rebuild(expected, plan.values(), plan.opacities());
+            S after = codec.rebuildSnapshot()
+                    .rebuild(expected, plan.values(), plan.opacities(), plan.multiplyColors(), plan.screenColors());
             if (after.equals(expected)) return null;
             List<Form<V>> expectedForms = codec.forms().apply(expected);
             var nativeForms = forms(codec, resolver, source);
@@ -169,6 +198,25 @@ final class EditorDeformerKeyformSupport {
                             if (opacity != null
                                     && Float.compare(opacity, form.opacity().orElseThrow()) != 0) {
                                 setOpacity(resolver, nativeForms.get(form.formGuid()), opacity);
+                            }
+                            var multiplyColor = plan.multiplyColors().get(form.formGuid());
+                            if (multiplyColor != null
+                                    && !multiplyColor.equals(
+                                            form.multiplyColor().orElseThrow())) {
+                                setColor(
+                                        resolver,
+                                        "cubism.editor-model.deformer-form.multiply-color",
+                                        nativeForms.get(form.formGuid()),
+                                        multiplyColor);
+                            }
+                            var screenColor = plan.screenColors().get(form.formGuid());
+                            if (screenColor != null
+                                    && !screenColor.equals(form.screenColor().orElseThrow())) {
+                                setColor(
+                                        resolver,
+                                        "cubism.editor-model.deformer-form.screen-color",
+                                        nativeForms.get(form.formGuid()),
+                                        screenColor);
                             }
                         }
                     },
@@ -207,6 +255,24 @@ final class EditorDeformerKeyformSupport {
                                         resolver,
                                         nativeForms.get(old.formGuid()),
                                         old.opacity().get());
+                            }
+                            if (colorWrite && !old.multiplyColor().equals(live.multiplyColor())) {
+                                if (!restorable.contains(old.formGuid())
+                                        || old.multiplyColor().isEmpty()) throw stale(codec);
+                                setColor(
+                                        resolver,
+                                        "cubism.editor-model.deformer-form.multiply-color",
+                                        nativeForms.get(old.formGuid()),
+                                        old.multiplyColor().get());
+                            }
+                            if (colorWrite && !old.screenColor().equals(live.screenColor())) {
+                                if (!restorable.contains(old.formGuid())
+                                        || old.screenColor().isEmpty()) throw stale(codec);
+                                setColor(
+                                        resolver,
+                                        "cubism.editor-model.deformer-form.screen-color",
+                                        nativeForms.get(old.formGuid()),
+                                        old.screenColor().get());
                             }
                         }
                     },
@@ -247,6 +313,8 @@ final class EditorDeformerKeyformSupport {
         var canonicalByForm = new HashMap<String, KeyformEdit<V>>();
         var values = new HashMap<String, V>();
         var opacities = new HashMap<String, Float>();
+        var multiplyColors = new HashMap<String, Color>();
+        var screenColors = new HashMap<String, Color>();
 
         for (var edit : List.copyOf(edits)) {
             var coords = tuple(codec, edit.coordinates());
@@ -282,6 +350,16 @@ final class EditorDeformerKeyformSupport {
                             "stored " + codec.label() + " opacity is outside supported range");
                 }
             });
+            edit.multiplyColor().ifPresent(value -> {
+                if (oldForm.multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("stored " + codec.label() + " multiply color is unknown");
+                }
+            });
+            edit.screenColor().ifPresent(value -> {
+                if (oldForm.screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("stored " + codec.label() + " screen color is unknown");
+                }
+            });
 
             editedCellsByForm
                     .computeIfAbsent(edit.formGuid(), ignored -> new HashSet<>())
@@ -293,6 +371,8 @@ final class EditorDeformerKeyformSupport {
             }
             edit.value().ifPresent(value -> values.put(edit.formGuid(), value));
             edit.opacity().ifPresent(opacity -> opacities.put(edit.formGuid(), opacity));
+            edit.multiplyColor().ifPresent(color -> multiplyColors.put(edit.formGuid(), color));
+            edit.screenColor().ifPresent(color -> screenColors.put(edit.formGuid(), color));
         }
 
         for (var edited : editedCellsByForm.entrySet()) {
@@ -304,11 +384,17 @@ final class EditorDeformerKeyformSupport {
         }
 
         return new ValuePlan<>(
-                Map.copyOf(values), Map.copyOf(opacities), Set.copyOf(editedCellsByForm.keySet()), defaultFormGuid);
+                Map.copyOf(values),
+                Map.copyOf(opacities),
+                Map.copyOf(multiplyColors),
+                Map.copyOf(screenColors),
+                Set.copyOf(editedCellsByForm.keySet()),
+                defaultFormGuid);
     }
 
     private static <V> boolean samePayload(KeyformEdit<V> a, KeyformEdit<V> b) {
         if (!a.value().equals(b.value())) return false;
+        if (!a.multiplyColor().equals(b.multiplyColor()) || !a.screenColor().equals(b.screenColor())) return false;
         if (a.opacity().isPresent() != b.opacity().isPresent()) return false;
         return a.opacity().isEmpty()
                 || Float.compare(a.opacity().get(), b.opacity().get()) == 0;
@@ -386,6 +472,17 @@ final class EditorDeformerKeyformSupport {
 
     private static void setOpacity(VerifiedMemberResolver resolver, Object form, float opacity) {
         resolver.invoke("cubism.editor-model.deformer-form.set-opacity", form, opacity);
+    }
+
+    private static void setColor(VerifiedMemberResolver resolver, String colorAlias, Object form, Color color) {
+        Object nativeColor = resolver.invoke(colorAlias, form);
+        if (nativeColor == null) {
+            throw new IllegalStateException("stored deformer color is null");
+        }
+        resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
+        resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
+        resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
+        resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
     }
 
     private static IllegalStateException stale(DeformerKeyformCodec<?, ?> codec) {

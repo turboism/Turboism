@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.MorphKey;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +19,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import javax.swing.SwingUtilities;
 
 /** Read-only decoder. Caller must validate the object and read on the same Editor thread. */
@@ -80,12 +82,22 @@ final class EditorArtMeshAuthoringReadAccess {
                 throw new IllegalStateException("duplicate native grid binding");
             }
         }
-        // Opacity is an additive observation: older verified resolvers may still expose
-        // all geometry selectors without this property. Never substitute evaluated opacity.
+        // Opacity and colors are additive observations: older verified resolvers may still expose
+        // all geometry selectors without these properties. Never substitute evaluated values.
         final boolean opacityReadable = resolver.authorizesFeature(
                 EditorArtMeshAuthoringReadSelectorContract.ADAPTER_SLICE_ID,
                 "cubism.editor-model.read",
-                java.util.Set.of("cubism.editor-model.drawable-form.opacity"));
+                Set.of("cubism.editor-model.drawable-form.opacity"));
+        final boolean colorReadable = resolver.authorizesFeature(
+                EditorArtMeshAuthoringReadSelectorContract.ADAPTER_SLICE_ID,
+                "cubism.editor-model.read",
+                Set.of(
+                        "cubism.editor-model.drawable-form.multiply-color",
+                        "cubism.editor-model.drawable-form.screen-color",
+                        "cubism.editor-model.float-color.red",
+                        "cubism.editor-model.float-color.green",
+                        "cubism.editor-model.float-color.blue",
+                        "cubism.editor-model.float-color.alpha"));
         final var forms = new ArrayList<Form>();
         final var cells = new ArrayList<Cell>();
         for (final Object form : list(model("cubism.editor-model.art-mesh-source.keyforms", source))) {
@@ -101,7 +113,9 @@ final class EditorArtMeshAuthoringReadAccess {
                     drawOrder,
                     opacityReadable
                             ? Optional.of(number(model("cubism.editor-model.drawable-form.opacity", form)))
-                            : Optional.empty()));
+                            : Optional.empty(),
+                    optionalColor(colorReadable, "cubism.editor-model.drawable-form.multiply-color", form),
+                    optionalColor(colorReadable, "cubism.editor-model.drawable-form.screen-color", form)));
             // Every reviewed generation exposes form -> rows; the grid -> all rows
             // selector is 5.3.03-only and deliberately not used here.
             for (final Object row :
@@ -171,6 +185,21 @@ final class EditorArtMeshAuthoringReadAccess {
     private static List<?> list(final Object value) {
         return EditorAuthoringCoercions.copyList(
                 value, () -> new IllegalStateException("stored authoring collection is not a list"));
+    }
+
+    private Optional<Color> optionalColor(final boolean readable, final String colorAlias, final Object form) {
+        if (!readable) {
+            return Optional.empty();
+        }
+        final Object nativeColor = resolver.invoke(colorAlias, form);
+        if (nativeColor == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Color(
+                number(model("cubism.editor-model.float-color.red", nativeColor)),
+                number(model("cubism.editor-model.float-color.green", nativeColor)),
+                number(model("cubism.editor-model.float-color.blue", nativeColor)),
+                number(model("cubism.editor-model.float-color.alpha", nativeColor))));
     }
 
     private static float number(final Object value) {

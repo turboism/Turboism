@@ -227,6 +227,16 @@ final class SessionArtPath implements ArtPath {
             public void setOpacity(final float opacity) {
                 host.guardedVoid(generation, () -> target.setOpacity(opacity));
             }
+
+            @Override
+            public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
+                host.guardedVoid(generation, () -> target.setMultiplyColor(color));
+            }
+
+            @Override
+            public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
+                host.guardedVoid(generation, () -> target.setScreenColor(color));
+            }
         };
     }
 
