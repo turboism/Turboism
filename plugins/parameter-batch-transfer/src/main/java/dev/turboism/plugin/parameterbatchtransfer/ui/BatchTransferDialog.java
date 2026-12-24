@@ -12,7 +12,6 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -105,7 +104,7 @@ public final class BatchTransferDialog extends JDialog {
             final PluginLocalization localization,
             final ParameterBatchTransferService service,
             final ParameterBatchTransferService.Session session) {
-        super((Frame) null, dialogTitle(localization, session), true);
+        super(TurboismWindowFactory.editorOwner(), dialogTitle(localization, session), ModalityType.APPLICATION_MODAL);
         TurboismWindowFactory.style(this);
         this.localization = localization;
         this.service = service;
@@ -125,7 +124,7 @@ public final class BatchTransferDialog extends JDialog {
         setContentPane(root);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         pack();
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(getOwner());
     }
 
     /** Shows the dialog and returns the confirmed scope and rows, or {@code null} when cancelled. */

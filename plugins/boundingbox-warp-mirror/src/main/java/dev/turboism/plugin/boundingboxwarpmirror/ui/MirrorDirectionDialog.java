@@ -8,7 +8,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Frame;
 import java.awt.GridLayout;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
@@ -61,7 +60,7 @@ public final class MirrorDirectionDialog extends JDialog {
             final PluginLocalization localization,
             final boolean initialPreserveDescendants,
             final Consumer<Boolean> onPreserveDescendantsChanged) {
-        super((Frame) null, localization.text("dialog.title"), true);
+        super(TurboismWindowFactory.editorOwner(), localization.text("dialog.title"), ModalityType.APPLICATION_MODAL);
         Objects.requireNonNull(localization, "localization");
         Objects.requireNonNull(onPreserveDescendantsChanged, "onPreserveDescendantsChanged");
         TurboismWindowFactory.style(this);
@@ -163,7 +162,7 @@ public final class MirrorDirectionDialog extends JDialog {
                         JComponent.WHEN_IN_FOCUSED_WINDOW);
         pack();
         setMinimumSize(new Dimension(280, 0));
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(getOwner());
     }
 
     private BasicArrowButton directionButton(
