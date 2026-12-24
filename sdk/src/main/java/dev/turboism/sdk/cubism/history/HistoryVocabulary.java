@@ -172,7 +172,7 @@ public final class HistoryVocabulary {
 
         final Map<String, TargetEntry> targets = new LinkedHashMap<>();
         for (final Object rawItem : requireList(root, "targets")) {
-            final Map<String, Object> obj = requireObject(rawItem, "targets[]");
+            final Map<?, ?> obj = requireObject(rawItem, "targets[]");
             final String type = requireNonBlankString(obj, "type");
             final String category = requireCategory(obj, VALID_TARGET_CATEGORIES);
             final Set<HistoryChange.Operation> operations = parseOperations(requireList(obj, "operations"));
@@ -185,7 +185,7 @@ public final class HistoryVocabulary {
 
         final Map<String, PropertyEntry> properties = new LinkedHashMap<>();
         for (final Object rawItem : requireList(root, "properties")) {
-            final Map<String, Object> obj = requireObject(rawItem, "properties[]");
+            final Map<?, ?> obj = requireObject(rawItem, "properties[]");
             final String name = requireNonBlankString(obj, "name");
             final String category = requireCategory(obj, VALID_PROPERTY_CATEGORIES);
             final Set<HistoryChange.Operation> operations = parseOperations(requireList(obj, "operations"));
@@ -198,7 +198,7 @@ public final class HistoryVocabulary {
 
         final Map<String, DegradationEntry> degradations = new LinkedHashMap<>();
         for (final Object rawItem : requireList(root, "degradations")) {
-            final Map<String, Object> obj = requireObject(rawItem, "degradations[]");
+            final Map<?, ?> obj = requireObject(rawItem, "degradations[]");
             final String code = requireNonBlankString(obj, "code");
             final String category = requireCategory(obj, VALID_DEGRADATION_CATEGORIES);
             final String i18nKey = requireI18nKey(obj);
@@ -215,7 +215,7 @@ public final class HistoryVocabulary {
         return new HistoryVocabulary(targets, properties, degradations);
     }
 
-    private static Set<HistoryChange.Operation> parseOperations(final List<Object> rawOps) {
+    private static Set<HistoryChange.Operation> parseOperations(final List<?> rawOps) {
         if (rawOps.isEmpty()) {
             return Set.of();
         }
@@ -229,7 +229,7 @@ public final class HistoryVocabulary {
         return Collections.unmodifiableSet(ops);
     }
 
-    private static String requireCategory(final Map<String, Object> obj, final Set<String> allowed) {
+    private static String requireCategory(final Map<?, ?> obj, final Set<String> allowed) {
         final String category = requireNonBlankString(obj, "category");
         if (!allowed.contains(category)) {
             throw new IllegalArgumentException("Unsupported history vocabulary category: " + category);
@@ -237,7 +237,7 @@ public final class HistoryVocabulary {
         return category;
     }
 
-    private static String requireI18nKey(final Map<String, Object> obj) {
+    private static String requireI18nKey(final Map<?, ?> obj) {
         final String key = requireNonBlankString(obj, "i18nKey");
         if (!key.startsWith("history.")) {
             throw new IllegalArgumentException("History vocabulary i18nKey must start with 'history.': " + key);
@@ -245,7 +245,7 @@ public final class HistoryVocabulary {
         return key;
     }
 
-    private static String requireNonBlankString(final Map<String, Object> obj, final String field) {
+    private static String requireNonBlankString(final Map<?, ?> obj, final String field) {
         final Object value = obj.get(field);
         if (!(value instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("Missing or blank string field '" + field + "'");
@@ -253,7 +253,7 @@ public final class HistoryVocabulary {
         return text;
     }
 
-    private static boolean requireBoolean(final Map<String, Object> obj, final String field) {
+    private static boolean requireBoolean(final Map<?, ?> obj, final String field) {
         final Object value = obj.get(field);
         if (!(value instanceof Boolean flag)) {
             throw new IllegalArgumentException("Missing or non-boolean field '" + field + "'");
@@ -261,21 +261,19 @@ public final class HistoryVocabulary {
         return flag;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Object> requireList(final Map<String, Object> obj, final String field) {
+    private static List<?> requireList(final Map<?, ?> obj, final String field) {
         final Object value = obj.get(field);
         if (!(value instanceof List<?> list)) {
             throw new IllegalArgumentException("Missing or non-array field '" + field + "'");
         }
-        return (List<Object>) list;
+        return list;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> requireObject(final Object value, final String context) {
+    private static Map<?, ?> requireObject(final Object value, final String context) {
         if (!(value instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException("Expected JSON object for " + context);
         }
-        return (Map<String, Object>) map;
+        return map;
     }
 
     /**
