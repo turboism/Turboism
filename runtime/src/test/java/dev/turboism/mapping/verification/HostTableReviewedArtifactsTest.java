@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Verifies every resolved class entry in {@code host-class-catalog.json}, {@code host-symbols.json},
- * and all 56 {@code target-classes/*.json} tables against every reviewed {@code Live2D_Cubism.jar}.
+ * all {@code target-classes/*.json} tables, and all {@code bytecode-contracts/*.json} contracts
+ * against every reviewed {@code Live2D_Cubism.jar}.
  */
 final class HostTableReviewedArtifactsTest {
 
@@ -40,6 +41,7 @@ final class HostTableReviewedArtifactsTest {
             final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
             final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
             final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+            final Path bytecodeContractsDir = resourcesRoot.resolve("mapping/bytecode-contracts");
 
             final List<Path> targetClassTables;
             try (Stream<Path> stream = Files.list(targetClassesDir)) {
@@ -50,9 +52,25 @@ final class HostTableReviewedArtifactsTest {
             }
             assertTrue(!targetClassTables.isEmpty(), "Expected target-classes JSON tables under " + targetClassesDir);
 
+            final List<Path> bytecodeContracts;
+            try (Stream<Path> stream = Files.list(bytecodeContractsDir)) {
+                bytecodeContracts = stream.filter(
+                                p -> p.getFileName().toString().endsWith(".json"))
+                        .sorted()
+                        .toList();
+            }
+            assertTrue(
+                    !bytecodeContracts.isEmpty(),
+                    "Expected bytecode-contracts JSON files under " + bytecodeContractsDir);
+
             final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifyInventories(
                     inventoriesByVersion, catalogPath, hostSymbolsPath, targetClassTables);
             assertTrue(result.isSuccess(), result.formatFailureSummary());
+
+            final BytecodeContractJarVerifier.VerificationResult contractResult =
+                    BytecodeContractJarVerifier.verifyInventories(inventoriesByVersion, bytecodeContracts);
+            assertTrue(contractResult.isSuccess(), contractResult.formatFailureSummary());
+            assertEquals(bytecodeContracts.size(), contractResult.contractsChecked());
         } finally {
             for (HostTableJarVerifier.JarInventory inventory : inventoriesByVersion.values()) {
                 inventory.close();
