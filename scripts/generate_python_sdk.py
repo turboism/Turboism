@@ -1203,6 +1203,7 @@ _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "upsertPoint"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
     ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),

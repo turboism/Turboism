@@ -374,6 +374,71 @@
         "op": "replace",
         "path": "/entries/71/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_resize_scale-model"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/72/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_app-setting-instance"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/73/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_get-tool"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/74/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_get-setting"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/75/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-marker-name"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/76/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-marker-name"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/77/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-marker-target-link"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/78/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-marker-target-link"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/79/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-move-area"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/80/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-move-area"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/81/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-when-play-scene"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/82/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-when-play-scene"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/83/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-when-hide-track"
+      },
+      {
+        "op": "replace",
+        "path": "/entries/84/semanticName",
+        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-when-hide-track"
       }
     ]
   }

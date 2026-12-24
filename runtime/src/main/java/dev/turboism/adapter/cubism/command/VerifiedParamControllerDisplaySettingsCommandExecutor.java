@@ -1,0 +1,207 @@
+package dev.turboism.adapter.cubism.command;
+
+import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.RollbackFailed;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
+import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Domain-scoped executor for Cubism 5.2+ Parameter Controller canvas display settings
+ * ({@link EditorParameterizedCommand#PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG}).
+ */
+final class VerifiedParamControllerDisplaySettingsCommandExecutor implements VerifiedParameterizedCommandExecutor {
+
+    private static final Set<EditorParameterizedCommand> SUPPORTED =
+            Set.of(EditorParameterizedCommand.PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG);
+
+    private final VerifiedCommandSupport support;
+
+    VerifiedParamControllerDisplaySettingsCommandExecutor(final VerifiedCommandSupport support) {
+        this.support = Objects.requireNonNull(support, "support");
+    }
+
+    @Override
+    public Set<EditorParameterizedCommand> supportedCommands() {
+        return SUPPORTED;
+    }
+
+    @Override
+    public EditorCommandResult execute(final EditorParameterizedRequest request, final Path resolvedFile) {
+        final EditorParamControllerDisplaySettingsRequest settings =
+                (EditorParamControllerDisplaySettingsRequest) request;
+        support.requireResolvable(
+                Aliases.PARAM_CTRL_DISPLAY_APP_SETTING_INSTANCE,
+                Aliases.PARAM_CTRL_DISPLAY_GET_TOOL,
+                Aliases.PARAM_CTRL_DISPLAY_GET_SETTING,
+                Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME,
+                Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_NAME,
+                Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK,
+                Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_TARGET_LINK,
+                Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA,
+                Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MOVE_AREA,
+                Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE,
+                Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_PLAY_SCENE,
+                Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK,
+                Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_HIDE_TRACK,
+                Aliases.CANVAS_COMPLETE_PACK,
+                Aliases.GRID_UPDATE_MANAGER,
+                Aliases.GRID_REPAINT_DEFAULT,
+                support.appInstanceAlias());
+
+        final VerifiedMemberResolver resolver = support.resolver();
+        final Object appSetting = resolver.readStaticField(Aliases.PARAM_CTRL_DISPLAY_APP_SETTING_INSTANCE);
+        final Object toolSetting =
+                appSetting == null ? null : resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_GET_TOOL, appSetting);
+        final Object paramCtrlSetting =
+                toolSetting == null ? null : resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_GET_SETTING, toolSetting);
+        if (paramCtrlSetting == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final boolean oldShowMarkerName =
+                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME, paramCtrlSetting);
+        final boolean oldShowMarkerTargetLink =
+                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK, paramCtrlSetting);
+        final boolean oldShowMoveArea =
+                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA, paramCtrlSetting);
+        final boolean oldShowWhenPlayScene =
+                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting);
+        final boolean oldShowWhenHideTrack =
+                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting);
+
+        if (oldShowMarkerName == settings.showMarkerName()
+                && oldShowMarkerTargetLink == settings.showMarkerTargetLink()
+                && oldShowMoveArea == settings.showMoveArea()
+                && oldShowWhenPlayScene == settings.showWhenPlayScene()
+                && oldShowWhenHideTrack == settings.showWhenHideTrack()) {
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        }
+
+        try {
+            applyFlags(
+                    resolver,
+                    paramCtrlSetting,
+                    settings.showMarkerName(),
+                    settings.showMarkerTargetLink(),
+                    settings.showMoveArea(),
+                    settings.showWhenPlayScene(),
+                    settings.showWhenHideTrack());
+            if ((Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME, paramCtrlSetting)
+                            != settings.showMarkerName()
+                    || (Boolean) resolver.invoke(
+                                    Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK, paramCtrlSetting)
+                            != settings.showMarkerTargetLink()
+                    || (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA, paramCtrlSetting)
+                            != settings.showMoveArea()
+                    || (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting)
+                            != settings.showWhenPlayScene()
+                    || (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting)
+                            != settings.showWhenHideTrack()) {
+                throw new IllegalStateException("param-controller display settings write was not persisted");
+            }
+            repaintCanvas(resolver);
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
+            try {
+                rollbackFlags(
+                        resolver,
+                        paramCtrlSetting,
+                        oldShowMarkerName,
+                        oldShowMarkerTargetLink,
+                        oldShowMoveArea,
+                        oldShowWhenPlayScene,
+                        oldShowWhenHideTrack);
+            } catch (RuntimeException | Error rollbackFailure) {
+                // @containment-exempt: rollback failure merged with fatal prioritized before rethrow
+                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+            }
+            throw failure;
+        }
+        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+    }
+
+    private void applyFlags(
+            final VerifiedMemberResolver resolver,
+            final Object paramCtrlSetting,
+            final boolean showMarkerName,
+            final boolean showMarkerTargetLink,
+            final boolean showMoveArea,
+            final boolean showWhenPlayScene,
+            final boolean showWhenHideTrack) {
+        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_NAME, paramCtrlSetting, showMarkerName);
+        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_TARGET_LINK, paramCtrlSetting, showMarkerTargetLink);
+        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MOVE_AREA, paramCtrlSetting, showMoveArea);
+        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting, showWhenPlayScene);
+        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting, showWhenHideTrack);
+    }
+
+    private void rollbackFlags(
+            final VerifiedMemberResolver resolver,
+            final Object paramCtrlSetting,
+            final boolean oldShowMarkerName,
+            final boolean oldShowMarkerTargetLink,
+            final boolean oldShowMoveArea,
+            final boolean oldShowWhenPlayScene,
+            final boolean oldShowWhenHideTrack) {
+        Throwable failure = null;
+        try {
+            applyFlags(
+                    resolver,
+                    paramCtrlSetting,
+                    oldShowMarkerName,
+                    oldShowMarkerTargetLink,
+                    oldShowMoveArea,
+                    oldShowWhenPlayScene,
+                    oldShowWhenHideTrack);
+        } catch (RuntimeException restoreFailure) {
+            failure = restoreFailure;
+        }
+        try {
+            repaintCanvas(resolver);
+        } catch (RuntimeException refreshFailure) {
+            failure = failure == null ? refreshFailure : failure;
+        }
+        final boolean restored;
+        try {
+            restored = (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME, paramCtrlSetting)
+                            == oldShowMarkerName
+                    && (Boolean) resolver.invoke(
+                                    Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK, paramCtrlSetting)
+                            == oldShowMarkerTargetLink
+                    && (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA, paramCtrlSetting)
+                            == oldShowMoveArea
+                    && (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting)
+                            == oldShowWhenPlayScene
+                    && (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting)
+                            == oldShowWhenHideTrack;
+        } catch (RuntimeException readbackFailure) {
+            failure = failure == null ? readbackFailure : failure;
+            throw new RollbackFailed("param-controller display settings rollback could not be read back", failure);
+        }
+        if (failure != null || !restored) {
+            throw new RollbackFailed(
+                    "param-controller display settings rollback unverified: failure=" + failure + " restored="
+                            + restored,
+                    failure);
+        }
+    }
+
+    private void repaintCanvas(final VerifiedMemberResolver resolver) {
+        final Object app = support.appInstance();
+        final Object pack = app == null ? null : resolver.invoke(Aliases.CANVAS_COMPLETE_PACK, app);
+        if (pack == null) {
+            return;
+        }
+        final Object updateManager = resolver.invoke(Aliases.GRID_UPDATE_MANAGER, pack);
+        if (updateManager != null) {
+            resolver.invokeStatic(Aliases.GRID_REPAINT_DEFAULT, updateManager, null, 1, null);
+        }
+    }
+}
