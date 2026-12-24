@@ -1,5 +1,9 @@
 package dev.turboism.ui.appearance;
 
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.persistence.config.StoredDocument;
@@ -14,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,8 +26,6 @@ import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
 
@@ -70,6 +73,32 @@ public final class EarlyThemeAppearanceBootstrap {
     private static final long MAX_ARCHIVE_BYTES = 1024L * 1024L;
     private static final int MAX_COLORS_PROPERTIES_BYTES = 64 * 1024;
     private static final int MAX_ARCHIVE_ENTRIES = 64;
+    private static final double MAX_ARCHIVE_RATIO = 200.0;
+    private static final StrictZipArchive.Limits THEME_ARCHIVE_LIMITS = new StrictZipArchive.Limits(
+            MAX_ARCHIVE_BYTES, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_BYTES * 2L, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_RATIO);
+    private static final ArchivePathPolicy THEME_ARCHIVE_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            final String value = directory && name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
+            if (!ArchivePaths.relativePath(value)) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_UNSAFE", "Unsafe theme archive entry path", name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_PATH_COLLISION", "Conflicting theme archive entry path", collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
     private static final int MAX_THEME_ID_LENGTH = 128;
     private static final Pattern VALID_THEME_ID = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9._-]*");
     private static final String DOCUMENT_INVALID = "EARLY_THEME_SELECTION_DOCUMENT_INVALID";
@@ -338,27 +367,25 @@ public final class EarlyThemeAppearanceBootstrap {
             if (!Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS) || Files.size(archive) > MAX_ARCHIVE_BYTES) {
                 return Optional.empty();
             }
-            try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(archive, LinkOption.NOFOLLOW_LINKS))) {
-                int entryCount = 0;
-                ZipEntry entry;
-                while ((entry = zip.getNextEntry()) != null) {
-                    entryCount++;
-                    if (entryCount > MAX_ARCHIVE_ENTRIES) {
-                        return Optional.empty();
-                    }
-                    if (!entry.isDirectory() && entry.getName().endsWith(COLORS_PROPERTIES_FILE)) {
-                        final byte[] bytes = zip.readNBytes(MAX_COLORS_PROPERTIES_BYTES + 1);
-                        if (bytes.length > MAX_COLORS_PROPERTIES_BYTES) {
-                            return Optional.empty();
-                        }
+            try (StrictZipArchive strictArchive =
+                    StrictZipArchive.open(archive, THEME_ARCHIVE_LIMITS, THEME_ARCHIVE_POLICY)) {
+                for (final StrictZipArchive.Entry entry : strictArchive.entries()) {
+                    if (!entry.directory() && isColorsPropertiesEntry(entry.name())) {
+                        final byte[] bytes = strictArchive.readBytes(entry, MAX_COLORS_PROPERTIES_BYTES);
                         return Optional.of(loadProperties(new ByteArrayInputStream(bytes)));
                     }
                 }
             }
-        } catch (IOException | IllegalArgumentException ignored) {
+        } catch (ArchiveStructureException | IOException | IllegalArgumentException ignored) {
+            return Optional.empty();
+        } catch (Exception ignored) {
             return Optional.empty();
         }
         return Optional.empty();
+    }
+
+    private static boolean isColorsPropertiesEntry(final String normalizedName) {
+        return normalizedName.equals(COLORS_PROPERTIES_FILE) || normalizedName.endsWith("/" + COLORS_PROPERTIES_FILE);
     }
 
     private static Map<String, String> loadProperties(final InputStream input) throws IOException {

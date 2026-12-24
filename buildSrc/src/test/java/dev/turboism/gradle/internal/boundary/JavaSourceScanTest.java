@@ -361,6 +361,66 @@ class JavaSourceScanTest {
         assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
                         "sdk/src/main/java/Fixture.java", List.of("class F { Object m = new ObjectMapper(); }")))
                 .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        "plugins/ui-theme/src/main/java/Fixture.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+    }
+
+    @Test
+    void reportsDirectZipConstructionOutsideStrictZipArchiveAndAllowlistedOptimizations() {
+        String root = "runtime/src/main/java/dev/turboism/";
+        String zipNote = "use StrictZipArchive so EOCD, CEN/LOC, CRC, and ratio checks stay canonical";
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipFile' in " + root + "ui/Fixture.java:1: " + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java", List.of("class F { Object z = new ZipFile(\"a.zip\"); }"))));
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipFile' in " + root + "ui/Fixture.java:1: " + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java",
+                        List.of("class F { Object z = new java.util.zip.ZipFile(\"a.zip\"); }"))));
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipInputStream' in " + root + "ui/Fixture.java:1: "
+                        + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java", List.of("class F { Object z = new ZipInputStream(null); }"))));
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipInputStream' in " + root + "ui/Fixture.java:1: "
+                        + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java",
+                        List.of("class F { Object z = new java.util.zip.ZipInputStream(null); }"))));
+    }
+
+    @Test
+    void admitsStrictZipArchiveAllowlistedHostOptimizationsAndZipComments() {
+        String root = "runtime/src/main/java/dev/turboism/";
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "core/archive/StrictZipArchive.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "adapter/cubism/optimization/modelopen/ArchiveReadBridge.java",
+                        List.of("class F { Object z = new ZipInputStream(null); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "adapter/cubism/optimization/triangulation/TextureAtlasTriangleSetTransformer.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java",
+                        List.of(
+                                "class F {",
+                                "    // new ZipFile(\"a.zip\") belongs in StrictZipArchive",
+                                "    /* new ZipInputStream(null) neither */",
+                                "    String note = \"new ZipFile(\\\"a.zip\\\")\";",
+                                "}")))
+                .isEmpty());
     }
 
     @Test
