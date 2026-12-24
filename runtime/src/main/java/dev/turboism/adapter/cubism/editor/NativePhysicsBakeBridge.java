@@ -766,8 +766,8 @@ final class NativePhysicsBakeBridge {
         final Object completePack = resolver.invoke(ALIAS_SCENE_DOC_COMPLETE_PACK, sceneDocument);
         final Object edit = resolver.invoke(ALIAS_EDIT_BEGIN, editMode, UNDO_LABEL);
         boolean completed = false;
+        Throwable primaryFailure = null;
         Optional<String> backupSceneGuid = Optional.empty();
-        Optional<String> backupSceneName = Optional.empty();
         final Map<ParameterId, Integer> keyframesByParameter = new LinkedHashMap<>();
         int totalKeyframesWritten = 0;
 
@@ -797,8 +797,9 @@ final class NativePhysicsBakeBridge {
                 addUndoEntry(resolver, edit, backupUndo, completePack);
                 resolver.invoke(ALIAS_ANIM_CONTENT_ADD_SCENE, target.fileContent, copy, Boolean.FALSE);
 
-                backupSceneGuid = Optional.of(guidValue(resolver, freshGuid, "backup scene guid"));
-                backupSceneName = Optional.of(copyName);
+                final String expectedBackupGuid = guidValue(resolver, freshGuid, "backup scene guid");
+                verifyBackupScenePersisted(resolver, target.fileContent, copy, expectedBackupGuid, copyName);
+                backupSceneGuid = Optional.of(expectedBackupGuid);
             }
 
             // Snapshot every mutated output attribute into the same GroupUndo before mutating.
@@ -838,8 +839,24 @@ final class NativePhysicsBakeBridge {
             resolver.invoke(ALIAS_PACK_REPAINT, completePack, Boolean.TRUE);
             resolver.invoke(ALIAS_SCENE_DOC_UPDATE_MODIFIED, sceneDocument);
             completed = true;
+        } catch (final Throwable failure) {
+            // @containment-exempt: primary failure recorded for cleanup suppression before rethrow
+            primaryFailure = failure;
+            throw failure;
         } finally {
-            resolver.invoke(ALIAS_EDIT_END, editMode, Boolean.valueOf(!completed), null);
+            try {
+                resolver.invoke(ALIAS_EDIT_END, editMode, Boolean.valueOf(!completed), null);
+            } catch (final Throwable endFailure) {
+                // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
+                if (primaryFailure != null) {
+                    final Throwable merged = FatalErrors.mergeForCleanup(primaryFailure, endFailure);
+                    if (merged != primaryFailure) {
+                        throw FatalErrors.propagate(merged);
+                    }
+                } else {
+                    throw FatalErrors.propagate(endFailure);
+                }
+            }
         }
 
         return new PhysicsSettings.PhysicsBakeResult(
@@ -853,6 +870,30 @@ final class NativePhysicsBakeBridge {
                 backupSceneGuid,
                 totalKeyframesWritten,
                 keyframesByParameter);
+    }
+
+    private static void verifyBackupScenePersisted(
+            final VerifiedMemberResolver resolver,
+            final Object fileContent,
+            final Object copy,
+            final String expectedGuid,
+            final String expectedName) {
+        final Object createdDoc = sceneDocument(resolver, fileContent, copy);
+        final Object persistedScene = resolver.invoke(ALIAS_SCENE_DOC_SOURCE, createdDoc);
+        if (persistedScene == null) {
+            throw new IllegalStateException("Physics bake backup scene document has no scene source.");
+        }
+        final String actualGuid =
+                guidValue(resolver, resolver.invoke(ALIAS_SCENE_GUID, persistedScene), "backup scene guid");
+        if (!expectedGuid.equals(actualGuid)) {
+            throw new IllegalStateException(
+                    "Physics bake backup scene guid mismatch: expected " + expectedGuid + ", actual " + actualGuid);
+        }
+        final String actualName = text(resolver.invoke(ALIAS_SCENE_NAME, persistedScene), "backup scene name");
+        if (!expectedName.equals(actualName)) {
+            throw new IllegalStateException(
+                    "Physics bake backup scene name mismatch: expected " + expectedName + ", actual " + actualName);
+        }
     }
 
     /** Preserves keyframes outside partial bake bounds to avoid erasing user-authored curves. */
@@ -870,11 +911,14 @@ final class NativePhysicsBakeBridge {
             final int[] existingFrames = existingKeyframeFrames(resolver, binding.attr);
             boolean hasOutOfRangeBefore = false;
             boolean hasOutOfRangeAfter = false;
+            final Set<Integer> preservedOutOfRangeFrames = new LinkedHashSet<>();
             for (final int frame : existingFrames) {
                 if (frame < fromFrame) {
                     hasOutOfRangeBefore = true;
+                    preservedOutOfRangeFrames.add(frame);
                 } else if (frame > toFrame) {
                     hasOutOfRangeAfter = true;
+                    preservedOutOfRangeFrames.add(frame);
                 }
             }
             if (hasOutOfRangeBefore || hasOutOfRangeAfter) {
@@ -894,7 +938,8 @@ final class NativePhysicsBakeBridge {
                             toFrame,
                             seqCompanion,
                             hasOutOfRangeBefore,
-                            hasOutOfRangeAfter);
+                            hasOutOfRangeAfter,
+                            preservedOutOfRangeFrames);
                 }
                 for (int i = 0; i < values.length; i++) {
                     callSites.twoArgs[0] = fromFrame + i;
@@ -902,7 +947,8 @@ final class NativePhysicsBakeBridge {
                     callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
                 }
                 resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-                return values.length;
+                return verifyBakedParameterRange(
+                        resolver, binding, values, fromFrame, toFrame, curveMode, preservedOutOfRangeFrames);
             }
         }
         resolver.invoke(ALIAS_SEQ_CLEAR, binding.sequence);
@@ -915,8 +961,7 @@ final class NativePhysicsBakeBridge {
             resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, binding.sequence, null);
         }
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-        final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
-        return rawPoints instanceof Object[] array ? array.length : values.length;
+        return verifyBakedParameterRange(resolver, binding, values, fromFrame, toFrame, curveMode, Set.of());
     }
 
     private static int optimizeAndSplicePartialRange(
@@ -928,7 +973,8 @@ final class NativePhysicsBakeBridge {
             final int toFrame,
             final Object seqCompanion,
             final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
+            final boolean hasOutOfRangeAfter,
+            final Set<Integer> preservedOutOfRangeFrames) {
         final double baseValue = values.length > 0 ? values[0] : 0.0;
         final Object tempSequence = resolver.construct(ALIAS_SEQ_CREATE, binding.attr, baseValue);
         for (int i = 0; i < values.length; i++) {
@@ -938,7 +984,6 @@ final class NativePhysicsBakeBridge {
         }
         resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, tempSequence, null);
         final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, tempSequence);
-        int splicedCount = 0;
         if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
             final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
             for (final Object point : optimizedPoints) {
@@ -964,7 +1009,6 @@ final class NativePhysicsBakeBridge {
                     }
                 }
                 splicedPoints.add(new SplicedBezierPoint(frame, point));
-                splicedCount++;
             }
             // Restore fitted Bezier handles in a second pass after all keys and curve types are inserted,
             // so auto-tangent recalculation does not clobber adjacent handles. At range boundaries with
@@ -996,10 +1040,98 @@ final class NativePhysicsBakeBridge {
                 callSites.twoArgs[1] = values[i];
                 callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
             }
-            splicedCount = values.length;
         }
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-        return splicedCount;
+        return verifyBakedParameterRange(
+                resolver,
+                binding,
+                values,
+                fromFrame,
+                toFrame,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                preservedOutOfRangeFrames);
+    }
+
+    private static int verifyBakedParameterRange(
+            final VerifiedMemberResolver resolver,
+            final FloatAttrBinding binding,
+            final double[] values,
+            final int fromFrame,
+            final int toFrame,
+            final PhysicsSettings.CurveMode curveMode,
+            final Set<Integer> preservedOutOfRangeFrames) {
+        final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
+        if (!(rawPoints instanceof Object[] points) || points.length == 0) {
+            throw new IllegalStateException(
+                    "Physics bake readback failed: sequence points are unavailable or empty for range ["
+                            + fromFrame
+                            + ", "
+                            + toFrame
+                            + "].");
+        }
+        final int[] persistedFrameArray = existingKeyframeFrames(resolver, binding.attr);
+        final Set<Integer> persistedFrames = new LinkedHashSet<>(persistedFrameArray.length);
+        for (final int frame : persistedFrameArray) {
+            persistedFrames.add(frame);
+        }
+        for (final int preservedFrame : preservedOutOfRangeFrames) {
+            if (!persistedFrames.contains(preservedFrame)) {
+                throw new IllegalStateException(
+                        "Physics bake partial-range readback failed: out-of-range keyframe at frame "
+                                + preservedFrame
+                                + " was not preserved.");
+            }
+        }
+        if (curveMode == PhysicsSettings.CurveMode.EVERY_FRAME) {
+            for (int i = 0; i < values.length; i++) {
+                final int frame = fromFrame + i;
+                if (!persistedFrames.contains(frame)) {
+                    throw new IllegalStateException(
+                            "Physics bake readback failed: missing persisted keyframe at frame " + frame + ".");
+                }
+                final double actual = doubleValue(
+                        resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, binding.sequence, frame), "baked keyframe value");
+                if (!Double.isFinite(actual) || Math.abs(actual - values[i]) > STEP_EPSILON) {
+                    throw new IllegalStateException("Physics bake readback value mismatch at frame "
+                            + frame
+                            + ": expected "
+                            + values[i]
+                            + ", actual "
+                            + actual);
+                }
+            }
+            if (preservedOutOfRangeFrames.isEmpty() && persistedFrames.size() != values.length) {
+                throw new IllegalStateException("Physics bake readback frame count mismatch: expected "
+                        + values.length
+                        + ", actual "
+                        + persistedFrames.size());
+            }
+            return values.length;
+        }
+
+        int inRangePointCount = 0;
+        for (final Object point : points) {
+            if (point == null) {
+                continue;
+            }
+            final int frame = intValue(resolver.invoke(ALIAS_BEZIER_PT_POS, point), "baked keyframe frame");
+            final double value = doubleValue(resolver.invoke(ALIAS_BEZIER_PT_VALUE, point), "baked keyframe value");
+            if (!Double.isFinite(value)) {
+                throw new IllegalStateException(
+                        "Physics bake readback failed: non-finite keyframe value at frame " + frame + ".");
+            }
+            if (frame >= fromFrame && frame <= toFrame && persistedFrames.contains(frame)) {
+                inRangePointCount++;
+            }
+        }
+        if (inRangePointCount == 0) {
+            throw new IllegalStateException("Physics bake readback failed: no persisted keyframes found in range ["
+                    + fromFrame
+                    + ", "
+                    + toFrame
+                    + "].");
+        }
+        return inRangePointCount;
     }
 
     private static void copyBezierHandle(
