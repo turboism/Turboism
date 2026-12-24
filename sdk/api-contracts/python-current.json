@@ -7,7 +7,6 @@
       "exports": [
         "DeferredAuthoringTransaction",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
         "SdkFuture",
         "SdkObject",
@@ -197,7 +196,7 @@
                     "name": "method_id"
                   },
                   {
-                    "annotation": "int | None",
+                    "annotation": "int | dict[str, Any] | None",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "handle_id"
@@ -230,7 +229,7 @@
                     "name": "member"
                   },
                   {
-                    "annotation": "int | None",
+                    "annotation": "int | dict[str, Any] | None",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "handle_id"
@@ -505,10 +504,34 @@
           "bases": [],
           "fields": {},
           "is_dataclass": false,
-          "methods": {}
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enum_type"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
         },
         "SdkEnumValue": {
-          "bases": [],
+          "bases": [
+            "SdkEnum"
+          ],
           "fields": {},
           "is_dataclass": false,
           "methods": {
@@ -564,9 +587,23 @@
                     "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "java_type"
+                  },
+                  {
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
+                    "kind": "kwonly",
+                    "name": "fields"
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "code": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
               }
             ]
           }
@@ -875,6 +912,9 @@
         "ENV_SANDBOX_PERMISSIONS": {
           "annotation": null
         },
+        "ENV_WORKERS_ROOT": {
+          "annotation": null
+        },
         "MAX_FRAME_BYTES": {
           "annotation": null
         },
@@ -897,6 +937,7 @@
         "ENV_SANDBOX_FAIL_CLOSED",
         "ENV_SANDBOX_MODE",
         "ENV_SANDBOX_PERMISSIONS",
+        "ENV_WORKERS_ROOT",
         "MAX_FRAME_BYTES",
         "MAX_PROTOCOL_VERSION",
         "MIN_PROTOCOL_VERSION",
@@ -1702,9 +1743,7 @@
         "ActionInvocationEvent",
         "ActionRegistry",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SelectionValue",
@@ -2362,9 +2401,7 @@
         "Availability",
         "DeformerPart",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Source"
@@ -3762,9 +3799,7 @@
         "PluginConfigRegistry",
         "PluginConfigStore",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Text",
@@ -5324,9 +5359,7 @@
         "RenderStatusSnapshot",
         "ResourceKind",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SelectionSnapshot",
@@ -5956,9 +5989,7 @@
         "EditorAutoBackupStatus",
         "Noop",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TurboismEvent"
@@ -6080,9 +6111,7 @@
         "PsdClipMaskDocumentSnapshot",
         "PsdLayerSnapshot",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -8954,9 +8983,7 @@
         "EditorVideoExportOptions",
         "Mode",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Status",
@@ -9714,9 +9741,7 @@
         "OwnedParameter",
         "OwnedPart",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -10528,9 +10553,7 @@
         "PathSet",
         "RemoveResult",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Target",
@@ -14287,9 +14310,7 @@
         "ParameterStructureOps",
         "PartObjectOps",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SelectionOps"
@@ -18201,9 +18222,7 @@
         "RotationDeformerBaseAngleEvent",
         "RotationDeformerFormEvent",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SelectionChangedEvent",
@@ -19124,9 +19143,7 @@
         "RuntimeAnimationExportSettings",
         "RuntimeAnimationExporter",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Target",
@@ -19326,9 +19343,7 @@
         "Provider",
         "Registration",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -19645,9 +19660,7 @@
         "ModelingGuide",
         "ModelingGuideService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -20700,9 +20713,7 @@
         "Operation",
         "Outcome",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "State"
@@ -22186,9 +22197,7 @@
         "ParameterHooks",
         "PartHooks",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SemanticOperationHooks"
@@ -22410,9 +22419,7 @@
         "RawImageId",
         "RawLayerId",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TextureAtlasId"
@@ -24139,9 +24146,7 @@
         "MirrorAxisAngleControl",
         "MirrorAxisState",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SelectionMode",
@@ -25485,9 +25490,7 @@
         "Option",
         "Rejected",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Success",
@@ -27307,9 +27310,7 @@
         "MirrorSyncResult",
         "ObjectMirrorRelationService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TopologyCheckResult",
@@ -30052,6 +30053,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "authoring_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtPathAuthoringSnapshot"
+              }
+            ],
             "brush_guid": [
               {
                 "is_async": false,
@@ -30194,6 +30203,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "ordinary_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathAuthoringSnapshot.Coordinate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ArtPathKeyform"
+              }
+            ],
+            "ordinary_keyform_write_support": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OrdinaryKeyformWriteSupport"
               }
             ],
             "parent_deformer_id": [
@@ -30377,6 +30409,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_ordinary_keyform_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtPathAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "list[ArtPathKeyformValues]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_parent": [
               {
                 "is_async": false,
@@ -30450,6 +30503,224 @@
             ]
           }
         },
+        "ArtPathAuthoringSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_path_id": {
+              "annotation": "_sdk_cubism_id.ArtPathId",
+              "has_default": true,
+              "order": 0
+            },
+            "axes": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Axis]",
+              "has_default": true,
+              "order": 5
+            },
+            "brush_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "cells": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Cell]",
+              "has_default": true,
+              "order": 6
+            },
+            "closed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "curve_type": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            },
+            "forms": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Form]",
+              "has_default": true,
+              "order": 7
+            },
+            "morph_keys": {
+              "annotation": "list[ArtPathAuthoringSnapshot.MorphKey]",
+              "has_default": true,
+              "order": 8
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Axis": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "keys": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            },
+            "maximum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "minimum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Cell": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Coordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Form": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "control_points": {
+              "annotation": "list[ArtPathPoint]",
+              "has_default": true,
+              "order": 1
+            },
+            "draw_order": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.MorphKey": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "key_value": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushPreset": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "drawing_curve_type": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "width_coefficient": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "ArtPathGeometry": {
           "bases": [
             "SdkRecord"
@@ -30474,6 +30745,118 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathKeyform": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "coordinates": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ArtPathAuthoringSnapshot.Coordinate]"
+              }
+            ],
+            "default_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_control_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtPathAuthoringSnapshot.Form"
+              }
+            ]
+          }
+        },
+        "ArtPathKeyformValues": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "control_points": {
+              "annotation": "list[ArtPathPoint] | None",
+              "has_default": true,
+              "order": 2
+            },
+            "coordinates": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 0
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 3
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -30601,6 +30984,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ArtPath]"
+              }
+            ],
+            "brushes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ArtPathBrushPreset]"
               }
             ],
             "create": [
@@ -31663,6 +32054,11 @@
             "SdkRecord"
           ],
           "fields": {
+            "art_path_points": {
+              "annotation": "list[ArtPathPoint]",
+              "has_default": true,
+              "order": 2
+            },
             "positions": {
               "annotation": "list[Point2]",
               "has_default": true,
@@ -31675,7 +32071,23 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "art_path": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "BlendShapeOperations.Geometry"
+              }
+            ]
+          }
         },
         "BlendShapeOperations.Key": {
           "bases": [
@@ -32442,6 +32854,14 @@
                 "return_annotation": "ModelNamingIndex"
               }
             ],
+            "open_read_scope": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "CubismModel.ReadScope"
+              }
+            ],
             "parameter_binding_batch": [
               {
                 "is_async": false,
@@ -32747,6 +33167,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "WarpDeformers"
+              }
+            ]
+          }
+        },
+        "CubismModel.ReadScope": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "NOOP": {
+              "annotation": "Final[CubismModel.ReadScope]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
               }
             ]
           }
@@ -37405,6 +37848,16 @@
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 3
+            },
+            "ART_PATH_VALUES": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 10
+            },
+            "ART_PATH_VALUES_WITH_OPACITY": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 11
             },
             "ROTATION_FORMS": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -43203,6 +43656,9 @@
         "PreviewBakeResult": {
           "annotation": null
         },
+        "ReadScope": {
+          "annotation": null
+        },
         "ResolutionState": {
           "annotation": null
         },
@@ -43271,7 +43727,11 @@
         "ArtMeshTextureInput",
         "ArtMeshTextureInputs",
         "ArtPath",
+        "ArtPathAuthoringSnapshot",
+        "ArtPathBrushPreset",
         "ArtPathGeometry",
+        "ArtPathKeyform",
+        "ArtPathKeyformValues",
         "ArtPathPoint",
         "ArtPaths",
         "AtlasPageAppendPlan",
@@ -43410,6 +43870,7 @@
         "RawLayerBinding",
         "RawLayerDetails",
         "RawTexture",
+        "ReadScope",
         "ResolutionState",
         "Rotate3D",
         "Rotate3DBinding",
@@ -43427,9 +43888,7 @@
         "RotationMorphSnapshot",
         "SceneReference",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Setting",
@@ -43775,9 +44234,7 @@
         "ModelingToolContext",
         "ModelingToolRegistry",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -45954,9 +46411,7 @@
         "PreviewMode",
         "SceneGroupEntry",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SimulatedOutputMetric",
@@ -46257,9 +46712,7 @@
         "PreviewFrameSource",
         "PreviewFrameSourceClosedException",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -46538,9 +46991,7 @@
         "PsdFileRevision",
         "PsdReplaceResult",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -46677,9 +47128,7 @@
         "RecentFileService",
         "RecentFileSummary",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -47093,9 +47542,7 @@
         "RecentPreviewRenderer",
         "ReplayHandler",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -47265,9 +47712,7 @@
         "ScreenshotCaptureTargetUnavailableException",
         "ScreenshotImage",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -47278,9 +47723,7 @@
       "constants": {},
       "exports": [
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "clipmask",
@@ -47408,9 +47851,7 @@
         "ClipMaskRecord",
         "CubismClipMaskService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -47834,9 +48275,7 @@
         "ModelHierarchy",
         "ModelHierarchyQueryService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SelectionQueryService",
@@ -48155,9 +48594,7 @@
       "exports": [
         "CubismReadCapabilityService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -48343,9 +48780,7 @@
         "ApplyRequest",
         "Inspection",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SkinningOptions",
@@ -49061,9 +49496,7 @@
         "PreviewRequest",
         "Scope",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TemplateCatalog",
@@ -50107,9 +50540,7 @@
         "PointLayer",
         "RotationDeformerTarget",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TargetKind",
@@ -52284,9 +52715,7 @@
       "exports": [
         "Reason",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TextureAtlasAutoLayoutOptions",
@@ -52768,9 +53197,7 @@
         "AuthoringTransactionService",
         "AuthoringTransactionWork",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -52916,9 +53343,7 @@
       "constants": {},
       "exports": [
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "WarpAltMirrorParticipation"
@@ -53153,9 +53578,7 @@
         "ProjectWorkTimeService",
         "ProjectWorkTimeSnapshot",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -53266,9 +53689,7 @@
         "DiagnosticReport",
         "Problem",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Severity"
@@ -53532,9 +53953,7 @@
         "EventSubscriberRegistrar",
         "GeneratedSubscriberCatalog",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TurboismEvent"
@@ -53870,9 +54289,7 @@
         "MeshRefiner",
         "Options",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -54294,9 +54711,7 @@
         "AsyncHostReadValue",
         "ProjectWorkspaceSnapshot",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -54494,9 +54909,7 @@
       "exports": [
         "PluginLocalization",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -54675,9 +55088,7 @@
         "Line",
         "LineTooLongException",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -54826,9 +55237,7 @@
       "exports": [
         "Json",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -55131,9 +55540,7 @@
         "McpHttpConnection",
         "McpStdioLaunch",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -55262,9 +55669,7 @@
         "MenuContribution",
         "MenuRegistry",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SimpleMenuContribution"
@@ -55525,9 +55930,7 @@
         "PerformanceSampleEvent",
         "PerformanceSnapshot",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -55852,9 +56255,7 @@
         "PermissionIds",
         "PluginPermission",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -57439,9 +57840,7 @@
         "PluginServices",
         "Registration",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TaskCanceledException",
@@ -58178,9 +58577,7 @@
         "RuntimeSettings",
         "RuntimeSettingsService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Snapshot"
@@ -58635,9 +59032,7 @@
         "ScriptRunStatus",
         "ScriptService",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -59338,9 +59733,7 @@
       "exports": [
         "PluginStorage",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "StorageEntry",
@@ -59924,9 +60317,7 @@
         "PluginTaskRequest",
         "PluginTaskScheduler",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TaskFailure",
@@ -59973,9 +60364,7 @@
       "constants": {},
       "exports": [
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "ThemeStatusSnapshot"
@@ -65897,9 +66286,7 @@
         "ScaledImage",
         "Scroll",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Select",
@@ -66379,9 +66766,7 @@
         "Preset",
         "PresetColor",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "State",
@@ -66650,9 +67035,7 @@
         "ParameterGroupAppearance",
         "PartAppearance",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -67405,9 +67788,7 @@
         "Placement",
         "PlacementKind",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "Target"
@@ -67673,9 +68054,7 @@
         "HostDialogOutcome",
         "HostDialogSnapshot",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -67821,9 +68200,7 @@
         "PaletteFilterContribution",
         "PaletteFilterRegistry",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -68611,9 +68988,7 @@
         "PartsTreeCustomObjectStatus",
         "PartsTreeCustomObjectType",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -68839,9 +69214,7 @@
       "exports": [
         "CubismIcon",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "UiIconAvailability",
@@ -69774,9 +70147,7 @@
         "Option",
         "Password",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SettingsAction",
@@ -70250,9 +70621,7 @@
         "NativeParameterRow",
         "PhysicsSimulatorParameterState",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SectionTone",
@@ -70970,9 +71339,7 @@
         "SceneTableService",
         "SceneTableSnapshotEvent",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "TableSnapshot"
@@ -71506,9 +71873,7 @@
         "Placement",
         "Position",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord"
       ],
@@ -71692,9 +72057,7 @@
       },
       "exports": [
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "StateButtonContribution",
@@ -71982,9 +72345,7 @@
         "Availability",
         "Outcome",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "WorkspaceId",
@@ -72167,9 +72528,7 @@
         "PaletteDock",
         "PaletteTab",
         "SdkEnum",
-        "SdkEnumValue",
         "SdkException",
-        "SdkFuture",
         "SdkObject",
         "SdkRecord",
         "SplitDock",
