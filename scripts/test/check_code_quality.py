@@ -263,7 +263,7 @@ JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 633,
+    "runtime": 632,
     "plugins": 141,
     "scripts": 1,
 }
@@ -279,7 +279,7 @@ JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 4758,
+    "runtime": 4756,
     "plugins": 1147,
     "scripts": 23,
 }
