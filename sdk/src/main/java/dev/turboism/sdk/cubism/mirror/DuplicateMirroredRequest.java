@@ -28,7 +28,18 @@ public record DuplicateMirroredRequest(
         MirrorAxisSpec axis,
         List<MirrorParameterRule> parameterRules,
         MirrorSyncChannels channels) {
-    /** Validates request fields and defensively copies parameter rules. */
+    /**
+     * Validates request fields and defensively copies parameter rules.
+     *
+     * @param modelGuid the model guid
+     * @param kind the kind
+     * @param sourceGuid the source guid
+     * @param mirroredName the mirrored name
+     * @param targetPartId the target part ID
+     * @param axis the axis
+     * @param parameterRules the parameter rules
+     * @param channels the channels
+     */
     public DuplicateMirroredRequest {
         modelGuid = MirrorContracts.requireText(modelGuid, "modelGuid");
         kind = Objects.requireNonNull(kind, "kind");

@@ -29,6 +29,8 @@ public interface KeybindingService {
      * action id), then native rows (seeded rows followed by custom rows in insertion order).
      * Plugin rows appear and disappear with action registration, so callers re-read the
      * snapshot after refreshing.
+     *
+     * @return the snapshot
      */
     List<Row> snapshot();
 
@@ -38,18 +40,24 @@ public interface KeybindingService {
      * cleared — {@link Row#conflict()} marks it in the next snapshot.
      *
      * @throws IllegalArgumentException if the row is unknown or the keystroke text is invalid
+     * @param rowId the row ID
+     * @param keystroke the keystroke
      */
     void bind(String rowId, String keystroke);
 
     /**
      * Disables {@code rowId}: plugin rows stop invoking, and for native rows the native
      * keystroke itself is consumed so the host shortcut is fully suppressed.
+     *
+     * @param rowId the row ID
      */
     void disable(String rowId);
 
     /**
      * Clears the user binding on {@code rowId}: plugin rows fall back to their declared
      * default shortcut, native rows fall back to their native keystroke.
+     *
+     * @param rowId the row ID
      */
     void reset(String rowId);
 
@@ -58,6 +66,8 @@ public interface KeybindingService {
      * application already treats as that command's shortcut.
      *
      * @throws IllegalArgumentException if the row is unknown, not native, or the text is invalid
+     * @param rowId the row ID
+     * @param nativeStroke the native stroke
      */
     void setNativeStroke(String rowId, String nativeStroke);
 
@@ -66,6 +76,9 @@ public interface KeybindingService {
      * keystroke. Returns the new row id.
      *
      * @throws IllegalArgumentException if the label or keystroke text is invalid
+     * @param label the label
+     * @param nativeStroke the native stroke
+     * @return the add native command
      */
     String addNativeCommand(String label, String nativeStroke);
 
@@ -73,6 +86,7 @@ public interface KeybindingService {
      * Removes a custom native row. Built-in seeded rows and plugin rows are not removable.
      *
      * @throws IllegalStateException if the row does not exist or is not removable
+     * @param rowId the row ID
      */
     void removeRow(String rowId);
 
@@ -80,6 +94,8 @@ public interface KeybindingService {
      * Suspends global interception until the returned registration is closed — used by the
      * keybinding capture dialog so the keys being recorded are not themselves intercepted.
      * Suspensions nest; interception resumes when the outermost one closes.
+     *
+     * @return the suspend interception
      */
     Registration suspendInterception();
 
@@ -122,6 +138,23 @@ public interface KeybindingService {
             boolean conflict,
             boolean removable,
             String conflictWinner) {
+        /**
+         * Creates a new {@code Row} instance.
+         *
+         * @param id the ID
+         * @param scope the scope
+         * @param owner the owner
+         * @param label the label
+         * @param pluginId the plugin ID
+         * @param actionId the action ID
+         * @param declaredStroke the declared stroke
+         * @param nativeStroke the native stroke
+         * @param effectiveStroke the effective stroke
+         * @param disabled the disabled
+         * @param conflict the conflict
+         * @param removable the removable
+         * @param conflictWinner the conflict winner
+         */
         public Row {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(scope, "scope");
@@ -180,7 +213,11 @@ public interface KeybindingService {
                     "");
         }
 
-        /** Whether this row currently has a keystroke that fires it. */
+        /**
+         * Whether this row currently has a keystroke that fires it.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean bound() {
             return !effectiveStroke.isBlank();
         }
@@ -189,6 +226,8 @@ public interface KeybindingService {
     /**
      * Inert singleton for compositions without a keybinding authority: mutations are no-ops,
      * snapshots are empty, and suspending interception is a no-op registration.
+     *
+     * @return the unavailable
      */
     static KeybindingService unavailable() {
         return new KeybindingService() {

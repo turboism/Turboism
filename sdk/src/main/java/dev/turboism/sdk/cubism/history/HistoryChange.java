@@ -5,7 +5,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** One trusted semantic change within a history entry. */
+/**
+ * One trusted semantic change within a history entry.
+ *
+ * @param operation the operation
+ * @param targetIndex the target index
+ * @param property the property
+ * @param before the before
+ * @param after the after
+ * @param context the context
+ * @param relation the relation
+ */
 @CubismEditor
 public record HistoryChange(
         Operation operation,
@@ -19,6 +29,17 @@ public record HistoryChange(
     private static final int MAX_PROPERTY_LENGTH = 128;
     private static final int MAX_VALUE_LENGTH = 256;
 
+    /**
+     * Creates a new {@code HistoryChange} instance.
+     *
+     * @param operation the operation
+     * @param targetIndex the target index
+     * @param property the property
+     * @param before the before
+     * @param after the after
+     * @param context the context
+     * @param relation the relation
+     */
     public HistoryChange {
         operation = Objects.requireNonNull(operation, "operation");
         targetIndex = Objects.requireNonNull(targetIndex, "targetIndex").map(HistoryChange::validTargetIndex);
@@ -37,6 +58,12 @@ public record HistoryChange(
      *
      * <p>This compatibility overload derives an {@link HistoryEditContext.Kind#UNKNOWN}
      * context and therefore cannot support a new {@code FULL} detail by itself.</p>
+     *
+     * @param operation the operation
+     * @param targetIndex the target index
+     * @param property the property
+     * @param before the before
+     * @param after the after
      */
     public HistoryChange(
             final Operation operation,
@@ -54,7 +81,16 @@ public record HistoryChange(
                 Optional.empty());
     }
 
-    /** Creates a change with a verified edit context and no direct relation. */
+    /**
+     * Creates a change with a verified edit context and no direct relation.
+     *
+     * @param operation the operation
+     * @param targetIndex the target index
+     * @param property the property
+     * @param before the before
+     * @param after the after
+     * @param context the context
+     */
     public HistoryChange(
             final Operation operation,
             final Optional<Integer> targetIndex,
@@ -65,7 +101,15 @@ public record HistoryChange(
         this(operation, targetIndex, property, before, after, context, Optional.empty());
     }
 
-    /** Creates a complete SET change for one indexed target. */
+    /**
+     * Creates a complete SET change for one indexed target.
+     *
+     * @param targetIndex the target index
+     * @param property the property
+     * @param before the before
+     * @param after the after
+     * @return the set
+     */
     public static HistoryChange set(
             final int targetIndex, final String property, final String before, final String after) {
         return new HistoryChange(
@@ -130,8 +174,11 @@ public record HistoryChange(
     /** The mutation kind a change applied to its target; {@code UNKNOWN} when unrecognized. */
     @CubismEditor
     public enum Operation {
+        /** Set option. */
         SET,
+        /** Add option. */
         ADD,
+        /** Remove option. */
         REMOVE,
         /**
          * A proven whole-object translation: every observed point or anchor moved by the same
@@ -139,6 +186,7 @@ public record HistoryChange(
          * absolute origin when the form exposes one.
          */
         MOVE,
+        /** Unknown option. */
         UNKNOWN
     }
 }

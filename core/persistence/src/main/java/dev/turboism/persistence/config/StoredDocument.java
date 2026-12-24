@@ -16,6 +16,13 @@ import java.util.Map;
  * @param encodedValues encoded value text per key name, immutable
  */
 public record StoredDocument(int schemaVersion, long revision, Map<String, String> encodedValues) {
+    /**
+     * Creates a new {@code StoredDocument} instance.
+     *
+     * @param schemaVersion the schema version
+     * @param revision the revision
+     * @param encodedValues the encoded values
+     */
     public StoredDocument {
         if (schemaVersion < 1 || revision < 0) {
             throw new IllegalArgumentException("typed config document metadata is invalid");

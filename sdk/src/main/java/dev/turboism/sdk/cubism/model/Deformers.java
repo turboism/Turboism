@@ -9,10 +9,19 @@ import java.util.NoSuchElementException;
 @CubismEditor
 public interface Deformers {
 
-    /** Returns every deformer in the model, in host order. */
+    /**
+     * Returns every deformer in the model, in host order.
+     *
+     * @return the all
+     */
     List<Deformer> all();
 
-    /** @throws NoSuchElementException when the ID is absent */
+    /**
+     * @throws NoSuchElementException when the ID is absent
+     *
+     * @param id the ID
+     * @return the find
+     */
     Deformer find(DeformerId id);
 
     /**
@@ -24,6 +33,12 @@ public interface Deformers {
      * Undo entry.</p>
      *
      * @throws IllegalArgumentException when {@code name} is blank or rows/columns are not positive
+     * @param name the name
+     * @param parent the parent
+     * @param index the index
+     * @param rows the rows
+     * @param columns the columns
+     * @return the resulting {@code WarpDeformer}
      */
     default WarpDeformer createWarp(String name, Part parent, int index, int rows, int columns) {
         throw unavailable("Warp Deformer creation");
@@ -36,6 +51,12 @@ public interface Deformers {
      * method performs no coordinate conversion. No default grid is published first.
      *
      * @throws NoSuchElementException when the target deformer is absent from this model
+     * @param name the name
+     * @param parent the parent
+     * @param index the index
+     * @param target the target
+     * @param grid the grid
+     * @return the resulting {@code WarpDeformer}
      */
     default WarpDeformer createWarp(
             String name, Part parent, int index, java.util.Optional<DeformerId> target, WarpGrid grid) {
@@ -47,12 +68,20 @@ public interface Deformers {
      * (negative = append; {@code null} parent = model root).
      *
      * @throws IllegalArgumentException when {@code name} is blank
+     * @param name the name
+     * @param parent the parent
+     * @param index the index
+     * @return the resulting {@code RotationDeformer}
      */
     default RotationDeformer createRotation(String name, Part parent, int index) {
         throw unavailable("Rotation Deformer creation");
     }
 
-    /** Deletes {@code deformer} through the native selection + native DELETE command path. */
+    /**
+     * Deletes {@code deformer} through the native selection + native DELETE command path.
+     *
+     * @param deformer the deformer
+     */
     default void remove(Deformer deformer) {
         throw unavailable("Deformer deletion");
     }
@@ -60,6 +89,8 @@ public interface Deformers {
     /**
      * Applies {@code deformer} to its child elements through the native command path on the
      * reviewed Editors. The host owns the child-element semantics.
+     *
+     * @param deformer the deformer
      */
     @CubismEditor(from = "5.0.00")
     default void applyToChildren(Deformer deformer) {

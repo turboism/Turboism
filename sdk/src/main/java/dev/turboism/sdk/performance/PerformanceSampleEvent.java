@@ -9,9 +9,18 @@ import java.util.Objects;
  * <p>Sampling producers may coalesce intermediate snapshots when an earlier
  * publication is still pending. {@link #coalescedSamples()} reports how many
  * snapshots were replaced since the preceding delivered observation.</p>
+ *
+ * @param snapshot the snapshot
+ * @param coalescedSamples the coalesced samples
  */
 public record PerformanceSampleEvent(PerformanceSnapshot snapshot, long coalescedSamples) implements TurboismEvent {
 
+    /**
+     * Creates a new {@code PerformanceSampleEvent} instance.
+     *
+     * @param snapshot the snapshot
+     * @param coalescedSamples the coalesced samples
+     */
     public PerformanceSampleEvent {
         snapshot = Objects.requireNonNull(snapshot, "snapshot");
         if (coalescedSamples < 0L) {

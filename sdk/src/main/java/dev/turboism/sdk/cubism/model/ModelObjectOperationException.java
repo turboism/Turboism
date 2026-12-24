@@ -9,26 +9,56 @@ public final class ModelObjectOperationException extends RuntimeException {
 
     /** Stable failure classification callers should branch on instead of parsing messages. */
     public enum Code {
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Not found option. */
         NOT_FOUND,
+        /** Conflict option. */
         CONFLICT,
+        /** Invalid request option. */
         INVALID_REQUEST,
+        /** Stale option. */
         STALE,
+        /** Committed option. */
         COMMITTED,
+        /** Failed option. */
         FAILED
     }
 
+    /** Serialized operation error code. */
     private final Code code;
+    /** Serialized reference to any partially committed object. */
     private final java.util.Optional<ModelObjectReference> committedReference;
 
+    /**
+     * Creates a new {@code ModelObjectOperationException} instance.
+     *
+     * @param code the code
+     * @param message the detail message
+     */
     public ModelObjectOperationException(final Code code, final String message) {
         this(code, message, null, java.util.Optional.empty());
     }
 
+    /**
+     * Creates a new {@code ModelObjectOperationException} instance.
+     *
+     * @param code the code
+     * @param message the detail message
+     * @param cause the underlying cause
+     */
     public ModelObjectOperationException(final Code code, final String message, final Throwable cause) {
         this(code, message, cause, java.util.Optional.empty());
     }
 
+    /**
+     * Creates a new {@code ModelObjectOperationException} instance.
+     *
+     * @param code the code
+     * @param message the detail message
+     * @param cause the underlying cause
+     * @param committedReference the committed reference
+     */
     public ModelObjectOperationException(
             final Code code,
             final String message,

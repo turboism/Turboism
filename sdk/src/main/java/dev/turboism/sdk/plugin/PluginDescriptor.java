@@ -9,49 +9,109 @@ import java.util.Optional;
  */
 public interface PluginDescriptor {
 
-    /** Returns the plugin's stable identifier. */
+    /**
+     * Returns the plugin's stable identifier.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the plugin's display name. */
+    /**
+     * Returns the plugin's display name.
+     *
+     * @return the name
+     */
     String name();
 
-    /** Returns the plugin's declared version string. */
+    /**
+     * Returns the plugin's declared version string.
+     *
+     * @return the version
+     */
     String version();
 
-    /** Returns the plugin's declared description. */
+    /**
+     * Returns the plugin's declared description.
+     *
+     * @return the description
+     */
     String description();
 
-    /** Ordered plugin entrypoint classes. */
+    /**
+     * Ordered plugin entrypoint classes.
+     *
+     * @return the entrypoints
+     */
     List<String> entrypoints();
 
-    /** Returns the Turboism API version range the plugin was built against. */
+    /**
+     * Returns the Turboism API version range the plugin was built against.
+     *
+     * @return the turboism API
+     */
     String turboismApi();
 
-    /** Returns the declared authors in declaration order. */
+    /**
+     * Returns the declared authors in declaration order.
+     *
+     * @return the authors
+     */
     List<Author> authors();
 
-    /** Returns the declared license identifier or text. */
+    /**
+     * Returns the declared license identifier or text.
+     *
+     * @return the license
+     */
     String license();
 
-    /** Returns the declared project website, when present. */
+    /**
+     * Returns the declared project website, when present.
+     *
+     * @return an optional website
+     */
     Optional<String> website();
 
-    /** Plugin-owned resource roots, relative to the JAR root. */
+    /**
+     * Plugin-owned resource roots, relative to the JAR root.
+     *
+     * @return the resources
+     */
     List<String> resources();
 
-    /** Returns the plugin's declared localization catalog layout. */
+    /**
+     * Returns the plugin's declared localization catalog layout.
+     *
+     * @return the i 18 n
+     */
     I18n i18n();
 
-    /** Returns the plugin's declared dependencies in declaration order. */
+    /**
+     * Returns the plugin's declared dependencies in declaration order.
+     *
+     * @return the dependencies
+     */
     List<DependencyRef> dependencies();
 
-    /** Returns the permissions the plugin declares it needs. */
+    /**
+     * Returns the permissions the plugin declares it needs.
+     *
+     * @return the permissions
+     */
     List<PermissionRef> permissions();
 
-    /** Returns the runtime capabilities the plugin declares it uses. */
+    /**
+     * Returns the runtime capabilities the plugin declares it uses.
+     *
+     * @return the capabilities
+     */
     List<String> capabilities();
 
-    /** Returns the host environment the plugin declares it requires. */
+    /**
+     * Returns the host environment the plugin declares it requires.
+     *
+     * @return the environment
+     */
     Environment environment();
 
     /**
@@ -132,31 +192,63 @@ public interface PluginDescriptor {
 
     /** One public event contract this plugin provides. */
     interface EventExport {
-        /** Returns the event's stable identifier within the providing plugin. */
+        /**
+         * Returns the event's stable identifier within the providing plugin.
+         *
+         * @return the ID
+         */
         String id();
 
-        /** Returns the declared contract version governing the payload ABI. */
+        /**
+         * Returns the declared contract version governing the payload ABI.
+         *
+         * @return the contract version
+         */
         String contractVersion();
 
-        /** Returns the event payload's fully qualified type name. */
+        /**
+         * Returns the event payload's fully qualified type name.
+         *
+         * @return the event type
+         */
         String eventType();
     }
 
     /** One public event contract this plugin consumes. */
     interface EventImport {
-        /** Returns the providing plugin's identifier. */
+        /**
+         * Returns the providing plugin's identifier.
+         *
+         * @return the provider ID
+         */
         String providerId();
 
-        /** Returns the event identifier declared by the provider. */
+        /**
+         * Returns the event identifier declared by the provider.
+         *
+         * @return the event ID
+         */
         String eventId();
 
-        /** Returns the contract version this plugin was built against. */
+        /**
+         * Returns the contract version this plugin was built against.
+         *
+         * @return the contract version
+         */
         String contractVersion();
 
-        /** Returns the expected event payload type name. */
+        /**
+         * Returns the expected event payload type name.
+         *
+         * @return the event type
+         */
         String eventType();
 
-        /** Returns whether an unsatisfied import fails route admission instead of being skipped. */
+        /**
+         * Returns whether an unsatisfied import fails route admission instead of being skipped.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         boolean required();
     }
 
@@ -167,52 +259,92 @@ public interface PluginDescriptor {
      * published bytes.
      */
     interface EventContract {
-        /** Returns the public event contract identifier used by event imports and exports. */
+        /**
+         * Returns the public event contract identifier used by event imports and exports.
+         *
+         * @return the ID
+         */
         String id();
 
-        /** Returns the published contract version checked against consumer version ranges. */
+        /**
+         * Returns the published contract version checked against consumer version ranges.
+         *
+         * @return the version
+         */
         String version();
 
-        /** JAR entry path of the artifact, under {@code META-INF/turboism/contracts/}. */
+        /**
+         * JAR entry path of the artifact, under {@code META-INF/turboism/contracts/}.
+         *
+         * @return the artifact
+         */
         String artifact();
 
-        /** SHA-256 of the embedded artifact bytes, lowercase hexadecimal. */
+        /**
+         * SHA-256 of the embedded artifact bytes, lowercase hexadecimal.
+         *
+         * @return the sha 256
+         */
         String sha256();
     }
 
     /** One declared plugin author. */
     interface Author {
-        /** Returns the author's display name. */
+        /**
+         * Returns the author's display name.
+         *
+         * @return the name
+         */
         String name();
 
-        /** Returns the author's contact email, when declared. */
+        /**
+         * Returns the author's contact email, when declared.
+         *
+         * @return an optional email
+         */
         Optional<String> email();
     }
 
     /** Declared localization catalog layout. */
     interface I18n {
-        /** Resource base without locale suffix or extension. */
+        /**
+         * Resource base without locale suffix or extension.
+         *
+         * @return the base name
+         */
         String baseName();
 
-        /** Declared catalogs such as base, en, ja, or zh_Hans. */
+        /**
+         * Declared catalogs such as base, en, ja, or zh_Hans.
+         *
+         * @return the locales
+         */
         List<String> locales();
     }
 
     /** One declared plugin dependency. */
     interface DependencyRef {
-        /** Returns the dependency's plugin identifier. */
+        /**
+         * Returns the dependency's plugin identifier.
+         *
+         * @return the ID
+         */
         String id();
 
         /**
          * {@code required} gates this plugin on the target being present, version-compatible, and
          * successfully loaded; {@code optional} never disables this plugin and only applies when
          * the target is present, resolvable, and version-compatible.
+         *
+         * @return the type
          */
         String type();
 
         /**
          * Version range the target must satisfy. Enforced for {@code required} dependencies; for
          * {@code optional} ones it decides whether the reference applies at all.
+         *
+         * @return the version
          */
         String version();
 
@@ -222,31 +354,57 @@ public interface PluginDescriptor {
          * Only explicit values create ordering edges — a required {@code none} dependency may load
          * after its dependents, so plugins needing a target's services at init must declare
          * {@code after}.
+         *
+         * @return the ordering
          */
         String ordering();
 
-        /** Returns the declared justification for the dependency, when present. */
+        /**
+         * Returns the declared justification for the dependency, when present.
+         *
+         * @return an optional reason
+         */
         Optional<String> reason();
     }
 
     /** One permission the plugin declares it needs. */
     interface PermissionRef {
-        /** Returns the permission identifier. */
+        /**
+         * Returns the permission identifier.
+         *
+         * @return the ID
+         */
         String id();
 
-        /** Returns the scope the permission is requested for. */
+        /**
+         * Returns the scope the permission is requested for.
+         *
+         * @return the scope
+         */
         String scope();
 
-        /** Returns the declared justification for the permission, when present. */
+        /**
+         * Returns the declared justification for the permission, when present.
+         *
+         * @return an optional reason
+         */
         Optional<String> reason();
     }
 
     /** Declared host environment requirements. */
     interface Environment {
-        /** Returns whether the plugin requires a Cubism host to run. */
+        /**
+         * Returns whether the plugin requires a Cubism host to run.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         boolean requiresCubism();
 
-        /** Returns the declared UI mode the plugin uses. */
+        /**
+         * Returns the declared UI mode the plugin uses.
+         *
+         * @return the UI
+         */
         String ui();
     }
 }

@@ -10,7 +10,12 @@ import java.util.Optional;
 @CubismEditor
 public interface DeformPathService {
 
-    /** Reports native availability and active Deform Paths on one or all ArtMeshes. */
+    /**
+     * Reports native availability and active Deform Paths on one or all ArtMeshes.
+     *
+     * @param artMeshId the art mesh ID
+     * @return the inspect
+     */
     Inspection inspect(Optional<String> artMeshId);
 
     /**
@@ -40,7 +45,12 @@ public interface DeformPathService {
         return new TargetInspection(legacy.available(), mapped);
     }
 
-    /** Creates and binds a native Deform Path curve on an ArtMesh. */
+    /**
+     * Creates and binds a native Deform Path curve on an ArtMesh.
+     *
+     * @param request the request
+     * @return the resulting {@code CreatedCurve}
+     */
     CreatedCurve create(CreateRequest request);
 
     /**
@@ -65,7 +75,12 @@ public interface DeformPathService {
         return new TargetCreatedCurve(request.target(), created.curveId(), created.points());
     }
 
-    /** Updates default-keyform control-point positions for one Deform Path curve on an ArtMesh. */
+    /**
+     * Updates default-keyform control-point positions for one Deform Path curve on an ArtMesh.
+     *
+     * @param request the request
+     * @return the update points
+     */
     default UpdatedCurve updatePoints(final UpdatePointsRequest request) {
         throw new UnsupportedOperationException();
     }
@@ -89,7 +104,13 @@ public interface DeformPathService {
         return new TargetUpdatedCurve(request.target(), updated.curveId(), updated.points(), 0);
     }
 
-    /** Removes one curve or the entire Deform Path extension from an ArtMesh. */
+    /**
+     * Removes one curve or the entire Deform Path extension from an ArtMesh.
+     *
+     * @param artMeshId the art mesh ID
+     * @param curveId the curve ID
+     * @return the remove
+     */
     RemoveResult remove(String artMeshId, Optional<String> curveId);
 
     /**
@@ -108,7 +129,11 @@ public interface DeformPathService {
         return new TargetRemoveResult(target, removed.removedCurves(), removed.extensionRemoved());
     }
 
-    /** Keeps hosts without a native provider compatible with this optional service. */
+    /**
+     * Keeps hosts without a native provider compatible with this optional service.
+     *
+     * @return the unavailable
+     */
     static DeformPathService unavailable() {
         return new DeformPathService() {
             @Override
@@ -406,23 +431,72 @@ public interface DeformPathService {
         }
     }
 
-    /** Snapshot of one Deform Path control point in ArtMesh local coordinates. */
+    /**
+     * Snapshot of one Deform Path control point in ArtMesh local coordinates.
+     *
+     * @param id the ID
+     * @param x the x
+     * @param y the y
+     * @param corner the corner
+     */
     record ControlPoint(String id, float x, float y, boolean corner) {
+        /**
+         * Creates a new {@code ControlPoint} instance.
+         *
+         * @param id the ID
+         * @param x the x
+         * @param y the y
+         * @param corner the corner
+         */
         public ControlPoint {
             id = Objects.requireNonNullElse(id, "");
         }
     }
 
-    /** Snapshot of one Deform Path curve and its ordered control points. */
+    /**
+     * Snapshot of one Deform Path curve and its ordered control points.
+     *
+     * @param id the ID
+     * @param points the points
+     * @param open the open
+     * @param lineWidth the line width
+     * @param lineHardnessPercent the line hardness percent
+     */
     record Curve(String id, List<ControlPoint> points, boolean open, float lineWidth, float lineHardnessPercent) {
+        /**
+         * Creates a new {@code Curve} instance.
+         *
+         * @param id the ID
+         * @param points the points
+         * @param open the open
+         * @param lineWidth the line width
+         * @param lineHardnessPercent the line hardness percent
+         */
         public Curve {
             id = Objects.requireNonNullElse(id, "");
             points = List.copyOf(Objects.requireNonNull(points, "points"));
         }
     }
 
-    /** Snapshot of all Deform Path curves attached to one ArtMesh. */
+    /**
+     * Snapshot of all Deform Path curves attached to one ArtMesh.
+     *
+     * @param artMeshId the art mesh ID
+     * @param editLevel the edit level
+     * @param maxBindCount the max bind count
+     * @param bindMethod the bind method
+     * @param curves the curves
+     */
     record PathSet(String artMeshId, int editLevel, int maxBindCount, String bindMethod, List<Curve> curves) {
+        /**
+         * Creates a new {@code PathSet} instance.
+         *
+         * @param artMeshId the art mesh ID
+         * @param editLevel the edit level
+         * @param maxBindCount the max bind count
+         * @param bindMethod the bind method
+         * @param curves the curves
+         */
         public PathSet {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             bindMethod = Objects.requireNonNullElse(bindMethod, "LINE_AND_DIRECTION");
@@ -430,14 +504,35 @@ public interface DeformPathService {
         }
     }
 
-    /** Read-only inspection result across one or all ArtMeshes. */
+    /**
+     * Read-only inspection result across one or all ArtMeshes.
+     *
+     * @param available the available
+     * @param pathSets the path sets
+     */
     record Inspection(boolean available, List<PathSet> pathSets) {
+        /**
+         * Creates a new {@code Inspection} instance.
+         *
+         * @param available the available
+         * @param pathSets the path sets
+         */
         public Inspection {
             pathSets = List.copyOf(Objects.requireNonNull(pathSets, "pathSets"));
         }
     }
 
-    /** Creation parameters for a native Deform Path curve on one ArtMesh. */
+    /**
+     * Creation parameters for a native Deform Path curve on one ArtMesh.
+     *
+     * @param artMeshId the art mesh ID
+     * @param points the points
+     * @param open the open
+     * @param lineWidth the line width
+     * @param lineHardnessPercent the line hardness percent
+     * @param editLevel the edit level
+     * @param bindMethod the bind method
+     */
     record CreateRequest(
             String artMeshId,
             List<Point2> points,
@@ -446,6 +541,17 @@ public interface DeformPathService {
             float lineHardnessPercent,
             int editLevel,
             String bindMethod) {
+        /**
+         * Creates a new {@code CreateRequest} instance.
+         *
+         * @param artMeshId the art mesh ID
+         * @param points the points
+         * @param open the open
+         * @param lineWidth the line width
+         * @param lineHardnessPercent the line hardness percent
+         * @param editLevel the edit level
+         * @param bindMethod the bind method
+         */
         public CreateRequest {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             points = List.copyOf(Objects.requireNonNull(points, "points"));
@@ -453,8 +559,21 @@ public interface DeformPathService {
         }
     }
 
-    /** Readback of a newly created Deform Path curve. */
+    /**
+     * Readback of a newly created Deform Path curve.
+     *
+     * @param artMeshId the art mesh ID
+     * @param curveId the curve ID
+     * @param points the points
+     */
     record CreatedCurve(String artMeshId, String curveId, List<ControlPoint> points) {
+        /**
+         * Creates a new {@code CreatedCurve} instance.
+         *
+         * @param artMeshId the art mesh ID
+         * @param curveId the curve ID
+         * @param points the points
+         */
         public CreatedCurve {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             curveId = Objects.requireNonNullElse(curveId, "");
@@ -462,15 +581,41 @@ public interface DeformPathService {
         }
     }
 
-    /** Outcome summary for removing one curve or all curves on an ArtMesh. */
+    /**
+     * Outcome summary for removing one curve or all curves on an ArtMesh.
+     *
+     * @param artMeshId the art mesh ID
+     * @param removedCurves the removed curves
+     * @param extensionRemoved the extension removed
+     */
     record RemoveResult(String artMeshId, int removedCurves, boolean extensionRemoved) {
+        /**
+         * Creates a new {@code RemoveResult} instance.
+         *
+         * @param artMeshId the art mesh ID
+         * @param removedCurves the removed curves
+         * @param extensionRemoved the extension removed
+         */
         public RemoveResult {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
         }
     }
 
-    /** Update parameters for default-keyform Deform Path control points on one ArtMesh curve. */
+    /**
+     * Update parameters for default-keyform Deform Path control points on one ArtMesh curve.
+     *
+     * @param artMeshId the art mesh ID
+     * @param curveId the curve ID
+     * @param points the points
+     */
     record UpdatePointsRequest(String artMeshId, Optional<String> curveId, List<Point2> points) {
+        /**
+         * Creates a new {@code UpdatePointsRequest} instance.
+         *
+         * @param artMeshId the art mesh ID
+         * @param curveId the curve ID
+         * @param points the points
+         */
         public UpdatePointsRequest {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             curveId = Objects.requireNonNullElse(curveId, Optional.empty());
@@ -478,8 +623,21 @@ public interface DeformPathService {
         }
     }
 
-    /** Readback of updated Deform Path control points for one ArtMesh curve. */
+    /**
+     * Readback of updated Deform Path control points for one ArtMesh curve.
+     *
+     * @param artMeshId the art mesh ID
+     * @param curveId the curve ID
+     * @param points the points
+     */
     record UpdatedCurve(String artMeshId, String curveId, List<ControlPoint> points) {
+        /**
+         * Creates a new {@code UpdatedCurve} instance.
+         *
+         * @param artMeshId the art mesh ID
+         * @param curveId the curve ID
+         * @param points the points
+         */
         public UpdatedCurve {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             curveId = Objects.requireNonNullElse(curveId, "");

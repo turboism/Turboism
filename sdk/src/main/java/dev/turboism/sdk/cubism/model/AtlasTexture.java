@@ -7,21 +7,45 @@ import dev.turboism.sdk.cubism.id.TextureAtlasId;
 @CubismEditor
 public interface AtlasTexture {
 
-    /** Returns this atlas document's stable identity. */
+    /**
+     * Returns this atlas document's stable identity.
+     *
+     * @return the ID
+     */
     TextureAtlasId id();
 
-    /** Returns the atlas display name. */
+    /**
+     * Returns the atlas display name.
+     *
+     * @return the name
+     */
     String name();
 
-    /** Returns the atlas texture width in pixels. */
+    /**
+     * Returns the atlas texture width in pixels.
+     *
+     * @return the width
+     */
     int width();
 
-    /** Returns the atlas texture height in pixels. */
+    /**
+     * Returns the atlas texture height in pixels.
+     *
+     * @return the height
+     */
     int height();
 
-    /** Returns the atlas file format version. */
+    /**
+     * Returns the atlas file format version.
+     *
+     * @return the atlas version
+     */
     int atlasVersion();
 
-    /** Returns the number of model images placed on this atlas. */
+    /**
+     * Returns the number of model images placed on this atlas.
+     *
+     * @return the model image count
+     */
     int modelImageCount();
 }

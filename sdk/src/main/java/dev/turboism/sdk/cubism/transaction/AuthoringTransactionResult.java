@@ -21,7 +21,14 @@ public record AuthoringTransactionResult<T>(
         Optional<AuthoringTransactionReceipt> receipt,
         Optional<String> diagnosticId) {
 
-    /** Validates cross-field invariants for the terminal outcome. */
+    /**
+     * Validates cross-field invariants for the terminal outcome.
+     *
+     * @param outcome the outcome
+     * @param value the value
+     * @param receipt the receipt
+     * @param diagnosticId the diagnostic ID
+     */
     public AuthoringTransactionResult {
         outcome = Objects.requireNonNull(outcome, "outcome");
         value = Objects.requireNonNull(value, "value");

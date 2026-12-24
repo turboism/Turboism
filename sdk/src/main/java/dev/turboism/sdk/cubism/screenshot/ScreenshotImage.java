@@ -3,7 +3,13 @@ package dev.turboism.sdk.cubism.screenshot;
 import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 
-/** Decodable PNG preview image with its pixel dimensions. */
+/**
+ * Decodable PNG preview image with its pixel dimensions.
+ *
+ * @param width the width
+ * @param height the height
+ * @param png the PNG
+ */
 @CubismEditor
 public record ScreenshotImage(int width, int height, byte[] png) {
     private static final int MAX_PNG_BYTES = 1024 * 1024;
@@ -16,6 +22,13 @@ public record ScreenshotImage(int width, int height, byte[] png) {
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private static final int[] CRC32_TABLE = buildCrc32Table();
 
+    /**
+     * Creates a new {@code ScreenshotImage} instance.
+     *
+     * @param width the width
+     * @param height the height
+     * @param png the PNG
+     */
     public ScreenshotImage {
         png = Objects.requireNonNull(png, "png").clone();
         if (png.length == 0 || png.length > MAX_PNG_BYTES) {
@@ -32,6 +45,11 @@ public record ScreenshotImage(int width, int height, byte[] png) {
         }
     }
 
+    /**
+     * Returns a defensive copy of the PNG screenshot bytes.
+     *
+     * @return the PNG byte array
+     */
     @Override
     public byte[] png() {
         return png.clone();

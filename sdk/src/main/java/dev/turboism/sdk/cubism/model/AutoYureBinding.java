@@ -8,12 +8,24 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 @CubismEditor(from = "5.1.00")
 public interface AutoYureBinding {
 
-    /** Returns the tracked Warp Deformer's identity. */
+    /**
+     * Returns the tracked Warp Deformer's identity.
+     *
+     * @return the deformer ID
+     */
     DeformerId deformerId();
 
-    /** Returns the Parameter this binding follows. */
+    /**
+     * Returns the Parameter this binding follows.
+     *
+     * @return the parameter ID
+     */
     ParameterId parameterId();
 
-    /** Returns the evaluated auto-Yure configuration of this binding. */
+    /**
+     * Returns the evaluated auto-Yure configuration of this binding.
+     *
+     * @return the config
+     */
     AutoYureConfig config();
 }

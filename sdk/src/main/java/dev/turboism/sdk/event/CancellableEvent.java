@@ -22,9 +22,17 @@ public interface CancellableEvent extends TurboismEvent {
      */
     void cancel(String reason);
 
-    /** Returns whether any subscriber vetoed the announced operation. */
+    /**
+     * Returns whether any subscriber vetoed the announced operation.
+     *
+     * @return {@code true} if is cancelled, otherwise {@code false}
+     */
     boolean isCancelled();
 
-    /** Returns the retained cancellation reason, or empty while the event is not cancelled. */
+    /**
+     * Returns the retained cancellation reason, or empty while the event is not cancelled.
+     *
+     * @return an optional cancellation reason
+     */
     Optional<String> cancellationReason();
 }

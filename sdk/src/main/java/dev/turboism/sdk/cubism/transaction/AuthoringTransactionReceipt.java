@@ -29,7 +29,15 @@ public record AuthoringTransactionReceipt(
     /** Maximum length of opaque transaction and history-entry identities. */
     public static final int MAX_ID_LENGTH = 128;
 
-    /** Validates and defensively normalizes receipt values. */
+    /**
+     * Validates and defensively normalizes receipt values.
+     *
+     * @param transactionId the transaction ID
+     * @param label the label
+     * @param historyBefore the history before
+     * @param historyAfter the history after
+     * @param historyEntryId the history entry ID
+     */
     public AuthoringTransactionReceipt {
         transactionId = normalizedId(transactionId, "transactionId");
         label = AuthoringTransactionOptions.of(label).label();

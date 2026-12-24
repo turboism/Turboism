@@ -12,6 +12,11 @@ import java.util.Objects;
  * @param icon the closed native object-icon key
  */
 public record UiIconRef(CubismIcon icon) {
+    /**
+     * Creates a new {@code UiIconRef} instance.
+     *
+     * @param icon the icon
+     */
     public UiIconRef {
         Objects.requireNonNull(icon, "icon");
     }

@@ -25,6 +25,7 @@ public interface EditorAutoBackupService {
      * Reads the current host settings (enabled / interval / maxMB / backupDirDisplay).
      *
      * @throws UnsupportedOperationException when the service is unavailable
+     * @return the settings
      */
     @CubismEditor(from = "5.1.00")
     EditorAutoBackupSettings settings();
@@ -47,6 +48,8 @@ public interface EditorAutoBackupService {
      * Per-document auto-backup snapshot (documentName / lastAutoBackupTime /
      * lastSavedTime / modifiedAfterSaving) for every file content in the current
      * pack. The projection is privacy-safe: it never exposes host file paths.
+     *
+     * @return the statuses
      */
     @CubismEditor(from = "5.1.00")
     List<EditorAutoBackupStatus> statuses();
@@ -82,6 +85,8 @@ public interface EditorAutoBackupService {
      * detached {@link BackupCompletedEvent}. Sync targets registered
      * via {@link #registerSyncTarget} are invoked with the new artifacts after
      * completion; target failures never fail the backup result.</p>
+     *
+     * @return the backup now
      */
     @CubismEditor(from = "5.1.00")
     CompletionStage<BackupRunResult> backupNow();
@@ -120,6 +125,9 @@ public interface EditorAutoBackupService {
     /**
      * Registers a sync target invoked with the new artifact handles after each
      * successful {@link #backupNow()} completion.
+     *
+     * @param target the target
+     * @return the register sync target
      */
     @CubismEditor(from = "5.1.00")
     Registration registerSyncTarget(BackupSyncTarget target);
@@ -134,13 +142,18 @@ public interface EditorAutoBackupService {
         return true;
     }
 
-    /** Safe-mode instance: every operation fails closed to UNAVAILABLE. */
+    /**
+     * Safe-mode instance: every operation fails closed to UNAVAILABLE.
+     *
+     * @return the unavailable
+     */
     static EditorAutoBackupService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements EditorAutoBackupService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

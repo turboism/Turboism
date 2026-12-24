@@ -22,6 +22,12 @@ public record PartsTreeCustomObjectAction(
 
     /**
      * Validates action identity, label, and default predicates.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param separatorBefore the separator before
+     * @param visibleWhen the visible when
+     * @param enabledWhen the enabled when
      */
     public PartsTreeCustomObjectAction {
         id = PartsTreeContracts.requireText(id, "id");

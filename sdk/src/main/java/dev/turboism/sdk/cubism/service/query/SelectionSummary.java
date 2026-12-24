@@ -35,6 +35,17 @@ public record SelectionSummary(
         List<ArtMeshId> selectedArtMeshIds,
         List<DeformerId> selectedDeformerIds,
         List<ModelObjectId> selectedModelObjectIds) {
+    /**
+     * Creates a new {@code SelectionSummary} instance.
+     *
+     * @param activeProjectId the active project ID
+     * @param activeDocumentId the active document ID
+     * @param activeModelId the active model ID
+     * @param selectedParameterIds the selected parameter IDs
+     * @param selectedArtMeshIds the selected art mesh IDs
+     * @param selectedDeformerIds the selected deformer IDs
+     * @param selectedModelObjectIds the selected model object IDs
+     */
     public SelectionSummary {
         activeProjectId = Objects.requireNonNull(activeProjectId, "activeProjectId");
         activeDocumentId = Objects.requireNonNull(activeDocumentId, "activeDocumentId");

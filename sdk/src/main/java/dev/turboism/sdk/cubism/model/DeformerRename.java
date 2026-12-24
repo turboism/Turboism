@@ -19,6 +19,13 @@ import java.util.Objects;
  */
 @CubismEditor
 public record DeformerRename(DeformerId deformerId, String expectedName, String replacementName) {
+    /**
+     * Creates a new {@code DeformerRename} instance.
+     *
+     * @param deformerId the deformer ID
+     * @param expectedName the expected name
+     * @param replacementName the replacement name
+     */
     public DeformerRename {
         deformerId = Objects.requireNonNull(deformerId, "deformerId");
         expectedName = Objects.requireNonNull(expectedName, "expectedName");

@@ -12,19 +12,39 @@ package dev.turboism.sdk.ui;
  */
 public interface UserFileHandle extends AutoCloseable {
 
-    /** Returns the handle's opaque runtime identifier. */
+    /**
+     * Returns the handle's opaque runtime identifier.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the user-visible name of the chosen file. */
+    /**
+     * Returns the user-visible name of the chosen file.
+     *
+     * @return the display name
+     */
     String displayName();
 
-    /** Returns the access mode the user granted. */
+    /**
+     * Returns the access mode the user granted.
+     *
+     * @return the mode
+     */
     UserFileMode mode();
 
-    /** Returns the lifetime scope the user granted. */
+    /**
+     * Returns the lifetime scope the user granted.
+     *
+     * @return the lifetime
+     */
     UserFileLifetime lifetime();
 
-    /** Returns the handle's current state; see {@link UserFileHandleState} for the full set. */
+    /**
+     * Returns the handle's current state; see {@link UserFileHandleState} for the full set.
+     *
+     * @return the state
+     */
     UserFileHandleState state();
 
     /**

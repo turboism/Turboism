@@ -32,11 +32,19 @@ import java.util.Optional;
 @CubismEditor
 public interface FileChooserHistoryService {
 
-    /** Returns the recent directory remembered for project saves, if any. */
+    /**
+     * Returns the recent directory remembered for project saves, if any.
+     *
+     * @return an optional project recent directory
+     */
     @CubismEditor(from = "5.0.00")
     Optional<Path> projectRecentDirectory();
 
-    /** Returns the recent directory remembered for export-output saves, if any. */
+    /**
+     * Returns the recent directory remembered for export-output saves, if any.
+     *
+     * @return an optional export recent directory
+     */
     @CubismEditor(from = "5.0.00")
     Optional<Path> exportRecentDirectory();
 
@@ -45,6 +53,7 @@ public interface FileChooserHistoryService {
      *
      * @throws UnsupportedOperationException when this instance is the read-only view a
      *     plugin context receives; writes are reserved for the framework shell
+     * @param dir the dir
      */
     @CubismEditor(from = "5.0.00")
     void setProjectRecentDirectory(Path dir);
@@ -54,6 +63,7 @@ public interface FileChooserHistoryService {
      *
      * @throws UnsupportedOperationException when this instance is the read-only view a
      *     plugin context receives; writes are reserved for the framework shell
+     * @param dir the dir
      */
     @CubismEditor(from = "5.0.00")
     void setExportRecentDirectory(Path dir);
@@ -62,6 +72,8 @@ public interface FileChooserHistoryService {
      * Whether export save directories are separated from project save
      * directories. Backed by {@code RuntimeSettings.separateExportSaveDirectory}
      * ({@code hooks.startup.separateExportSaveDirectory} in config.json).
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     @CubismEditor(from = "5.0.00")
     boolean exportSeparationEnabled();
@@ -70,6 +82,9 @@ public interface FileChooserHistoryService {
      * Registers the single persistence provider. At most one provider may be
      * active; registering while one is still registered throws
      * {@link IllegalStateException}.
+     *
+     * @param provider the provider
+     * @return the register provider
      */
     Registration registerProvider(Provider provider);
 
@@ -83,7 +98,11 @@ public interface FileChooserHistoryService {
         return true;
     }
 
-    /** Safe-mode instance: reads are empty and writes fail closed. */
+    /**
+     * Safe-mode instance: reads are empty and writes fail closed.
+     *
+     * @return the unavailable
+     */
     static FileChooserHistoryService unavailable() {
         return Unavailable.INSTANCE;
     }
@@ -95,16 +114,32 @@ public interface FileChooserHistoryService {
      */
     interface Provider {
 
-        /** Loads the recent directory remembered for project saves, if any. */
+        /**
+         * Loads the recent directory remembered for project saves, if any.
+         *
+         * @return an optional load project directory
+         */
         Optional<Path> loadProjectDirectory();
 
-        /** Loads the recent directory remembered for export-output saves, if any. */
+        /**
+         * Loads the recent directory remembered for export-output saves, if any.
+         *
+         * @return an optional load export directory
+         */
         Optional<Path> loadExportDirectory();
 
-        /** Persists the recent directory for project saves. */
+        /**
+         * Persists the recent directory for project saves.
+         *
+         * @param dir the dir
+         */
         void saveProjectDirectory(Path dir);
 
-        /** Persists the recent directory for export-output saves. */
+        /**
+         * Persists the recent directory for export-output saves.
+         *
+         * @param dir the dir
+         */
         void saveExportDirectory(Path dir);
     }
 
@@ -122,6 +157,7 @@ public interface FileChooserHistoryService {
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements FileChooserHistoryService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

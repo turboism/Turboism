@@ -16,6 +16,11 @@ import java.util.OptionalInt;
  */
 public record ConfigSchemaEditor(List<Field> fields) {
 
+    /**
+     * Creates a new {@code ConfigSchemaEditor} instance.
+     *
+     * @param fields the fields
+     */
     public ConfigSchemaEditor {
         fields = List.copyOf(Objects.requireNonNull(fields, "fields"));
         if (fields.isEmpty()) {
@@ -32,18 +37,43 @@ public record ConfigSchemaEditor(List<Field> fields) {
 
     /** Presentation metadata common to each supported scalar settings control. */
     public sealed interface Field permits Toggle, Text, Choice {
-        /** Returns the schema key this control edits; lowercase {@code [a-z0-9._-]} form. */
+        /**
+         * Returns the schema key this control edits; lowercase {@code [a-z0-9._-]} form.
+         *
+         * @return the key
+         */
         String key();
 
-        /** Returns the user-facing control label, 1-256 characters. */
+        /**
+         * Returns the user-facing control label, 1-256 characters.
+         *
+         * @return the label
+         */
         String label();
 
-        /** Returns the optional ordering hint among sibling fields; empty keeps declaration order. */
+        /**
+         * Returns the optional ordering hint among sibling fields; empty keeps declaration order.
+         *
+         * @return the index
+         */
         OptionalInt index();
     }
 
-    /** Boolean key rendered as a toggle. */
+    /**
+     * Boolean key rendered as a toggle.
+     *
+     * @param key the key
+     * @param label the label
+     * @param index the index
+     */
     public record Toggle(String key, String label, OptionalInt index) implements Field {
+        /**
+         * Creates a new {@code Toggle} instance.
+         *
+         * @param key the key
+         * @param label the label
+         * @param index the index
+         */
         public Toggle {
             key = ConfigContracts.requireKey(key);
             label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
@@ -51,8 +81,23 @@ public record ConfigSchemaEditor(List<Field> fields) {
         }
     }
 
-    /** String or bounded-integer key rendered as a text field. */
+    /**
+     * String or bounded-integer key rendered as a text field.
+     *
+     * @param key the key
+     * @param label the label
+     * @param columns the columns
+     * @param index the index
+     */
     public record Text(String key, String label, int columns, OptionalInt index) implements Field {
+        /**
+         * Creates a new {@code Text} instance.
+         *
+         * @param key the key
+         * @param label the label
+         * @param columns the columns
+         * @param index the index
+         */
         public Text {
             key = ConfigContracts.requireKey(key);
             label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
@@ -63,8 +108,23 @@ public record ConfigSchemaEditor(List<Field> fields) {
         }
     }
 
-    /** String or enum key rendered as an explicitly-labelled choice. */
+    /**
+     * String or enum key rendered as an explicitly-labelled choice.
+     *
+     * @param key the key
+     * @param label the label
+     * @param options the options
+     * @param index the index
+     */
     public record Choice(String key, String label, List<Option> options, OptionalInt index) implements Field {
+        /**
+         * Creates a new {@code Choice} instance.
+         *
+         * @param key the key
+         * @param label the label
+         * @param options the options
+         * @param index the index
+         */
         public Choice {
             key = ConfigContracts.requireKey(key);
             label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
@@ -84,8 +144,19 @@ public record ConfigSchemaEditor(List<Field> fields) {
         }
     }
 
-    /** One stored choice value and its localized display label. */
+    /**
+     * One stored choice value and its localized display label.
+     *
+     * @param value the value
+     * @param label the label
+     */
     public record Option(String value, String label) {
+        /**
+         * Creates a new {@code Option} instance.
+         *
+         * @param value the value
+         * @param label the label
+         */
         public Option {
             value = ConfigContracts.requireText(value, "value", ConfigContracts.MAX_LABEL_LENGTH);
             label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);

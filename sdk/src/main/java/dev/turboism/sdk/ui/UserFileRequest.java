@@ -24,6 +24,11 @@ public record UserFileRequest(
      * @throws IllegalArgumentException when text bounds are violated or an extension
      *     is malformed
      * @throws NullPointerException when any component is {@code null}
+     * @param id the ID
+     * @param title the title
+     * @param allowedExtensions the allowed extensions
+     * @param mode the mode
+     * @param lifetime the lifetime
      */
     public UserFileRequest {
         id = UserFileContracts.requireId(id);

@@ -19,7 +19,11 @@ import java.util.Optional;
 public sealed interface PluginConfigChangedEvent extends TurboismEvent
         permits PluginConfigChangedEvent.Before, PluginConfigChangedEvent.On, PluginConfigChangedEvent.After {
 
-    /** Returns the plugin whose configuration this state describes. */
+    /**
+     * Returns the plugin whose configuration this state describes.
+     *
+     * @return the plugin ID
+     */
     String pluginId();
 
     /**
@@ -86,6 +90,13 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
      * @param key the written key, empty for a whole-document write
      */
     record On(String pluginId, String documentPath, Optional<String> key) implements PluginConfigChangedEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param pluginId the plugin ID
+         * @param documentPath the document path
+         * @param key the key
+         */
         public On {
             pluginId = ConfigContracts.requireText(pluginId, "pluginId");
             documentPath = ConfigContracts.requireText(documentPath, "documentPath");
@@ -103,6 +114,14 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
      */
     record After(String pluginId, String documentPath, Optional<String> key, boolean succeeded)
             implements PluginConfigChangedEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param pluginId the plugin ID
+         * @param documentPath the document path
+         * @param key the key
+         * @param succeeded the succeeded
+         */
         public After {
             pluginId = ConfigContracts.requireText(pluginId, "pluginId");
             documentPath = ConfigContracts.requireText(documentPath, "documentPath");

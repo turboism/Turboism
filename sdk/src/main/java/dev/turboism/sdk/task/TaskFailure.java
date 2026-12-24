@@ -15,6 +15,8 @@ public record TaskFailure(String code, String message) {
      *
      * @throws NullPointerException if a component is {@code null}
      * @throws IllegalArgumentException if a component is blank or over its length limit
+     * @param code the code
+     * @param message the detail message
      */
     public TaskFailure {
         code = TaskContracts.requireText(code, "code", TaskContracts.MAX_FAILURE_CODE_LENGTH);

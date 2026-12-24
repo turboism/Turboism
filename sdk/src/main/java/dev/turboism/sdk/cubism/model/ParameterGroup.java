@@ -11,24 +11,48 @@ import java.util.Optional;
 @CubismEditor
 public interface ParameterGroup {
 
-    /** Returns this folder's stable identity. */
+    /**
+     * Returns this folder's stable identity.
+     *
+     * @return the ID
+     */
     ParameterGroupId id();
 
-    /** Returns this ParameterGroup's Cubism parameter-palette UI projection. */
+    /**
+     * Returns this ParameterGroup's Cubism parameter-palette UI projection.
+     *
+     * @return the UI
+     */
     default ParameterGroupAppearance ui() {
         return ParameterGroupAppearance.unavailable();
     }
 
-    /** Returns the folder's display name, or empty when it has none. */
+    /**
+     * Returns the folder's display name, or empty when it has none.
+     *
+     * @return an optional name
+     */
     Optional<String> name();
 
-    /** Returns the parent folder identity, or empty for the root folder. */
+    /**
+     * Returns the parent folder identity, or empty for the root folder.
+     *
+     * @return an optional parent ID
+     */
     Optional<ParameterGroupId> parentId();
 
-    /** Returns the identities of this folder's direct child folders, in order. */
+    /**
+     * Returns the identities of this folder's direct child folders, in order.
+     *
+     * @return the child group IDs
+     */
     List<ParameterGroupId> childGroupIds();
 
-    /** Returns the identities of the parameters filed directly in this folder, in order. */
+    /**
+     * Returns the identities of the parameters filed directly in this folder, in order.
+     *
+     * @return the parameter IDs
+     */
     List<ParameterId> parameterIds();
 
     /**
@@ -36,6 +60,7 @@ public interface ParameterGroup {
      * Separate child-group and parameter lists cannot reconstruct this order.
      *
      * @throws UnsupportedOperationException when the backend cannot read the mixed order
+     * @return the ordered children
      */
     default List<ParameterGroupChild> orderedChildren() {
         throw unavailable("ParameterGroup mixed order");
@@ -45,6 +70,7 @@ public interface ParameterGroup {
      * Renames this folder through the Editor undo path.
      *
      * @throws IllegalArgumentException when the name is blank
+     * @param name the name
      */
     default void rename(final String name) {
         throw unavailable("ParameterGroup renaming");

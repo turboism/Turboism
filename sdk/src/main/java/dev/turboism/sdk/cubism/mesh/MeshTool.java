@@ -12,41 +12,77 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public interface MeshTool {
-    /** Returns the plugin-generation-local tool identifier. */
+    /**
+     * Returns the plugin-generation-local tool identifier.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the user-visible toolbar label. */
+    /**
+     * Returns the user-visible toolbar label.
+     *
+     * @return the label
+     */
     String label();
 
-    /** Returns the normalized plugin resource path for the normal icon. */
+    /**
+     * Returns the normalized plugin resource path for the normal icon.
+     *
+     * @return the icon resource path
+     */
     String iconResourcePath();
 
-    /** Returns the plugin resource path for the pressed/active icon. */
+    /**
+     * Returns the plugin resource path for the pressed/active icon.
+     *
+     * @return the active icon resource path
+     */
     default String activeIconResourcePath() {
         return iconResourcePath();
     }
 
-    /** Returns the plugin resource path for the rollover icon. */
+    /**
+     * Returns the plugin resource path for the rollover icon.
+     *
+     * @return the roll over icon resource path
+     */
     default String rollOverIconResourcePath() {
         return iconResourcePath();
     }
 
-    /** Returns the plugin resource path for the selected icon. */
+    /**
+     * Returns the plugin resource path for the selected icon.
+     *
+     * @return the selected icon resource path
+     */
     default String selectedIconResourcePath() {
         return iconResourcePath();
     }
 
-    /** Returns the plugin resource path for the disabled icon. */
+    /**
+     * Returns the plugin resource path for the disabled icon.
+     *
+     * @return the disabled icon resource path
+     */
     default String disabledIconResourcePath() {
         return iconResourcePath();
     }
 
-    /** Returns the plugin resource path for the disabled-selected icon. */
+    /**
+     * Returns the plugin resource path for the disabled-selected icon.
+     *
+     * @return the disabled selected icon resource path
+     */
     default String disabledSelectedIconResourcePath() {
         return iconResourcePath();
     }
 
-    /** Returns the deterministic toolbar ordering key. */
+    /**
+     * Returns the deterministic toolbar ordering key.
+     *
+     * @return the order
+     */
     default int order() {
         return 0;
     }

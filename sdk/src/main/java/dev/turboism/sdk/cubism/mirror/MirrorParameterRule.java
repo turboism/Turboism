@@ -29,6 +29,16 @@ public record MirrorParameterRule(
         boolean blendShape) {
     /**
      * Validates identifiers and parameter bounds.
+     *
+     * @param sourceParameterId the source parameter ID
+     * @param targetParameterId the target parameter ID
+     * @param mode the mode
+     * @param invertValues the invert values
+     * @param newParameterName the new parameter name
+     * @param newMinValue the new min value
+     * @param newDefaultValue the new default value
+     * @param newMaxValue the new max value
+     * @param blendShape the blend shape
      */
     public MirrorParameterRule {
         sourceParameterId = MirrorContracts.requireText(sourceParameterId, "sourceParameterId");
@@ -46,7 +56,14 @@ public record MirrorParameterRule(
         }
     }
 
-    /** Creates a rule binding both objects to the same parameter. */
+    /**
+     * Creates a rule binding both objects to the same parameter.
+     *
+     * @param parameterId the parameter ID
+     * @param invertValues the invert values
+     * @param blendShape the blend shape
+     * @return the same parameter
+     */
     public static MirrorParameterRule sameParameter(
             final String parameterId, final boolean invertValues, final boolean blendShape) {
         return new MirrorParameterRule(
@@ -61,7 +78,15 @@ public record MirrorParameterRule(
                 blendShape);
     }
 
-    /** Creates a rule mapping between two distinct existing parameters. */
+    /**
+     * Creates a rule mapping between two distinct existing parameters.
+     *
+     * @param sourceParameterId the source parameter ID
+     * @param targetParameterId the target parameter ID
+     * @param invertValues the invert values
+     * @param blendShape the blend shape
+     * @return the existing counterpart
+     */
     public static MirrorParameterRule existingCounterpart(
             final String sourceParameterId,
             final String targetParameterId,

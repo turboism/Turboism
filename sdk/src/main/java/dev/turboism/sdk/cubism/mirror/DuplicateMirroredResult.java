@@ -24,7 +24,17 @@ public record DuplicateMirroredResult(
         String createdName,
         List<MirrorParameterRule> resolvedParameterRules,
         List<Integer> vertexMapAtoB) {
-    /** Normalizes strings and defensively copies lists. */
+    /**
+     * Normalizes strings and defensively copies lists.
+     *
+     * @param succeeded the succeeded
+     * @param message the detail message
+     * @param createdGuid the created guid
+     * @param createdId the created ID
+     * @param createdName the created name
+     * @param resolvedParameterRules the resolved parameter rules
+     * @param vertexMapAtoB the vertex map ato b
+     */
     public DuplicateMirroredResult {
         message = message == null ? "" : message;
         createdGuid = createdGuid == null ? "" : createdGuid;
@@ -34,7 +44,12 @@ public record DuplicateMirroredResult(
         vertexMapAtoB = List.copyOf(Objects.requireNonNull(vertexMapAtoB, "vertexMapAtoB"));
     }
 
-    /** Creates a failed duplication outcome with diagnostic message. */
+    /**
+     * Creates a failed duplication outcome with diagnostic message.
+     *
+     * @param message the detail message
+     * @return the failed
+     */
     public static DuplicateMirroredResult failed(final String message) {
         return new DuplicateMirroredResult(false, message, "", "", "", List.of(), List.of());
     }

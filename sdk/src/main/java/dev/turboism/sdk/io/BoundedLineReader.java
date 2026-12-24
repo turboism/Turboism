@@ -19,6 +19,12 @@ public final class BoundedLineReader implements AutoCloseable {
     private final int maximumChars;
     private int pushedBack = -1;
 
+    /**
+     * Creates a new {@code BoundedLineReader} instance.
+     *
+     * @param source the source
+     * @param maximumChars the maximum chars
+     */
     public BoundedLineReader(final Reader source, final int maximumChars) {
         this.source = Objects.requireNonNull(source, "source");
         if (maximumChars < 0) {
@@ -33,6 +39,8 @@ public final class BoundedLineReader implements AutoCloseable {
      * @throws LineTooLongException when a line exceeds the configured maximum. The reader remains
      *     positioned immediately after the first character beyond the allowed materialized prefix;
      *     call {@link #discardLine()} before reading the next line.
+     * @return the read line
+     * @throws IOException if the operation fails with {@code IOException}
      */
     public String readLine() throws IOException {
         final StringBuilder line = new StringBuilder(Math.min(maximumChars, INITIAL_LINE_CAPACITY));
@@ -53,6 +61,9 @@ public final class BoundedLineReader implements AutoCloseable {
     /**
      * Returns the next line while retaining no more than the configured maximum, or {@code null}
      * at EOF. The returned flag records whether the complete line was larger.
+     *
+     * @return the read line truncated
+     * @throws IOException if the operation fails with {@code IOException}
      */
     public Line readLineTruncated() throws IOException {
         final StringBuilder line = new StringBuilder(Math.min(maximumChars, INITIAL_LINE_CAPACITY));
@@ -72,7 +83,11 @@ public final class BoundedLineReader implements AutoCloseable {
         return line.isEmpty() && !truncated ? null : new Line(line.toString(), truncated);
     }
 
-    /** Drains the remainder of the current line without materializing it. */
+    /**
+     * Drains the remainder of the current line without materializing it.
+     *
+     * @throws IOException if the operation fails with {@code IOException}
+     */
     public void discardLine() throws IOException {
         int character;
         while ((character = readCharacter()) != -1) {
@@ -113,13 +128,29 @@ public final class BoundedLineReader implements AutoCloseable {
 
     /** A materialized protocol line exceeded its configured maximum length. */
     public static final class LineTooLongException extends IOException {
+        /**
+         * Creates a new {@code LineTooLongException} instance.
+         *
+         * @param maximumChars the maximum chars
+         */
         public LineTooLongException(final int maximumChars) {
             super("Line exceeded the maximum length of " + maximumChars + " characters");
         }
     }
 
-    /** A bounded representation of a drained line. */
+    /**
+     * A bounded representation of a drained line.
+     *
+     * @param text the text
+     * @param truncated the truncated
+     */
     public record Line(String text, boolean truncated) {
+        /**
+         * Creates a new {@code Line} instance.
+         *
+         * @param text the text
+         * @param truncated the truncated
+         */
         public Line {
             text = Objects.requireNonNull(text, "text");
         }

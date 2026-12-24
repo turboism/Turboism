@@ -8,7 +8,10 @@ package dev.turboism.sdk.ui;
  * returns to {@code ACTIVE}.</p>
  */
 public enum UserFileHandleState {
+    /** Active option. */
     ACTIVE,
+    /** Closed option. */
     CLOSED,
+    /** Revoked option. */
     REVOKED
 }

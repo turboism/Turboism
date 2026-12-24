@@ -20,6 +20,12 @@ public record StoragePath(StorageRoot root, String relativePath) {
 
     private static final Pattern URI_OR_DRIVE = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:.*");
 
+    /**
+     * Creates a new {@code StoragePath} instance.
+     *
+     * @param root the root
+     * @param relativePath the relative path
+     */
     public StoragePath {
         root = Objects.requireNonNull(root, "root");
         relativePath = Objects.requireNonNull(relativePath, "relativePath");

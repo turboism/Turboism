@@ -13,12 +13,23 @@ import dev.turboism.sdk.cubism.CubismServiceException;
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public class EditSessionException extends CubismServiceException {
-    /** Creates a failure with a stable diagnostic code and a human-readable message. */
+    /**
+     * Creates a failure with a stable diagnostic code and a human-readable message.
+     *
+     * @param code the code
+     * @param message the detail message
+     */
     public EditSessionException(final String code, final String message) {
         super(code, message);
     }
 
-    /** Creates a failure with a stable diagnostic code, a message, and an underlying cause. */
+    /**
+     * Creates a failure with a stable diagnostic code, a message, and an underlying cause.
+     *
+     * @param code the code
+     * @param message the detail message
+     * @param cause the underlying cause
+     */
     public EditSessionException(final String code, final String message, final Throwable cause) {
         super(code, message, cause);
     }

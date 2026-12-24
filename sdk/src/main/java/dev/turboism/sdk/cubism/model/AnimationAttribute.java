@@ -14,22 +14,40 @@ import java.util.Optional;
 @CubismEditor
 public interface AnimationAttribute {
 
-    /** Host attribute identifier, opaque and stable within the scene. */
+    /**
+     * Host attribute identifier, opaque and stable within the scene.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Display name of the attribute. */
+    /**
+     * Display name of the attribute.
+     *
+     * @return the name
+     */
     String name();
 
-    /** Host-assigned guid string for this attribute. */
+    /**
+     * Host-assigned guid string for this attribute.
+     *
+     * @return the guid
+     */
     String guid();
 
-    /** Identifier of the effect that owns this attribute. */
+    /**
+     * Identifier of the effect that owns this attribute.
+     *
+     * @return the effect ID
+     */
     String effectId();
 
     /**
      * The model parameter this attribute animates, when it belongs to the
      * track's Live2D parameter effect. Joined by the host's
      * {@code live2dParam_}-prefixed attribute id convention.
+     *
+     * @return an optional parameter ID
      */
     Optional<ParameterId> parameterId();
 
@@ -44,13 +62,25 @@ public interface AnimationAttribute {
         return Optional.empty();
     }
 
-    /** The value kind this attribute carries (float, integer, or point). */
+    /**
+     * The value kind this attribute carries (float, integer, or point).
+     *
+     * @return the kind
+     */
     AnimationAttributeKind kind();
 
-    /** Whether the attribute is enabled on the timeline. */
+    /**
+     * Whether the attribute is enabled on the timeline.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean active();
 
-    /** Whether the host allows editing this attribute's keys. */
+    /**
+     * Whether the host allows editing this attribute's keys.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean editable();
 
     /**
@@ -73,7 +103,11 @@ public interface AnimationAttribute {
         throw unavailable("Animation attribute flag editing");
     }
 
-    /** Keyframes in frame order; empty when the attribute carries no keys. */
+    /**
+     * Keyframes in frame order; empty when the attribute carries no keys.
+     *
+     * @return the keyframes
+     */
     List<AnimationKeyframe> keyframes();
 
     /**
@@ -85,6 +119,8 @@ public interface AnimationAttribute {
      *         attribute is not scalar
      * @throws UnsupportedOperationException when timeline writes lack exact
      *         verified host evidence
+     * @param frame the frame
+     * @param value the value
      */
     default void setKeyframe(final int frame, final double value) {
         if (!Double.isFinite(value)) {
@@ -122,6 +158,10 @@ public interface AnimationAttribute {
     /**
      * Inserts or overwrites a scalar keyframe with an explicit curve type on a
      * {@link AnimationAttributeKind#FLOAT} attribute.
+     *
+     * @param frame the frame
+     * @param value the value
+     * @param curveType the curve type
      */
     default void setKeyframe(final int frame, final double value, final AnimationCurveType curveType) {
         if (!Double.isFinite(value)) {
@@ -134,6 +174,10 @@ public interface AnimationAttribute {
     /**
      * Inserts or overwrites a keyframe on a
      * {@link AnimationAttributeKind#POINT} attribute.
+     *
+     * @param frame the frame
+     * @param x the x
+     * @param y the y
      */
     default void setKeyframe(final int frame, final float x, final float y) {
         if (!Float.isFinite(x) || !Float.isFinite(y)) {
@@ -142,7 +186,11 @@ public interface AnimationAttribute {
         throw unavailable("Animation attribute keyframe writing");
     }
 
-    /** Removes the keyframe at {@code frame}; absent keys are ignored. */
+    /**
+     * Removes the keyframe at {@code frame}; absent keys are ignored.
+     *
+     * @param frame the frame
+     */
     default void removeKeyframe(final int frame) {
         throw unavailable("Animation attribute keyframe removal");
     }
@@ -151,6 +199,9 @@ public interface AnimationAttribute {
      * Shifts every keyframe by {@code frameDelta} frames in one undo step.
      * Curve types and stored bezier handles move with their keys. Returns the
      * number of keys moved.
+     *
+     * @param frameDelta the frame delta
+     * @return the resulting {@code int}
      */
     default int offsetKeyframes(final int frameDelta) {
         throw unavailable("Animation attribute keyframe offset");
@@ -161,6 +212,10 @@ public interface AnimationAttribute {
      * step: {@code frame' = origin + round((frame - origin) * factor)}. Keys
      * that collide on a target frame collapse in insertion order. Returns the
      * number of source keys processed.
+     *
+     * @param factor the factor
+     * @param originFrame the origin frame
+     * @return the scale keyframe times
      */
     default int scaleKeyframeTimes(final double factor, final int originFrame) {
         if (!Double.isFinite(factor) || factor <= 0.0) {
@@ -173,6 +228,9 @@ public interface AnimationAttribute {
      * Rounds every keyframe position onto the {@code stepFrames} grid in one
      * undo step. Colliding keys collapse in insertion order. Returns the number
      * of source keys processed.
+     *
+     * @param stepFrames the step frames
+     * @return the quantize keyframes
      */
     default int quantizeKeyframes(final int stepFrames) {
         if (stepFrames <= 0) {
@@ -187,6 +245,10 @@ public interface AnimationAttribute {
      * share the same {@link AnimationAttributeKind}. When {@code replace} is
      * true the target's existing keys are removed first. Returns the number of
      * keys copied.
+     *
+     * @param source the source
+     * @param replace the replace
+     * @return the copy keyframes from
      */
     default int copyKeyframesFrom(final AnimationAttribute source, final boolean replace) {
         Objects.requireNonNull(source, "source");
@@ -197,6 +259,9 @@ public interface AnimationAttribute {
      * Applies {@code curveType} to every keyframe on this
      * {@link AnimationAttributeKind#FLOAT} attribute in one undo step. Returns
      * the number of keys retargeted.
+     *
+     * @param curveType the curve type
+     * @return the apply curve type
      */
     default int applyCurveType(final AnimationCurveType curveType) {
         Objects.requireNonNull(curveType, "curveType");
@@ -207,6 +272,11 @@ public interface AnimationAttribute {
      * Applies {@code curveType} to every keyframe whose frame lies inside
      * {@code [fromFrame, toFrame]} in one undo step. Returns the number of keys
      * retargeted.
+     *
+     * @param curveType the curve type
+     * @param fromFrame the from frame
+     * @param toFrame the to frame
+     * @return the apply curve type
      */
     default int applyCurveType(final AnimationCurveType curveType, final int fromFrame, final int toFrame) {
         Objects.requireNonNull(curveType, "curveType");
@@ -226,6 +296,8 @@ public interface AnimationAttribute {
      *         binding or the scene has no live instance
      * @throws UnsupportedOperationException when evaluated-value recording
      *         lacks exact verified host evidence
+     * @param frame the frame
+     * @param curveType the curve type
      */
     default void recordKeyframe(final int frame, final AnimationCurveType curveType) {
         Objects.requireNonNull(curveType, "curveType");
@@ -245,6 +317,11 @@ public interface AnimationAttribute {
      *         binding or the scene has no live instance
      * @throws UnsupportedOperationException when evaluated baking lacks exact
      *         verified host evidence
+     * @param fromFrame the from frame
+     * @param toFrame the to frame
+     * @param stepFrames the step frames
+     * @param curveType the curve type
+     * @return the bake evaluated
      */
     default int bakeEvaluated(
             final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
@@ -270,6 +347,9 @@ public interface AnimationAttribute {
      *         {@code frame}
      * @throws UnsupportedOperationException when Bezier handle writes lack
      *         exact verified host evidence
+     * @param frame the frame
+     * @param inHandle the in handle
+     * @param outHandle the out handle
      */
     default void setBezierHandles(
             final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
@@ -282,6 +362,9 @@ public interface AnimationAttribute {
     /**
      * Updates the incoming Bezier control handle of the keyframe at
      * {@code frame} in one host undo step.
+     *
+     * @param frame the frame
+     * @param handle the handle
      */
     default void setInHandle(final int frame, final AnimationBezierHandle handle) {
         setBezierHandles(frame, Objects.requireNonNull(handle, "handle"), null);
@@ -290,6 +373,9 @@ public interface AnimationAttribute {
     /**
      * Updates the outgoing Bezier control handle of the keyframe at
      * {@code frame} in one host undo step.
+     *
+     * @param frame the frame
+     * @param handle the handle
      */
     default void setOutHandle(final int frame, final AnimationBezierHandle handle) {
         setBezierHandles(frame, null, Objects.requireNonNull(handle, "handle"));

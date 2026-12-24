@@ -10,12 +10,31 @@ import java.util.Objects;
  *
  * <p>This is a protocol DTO of the incubating edit-session surface, not a value handle. Ordinary
  * value writes use {@link dev.turboism.sdk.cubism.model.Parameter#setValue(float)}.
+ *
+ * @param id the ID
+ * @param name the name
+ * @param min the min
+ * @param defaultValue the default value
+ * @param max the max
+ * @param repeat the repeat
+ * @param blendShape the blend shape
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditParameterNode(
         ParameterId id, String name, double min, double defaultValue, double max, boolean repeat, boolean blendShape)
         implements EditParameterStructureEntry {
 
+    /**
+     * Creates a new {@code EditParameterNode} instance.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param min the min
+     * @param defaultValue the default value
+     * @param max the max
+     * @param repeat the repeat
+     * @param blendShape the blend shape
+     */
     public EditParameterNode {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(name, "name");
