@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>{@code @CubismEditor} treats an undeclared type or method as available on every reviewed
  * editor version. The whole {@code dev.turboism.sdk.cubism.edit} package is admitted only on the
- * reviewed 5.1.02+/5.3.x contract range — the versions whose records carry the
+ * reviewed 5.1.00+/5.3.x contract range — the versions whose records carry the
  * {@code cubism.integration.edit-api-bridge.dispatch} capability — so every public top-level
  * type must carry that bound; the 5.4 native protocol must not silently inherit this
  * integration.
@@ -71,7 +71,7 @@ final class EditSurfaceAvailabilityContractTest {
         assertNotNull(annotation);
         assertArrayEquals(new String[0], annotation.value());
         assertArrayEquals(new String[0], annotation.exclude());
-        assertEquals("5.1.02", annotation.from());
+        assertEquals("5.1.00", annotation.from());
         assertEquals("5.3.99", annotation.to());
     }
 
