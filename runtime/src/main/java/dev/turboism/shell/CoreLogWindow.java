@@ -1,6 +1,8 @@
 package dev.turboism.shell;
 
+import dev.turboism.runtime.log.SubscribableRuntimeLogReader;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -16,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,7 +56,6 @@ final class CoreLogWindow implements AutoCloseable {
     private static final int TOOLBAR_GAP = 6;
     private static final int KEYWORD_COLUMNS = 22;
     private static final int MONO_FONT_SIZE = 12;
-    private static final int REFRESH_INTERVAL_MS = 1_000;
     private static final int COPY_FEEDBACK_DURATION_MS = 3_000;
     private static final int BOTTOM_SCROLL_TOLERANCE_PX = 8;
     private static final int LEVEL_COUNT = 6;
@@ -76,7 +78,9 @@ final class CoreLogWindow implements AutoCloseable {
     private JLabel copyStatusLabel;
     private String lastRenderedText;
     private int lastTotalEntries = -1;
-    private volatile Timer refreshTimer;
+    private final AtomicBoolean liveRefreshActive = new AtomicBoolean();
+    private final AtomicBoolean refreshQueued = new AtomicBoolean();
+    private volatile Registration logSubscription;
     private volatile Timer copyFeedbackTimer;
 
     CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs) {
@@ -96,23 +100,21 @@ final class CoreLogWindow implements AutoCloseable {
         CoreDialogs.onEdt(() -> {
             if (dialog == null) dialog = createDialog();
             refresh(true);
-            refreshTimer.start();
+            startLiveRefresh();
             CoreDialogs.show(dialog);
         });
     }
 
     @Override
     public void close() {
-        // Stop the one-second refresh on the caller thread first: javax.swing.Timer#stop is
-        // thread-safe, and teardown can run while the host event queue is wedged, exiting, or
-        // absent. Leaving the stop inside the posted task would keep the timer scheduled for
-        // the rest of the host session whenever that task never runs.
-        final Timer scheduled = refreshTimer;
-        if (scheduled != null) scheduled.stop();
+        // Stop live refresh on the caller thread first: teardown can run while the host event
+        // queue is wedged, exiting, or absent, so unsubscribing synchronously guarantees no
+        // further log updates are queued even if the disposal task never runs.
+        stopLiveRefresh();
         final Timer scheduledCopyFeedback = copyFeedbackTimer;
         if (scheduledCopyFeedback != null) scheduledCopyFeedback.stop();
         CoreDialogs.onEdt(() -> {
-            if (refreshTimer != null) refreshTimer.stop();
+            stopLiveRefresh();
             if (copyFeedbackTimer != null) copyFeedbackTimer.stop();
             if (dialog != null) dialog.dispose();
             dialog = null;
@@ -126,15 +128,13 @@ final class CoreLogWindow implements AutoCloseable {
             copyStatusLabel = null;
             lastRenderedText = null;
             lastTotalEntries = -1;
-            refreshTimer = null;
             copyFeedbackTimer = null;
         });
     }
 
-    /** Test seam: reports whether the one-second refresh timer is still scheduled. */
+    /** Test seam: reports whether the event-driven live log refresh subscription is active. */
     boolean refreshTimerRunning() {
-        final Timer timer = refreshTimer;
-        return timer != null && timer.isRunning();
+        return liveRefreshActive.get();
     }
 
     /** Test seam: reports whether the copy-feedback clear timer is still scheduled. */
@@ -210,7 +210,6 @@ final class CoreLogWindow implements AutoCloseable {
             }
         });
         minimumLevel.addActionListener(ignored -> refresh(false));
-        refreshTimer = new Timer(REFRESH_INTERVAL_MS, ignored -> refresh(false));
         value.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(final WindowEvent event) {
@@ -275,9 +274,36 @@ final class CoreLogWindow implements AutoCloseable {
                 || (minimumLevel != null && minimumLevel.getSelectedIndex() > 0);
     }
 
+    private void startLiveRefresh() {
+        liveRefreshActive.set(true);
+        if (logSubscription == null && logs instanceof SubscribableRuntimeLogReader subscribable) {
+            logSubscription = subscribable.subscribe(this::queueLiveRefresh);
+        }
+    }
+
+    private void stopLiveRefresh() {
+        liveRefreshActive.set(false);
+        final Registration active = logSubscription;
+        logSubscription = null;
+        if (active != null) {
+            active.close();
+        }
+    }
+
+    private void queueLiveRefresh() {
+        if (!liveRefreshActive.get() || !refreshQueued.compareAndSet(false, true)) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            refreshQueued.set(false);
+            if (liveRefreshActive.get()) {
+                refresh(false);
+            }
+        });
+    }
+
     private void stopTimers() {
-        final Timer refresh = refreshTimer;
-        if (refresh != null) refresh.stop();
+        stopLiveRefresh();
         final Timer copyFeedback = copyFeedbackTimer;
         if (copyFeedback != null) copyFeedback.stop();
     }

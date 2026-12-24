@@ -2,31 +2,22 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.runtime.exec.RuntimeThreads;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /**
- * Coalesces redundant post-load Parameter Palette structure rebuild bursts while preserving
- * immediate execution during interactive edits.
+ * Coalesces redundant post-load Parameter Palette structure rebuild bursts on the Swing EDT while
+ * preserving immediate execution during interactive non-structural edits.
  */
 public final class ParameterPaletteCoalesceBridge {
 
-    private static final long INTERACTIVE_FORCE_DEBOUNCE_MS = 10L;
-    private static final long POST_LOAD_SETTLE_WINDOW_MS = 150L;
-    private static final long POST_LOAD_SETTLE_WINDOW_NANOS = TimeUnit.MILLISECONDS.toNanos(POST_LOAD_SETTLE_WINDOW_MS);
-    private static final long LOAD_FLUSH_DEBOUNCE_MS = 45L;
     private static final int MAX_TRACKED_CONTROLLERS = 32;
-    private static final String WORKER_THREAD_NAME = RuntimeThreads.THREAD_NAME_PREFIX + "-param-palette-coalescer";
 
     private static final ThreadLocal<Boolean> DIRECT_FLUSH_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ThreadLocal<Boolean> FORCE_ARG_OVERRIDE = new ThreadLocal<>();
@@ -35,37 +26,33 @@ public final class ParameterPaletteCoalesceBridge {
     private static final AtomicInteger ACTIVE_LOAD_DEPTH = new AtomicInteger();
     private static final Map<Object, PendingTarget> PENDING_TARGETS = new LinkedHashMap<>();
 
-    private static volatile long settleWindowDeadlineNanos;
-    private static ScheduledFuture<?> scheduledFlush;
+    private static volatile boolean postLoadFlushPending;
+    private static boolean flushScheduled;
     private static Consumer<Boolean> testUpdateManagerExecutor;
-
-    private static final ScheduledExecutorService SCHEDULER =
-            RuntimeThreads.serialTimer(RuntimeThreads.daemonThreadsWithFixedName(
-                    WORKER_THREAD_NAME, RuntimeThreads.contextClassLoader(ParameterPaletteCoalesceBridge.class)));
 
     private ParameterPaletteCoalesceBridge() {}
 
     /**
-     * Marks entry into document loading so intermediate parameter rebuilds batch until load settles.
+     * Marks entry into document loading so intermediate parameter rebuilds batch until load completes.
      */
     public static void beginDocumentLoad() {
-        ACTIVE_LOAD_DEPTH.incrementAndGet();
         synchronized (LOCK) {
-            settleWindowDeadlineNanos = 0L;
+            ACTIVE_LOAD_DEPTH.incrementAndGet();
+            postLoadFlushPending = false;
         }
     }
 
     /**
-     * Marks completion of document loading, releases transient fallback texture memory, and arms a
-     * single post-load settle flush for queued Parameter Palette updates.
+     * Marks completion of document loading, releases transient fallback texture memory, and posts a
+     * single EDT flush for queued Parameter Palette updates when the outermost load completes.
      */
     public static void endDocumentLoad() {
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
-        ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
         synchronized (LOCK) {
-            settleWindowDeadlineNanos = System.nanoTime() + POST_LOAD_SETTLE_WINDOW_NANOS;
-            if (!PENDING_TARGETS.isEmpty()) {
-                rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
+            final int remainingDepth = ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
+            if (remainingDepth == 0 && !PENDING_TARGETS.isEmpty()) {
+                postLoadFlushPending = true;
+                scheduleEdtFlushLocked();
             }
         }
     }
@@ -91,8 +78,8 @@ public final class ParameterPaletteCoalesceBridge {
     }
 
     /**
-     * Intercepts {@code CEUpdateManager.updateParameter(boolean)} to coalesce burst rebuilds and
-     * eliminate per-call sleep threads during document load or rapid structural updates.
+     * Intercepts {@code CEUpdateManager.updateParameter(boolean)} to coalesce burst rebuilds on the
+     * EDT during document load or rapid structural updates.
      *
      * @param updateManager host {@code CEUpdateManager} instance (or test harness double)
      * @param forceStructure whether full structure rebuild was requested
@@ -102,17 +89,17 @@ public final class ParameterPaletteCoalesceBridge {
         if (updateManager == null || isDirectFlushActive()) {
             return false;
         }
-        final boolean inLoadBatch = isCoalescingWindowActive();
-        if (!forceStructure && !inLoadBatch) {
+        if (!forceStructure && !isCoalescingWindowActive()) {
             return false;
         }
         synchronized (LOCK) {
+            final int loadDepth = ACTIVE_LOAD_DEPTH.get();
+            if (!forceStructure && loadDepth == 0 && !postLoadFlushPending) {
+                return false;
+            }
             enqueueTargetLocked(updateManager, TargetKind.UPDATE_MANAGER, forceStructure);
-            if (inLoadBatch) {
-                extendSettleWindowIfEndedLocked();
-                rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
-            } else if (scheduledFlush == null || scheduledFlush.isDone()) {
-                rescheduleFlushLocked(INTERACTIVE_FORCE_DEBOUNCE_MS);
+            if (loadDepth == 0) {
+                scheduleEdtFlushLocked();
             }
         }
         return true;
@@ -123,16 +110,21 @@ public final class ParameterPaletteCoalesceBridge {
      *
      * @param controller host palette controller instance ({@code k}, {@code m}, or {@code s})
      * @param forceStructure whether full structure rebuild was requested
-     * @return {@code true} if deferred into the load-settle flush; {@code false} to execute immediately
+     * @return {@code true} if deferred into the post-load EDT flush; {@code false} to execute immediately
      */
     public static boolean tryDeferControllerUpdate(final Object controller, final boolean forceStructure) {
         if (controller == null || isDirectFlushActive() || !isCoalescingWindowActive()) {
             return false;
         }
         synchronized (LOCK) {
+            final int loadDepth = ACTIVE_LOAD_DEPTH.get();
+            if (loadDepth == 0 && !postLoadFlushPending) {
+                return false;
+            }
             enqueueTargetLocked(controller, TargetKind.CONTROLLER, forceStructure);
-            extendSettleWindowIfEndedLocked();
-            rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
+            if (loadDepth == 0) {
+                scheduleEdtFlushLocked();
+            }
         }
         return true;
     }
@@ -143,10 +135,8 @@ public final class ParameterPaletteCoalesceBridge {
     public static void flushNow() {
         final PendingTarget[] targets;
         synchronized (LOCK) {
-            if (scheduledFlush != null) {
-                scheduledFlush.cancel(false);
-                scheduledFlush = null;
-            }
+            flushScheduled = false;
+            postLoadFlushPending = false;
             if (PENDING_TARGETS.isEmpty()) {
                 return;
             }
@@ -157,11 +147,7 @@ public final class ParameterPaletteCoalesceBridge {
     }
 
     static boolean isCoalescingWindowActive() {
-        if (ACTIVE_LOAD_DEPTH.get() > 0) {
-            return true;
-        }
-        final long deadline = settleWindowDeadlineNanos;
-        return deadline != 0L && (deadline - System.nanoTime()) > 0L;
+        return ACTIVE_LOAD_DEPTH.get() > 0 || postLoadFlushPending;
     }
 
     static int activeLoadDepthForTest() {
@@ -170,20 +156,11 @@ public final class ParameterPaletteCoalesceBridge {
 
     static void resetForTest(final Consumer<Boolean> executor) {
         synchronized (LOCK) {
-            if (scheduledFlush != null) {
-                scheduledFlush.cancel(false);
-                scheduledFlush = null;
-            }
+            flushScheduled = false;
+            postLoadFlushPending = false;
             PENDING_TARGETS.clear();
             ACTIVE_LOAD_DEPTH.set(0);
-            settleWindowDeadlineNanos = 0L;
             testUpdateManagerExecutor = executor;
-        }
-    }
-
-    private static void extendSettleWindowIfEndedLocked() {
-        if (ACTIVE_LOAD_DEPTH.get() == 0 && settleWindowDeadlineNanos != 0L) {
-            settleWindowDeadlineNanos = System.nanoTime() + POST_LOAD_SETTLE_WINDOW_NANOS;
         }
     }
 
@@ -209,32 +186,29 @@ public final class ParameterPaletteCoalesceBridge {
         PENDING_TARGETS.entrySet().removeIf(entry -> ((IdentityKey) entry.getKey()).ref.get() == null);
     }
 
-    private static void rescheduleFlushLocked(final long delayMs) {
-        if (scheduledFlush != null) {
-            scheduledFlush.cancel(false);
+    private static void scheduleEdtFlushLocked() {
+        if (flushScheduled) {
+            return;
         }
-        scheduledFlush =
-                SCHEDULER.schedule(ParameterPaletteCoalesceBridge::scheduleEdtFlush, delayMs, TimeUnit.MILLISECONDS);
+        flushScheduled = true;
+        SwingUtilities.invokeLater(ParameterPaletteCoalesceBridge::runScheduledEdtFlush);
     }
 
-    private static void scheduleEdtFlush() {
-        if (ACTIVE_LOAD_DEPTH.get() > 0) {
-            synchronized (LOCK) {
-                if (!PENDING_TARGETS.isEmpty()) {
-                    rescheduleFlushLocked(LOAD_FLUSH_DEBOUNCE_MS);
-                }
+    private static void runScheduledEdtFlush() {
+        final PendingTarget[] targets;
+        synchronized (LOCK) {
+            flushScheduled = false;
+            if (ACTIVE_LOAD_DEPTH.get() > 0) {
+                return;
             }
-            return;
+            postLoadFlushPending = false;
+            if (PENDING_TARGETS.isEmpty()) {
+                return;
+            }
+            targets = PENDING_TARGETS.values().toArray(new PendingTarget[0]);
+            PENDING_TARGETS.clear();
         }
-        if (testUpdateManagerExecutor != null) {
-            flushNow();
-            return;
-        }
-        if (SwingUtilities.isEventDispatchThread()) {
-            flushNow();
-        } else {
-            SwingUtilities.invokeLater(ParameterPaletteCoalesceBridge::flushNow);
-        }
+        dispatchTargets(targets);
     }
 
     private static void dispatchTargets(final PendingTarget[] targets) {

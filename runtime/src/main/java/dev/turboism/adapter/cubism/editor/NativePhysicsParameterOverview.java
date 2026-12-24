@@ -20,8 +20,24 @@ import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
+import java.awt.AWTEvent;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Font;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ContainerAdapter;
+import java.awt.event.ContainerEvent;
+import java.awt.event.ContainerListener;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -35,8 +51,8 @@ import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /**
@@ -123,7 +139,12 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
     private static final ResourceBundle.Control NO_LOCALE_FALLBACK =
             ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
 
-    private static final int REFRESH_INTERVAL_MILLIS = 100;
+    private static final long INTERACTION_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
+            | AWTEvent.MOUSE_MOTION_EVENT_MASK
+            | AWTEvent.MOUSE_WHEEL_EVENT_MASK
+            | AWTEvent.KEY_EVENT_MASK;
+    private static final long HIERARCHY_WATCH_FLAGS =
+            HierarchyEvent.DISPLAYABILITY_CHANGED | HierarchyEvent.PARENT_CHANGED | HierarchyEvent.SHOWING_CHANGED;
     private static final float INITIAL_ROW_VALUE = 0.0F;
     private static final int OUTER_PADDING = 4;
     private static final int SECTION_PADDING_X = 4;
@@ -161,9 +182,50 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
     private final ClassLoader loader;
     private final Palette palette;
     private final Messages messages;
-    private final Timer refreshTimer;
+    private final AtomicBoolean refreshPending = new AtomicBoolean();
     private final List<RowHandle> rows = new ArrayList<>();
+    private final List<Container> observedContainers = new ArrayList<>();
 
+    private final HierarchyListener hierarchyListener = this::handleHierarchyChanged;
+    private final ContainerListener containerListener = new ContainerAdapter() {
+        @Override
+        public void componentAdded(final ContainerEvent event) {
+            if (!closed && !rendering) {
+                requestRefresh();
+            }
+        }
+
+        @Override
+        public void componentRemoved(final ContainerEvent event) {
+            if (!closed && !rendering) {
+                requestRefresh();
+            }
+        }
+    };
+    private final WindowListener windowListener = new WindowAdapter() {
+        @Override
+        public void windowOpened(final WindowEvent event) {
+            requestRefresh();
+        }
+
+        @Override
+        public void windowActivated(final WindowEvent event) {
+            requestRefresh();
+        }
+
+        @Override
+        public void windowClosed(final WindowEvent event) {
+            if (everDisplayable && (observedComponent == null || !observedComponent.isDisplayable())) {
+                close();
+            }
+        }
+    };
+    private final AWTEventListener awtEventListener = this::handleAwtEvent;
+
+    private Component observedComponent;
+    private volatile Window boundWindow;
+    private boolean awtListenerInstalled;
+    private boolean rendering;
     private Object cachedModel;
     private Object settingsSet;
     private Object parameterSet;
@@ -171,7 +233,7 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
     private String lastStructureSignature;
     private boolean everDisplayable;
     private boolean failureReported;
-    private boolean closed;
+    private volatile boolean closed;
 
     private NativePhysicsParameterOverview(
             final Object parameterPanel,
@@ -188,9 +250,6 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         this.loader = parameterPanel.getClass().getClassLoader();
         this.palette = paletteFor(UIManager.getColor(PANEL_BACKGROUND_KEY));
         this.messages = Messages.load(locale);
-        this.refreshTimer = new Timer(REFRESH_INTERVAL_MILLIS, event -> refreshSafely());
-        this.refreshTimer.setRepeats(true);
-        this.refreshTimer.setInitialDelay(0);
     }
 
     /**
@@ -238,8 +297,8 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
             invoke(borderPane, BORDER_PANE_SET_TOP, root);
             invoke(borderPane, C_WIDGET_REVALIDATE);
             invoke(borderPane, C_WIDGET_REPAINT);
+            overview.installListenersOnEdt();
             overview.refreshSafely();
-            overview.refreshTimer.start();
             return overview;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -259,6 +318,19 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         return !closed;
     }
 
+    /** Schedules one coalesced EDT refresh pass if the overview is open. */
+    public void requestRefresh() {
+        if (closed) {
+            return;
+        }
+        if (refreshPending.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                refreshPending.set(false);
+                refreshSafely();
+            });
+        }
+    }
+
     @Override
     public void close() {
         if (closed) {
@@ -272,7 +344,8 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
             return;
         }
         closed = true;
-        refreshTimer.stop();
+        refreshPending.set(false);
+        detachListenersOnEdt();
         rows.clear();
         try {
             if (invoke(borderPane, BORDER_PANE_GET_TOP) == overviewRoot) {
@@ -284,6 +357,132 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REMOVE_FAILED, failure);
         }
+    }
+
+    private void installListenersOnEdt() {
+        Object candidate = ReflectAccess.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
+        if (!(candidate instanceof Component)) {
+            candidate = ReflectAccess.tryInvokeZeroArg(overviewRoot, C_WIDGET_GET_COMPONENT);
+        }
+        if (candidate instanceof Component swingComponent) {
+            observedComponent = swingComponent;
+            if (swingComponent.isDisplayable()) {
+                everDisplayable = true;
+            }
+            swingComponent.addHierarchyListener(hierarchyListener);
+            if (swingComponent instanceof Container container) {
+                attachContainerListener(container);
+            }
+            rebindWindowOnEdt();
+        }
+        final Object rawPanelComponent = ReflectAccess.tryInvokeZeroArg(parameterPanel, C_WIDGET_GET_COMPONENT);
+        if (rawPanelComponent instanceof Container container) {
+            attachContainerListener(container);
+        }
+        try {
+            Toolkit.getDefaultToolkit().addAWTEventListener(awtEventListener, INTERACTION_EVENT_MASK);
+            awtListenerInstalled = true;
+        } catch (SecurityException | HeadlessException ignored) {
+            // Restricted or headless environments without toolkit listeners rely on direct Swing callbacks.
+        }
+    }
+
+    private void attachContainerListener(final Container container) {
+        for (final Container existing : observedContainers) {
+            if (existing == container) {
+                return;
+            }
+        }
+        observedContainers.add(container);
+        container.addContainerListener(containerListener);
+    }
+
+    private void detachListenersOnEdt() {
+        if (observedComponent != null) {
+            observedComponent.removeHierarchyListener(hierarchyListener);
+            observedComponent = null;
+        }
+        for (final Container container : observedContainers) {
+            container.removeContainerListener(containerListener);
+        }
+        observedContainers.clear();
+        final Window window = boundWindow;
+        boundWindow = null;
+        if (window != null) {
+            window.removeWindowListener(windowListener);
+        }
+        if (awtListenerInstalled) {
+            awtListenerInstalled = false;
+            try {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(awtEventListener);
+            } catch (SecurityException | HeadlessException ignored) {
+                // Toolkit listener already unavailable.
+            }
+        }
+    }
+
+    private void handleHierarchyChanged(final HierarchyEvent event) {
+        if (closed) {
+            return;
+        }
+        if ((event.getChangeFlags() & HIERARCHY_WATCH_FLAGS) == 0L) {
+            return;
+        }
+        final Component component = observedComponent;
+        if (component == null) {
+            return;
+        }
+        if (component.isDisplayable()) {
+            everDisplayable = true;
+            rebindWindowOnEdt();
+            requestRefresh();
+        } else if (everDisplayable) {
+            close();
+        } else {
+            rebindWindowOnEdt();
+        }
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private void rebindWindowOnEdt() {
+        if (closed || observedComponent == null) {
+            return;
+        }
+        final Window current = SwingUtilities.getWindowAncestor(observedComponent);
+        final Window previous = boundWindow;
+        if (previous == current) {
+            return;
+        }
+        if (previous != null) {
+            previous.removeWindowListener(windowListener);
+        }
+        boundWindow = current;
+        if (current != null) {
+            current.addWindowListener(windowListener);
+        }
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private void handleAwtEvent(final AWTEvent event) {
+        if (closed) {
+            return;
+        }
+        final Window window = boundWindow;
+        if (window == null) {
+            return;
+        }
+        final Object source = event.getSource();
+        if (!(source instanceof Component component)) {
+            return;
+        }
+        final Window eventWindow = source instanceof Window w ? w : SwingUtilities.getWindowAncestor(component);
+        if (eventWindow != window) {
+            return;
+        }
+        if (event instanceof MouseEvent mouseEvent && mouseEvent.getID() == MouseEvent.MOUSE_MOVED) {
+            return;
+        }
+        requestRefresh();
     }
 
     private void refreshSafely() {
@@ -306,8 +505,9 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         if (!SwingUtilities.isEventDispatchThread()) {
             return;
         }
-        final Object rootComponent = invoke(overviewRoot, C_WIDGET_GET_COMPONENT);
-        if (rootComponent instanceof java.awt.Component swingComponent && swingComponent.isDisplayable()) {
+        final Object rootComponent =
+                observedComponent != null ? observedComponent : invoke(overviewRoot, C_WIDGET_GET_COMPONENT);
+        if (rootComponent instanceof Component swingComponent && swingComponent.isDisplayable()) {
             everDisplayable = true;
         } else if (everDisplayable) {
             close();
@@ -399,30 +599,35 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
             return;
         }
         lastStructureSignature = signature;
-        invoke(overviewRoot, C_CONTAINER_REMOVE_ALL);
-        rows.clear();
-        addSection(
-                palette.groupBackground(),
-                palette.groupText(),
-                messages.text(KEY_GROUP, FALLBACK_GROUP) + TITLE_SEPARATOR + groupName,
-                messages.text(KEY_GROUP_TOOLTIP, FALLBACK_GROUP_TOOLTIP),
-                List.of());
-        addSection(
-                palette.inputBackground(),
-                palette.inputText(),
-                messages.text(KEY_INPUTS, FALLBACK_INPUTS),
-                messages.text(KEY_INPUT_TOOLTIP, FALLBACK_INPUT_TOOLTIP),
-                outputRows(rowIndex, inputGuids, messages.text(KEY_NONE, FALLBACK_NONE), palette.inputText()));
-        addSection(
-                palette.outputBackground(),
-                palette.outputText(),
-                messages.text(KEY_OUTPUTS, FALLBACK_OUTPUTS),
-                messages.text(KEY_OUTPUT_TOOLTIP, FALLBACK_OUTPUT_TOOLTIP),
-                outputRows(rowIndex, outputGuids, messages.text(KEY_NONE, FALLBACK_NONE), palette.outputText()));
-        invoke(overviewRoot, C_WIDGET_REVALIDATE);
-        invoke(overviewRoot, C_WIDGET_REPAINT);
-        invoke(borderPane, C_WIDGET_REVALIDATE);
-        invoke(borderPane, C_WIDGET_REPAINT);
+        rendering = true;
+        try {
+            invoke(overviewRoot, C_CONTAINER_REMOVE_ALL);
+            rows.clear();
+            addSection(
+                    palette.groupBackground(),
+                    palette.groupText(),
+                    messages.text(KEY_GROUP, FALLBACK_GROUP) + TITLE_SEPARATOR + groupName,
+                    messages.text(KEY_GROUP_TOOLTIP, FALLBACK_GROUP_TOOLTIP),
+                    List.of());
+            addSection(
+                    palette.inputBackground(),
+                    palette.inputText(),
+                    messages.text(KEY_INPUTS, FALLBACK_INPUTS),
+                    messages.text(KEY_INPUT_TOOLTIP, FALLBACK_INPUT_TOOLTIP),
+                    outputRows(rowIndex, inputGuids, messages.text(KEY_NONE, FALLBACK_NONE), palette.inputText()));
+            addSection(
+                    palette.outputBackground(),
+                    palette.outputText(),
+                    messages.text(KEY_OUTPUTS, FALLBACK_OUTPUTS),
+                    messages.text(KEY_OUTPUT_TOOLTIP, FALLBACK_OUTPUT_TOOLTIP),
+                    outputRows(rowIndex, outputGuids, messages.text(KEY_NONE, FALLBACK_NONE), palette.outputText()));
+            invoke(overviewRoot, C_WIDGET_REVALIDATE);
+            invoke(overviewRoot, C_WIDGET_REPAINT);
+            invoke(borderPane, C_WIDGET_REVALIDATE);
+            invoke(borderPane, C_WIDGET_REPAINT);
+        } finally {
+            rendering = false;
+        }
     }
 
     private List<NativeRow> outputRows(

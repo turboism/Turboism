@@ -682,14 +682,15 @@ final class PerformanceFpsHookInstallerTest {
     }
 
     private static boolean isPollingSleep(final StackTraceElement[] stack) {
-        boolean sleeping = false;
-        boolean polling = false;
+        boolean awaiting = false;
+        boolean waitingInMethod = false;
         for (StackTraceElement element : stack) {
-            sleeping |= "java.lang.Thread".equals(element.getClassName()) && "sleep".equals(element.getMethodName());
-            polling |= PerformanceFpsHookInstaller.class.getName().equals(element.getClassName())
+            awaiting |= "java.util.concurrent.CountDownLatch".equals(element.getClassName())
+                    && "await".equals(element.getMethodName());
+            waitingInMethod |= PerformanceFpsHookInstaller.class.getName().equals(element.getClassName())
                     && "waitForHostLafReady".equals(element.getMethodName());
         }
-        return sleeping && polling;
+        return awaiting && waitingInMethod;
     }
 
     private static void installCubismLikeLaf() throws Exception {

@@ -12,12 +12,17 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.ui.appearance.SwingFlatLafHostOperations;
+import java.beans.PropertyChangeListener;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
 
 /**
  * FPS counting hook for the preview agent: bytecode-instruments the Cubism
@@ -39,8 +44,6 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
      * counts.
      */
     static final long LAF_READY_TIMEOUT_MILLIS = 30_000L;
-
-    private static final long LAF_POLL_MILLIS = 100L;
 
     private final Instrumentation instrumentation;
     private final Path hostArtifact;
@@ -240,28 +243,47 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
     }
 
     /**
-     * Polls host FlatLaf readiness (EDT-dispatched reads, S1 pattern) with
-     * sleeps on the calling daemon thread; returns when ready or the timeout
-     * elapses. Package-private for focused tests.
+     * Waits for host FlatLaf readiness (EDT-dispatched reads, S1 pattern) via
+     * {@link UIManager} and {@link UIDefaults} property-change events; returns
+     * when ready or the timeout elapses. Package-private for focused tests.
      */
     boolean waitForHostLafReady(final long timeoutMillis) {
-        final long deadline = System.currentTimeMillis() + timeoutMillis;
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                if (SwingFlatLafHostOperations.isHostLafReady()) {
-                    return true;
-                }
-            } catch (RuntimeException ignored) {
-                // UIManager may not be ready while the host boots.
-            }
-            try {
-                Thread.sleep(LAF_POLL_MILLIS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
+        if (isHostLafReadySafely()) {
+            return true;
         }
-        return false;
+        if (timeoutMillis <= 0L) {
+            return false;
+        }
+        final CountDownLatch ready = new CountDownLatch(1);
+        final PropertyChangeListener listener = event -> {
+            if (ready.getCount() > 0L && isHostLafReadySafely()) {
+                ready.countDown();
+            }
+        };
+        final UIDefaults defaults = UIManager.getDefaults();
+        UIManager.addPropertyChangeListener(listener);
+        defaults.addPropertyChangeListener(listener);
+        try {
+            if (isHostLafReadySafely()) {
+                return true;
+            }
+            return ready.await(timeoutMillis, TimeUnit.MILLISECONDS) || isHostLafReadySafely();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            UIManager.removePropertyChangeListener(listener);
+            defaults.removePropertyChangeListener(listener);
+        }
+    }
+
+    private static boolean isHostLafReadySafely() {
+        try {
+            return SwingFlatLafHostOperations.isHostLafReady();
+        } catch (RuntimeException ignored) {
+            // UIManager may not be ready while the host boots.
+            return false;
+        }
     }
 
     /**

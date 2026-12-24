@@ -7472,6 +7472,11 @@
               "has_default": false,
               "order": 0
             },
+            "REIMPORT_PSD": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 14
+            },
             "REPLACE_MODEL": {
               "annotation": "EditorFileCommand",
               "has_default": false,
@@ -8270,6 +8275,83 @@
             ]
           }
         },
+        "EditorPsdReimportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "mode": {
+              "annotation": "EditorPsdReimportOptions.Mode",
+              "has_default": true,
+              "order": 0
+            },
+            "target_raw_image_ids": {
+              "annotation": "list[_sdk_cubism_id.RawImageId]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "add_as_new_layered_image": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorPsdReimportOptions"
+              }
+            ],
+            "replace_raw_images": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.RawImageId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "EditorPsdReimportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorPsdReimportOptions.Mode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD_AS_NEW_LAYERED_IMAGE": {
+              "annotation": "EditorPsdReimportOptions.Mode",
+              "has_default": false,
+              "order": 1
+            },
+            "REPLACE_RAW_IMAGES": {
+              "annotation": "EditorPsdReimportOptions.Mode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "EditorResizeModelRequest": {
           "bases": [
             "SdkRecord"
@@ -8306,6 +8388,9 @@
         "Availability": {
           "annotation": null
         },
+        "Mode": {
+          "annotation": null
+        },
         "Status": {
           "annotation": null
         }
@@ -8329,7 +8414,9 @@
         "EditorOverwritePolicy",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
+        "EditorPsdReimportOptions",
         "EditorResizeModelRequest",
+        "Mode",
         "SdkEnum",
         "SdkEnumValue",
         "SdkException",
@@ -13698,6 +13785,16 @@
             "SdkEnum"
           ],
           "fields": {
+            "AUTO_GENERATE_DRAWABLE_MESH": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 94
+            },
+            "BAKE_MOTION_SYNC": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 103
+            },
             "BIND_MODEL_IMAGE": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -13808,6 +13905,41 @@
               "has_default": false,
               "order": 13
             },
+            "MANAGE_ANIMATION_SCENES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 105
+            },
+            "MANAGE_DEFORMERS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 95
+            },
+            "MANAGE_DRAWABLES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 92
+            },
+            "MANAGE_GLUES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 97
+            },
+            "MANAGE_PARAMETERS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 85
+            },
+            "MANAGE_PARAMETER_GROUPS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 86
+            },
+            "MANAGE_PARTS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 89
+            },
             "MOVE_DEFORMER": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -13863,10 +13995,30 @@
               "has_default": false,
               "order": 48
             },
+            "RENAME_PARAMETER_GROUP": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 87
+            },
+            "REPLACE_CLIP_MASKS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 83
+            },
             "REPLACE_DRAWABLE_GEOMETRY": {
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 20
+            },
+            "REPLACE_EFFECT_PARAMETER_GROUPS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 101
+            },
+            "REPLACE_MOTION_SYNC_SETTINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 102
             },
             "REPLACE_ROTATION_DEFORMER_FORM": {
               "annotation": "CubismOperation",
@@ -14038,6 +14190,11 @@
               "has_default": false,
               "order": 2
             },
+            "SET_PARAMETER_INTERPOLATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 88
+            },
             "SET_PARAMETER_VALUE": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -14093,15 +14250,80 @@
               "has_default": false,
               "order": 50
             },
+            "UPDATE_ANIMATION_ATTRIBUTE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 108
+            },
+            "UPDATE_ANIMATION_SCENE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 106
+            },
+            "UPDATE_ANIMATION_TRACK": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 107
+            },
+            "UPDATE_AUTO_YURE_BINDING": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 104
+            },
+            "UPDATE_BLEND_SHAPE_BINDING": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 99
+            },
+            "UPDATE_BLEND_SHAPE_KEYFORM": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 100
+            },
+            "UPDATE_DEFORMER_PROPERTIES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 96
+            },
+            "UPDATE_DRAWABLE_PROPERTIES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 93
+            },
+            "UPDATE_GLUE_PROPERTIES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 98
+            },
             "UPDATE_MODEL": {
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 1
             },
+            "UPDATE_MODEL_SETTINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 82
+            },
+            "UPDATE_MODEL_TEXTURES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 84
+            },
             "UPDATE_PARAMETER_DEFINITION": {
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 7
+            },
+            "UPDATE_PART_COMPOSITING": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 91
+            },
+            "UPDATE_PART_PROPERTIES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 90
             },
             "UPDATE_PHYSICS_SETTINGS": {
               "annotation": "CubismOperation",
@@ -27022,6 +27244,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[int, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
             "set_out_handle": [
               {
                 "is_async": false,
@@ -27982,6 +28219,27 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "set_parameter_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[_sdk_cubism_id.ParameterId, dict[int, float]]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "int"
               }
             ],
             "set_repeat": [

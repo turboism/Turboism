@@ -9,6 +9,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.IntBuffer;
@@ -77,7 +78,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private final MethodHandle glContext, currentContext, contextCreated, contextShared, contextHandle;
     private Object observedGl, observedContext;
     private long observedHandle;
-    private Object knownSharedContext;
+    private WeakReference<Object> knownSharedContext;
     private long knownSharedHandle;
     private WeakHashMap<Object, Long> knownSharedContexts;
     private final Map<Class<?>, MethodHandle> bufferHandles = new ConcurrentHashMap<>();
@@ -176,6 +177,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         observedGl = null;
         observedContext = null;
         observedHandle = NO_CONTEXT_HANDLE;
+        knownSharedContext = null;
+        knownSharedHandle = NO_CONTEXT_HANDLE;
     }
 
     private void clearObservedLifecycleIfSet() {
@@ -186,20 +189,21 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
 
     /** Caches shared contexts weakly because JOGL isShared() allocates a weak lookup key per call. */
     private boolean isKnownOrObservedShared(final Object context, final long handle) throws Throwable {
-        if (context == knownSharedContext && handle == knownSharedHandle) {
+        final WeakReference<Object> cachedContext = knownSharedContext;
+        if (cachedContext != null && context == cachedContext.get() && handle == knownSharedHandle) {
             return true;
         }
         if (knownSharedContexts != null) {
             final Long cachedHandle = knownSharedContexts.get(context);
             if (cachedHandle != null && cachedHandle.longValue() == handle) {
-                knownSharedContext = context;
+                knownSharedContext = new WeakReference<>(context);
                 knownSharedHandle = handle;
                 return true;
             }
         }
         final boolean shared = (boolean) contextShared.invokeExact(context);
         if (shared) {
-            knownSharedContext = context;
+            knownSharedContext = new WeakReference<>(context);
             knownSharedHandle = handle;
             if (knownSharedContexts == null) {
                 knownSharedContexts = new WeakHashMap<>();

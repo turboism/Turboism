@@ -2,10 +2,14 @@ package dev.turboism.ui.toolbar;
 
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.LogPaletteHostStructure;
+import java.awt.AWTEvent;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.FlowLayout;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.awt.event.HierarchyListener;
 import java.beans.PropertyChangeListener;
 import java.net.URL;
@@ -23,7 +27,6 @@ import javax.swing.JPanel;
 import javax.swing.JTextPane;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /** Self-healing production host operations for toolbar buttons on the Cubism Log palette. */
@@ -34,15 +37,7 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
     static final String ROW_MARKER_KEY = "turboism.paletteToolbar.row";
     static final String BUTTON_NAME = "turboismPaletteToolbarButton";
 
-    private static final int FAST_POLL_DELAY_MS = 250;
-    /**
-     * Unbound-phase safety interval. The palette root can appear with no event Turboism can
-     * observe, so the attach search keeps one slow poll; once the toolbar is attached the
-     * timer stops entirely and a host hierarchy/look-and-feel event re-arms it.
-     */
-    private static final int SAFETY_POLL_DELAY_MS = 10_000;
-
-    private static final int FAST_POLL_ATTEMPTS = 300;
+    private static final long DISCOVERY_EVENT_MASK = AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
     private static final Set<String> WRAPPER_MARKERS =
             Set.of(WRAPPER_MARKER_KEY, LogPaletteHostStructure.FILTER_WRAPPER_MARKER_KEY);
 
@@ -55,9 +50,11 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
     private final PropertyChangeListener appearanceWatch = event -> {
         if ("lookAndFeel".equals(event.getPropertyName())) requestReconcile();
     };
+    private final AWTEventListener discoveryWatch = event -> {
+        if (!this.applying) requestReconcile();
+    };
     private Binding binding;
-    private Timer pollTimer;
-    private int pollAttempt;
+    private boolean watchingDiscovery;
     private int contributionsVersion;
     private int syncedVersion = -1;
     private boolean watchingAppearance;
@@ -325,34 +322,14 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
     }
 
     private void startPolling() {
-        if (pollTimer != null || contributions.isEmpty()) {
+        if (watchingDiscovery || contributions.isEmpty()) {
             return;
         }
-        pollAttempt = 0;
-        pollTimer = new Timer(FAST_POLL_DELAY_MS, ignored -> poll());
-        pollTimer.setRepeats(true);
-        pollTimer.start();
-    }
-
-    private void poll() {
-        if (contributions.isEmpty()) {
-            stopPolling();
-            return;
-        }
+        watchingDiscovery = true;
         try {
-            reconcile();
-        } catch (RuntimeException failure) {
-            reportReconcileFailure(failure);
-        }
-        if (binding != null) {
-            // Reconciled: the tree walk is over until a host structure/appearance event
-            // arrives or an explicit reconcile is requested.
-            stopPolling();
-            return;
-        }
-        pollAttempt++;
-        if (pollAttempt == FAST_POLL_ATTEMPTS && pollTimer != null) {
-            pollTimer.setDelay(SAFETY_POLL_DELAY_MS);
+            Toolkit.getDefaultToolkit().addAWTEventListener(discoveryWatch, DISCOVERY_EVENT_MASK);
+        } catch (HeadlessException | SecurityException ignored) {
+            // Headless unit tests drive reconcile() directly.
         }
     }
 
@@ -417,17 +394,21 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
         current.buttons.values().forEach(state -> state.button.removeHierarchyListener(structureWatch));
     }
 
-    /** Test visibility: whether the attach search is still polling for the palette root. */
+    /** Test visibility: whether the unbound event-driven discovery watch is armed for the palette root. */
     boolean polling() {
-        return pollTimer != null;
+        return watchingDiscovery;
     }
 
     private void stopPolling() {
-        if (pollTimer != null) {
-            pollTimer.stop();
-            pollTimer = null;
+        if (!watchingDiscovery) {
+            return;
         }
-        pollAttempt = 0;
+        watchingDiscovery = false;
+        try {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(discoveryWatch);
+        } catch (HeadlessException | SecurityException ignored) {
+            // Nothing to remove in headless mode.
+        }
     }
 
     private static JPanel buttonGroup(final int alignment) {

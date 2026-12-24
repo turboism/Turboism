@@ -45,6 +45,11 @@ final class EditorSelectionReadAccess {
 
     private final VerifiedMemberResolver resolver;
     private final java.util.function.Supplier<List<Object>> parameterPaletteSelection;
+    private Object cachedModelSource;
+    private Object[] cachedObjectSources;
+    private Map<String, Object> cachedObjectSourcesByGuid;
+    private Object[] cachedParameterSources;
+    private Map<String, Object> cachedParameterSourcesByGuid;
 
     EditorSelectionReadAccess(final VerifiedMemberResolver resolver) {
         this(resolver, dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources);
@@ -67,6 +72,7 @@ final class EditorSelectionReadAccess {
     HostSelection currentSelection() {
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         if (app == null) {
+            clearCache();
             return HostSelection.empty();
         }
         final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
@@ -83,29 +89,37 @@ final class EditorSelectionReadAccess {
         }
         final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
         if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+            clearCache();
             if (guidElements.isEmpty()) return HostSelection.empty();
             throw unavailable("Editor selection cannot be projected without an active modeling document.");
         }
         final Object modelSource = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
         if (modelSource == null) {
+            clearCache();
             throw unavailable("Editor model source is unavailable.");
+        }
+        if (cachedModelSource != modelSource) {
+            clearCache();
+            cachedModelSource = modelSource;
         }
         final ArrayList<String> selectedGuids = new ArrayList<>(guidElements.size());
         for (Object element : guidElements) selectedGuids.add(guidText(element));
         final Set<String> requestedGuids = new HashSet<>(selectedGuids);
-        final Map<String, String> idsByGuid =
-                requestedGuids.isEmpty() ? Map.of() : controllableIdsByGuid(modelSource, requestedGuids);
+        final Map<String, Object> objectSourcesByGuid =
+                requestedGuids.isEmpty() ? Map.of() : controllableSourcesByGuid(modelSource);
         final ArrayList<String> selectedObjectIds = new ArrayList<>(guidElements.size());
-        Map<String, String> parameterIdsByGuid = null;
+        Map<String, Object> parameterSourcesByGuid = null;
         List<?> parameterSources = null;
         for (String guid : selectedGuids) {
-            String id = idsByGuid.get(guid);
+            final Object matchedObjectSource = objectSourcesByGuid.get(guid);
+            String id = matchedObjectSource == null ? null : controllableId(matchedObjectSource);
             if (id == null) {
-                if (parameterIdsByGuid == null) {
+                if (parameterSourcesByGuid == null) {
                     parameterSources = parameterSources(modelSource);
-                    parameterIdsByGuid = parameterIdsByGuid(parameterSources, requestedGuids);
+                    parameterSourcesByGuid = parameterSourcesByGuid(parameterSources);
                 }
-                id = parameterIdsByGuid.get(guid);
+                final Object matchedParameterSource = parameterSourcesByGuid.get(guid);
+                id = matchedParameterSource == null ? null : parameterId(matchedParameterSource);
             }
             if (id != null) {
                 selectedObjectIds.add(id);
@@ -121,8 +135,7 @@ final class EditorSelectionReadAccess {
             if (parameterSources == null) parameterSources = parameterSources(modelSource);
             for (Object source : parameterSources) {
                 if (!selectedSources.contains(source)) continue;
-                final Object id = resolver.invoke("cubism.editor-model.parameter-source.id", source);
-                final String value = text(resolver.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
+                final String value = parameterId(source);
                 if (includedIds.add(value)) selectedObjectIds.add(value);
             }
         }
@@ -139,25 +152,42 @@ final class EditorSelectionReadAccess {
         }
     }
 
-    private Map<String, String> controllableIdsByGuid(final Object modelSource, final Set<String> requestedGuids) {
+    private void clearCache() {
+        cachedModelSource = null;
+        cachedObjectSources = null;
+        cachedObjectSourcesByGuid = null;
+        cachedParameterSources = null;
+        cachedParameterSourcesByGuid = null;
+    }
+
+    private Map<String, Object> controllableSourcesByGuid(final Object modelSource) {
         final List<?> sources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-objects", modelSource),
                 "Editor object source collection");
-        final HashMap<String, String> idsByGuid = new HashMap<>();
-        final Set<String> seenGuids = new HashSet<>();
-        for (Object source : sources) {
+        if (cachedObjectSourcesByGuid != null && matchesSourceIdentity(sources, cachedObjectSources)) {
+            return cachedObjectSourcesByGuid;
+        }
+        final int size = sources.size();
+        final Object[] snapshot = new Object[size];
+        final HashMap<String, Object> sourcesByGuid = new HashMap<>(Math.max(16, (int) (size / 0.75f) + 1));
+        for (int index = 0; index < size; index++) {
+            final Object source = sources.get(index);
+            snapshot[index] = source;
             final Object guid = resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", source);
             final String guidValue =
                     text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor object GUID");
-            if (!seenGuids.add(guidValue)) {
+            if (sourcesByGuid.put(guidValue, source) != null) {
                 throw unavailable("Editor object GUIDs are not unique.");
             }
-            if (!requestedGuids.contains(guidValue)) continue;
-            final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-            final String idValue = text(resolver.invoke("cubism.editor-model.id.value", id), "Editor object ID");
-            idsByGuid.put(guidValue, idValue);
         }
-        return idsByGuid;
+        cachedObjectSources = snapshot;
+        cachedObjectSourcesByGuid = sourcesByGuid;
+        return sourcesByGuid;
+    }
+
+    private String controllableId(final Object source) {
+        final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
+        return text(resolver.invoke("cubism.editor-model.id.value", id), "Editor object ID");
     }
 
     private List<?> parameterSources(final Object modelSource) {
@@ -166,22 +196,43 @@ final class EditorSelectionReadAccess {
                 "Editor parameter source collection");
     }
 
-    private Map<String, String> parameterIdsByGuid(final List<?> sources, final Set<String> requestedGuids) {
-        final HashMap<String, String> idsByGuid = new HashMap<>();
-        final Set<String> seenGuids = new HashSet<>();
-        for (Object source : sources) {
+    private Map<String, Object> parameterSourcesByGuid(final List<?> sources) {
+        if (cachedParameterSourcesByGuid != null && matchesSourceIdentity(sources, cachedParameterSources)) {
+            return cachedParameterSourcesByGuid;
+        }
+        final int size = sources.size();
+        final Object[] snapshot = new Object[size];
+        final HashMap<String, Object> sourcesByGuid = new HashMap<>(Math.max(16, (int) (size / 0.75f) + 1));
+        for (int index = 0; index < size; index++) {
+            final Object source = sources.get(index);
+            snapshot[index] = source;
             final Object guid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
             final String guidValue =
                     text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor parameter GUID");
-            if (!seenGuids.add(guidValue)) {
+            if (sourcesByGuid.put(guidValue, source) != null) {
                 throw unavailable("Editor parameter GUIDs are not unique.");
             }
-            if (!requestedGuids.contains(guidValue)) continue;
-            final Object id = resolver.invoke("cubism.editor-model.parameter-source.id", source);
-            final String idValue = text(resolver.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
-            idsByGuid.put(guidValue, idValue);
         }
-        return idsByGuid;
+        cachedParameterSources = snapshot;
+        cachedParameterSourcesByGuid = sourcesByGuid;
+        return sourcesByGuid;
+    }
+
+    private String parameterId(final Object source) {
+        final Object id = resolver.invoke("cubism.editor-model.parameter-source.id", source);
+        return text(resolver.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
+    }
+
+    private static boolean matchesSourceIdentity(final List<?> sources, final Object[] cachedSnapshot) {
+        if (cachedSnapshot == null || cachedSnapshot.length != sources.size()) {
+            return false;
+        }
+        for (int index = 0; index < cachedSnapshot.length; index++) {
+            if (cachedSnapshot[index] != sources.get(index)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String guidText(final Object element) {
