@@ -2,9 +2,15 @@ package dev.turboism.ui.appearance;
 
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Color;
+import java.beans.PropertyChangeListener;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
 
@@ -63,17 +69,40 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
     }
 
     private static final long NATIVE_CAPTURE_TIMEOUT_MILLIS = 60_000L;
-    private static final long NATIVE_CAPTURE_POLL_MILLIS = 100L;
+    private static final ReentrantLock DEFAULTS_LOCK = new ReentrantLock();
+    private static final Condition DEFAULTS_CHANGED = DEFAULTS_LOCK.newCondition();
+    private static long defaultsSignalCount;
+
+    /**
+     * Signals that the host's FlatLaf custom defaults (or {@link UIManager} look-and-feel)
+     * were updated, waking any bootstrap wait in {@link #captureNativeOffCanvasBackground()}.
+     */
+    public static void notifyHostDefaultsReady() {
+        DEFAULTS_LOCK.lock();
+        try {
+            defaultsSignalCount++;
+            DEFAULTS_CHANGED.signalAll();
+        } finally {
+            DEFAULTS_LOCK.unlock();
+        }
+    }
 
     /**
      * Captures Cubism's resolved derived GL background before any persisted
      * theme is injected (bootstrap path). Cubism registers its classpath
      * custom-defaults source while the main window initializes, later than
-     * FlatLaf's look-and-feel is set, so poll until the derived key resolves
-     * (or the timeout elapses) before the theme is injected.
+     * FlatLaf's look-and-feel is set, so subscribe to {@link UIManager}
+     * property changes and host defaults-ready hook notifications before
+     * checking the initial state, then await until the derived key resolves
+     * (or the bounded timeout elapses).
      */
     static void captureNativeOffCanvasBackground() {
-        captureNativeOffCanvasBackground(true);
+        captureNativeOffCanvasBackground(true, NATIVE_CAPTURE_TIMEOUT_MILLIS);
+    }
+
+    /** Package-private bounded wait overload for deterministic unit tests. */
+    static void captureNativeOffCanvasBackground(final long timeoutMillis) {
+        captureNativeOffCanvasBackground(true, timeoutMillis);
     }
 
     /**
@@ -82,10 +111,10 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
      * stored as a {@code ColorUIResource} without overwriting an existing value.
      */
     static void captureNativeOffCanvasBackgroundNow() {
-        captureNativeOffCanvasBackground(false);
+        captureNativeOffCanvasBackground(false, 0L);
     }
 
-    private static void captureNativeOffCanvasBackground(final boolean poll) {
+    private static void captureNativeOffCanvasBackground(final boolean awaitReady, final long timeoutMillis) {
         // Never overwrite a native value the early-theme bootstrap already captured.
         if (onEdt(() -> UIManager.get(NATIVE_OFF_CANVAS_BACKGROUND) != null)) {
             return;
@@ -98,22 +127,76 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
             }
             return false;
         });
-        if (!poll) {
-            // One-shot capture: exactly one source read, no sleeping.
+        if (!awaitReady) {
+            // One-shot capture: exactly one source read, no waiting.
             final var unused = readOnce.get();
             return;
         }
-        final long deadline = System.currentTimeMillis() + NATIVE_CAPTURE_TIMEOUT_MILLIS;
-        while (System.currentTimeMillis() < deadline) {
-            if (readOnce.get()) {
-                return;
+        final AtomicReference<UIDefaults> watchedDefaults = new AtomicReference<>();
+        final PropertyChangeListener defaultsListener = event -> notifyHostDefaultsReady();
+        final PropertyChangeListener lafListener = event -> {
+            if ("lookAndFeel".equals(event.getPropertyName())) {
+                final UIDefaults current = UIManager.getDefaults();
+                final UIDefaults previous = watchedDefaults.getAndSet(current);
+                if (previous != null) {
+                    previous.removePropertyChangeListener(defaultsListener);
+                }
+                if (current != null) {
+                    current.addPropertyChangeListener(defaultsListener);
+                }
             }
-            try {
-                Thread.sleep(NATIVE_CAPTURE_POLL_MILLIS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
+            notifyHostDefaultsReady();
+        };
+        // Subscribe BEFORE the initial EDT read so a fast registration is never missed.
+        onEdt(() -> {
+            UIManager.addPropertyChangeListener(lafListener);
+            final UIDefaults current = UIManager.getDefaults();
+            watchedDefaults.set(current);
+            if (current != null) {
+                current.addPropertyChangeListener(defaultsListener);
             }
+            return null;
+        });
+        final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMillis));
+        try {
+            for (; ; ) {
+                final long seen;
+                DEFAULTS_LOCK.lock();
+                try {
+                    seen = defaultsSignalCount;
+                } finally {
+                    DEFAULTS_LOCK.unlock();
+                }
+                if (readOnce.get()) {
+                    return;
+                }
+                DEFAULTS_LOCK.lock();
+                try {
+                    while (defaultsSignalCount == seen) {
+                        final long remainingNanos = deadlineNanos - System.nanoTime();
+                        if (remainingNanos <= 0L) {
+                            return;
+                        }
+                        try {
+                            DEFAULTS_CHANGED.awaitNanos(remainingNanos);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                    }
+                } finally {
+                    DEFAULTS_LOCK.unlock();
+                }
+            }
+        } finally {
+            onEdt(() -> {
+                UIManager.removePropertyChangeListener(lafListener);
+                final UIDefaults current = watchedDefaults.getAndSet(null);
+                if (current != null) {
+                    current.removePropertyChangeListener(defaultsListener);
+                }
+                return null;
+            });
         }
     }
 

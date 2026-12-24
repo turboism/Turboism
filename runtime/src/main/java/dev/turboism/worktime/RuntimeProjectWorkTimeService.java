@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTime;
+import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeSnapshot;
 import java.io.IOException;
@@ -109,6 +110,9 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
     private long lastTickNanos = -1L;
     private long ticksSincePersist;
     private boolean dirty;
+    private long lastPublishedSessionSeconds = -1L;
+    private String lastPublishedActiveProjectKey;
+    private long lastPublishedActiveProjectSeconds = -1L;
 
     public RuntimeProjectWorkTimeService(
             final HostSnapshotSource source,
@@ -306,6 +310,25 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
             observedActivityProjectKey = activeProjectKey;
             observedOnce = true;
             current = buildSnapshot(observedAt);
+            final long sessionSeconds =
+                    Math.max(0L, current.sessionForegroundTime().getSeconds());
+            final String currentActiveKey =
+                    current.activeProject().map(ProjectWorkTime::projectKey).orElse(null);
+            final long activeProjectSeconds = current.activeProject()
+                    .map(ProjectWorkTime::totalTime)
+                    .map(duration -> Math.max(0L, duration.getSeconds()))
+                    .orElse(-1L);
+            final boolean workTimePresentationChanged = sessionSeconds != lastPublishedSessionSeconds
+                    || !Objects.equals(currentActiveKey, lastPublishedActiveProjectKey)
+                    || activeProjectSeconds != lastPublishedActiveProjectSeconds;
+            if (workTimePresentationChanged) {
+                lastPublishedSessionSeconds = sessionSeconds;
+                lastPublishedActiveProjectKey = currentActiveKey;
+                lastPublishedActiveProjectSeconds = activeProjectSeconds;
+                if (eventBroker.hasObserversFor(ProjectWorkTimeChangedEvent.class)) {
+                    eventBroker.publishRuntime(new ProjectWorkTimeChangedEvent(current));
+                }
+            }
             if (activityChanged && eventBroker.hasObserversFor(CubismActivityChangedEvent.class)) {
                 eventBroker.publishRuntime(new CubismActivityChangedEvent(previousActivity, nextActivity));
             }

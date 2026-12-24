@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.project-work-time
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: time, project, status-bar
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Shows Editor session time and the active project's cumulative work time in Cubis
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.project-work-time` |
 | Category | `workflow` |
 | Tags | time, project, status-bar |
@@ -37,7 +37,7 @@ Shows Editor session time and the active project's cumulative work time in Cubis
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; the status bar requires a host surface that supports compact status metrics.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -70,6 +70,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | Permission | Scope | Why it is requested |
 |---|---|---|
 | `turboism.cubism.project.read` | `application` | Reads the runtime-owned project work-time statistics for the active project. |
+| `turboism.event.subscribe` | `application` | Subscribes to ProjectWorkTimeChangedEvent to refresh status bar work-time metrics. |
 | `turboism.ui.status.notify` | `application` | Shows session and active-project work time in the Cubism status bar. |
 
 ## Privacy and data
@@ -107,6 +108,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Totals look lower than expected | The first sample establishes the baseline; the first foreground second is not retroactively counted. |
 
 ## Changelog
+
+### 0.68.4
+
+- Subscribe to `ProjectWorkTimeChangedEvent` instead of running a 1 Hz polling task.
 
 ### 0.68.3
 

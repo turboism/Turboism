@@ -403,6 +403,7 @@ final class KernelStartupSequence {
                             log,
                             vetoSurface,
                             runtime::loadReport,
+                            plugins.eventBroker(),
                             effectiveLocale.get());
             if (protectedExport != null) {
                 exportSettings.protectedExportOrchestrator(protectedExport);

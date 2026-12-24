@@ -133,6 +133,29 @@ class SwingFlatLafHostOperationsTest {
     }
 
     @Test
+    void captureNativeOffCanvasBackgroundWakesOnUIManagerPropertyChange() throws Exception {
+        final Color delayedBackground = new Color(44, 55, 66);
+        final java.util.concurrent.CompletableFuture<Void> capture = java.util.concurrent.CompletableFuture.runAsync(
+                () -> SwingFlatLafHostOperations.captureNativeOffCanvasBackground(3_000L));
+        Thread.sleep(60L);
+        javax.swing.SwingUtilities.invokeAndWait(
+                () -> UIManager.put("CubismCommon.gl.viewArea.background", delayedBackground));
+        capture.get(3, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(
+                new ColorUIResource(delayedBackground),
+                UIManager.get("Turboism.native.CubismCommon.gl.viewArea.background"));
+    }
+
+    @Test
+    void captureNativeOffCanvasBackgroundRespectsBoundedTimeoutWhenUnpopulated() {
+        final long startNanos = System.nanoTime();
+        SwingFlatLafHostOperations.captureNativeOffCanvasBackground(120L);
+        final long elapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        assertTrue(elapsedMs >= 100L && elapsedMs < 2_000L, "expected bounded timeout, elapsed=" + elapsedMs + "ms");
+        assertFalse(UIManager.getDefaults().containsKey("Turboism.native.CubismCommon.gl.viewArea.background"));
+    }
+
+    @Test
     void capturesReplacesAndRemovesOnlyOwnedDefaults() {
         UIManager.put("CubismCommon.blue", new Color(1, 2, 3));
         UIManager.put("Panel.background", "native-panel");

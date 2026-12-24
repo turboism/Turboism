@@ -458,6 +458,11 @@ public final class LocalPluginRuntime implements AutoCloseable {
         return contextFactory.autoMeshCatalog();
     }
 
+    /** Returns the session event broker shared across runtime observers and plugins. */
+    dev.turboism.core.event.RuntimeEventBroker eventBroker() {
+        return contextFactory.eventBroker();
+    }
+
     /**
      * Starts the runtime-owned framework shell first — when a {@code ShellAdmission} was
      * wired by composition — then loads every discovered external plugin, exactly once

@@ -18,36 +18,38 @@ import java.text.DecimalFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.AbstractButton;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
-import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
 /**
  * Standalone Swing window drawing the same rolling series as the embedded
- * panel (task-manager style polyline rows), refreshed on the EDT by a 1s
- * timer. Data comes from the shared {@link ChartStore} fed by the sampling
- * consumer, so the window and the embedded panel show the same source. Each
- * metric row carries the same {@code chart.*.title} text as the embedded
- * collapsible section; the row header is a borderless toggle button (click
- * or keyboard activation) that collapses/expands the chart independently,
- * and every row starts expanded. A collapsed row reclaims its vertical
- * space, and the chart itself never repeats the header title.
+ * panel (task-manager style polyline rows), repainted on the EDT whenever
+ * new samples arrive in {@link ChartStore}. Data comes from the shared
+ * {@link ChartStore} fed by the sampling consumer, so the window and the
+ * embedded panel show the same source. Each metric row carries the same
+ * {@code chart.*.title} text as the embedded collapsible section; the row
+ * header is a borderless toggle button (click or keyboard activation) that
+ * collapses/expands the chart independently, and every row starts expanded.
+ * A collapsed row reclaims its vertical space, and the chart itself never
+ * repeats the header title.
  *
- * <p>The window hides on close, so the refresh timer follows visibility: it runs only while the
- * window is on screen and stops when the window is hidden, minimized away or iconified. A hidden
- * window therefore costs no repaint work, and reopening it restarts the timer.</p>
+ * <p>The window hides on close, so repaints follow visibility: incoming sample
+ * notifications repaint only while the window is on screen and not iconified.
+ * A hidden window therefore costs no repaint work, and reopening it repaints
+ * immediately with the latest samples.</p>
  */
 final class PerfStatsWindow {
 
     private static final int WINDOW_SIZE = 120;
     private static final int WINDOW_WIDTH = 480;
     private static final int WINDOW_HEIGHT = 260;
-    private static final int REFRESH_INTERVAL_MILLIS = 1000;
     private static final int ROW_PREFERRED_WIDTH = 460;
     private static final int ROW_PREFERRED_HEIGHT = 74;
     private static final int PLOT_RIGHT_INSET = 8;
@@ -92,9 +94,12 @@ final class PerfStatsWindow {
     private final Map<String, String> titles;
     private final Map<String, String> seriesLabels;
     private final JFrame frame;
-    private final Timer refresh;
-    /** Set by {@link #start()} or {@link #showAndFront()}; gates the visibility-driven timer. */
-    private boolean started;
+    private final AutoCloseable storeSubscription;
+    private final AtomicBoolean repaintScheduled = new AtomicBoolean();
+    /** Set by {@link #start()} or {@link #showAndFront()}; gates visibility-driven repaints. */
+    private volatile boolean started;
+
+    private volatile boolean refreshActive;
 
     PerfStatsWindow(
             final String title,
@@ -149,7 +154,7 @@ final class PerfStatsWindow {
                 collapseLabel);
         frame.setContentPane(rows);
         frame.setSize(WINDOW_WIDTH, WINDOW_HEIGHT);
-        refresh = new Timer(REFRESH_INTERVAL_MILLIS, ignored -> frame.repaint());
+        storeSubscription = store.addListener(this::onSampleAppended);
         frame.addComponentListener(new ComponentAdapter() {
             @Override
             public void componentShown(final ComponentEvent event) {
@@ -164,9 +169,9 @@ final class PerfStatsWindow {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(final WindowEvent event) {
-                // HIDE_ON_CLOSE hides the frame after this callback, so stop here instead of
-                // relying on the later component-hidden event.
-                refresh.stop();
+                // HIDE_ON_CLOSE hides the frame after this callback, so stop refreshing here
+                // instead of relying on the later component-hidden event.
+                refreshActive = false;
             }
 
             @Override
@@ -221,7 +226,12 @@ final class PerfStatsWindow {
 
     void dispose() {
         started = false;
-        refresh.stop();
+        refreshActive = false;
+        try {
+            storeSubscription.close();
+        } catch (Exception ignored) {
+            // Unsubscribe is in-memory and never fails, kept best-effort on dispose.
+        }
         frame.dispose();
     }
 
@@ -229,22 +239,36 @@ final class PerfStatsWindow {
         return frame.isVisible();
     }
 
-    /** True while the periodic repaint timer is scheduled. */
+    /** True while incoming sample notifications will repaint the window. */
     boolean isRefreshing() {
-        return refresh.isRunning();
+        return refreshActive;
     }
 
     /**
-     * Aligns the refresh timer with the window state.
+     * Aligns event-driven repaint eligibility with the window state.
      *
-     * <p>The timer must run only while the window can show a repaint, so a hidden or iconified
-     * window stops paying for a 1 Hz repaint of invisible content.</p>
+     * <p>Repaints run only while the window can show content, so a hidden or iconified
+     * window stops paying for repaints of invisible content.</p>
      */
     private void syncRefresh() {
         final boolean active = started && frame.isVisible() && !isIconified();
-        if (active == refresh.isRunning()) return;
-        if (active) refresh.start();
-        else refresh.stop();
+        final boolean previouslyActive = refreshActive;
+        refreshActive = active;
+        if (active && !previouslyActive) {
+            frame.repaint();
+        }
+    }
+
+    private void onSampleAppended() {
+        if (!refreshActive || !repaintScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            repaintScheduled.set(false);
+            if (started && refreshActive && frame.isVisible() && !isIconified()) {
+                frame.repaint();
+            }
+        });
     }
 
     private boolean isIconified() {

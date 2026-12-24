@@ -86,6 +86,62 @@ class ProtectedExportOrchestratorTest {
         orchestrator.close();
     }
 
+    @Test
+    void awaitBoundWakesViaDocumentLifecycleEventInsteadOfPolling() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        final java.util.concurrent.CountDownLatch openRequested = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicReference<java.io.File> deferredOpen =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        fixture.host.deferOpenFile = file -> {
+            if (!file.equals(fixture.host.original.file) && deferredOpen.compareAndSet(null, file)) {
+                openRequested.countDown();
+                return true;
+            }
+            return false;
+        };
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        assertTrue(openRequested.await(2, TimeUnit.SECONDS), "expected worker to request copy open");
+        Thread.sleep(60L);
+        fixture.host.deferOpenFile = null;
+        fixture.host.openFile(deferredOpen.get());
+        fixture.fireLifecycleEvent();
+
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+        assertEquals(ProtectedExportOrchestrator.Phase.PUBLISHED, report.reached());
+        assertTrue(report.published());
+        orchestrator.close();
+    }
+
+    @Test
+    void cleanupAwaitBoundStaysInterruptTolerantUntilLifecycleSignal() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        final java.util.concurrent.CountDownLatch restoreOpenRequested = new java.util.concurrent.CountDownLatch(1);
+        fixture.host.deferOpenFile = file -> {
+            if (file.equals(fixture.host.original.file) && restoreOpenRequested.getCount() > 0L) {
+                Thread.currentThread().interrupt();
+                restoreOpenRequested.countDown();
+                return true;
+            }
+            return false;
+        };
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        assertTrue(restoreOpenRequested.await(2, TimeUnit.SECONDS), "expected teardown to request original reopen");
+        Thread.sleep(60L);
+        fixture.host.deferOpenFile = null;
+        fixture.host.openFile(fixture.host.original.file);
+        fixture.fireLifecycleEvent();
+
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+        assertTrue(report.originalRestored(), "interrupt-tolerant teardown must finish restoring original");
+        assertTrue(report.cleanedUp(), "interrupt-tolerant teardown must clean up staging");
+        assertTrue(fixture.host.activeDoc == fixture.host.original);
+        orchestrator.close();
+    }
+
     // ------------------------------------------------------------------
     // Obfuscation (M5)
     // ------------------------------------------------------------------

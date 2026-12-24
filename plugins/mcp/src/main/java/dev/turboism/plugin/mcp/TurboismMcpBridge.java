@@ -12,8 +12,13 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -43,7 +48,6 @@ public final class TurboismMcpBridge {
 
     private static final Path EMBEDDED_STATE_DIR = Path.of("__TURBOISM_STATE_DIR__");
     private static final Duration ENDPOINT_WAIT = Duration.ofSeconds(30);
-    private static final long ENDPOINT_POLL_MILLIS = 250L;
     private static final String LOOPBACK_ENDPOINT_PATTERN = "http://127\\.0\\.0\\.1:\\d+/mcp";
     private static final String TOKEN_FILE = "mcp.token";
     private static final String CONNECTION_FILE = "mcp-connection.json";
@@ -355,23 +359,80 @@ public final class TurboismMcpBridge {
     }
 
     private String awaitEndpoint() throws InterruptedException {
-        final long deadline = System.nanoTime() + ENDPOINT_WAIT.toNanos();
-        for (; ; ) {
-            final String found = readEndpoint();
-            if (found != null) return found;
-            if (System.nanoTime() >= deadline) {
-                throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
+        return awaitEndpoint(stateDir, ENDPOINT_WAIT);
+    }
+
+    static String awaitEndpoint(final Path stateDir, final Duration timeout) throws InterruptedException {
+        final long deadline = System.nanoTime() + timeout.toNanos();
+        try {
+            if (!Files.isDirectory(stateDir)) {
+                Files.createDirectories(stateDir);
             }
-            Thread.sleep(ENDPOINT_POLL_MILLIS);
+        } catch (IOException unavailable) {
+            final String found = readEndpoint(stateDir);
+            if (found != null) return found;
+            throw new IllegalStateException(
+                    "Turboism MCP connection file was not published under " + stateDir, unavailable);
+        }
+        try (WatchService watchService = stateDir.getFileSystem().newWatchService()) {
+            // Subscribe before the initial check so a file published concurrently is never missed.
+            stateDir.register(
+                    watchService,
+                    StandardWatchEventKinds.ENTRY_CREATE,
+                    StandardWatchEventKinds.ENTRY_MODIFY,
+                    StandardWatchEventKinds.OVERFLOW);
+            final String initial = readEndpoint(stateDir);
+            if (initial != null) return initial;
+            for (; ; ) {
+                final long remainingNanos = deadline - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    final String last = readEndpoint(stateDir);
+                    if (last != null) return last;
+                    throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
+                }
+                final WatchKey key = watchService.poll(remainingNanos, TimeUnit.NANOSECONDS);
+                if (key == null) {
+                    final String last = readEndpoint(stateDir);
+                    if (last != null) return last;
+                    continue;
+                }
+                boolean relevant = false;
+                for (WatchEvent<?> event : key.pollEvents()) {
+                    final WatchEvent.Kind<?> kind = event.kind();
+                    if (kind == StandardWatchEventKinds.OVERFLOW) {
+                        relevant = true;
+                        continue;
+                    }
+                    final Object context = event.context();
+                    if (context instanceof Path relative && CONNECTION_FILE.equals(relative.toString())) {
+                        relevant = true;
+                    }
+                }
+                final boolean valid = key.reset();
+                if (relevant) {
+                    final String found = readEndpoint(stateDir);
+                    if (found != null) return found;
+                }
+                if (!valid) {
+                    final String last = readEndpoint(stateDir);
+                    if (last != null) return last;
+                    throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
+                }
+            }
+        } catch (IOException | ClosedWatchServiceException unavailable) {
+            final String found = readEndpoint(stateDir);
+            if (found != null) return found;
+            throw new IllegalStateException(
+                    "Turboism MCP connection file was not published under " + stateDir, unavailable);
         }
     }
 
     private void refreshEndpoint() {
-        final String found = readEndpoint();
+        final String found = readEndpoint(stateDir);
         if (found != null) endpoint = found;
     }
 
-    private String readEndpoint() {
+    private static String readEndpoint(final Path stateDir) {
         try {
             final String endpoint =
                     jsonString(Files.readString(stateDir.resolve(CONNECTION_FILE), StandardCharsets.UTF_8), "endpoint");
