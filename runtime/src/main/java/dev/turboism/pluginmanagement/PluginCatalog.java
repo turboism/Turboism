@@ -375,7 +375,7 @@ public record PluginCatalog(
      * @param url immutable HTTPS GitHub Release download URL
      * @param sha256 lowercase 64-hex SHA-256 of the JAR bytes
      * @param descriptorSha256 lowercase 64-hex SHA-256 of the embedded {@code META-INF/turboism/plugin.json}
-     * @param size exact byte length of the JAR (`1..16 MiB`)
+     * @param size exact byte length of the artifact (`1..32 MiB`)
      */
     public record CatalogArtifact(
             String mediaType, String fileName, String url, String sha256, String descriptorSha256, long size) {
