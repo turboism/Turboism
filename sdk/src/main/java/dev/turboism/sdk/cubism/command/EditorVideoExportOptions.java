@@ -15,7 +15,7 @@ import java.util.Objects;
  * @param endFrame inclusive end frame ({@code >= 0}; {@code 0} uses full scene duration)
  * @param transparentBackground whether to preserve transparent background when supported by format
  * @param quality video encoding quality in {@code [1, 100]}
- * @param includeAudio whether to mux audio tracks (currently unsupported; {@code true} fails closed as unavailable)
+ * @param includeAudio whether to mix and mux active unmuted audio tracks into the exported video
  * @param format target video container format
  */
 @CubismEditor

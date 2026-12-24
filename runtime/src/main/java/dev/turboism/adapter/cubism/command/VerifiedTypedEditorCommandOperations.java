@@ -362,11 +362,8 @@ final class VerifiedTypedEditorCommandOperations {
             final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
         if (!command.command().supports(resolver.cubismVersion())) {
-            return new VerifiedEditorFileCommandOperations.VideoRenderStaging(
-                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()),
-                    null,
-                    0.0,
-                    null);
+            return VerifiedEditorFileCommandOperations.VideoRenderStaging.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
         }
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
