@@ -3,8 +3,11 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.config.RuntimeStartupConfig;
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -83,6 +86,58 @@ class VerifiedModelUpdateSkipInstallerTest {
             ModelUpdateSkipBridge.setConfiguredDefault(true);
             if (prior == null) System.clearProperty(ModelUpdateSkipBridge.ENABLE_PROPERTY);
             else System.setProperty(ModelUpdateSkipBridge.ENABLE_PROPERTY, prior);
+        }
+    }
+
+    @Test
+    void bindHandlesAbsentRuntimeAndAttachesProjectFileLifecycleSafely() throws Exception {
+        final HookEnvironment envWithoutRuntime = HookEnvironment.builder()
+                .options(AgentOptions.parse("home=" + home, home))
+                .build();
+        final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> method.getReturnType() == boolean.class ? false : null);
+        final InstallContext context = new InstallContext(
+                instrumentation,
+                MISSING_ARTIFACT,
+                VerifiedModelUpdateSkipInstallerTest.class.getClassLoader(),
+                new RuntimeStartupConfig(false, false, false, false),
+                Runtime.version().feature());
+        final VerifiedModelUpdateSkipInstaller installer = new VerifiedModelUpdateSkipInstaller(context);
+        try (ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator()) {
+            assertDoesNotThrow(() -> installer.bind(null));
+            assertDoesNotThrow(() -> installer.bind(envWithoutRuntime));
+            assertNull(installer.projectFileLifecycle());
+            assertDoesNotThrow(() -> installer.bindProjectFileLifecycle(null));
+            assertNull(installer.projectFileLifecycle());
+            assertDoesNotThrow(() -> installer.bindProjectFileLifecycle(lifecycle));
+            assertSame(lifecycle, installer.projectFileLifecycle());
+        } finally {
+            installer.close();
+        }
+    }
+
+    @Test
+    void constructorAcceptsPreBoundProjectFileLifecycleAndCloseIsIdempotent() throws Exception {
+        final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> method.getReturnType() == boolean.class ? false : null);
+        final InstallContext context = new InstallContext(
+                instrumentation,
+                MISSING_ARTIFACT,
+                VerifiedModelUpdateSkipInstallerTest.class.getClassLoader(),
+                new RuntimeStartupConfig(false, false, false, false),
+                Runtime.version().feature());
+        try (ProjectFileLifecycleCoordinator first = new ProjectFileLifecycleCoordinator();
+                ProjectFileLifecycleCoordinator second = new ProjectFileLifecycleCoordinator()) {
+            final VerifiedModelUpdateSkipInstaller installer = new VerifiedModelUpdateSkipInstaller(context, first);
+            assertSame(first, installer.projectFileLifecycle());
+            installer.bindProjectFileLifecycle(second);
+            assertSame(second, installer.projectFileLifecycle());
+            assertDoesNotThrow(installer::close);
+            assertDoesNotThrow(installer::close);
         }
     }
 }
