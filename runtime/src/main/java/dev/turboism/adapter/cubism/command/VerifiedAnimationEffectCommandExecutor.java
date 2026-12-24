@@ -10,6 +10,8 @@ import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,6 +30,7 @@ import java.util.Set;
 final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameterizedCommandExecutor {
 
     private static final String LIVE2D_PARAM_ATTR_PREFIX = "live2dParam_";
+    private static final Method LIST_ADD = resolveListAddMethod();
 
     private static final Set<EditorParameterizedCommand> SUPPORTED = Set.of(
             EditorParameterizedCommand.FADE_SETTING,
@@ -320,11 +323,9 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             }
         }
         final Object rawList = animationCommandResolver.construct(Aliases.ANIMATION_CARRAY_LIST_CREATE);
-        if (!(rawList instanceof List<?>)) {
+        if (!(rawList instanceof List<?> resolvedAttrIds)) {
             throw new IllegalStateException("Constructed CArrayList is not a List: " + rawList);
         }
-        @SuppressWarnings("unchecked")
-        final List<Object> resolvedAttrIds = (List<Object>) rawList;
         final List<String> expectedNormalized =
                 new ArrayList<>(request.parameterIds().size());
         for (String requestedParamId : request.parameterIds()) {
@@ -334,7 +335,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 throw new IllegalStateException("Unknown lip-sync parameter ID on model track '"
                         + request.modelTrackName() + "': " + requestedParamId);
             }
-            resolvedAttrIds.add(attrId);
+            appendToList(resolvedAttrIds, attrId);
             expectedNormalized.add(normalized);
         }
         animationCommandResolver.invoke(
@@ -358,6 +359,31 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         if (!expectedNormalized.equals(actualNormalized)) {
             throw new IllegalStateException("LipSync parameter binding readback mismatch: expected="
                     + expectedNormalized + " actual=" + actualNormalized);
+        }
+    }
+
+    private static Method resolveListAddMethod() {
+        try {
+            return List.class.getMethod("add", Object.class);
+        } catch (NoSuchMethodException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    private static void appendToList(final List<?> list, final Object element) {
+        try {
+            LIST_ADD.invoke(list, element);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Failed to append lip-sync parameter attr ID to CArrayList", e);
+        } catch (InvocationTargetException e) {
+            final Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Failed to append lip-sync parameter attr ID to CArrayList", cause);
         }
     }
 
