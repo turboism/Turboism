@@ -29,6 +29,170 @@
       }
     },
     {
+      "id": "cubism.host-conflict-polygons.read",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.HostConflictPolygonReport",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.command.EditorCreateYureRequest",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "CREATE_YURE and AutoYure authoring classes were introduced in Cubism 5.1.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01"
+      ],
+      "reason": "OPEN_PARAMETER_GROUP_SETTING command was introduced in Cubism 5.1.02.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.1.02",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "DISPLAY_MULTI_PASTE_SHAPE_DIALOG command and AppSetting flag were introduced in Cubism 5.2.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
       "id": "dev.turboism.sdk.cubism.model.Part#maskIds",
       "absentOn": [
         "5.0.00",

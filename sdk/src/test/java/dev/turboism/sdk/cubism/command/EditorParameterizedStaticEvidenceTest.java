@@ -121,8 +121,16 @@ class EditorParameterizedStaticEvidenceTest {
         assertEquals("ENABLED_5.0.00_5.3.05", contractRows.get("GRID_SETTING")[productionStatus]);
         assertEquals("ENABLED_5.0.00_5.3.05", contractRows.get("MODEL_SETTING")[productionStatus]);
         assertEquals("ENABLED_5.0.00_5.3.05", contractRows.get("RESIZE_MODEL_DOCUMENT")[productionStatus]);
-        assertEquals("EVIDENCE_REQUIRED", contractRows.get("MODELING_STATISTICS")[contractStatus]);
-        assertEquals("UNAVAILABLE", contractRows.get("MODELING_STATISTICS")[productionStatus]);
+        assertEquals("TYPED_CONTRACT_VERIFIED", contractRows.get("MODELING_STATISTICS")[contractStatus]);
+        assertEquals("ENABLED_5.0.00_5.3.05", contractRows.get("MODELING_STATISTICS")[productionStatus]);
+        for (String resolvedId :
+                List.of("CONVERT_ID_MODEL", "VALIDATE_DEFORMER_DIALOG", "VALIDATE_PARAMETER_MAPPING_DIALOG")) {
+            assertEquals("TYPED_CONTRACT_VERIFIED", contractRows.get(resolvedId)[contractStatus], resolvedId);
+            assertEquals("ENABLED_5.0.00_5.3.05", contractRows.get(resolvedId)[productionStatus], resolvedId);
+            assertFalse(
+                    Arrays.asList(contractRows.get(resolvedId)).contains("UNRESOLVED"),
+                    resolvedId + " must not contain UNRESOLVED entries");
+        }
     }
 
     private static Map<String, Integer> headerIndex(final String headerLine) {

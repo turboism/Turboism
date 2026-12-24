@@ -275,12 +275,14 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 }
                 resolvedFiles.add(path.toFile());
             }
-            try {
-                return adapter.executeCreateSceneFromSounds(
-                        List.copyOf(resolvedFiles), soundsRequest.targetModelName());
-            } catch (RuntimeException exception) {
-                return result(request.commandId(), EditorCommandResult.Status.FAILED);
-            }
+            return runParameterizedWithLifecycle(request, () -> {
+                try {
+                    return adapter.executeCreateSceneFromSounds(
+                            List.copyOf(resolvedFiles), soundsRequest.targetModelName());
+                } catch (RuntimeException exception) {
+                    return result(request.commandId(), EditorCommandResult.Status.FAILED);
+                }
+            });
         }
         final Path resolvedFile;
         if (request instanceof EditorExportModelAsPngRequest png) {
@@ -296,11 +298,46 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         } else {
             resolvedFile = null;
         }
-        try {
-            return resolvedFile == null ? adapter.execute(request) : adapter.execute(request, resolvedFile);
-        } catch (RuntimeException exception) {
-            return result(request.commandId(), EditorCommandResult.Status.FAILED);
+        return runParameterizedWithLifecycle(request, () -> {
+            try {
+                return resolvedFile == null ? adapter.execute(request) : adapter.execute(request, resolvedFile);
+            } catch (RuntimeException exception) {
+                return result(request.commandId(), EditorCommandResult.Status.FAILED);
+            }
+        });
+    }
+
+    private EditorCommandResult runParameterizedWithLifecycle(
+            final EditorParameterizedRequest request, final java.util.function.Supplier<EditorCommandResult> action) {
+        final CubismOperation semanticOperation = semanticOperationOf(request.command());
+        if (semanticOperation == null || semanticLifecycle == null) {
+            return action.get();
         }
+        return semanticLifecycle.runWithOutcome(
+                semanticOperation,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of(request.commandId()),
+                action,
+                EditorCommandResult::executed);
+    }
+
+    private static CubismOperation semanticOperationOf(final EditorParameterizedCommand command) {
+        return switch (command) {
+            case EXPORT_MODEL_AS_PNG,
+                    EXPORT_MODEL_AS_PSD,
+                    EXPORT_SCENE_AS_PNG,
+                    EXPORT_SCENE_AS_ANIMATED_GIF,
+                    EXPORT_SCENE_AS_VIDEO -> CubismOperation.EXPORT_PROJECT;
+            case CREATE_YURE -> CubismOperation.UPDATE_AUTO_YURE_BINDING;
+            case BLEND_SHAPE -> CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
+            case TEXTURE_ATLAS -> CubismOperation.UPDATE_MODEL_TEXTURES;
+            case OPEN_PARAMETER_SETTING -> CubismOperation.UPDATE_PARAMETER_DEFINITION;
+            case OPEN_PARAMETER_GROUP_SETTING -> CubismOperation.MANAGE_PARAMETER_GROUPS;
+            case GENERATE_MESH_IN_MODELING_MODE, GENERATE_MESH_IN_MESH_EDITOR_MODE ->
+                CubismOperation.AUTO_GENERATE_DRAWABLE_MESH;
+            case MODEL_SETTING -> CubismOperation.UPDATE_MODEL_SETTINGS;
+            default -> CubismOperation.EXECUTE_EDITOR_COMMAND;
+        };
     }
 
     private Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
@@ -314,7 +351,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     static Set<String> parameterizedPermissions(final EditorParameterizedCommand command) {
         return switch (command) {
             case EXTERNAL_APP_SETTING -> Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS);
-            case GRID_SETTING, MODELING_STATISTICS -> Set.of(READ_PERMISSION);
+            case GRID_SETTING, MODELING_STATISTICS, VALIDATE_DEFORMER_DIALOG, VALIDATE_PARAMETER_MAPPING_DIALOG ->
+                Set.of(READ_PERMISSION);
             case EXPORT_MODEL_AS_PNG,
                     EXPORT_MODEL_AS_PSD,
                     EXPORT_SCENE_AS_PNG,

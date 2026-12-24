@@ -35,6 +35,7 @@ class CompleteCubismModelReadApiContractTest {
                 "exportMoc",
                 "exportPoseJson",
                 "glues",
+                "hostConflictPolygons",
                 "id",
                 "mocInfo",
                 "modelEditing",

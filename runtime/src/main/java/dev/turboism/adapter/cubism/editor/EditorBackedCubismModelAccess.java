@@ -109,6 +109,7 @@ public final class EditorBackedCubismModelAccess
     private final EditorSelectionReadAccess selectionReadAccess;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorModelStatisticsAccess statisticsAccess;
+    private final EditorHostConflictPolygonAccess conflictPolygonAccess;
     private final EditorPsdSnapshotAccess psdSnapshotAccess;
     private final VerifiedEditorAuthoringTransactionHost authoringHost;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
@@ -214,6 +215,7 @@ public final class EditorBackedCubismModelAccess
                 this.authoringCoordinator,
                 this::authoringParticipationBinding);
         this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent);
+        this.conflictPolygonAccess = new EditorHostConflictPolygonAccess(resolver, this::requireCurrent);
         this.psdSnapshotAccess = new EditorPsdSnapshotAccess(resolver, this::requireCurrent);
         this.nativeControlAppearanceAccess =
                 new EditorNativeControlAppearanceAccess(resolver, modelGeneration::mint, this.authoringWriter);
@@ -1130,6 +1132,12 @@ public final class EditorBackedCubismModelAccess
         public dev.turboism.sdk.cubism.model.ModelStatistics statistics() {
             current();
             return statisticsAccess.statistics(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.HostConflictPolygonReport hostConflictPolygons() {
+            current();
+            return conflictPolygonAccess.report(identity, model);
         }
 
         @Override

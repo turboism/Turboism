@@ -90,5 +90,11 @@
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExtendedVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExtendedVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/HostConflictPolygonsVerificationManifest.java",
+    "evidence": "javap and jar listing on every reviewed jar: interface com/live2d/cubism/doc/model/drawable/ConflictPolygon/h holds zero classes on 5.0.00-5.2.03 and first appears on 5.3.00, so the host conflict-polygons manifest pins 5.3.00-5.3.05 and no range can name the absent releases."
   } ]
 }
