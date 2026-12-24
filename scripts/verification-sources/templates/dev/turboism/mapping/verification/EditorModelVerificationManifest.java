@@ -65,6 +65,7 @@ import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract
 import dev.turboism.mapping.verification.selector.EditorPartOpacityReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartTreeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorPhysicsBakeSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPhysicsReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPsdSnapshotSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
@@ -373,6 +374,7 @@ public final class EditorModelVerificationManifest {
         EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
+        EditorPhysicsBakeSelectorContract.CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
         EditorRotate3DReadSelectorContract.CAPABILITY_ID,
@@ -1040,7 +1042,10 @@ public final class EditorModelVerificationManifest {
 
             union(
                 union(
-                    EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
+                    union(
+                        EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
+                        EditorPhysicsBakeSelectorContract.REQUIRED_ALIASES
+                    ),
                     union(
                         union(
                             EditorAutoYureReadSelectorContract.REQUIRED_ALIASES,
@@ -1319,6 +1324,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.part-tree.read",
             "cubism.editor-model.physics.read",
             "cubism.editor-model.physics.write",
+            "cubism.editor-model.physics.bake",
             "cubism.editor-model.psd.raw-image.export",
             "cubism.editor-model.psd.raw-image.replace",
             "cubism.editor-model.psd.snapshot.read",
@@ -2649,6 +2655,22 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.part-source.set-enable-draw-order-group",
             "cubism.editor-model.warp-bezier-extension.set-bezier-col",
             "cubism.editor-model.warp-bezier-extension.set-bezier-row",
+            "cubism.editor-model.model-source.create-model-instance",
+            "cubism.editor-model.model.save-parameters",
+            "cubism.editor-model.model.load-parameters",
+            "cubism.editor-model.parameter.set-value",
+            "cubism.editor-model.physics-settings-source.enable",
+            "cubism.editor-model.physics-output.destination",
+            "cubism.editor-model.physics-controller.companion",
+            "cubism.editor-model.physics-controller.step",
+            "cubism.editor-model.physics-engine.create",
+            "cubism.editor-model.physics-bake.noop-callback",
+            "cubism.editor-model.mutable-sequence.companion",
+            "cubism.editor-model.mutable-sequence.optimize-curve",
+            "cubism.editor-model.mutable-sequence.clear",
+            "cubism.editor-model.mutable-sequence.double-value",
+            "cubism.editor-model.mutable-sequence.set-double-value-auto",
+            "cubism.editor-model.mutable-sequence.points",
             "cubism.editor-model.auto-face-deformer-creator.create",
             "cubism.editor-model.auto-face-deformer-creator.run",
             "cubism.editor-model.auto-face-deformer-slot.class",

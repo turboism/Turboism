@@ -31503,6 +31503,21 @@
                 "return_annotation": "MotionSyncSettings.BakeResult"
               }
             ],
+            "bake_physics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSettings.PhysicsBakeRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "PhysicsSettings.PhysicsBakeResult"
+              }
+            ],
             "canvas": [
               {
                 "is_async": false,
@@ -38939,6 +38954,25 @@
             ]
           }
         },
+        "PhysicsSettings.CurveMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EVERY_FRAME": {
+              "annotation": "PhysicsSettings.CurveMode",
+              "has_default": false,
+              "order": 1
+            },
+            "OPTIMAL_CURVE": {
+              "annotation": "PhysicsSettings.CurveMode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "PhysicsSettings.DocumentSpec": {
           "bases": [
             "SdkRecord"
@@ -39196,6 +39230,143 @@
               }
             ]
           }
+        },
+        "PhysicsSettings.PhysicsBakeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "curve_mode": {
+              "annotation": "PhysicsSettings.CurveMode",
+              "has_default": true,
+              "order": 7
+            },
+            "duplicate_scene_backup": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "frames_per_second": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5
+            },
+            "from_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1
+            },
+            "include_breath": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "output_parameter_ids": {
+              "annotation": "set[_sdk_cubism_id.ParameterId] | list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 4
+            },
+            "physics_group_ids": {
+              "annotation": "set[str] | list[str]",
+              "has_default": true,
+              "order": 3
+            },
+            "target": {
+              "annotation": "PhysicsSettings.PhysicsBakeTarget",
+              "has_default": true,
+              "order": 0
+            },
+            "to_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSettings.PhysicsBakeResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "animation_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "backup_scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 7
+            },
+            "curve_mode": {
+              "annotation": "PhysicsSettings.CurveMode",
+              "has_default": true,
+              "order": 6
+            },
+            "frames_per_second": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "from_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "keyframe_counts_by_parameter": {
+              "annotation": "dict[_sdk_cubism_id.ParameterId, int]",
+              "has_default": true,
+              "order": 9
+            },
+            "scene_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "to_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "total_keyframes_written": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSettings.PhysicsBakeTarget": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "animation_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "scene_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "PhysicsSettingsSource": {
           "bases": [
@@ -42008,6 +42179,9 @@
         "CubismParameter": {
           "annotation": null
         },
+        "CurveMode": {
+          "annotation": null
+        },
         "DeformerEntry": {
           "annotation": null
         },
@@ -42069,6 +42243,15 @@
           "annotation": null
         },
         "PendulumVertex": {
+          "annotation": null
+        },
+        "PhysicsBakeRequest": {
+          "annotation": null
+        },
+        "PhysicsBakeResult": {
+          "annotation": null
+        },
+        "PhysicsBakeTarget": {
           "annotation": null
         },
         "PostProcessing": {
@@ -42166,6 +42349,7 @@
         "CubismModelAccess",
         "CubismParameter",
         "CubismRenderedPixels",
+        "CurveMode",
         "Deformer",
         "DeformerEntry",
         "DeformerRename",
@@ -42250,6 +42434,9 @@
         "PartId",
         "Parts",
         "PendulumVertex",
+        "PhysicsBakeRequest",
+        "PhysicsBakeResult",
+        "PhysicsBakeTarget",
         "PhysicsSettings",
         "PhysicsSettingsSource",
         "Point2",

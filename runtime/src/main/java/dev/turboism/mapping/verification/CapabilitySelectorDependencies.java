@@ -70,6 +70,7 @@ import dev.turboism.mapping.verification.selector.EditorPartOpacityReadSelectorC
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartStructureSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartTreeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorPhysicsBakeSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPhysicsReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPsdSnapshotSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
@@ -195,6 +196,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
                 EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorPhysicsBakeSelectorContract.CAPABILITY_ID,
+                EditorPhysicsBakeSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorClipMaskReadSelectorContract.CAPABILITY_ID,

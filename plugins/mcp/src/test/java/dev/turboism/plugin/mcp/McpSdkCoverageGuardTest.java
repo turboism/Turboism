@@ -178,7 +178,9 @@ final class McpSdkCoverageGuardTest {
                         McpAutoFaceDomain.APPLY,
                         Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION),
                         McpMotionSyncDomain.APPLY,
-                        Set.of("bake"));
+                        Set.of("bake"),
+                        McpAnimationDomain.BAKE,
+                        Set.of("animation_physics_bake"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

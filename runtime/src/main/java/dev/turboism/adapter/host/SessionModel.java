@@ -139,6 +139,12 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult bakePhysics(
+            final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
+        return host.current(generation, model -> model.bakePhysics(request), delegate);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         return new SessionAutoYure(host, generation, host.current(generation, CubismModel::autoYure, delegate));
     }
