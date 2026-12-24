@@ -9,12 +9,12 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -143,7 +143,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     private final MethodHandle contextHandle;
     private final DeferredAccessors deferredAccessors;
     private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
-    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new IdentityHashMap<>());
+    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
     private final Map<Long, Thread> mutations = new LinkedHashMap<>();
     private long nextMutation;
