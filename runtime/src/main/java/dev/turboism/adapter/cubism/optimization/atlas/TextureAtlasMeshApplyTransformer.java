@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.security.ProtectionDomain;
@@ -74,27 +75,27 @@ public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTr
     }
 
     static byte[] patchEditableMesh(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!MESH.equals(reader.getClassName())) return null;
         final MeshScan scan = new MeshScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new MeshPatchVisitor(writer, scan.progressType), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }
 
     static byte[] patchNonDelaunayIncidence(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!NON_DELAUNAY_SOLVER.equals(reader.getClassName())) return null;
         final NonDelaunayScan scan = new NonDelaunayScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new NonDelaunayPatchVisitor(writer, scan.methodDesc),
                 ClassReader.EXPAND_FRAMES | ClassReader.SKIP_DEBUG);

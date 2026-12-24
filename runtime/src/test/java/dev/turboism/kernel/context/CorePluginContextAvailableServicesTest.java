@@ -70,7 +70,8 @@ class CorePluginContextAvailableServicesTest {
 
     @Test
     void safeModeReportsSentinelsAndNullsAbsentAndInstalledServicesPresent() {
-        final CorePluginContext context = new CorePluginContext(dependencies(TEMP), RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.safeMode().build());
         final Set<PluginService> available = context.services().installed();
 
         final Set<PluginService> expectedAbsent = Set.of(
@@ -147,7 +148,8 @@ class CorePluginContextAvailableServicesTest {
 
     @Test
     void lateServiceInstallsBecomeVisibleWithoutContextReconstruction() {
-        final CorePluginContext context = new CorePluginContext(dependencies(TEMP), RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.safeMode().build());
         assertFalse(context.services().installed().contains(PluginService.SCRIPTS));
         assertFalse(context.services().installed().contains(PluginService.MCP_CONNECTIONS));
 
@@ -185,7 +187,8 @@ class CorePluginContextAvailableServicesTest {
 
     @Test
     void serviceDirectoryMirrorsAccessorsAndInstalledSet() {
-        final CorePluginContext context = new CorePluginContext(dependencies(TEMP), RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.safeMode().build());
 
         assertEquals(context.services().installed(), context.services().installed());
         // Absent services resolve to empty rather than the unavailable sentinel.
@@ -203,13 +206,9 @@ class CorePluginContextAvailableServicesTest {
     void wrappedUnavailableSentinelIsReportedAbsent() {
         final CorePluginContext context = new CorePluginContext(
                 dependencies(TEMP),
-                RuntimeHostAdapters.safeMode(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                FileChooserHistoryService.unavailable());
+                PluginContextEnvironment.safeMode()
+                        .fileChooserHistory(FileChooserHistoryService.unavailable())
+                        .build());
         assertFalse(context.services().installed().contains(PluginService.FILE_CHOOSER_HISTORY));
     }
 
@@ -217,7 +216,10 @@ class CorePluginContextAvailableServicesTest {
     void installedUiResourceServiceIsReportedPresent() {
         final UiResourceService installed = reference -> UiIconAvailability.AVAILABLE;
         final CorePluginContext context = new CorePluginContext(
-                dependencies(TEMP), RuntimeHostAdapters.withUiResources(RuntimeHostAdapters.safeMode(), installed));
+                dependencies(TEMP),
+                PluginContextEnvironment.builder(
+                                RuntimeHostAdapters.withUiResources(RuntimeHostAdapters.safeMode(), installed))
+                        .build());
         assertTrue(context.services().installed().contains(PluginService.UI_RESOURCES));
     }
 
@@ -246,8 +248,9 @@ class CorePluginContextAvailableServicesTest {
                         base.m12ReadSnapshotSource(),
                         base.uiHostStateSource(),
                         base.cubismAuditSink(),
-                        base.clock()),
-                RuntimeHostAdapters.safeMode());
+                        base.clock(),
+                        base.eventBroker()),
+                PluginContextEnvironment.safeMode().build());
         final Set<PluginService> available = context.services().installed();
         assertFalse(available.contains(PluginService.MAIN_TOOLBAR));
         assertFalse(available.contains(PluginService.PALETTE_TOOLBAR));
@@ -265,7 +268,8 @@ class CorePluginContextAvailableServicesTest {
      */
     @Test
     void unconditionalMembersAreBackedByRealImplementations() {
-        final CorePluginContext context = new CorePluginContext(dependencies(TEMP), RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.safeMode().build());
         assertTrue(context.services()
                 .find(MeshMirrorControl.class)
                 .orElse(MeshMirrorControl.unavailable())
@@ -308,7 +312,8 @@ class CorePluginContextAvailableServicesTest {
                 .eventBroker()
                 .observationBaseline(PerformanceProbeService.class)
                 .set(shared);
-        final CorePluginContext context = new CorePluginContext(dependencies, RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies, PluginContextEnvironment.safeMode().build());
         final PerformanceProbeService retained =
                 context.services().find(PerformanceProbeService.class).orElse(PerformanceProbeService.unavailable());
         try {
@@ -335,11 +340,11 @@ class CorePluginContextAvailableServicesTest {
         final AtomicInteger firstCalls = new AtomicInteger();
         final AtomicInteger secondCalls = new AtomicInteger();
         try {
-            new CorePluginContext(first, RuntimeHostAdapters.safeMode())
+            new CorePluginContext(first, PluginContextEnvironment.safeMode().build())
                     .services()
                     .require(PerformanceProbeService.class)
                     .sample(Duration.ofSeconds(1), ignored -> firstCalls.incrementAndGet());
-            new CorePluginContext(second, RuntimeHostAdapters.safeMode())
+            new CorePluginContext(second, PluginContextEnvironment.safeMode().build())
                     .services()
                     .require(PerformanceProbeService.class)
                     .sample(Duration.ofSeconds(1), ignored -> secondCalls.incrementAndGet());
@@ -365,7 +370,8 @@ class CorePluginContextAvailableServicesTest {
                 .eventBroker()
                 .observationBaseline(PerformanceProbeService.class)
                 .set(shared);
-        final PerformanceProbeService service = new CorePluginContext(dependencies, RuntimeHostAdapters.safeMode())
+        final PerformanceProbeService service = new CorePluginContext(
+                        dependencies, PluginContextEnvironment.safeMode().build())
                 .services()
                 .require(PerformanceProbeService.class);
         shared.onAdmission = () -> {
@@ -387,7 +393,8 @@ class CorePluginContextAvailableServicesTest {
     @Test
     void fallbackSamplerAndLazyAccessFailClosedWithThePluginScope() throws Exception {
         final CorePluginContext.Dependencies dependencies = performanceDependencies(TEMP);
-        final CorePluginContext context = new CorePluginContext(dependencies, RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies, PluginContextEnvironment.safeMode().build());
         try {
             final PerformanceProbeService fallback = context.services()
                     .find(PerformanceProbeService.class)
@@ -460,17 +467,18 @@ class CorePluginContextAvailableServicesTest {
 
     private static CorePluginContext.Dependencies dependencies(
             final Path dataDir, final List<PluginDescriptor.PermissionRef> permissions) {
-        return new CorePluginContext.Dependencies(
-                descriptor(permissions),
-                logger(),
-                paths(dataDir),
-                uiScheduler(),
-                RuntimeTestKit.scheduler(CLOCK, 1, 4),
-                diagnostics(),
-                new DisposableScope(),
-                noopHostSnapshotSource(),
-                ignored -> {},
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor(permissions),
+                        logger(),
+                        paths(dataDir),
+                        uiScheduler(),
+                        RuntimeTestKit.scheduler(CLOCK, 1, 4),
+                        diagnostics(),
+                        new DisposableScope())
+                .hostSnapshotSource(noopHostSnapshotSource())
+                .cubismAuditSink(ignored -> {})
+                .clock(CLOCK)
+                .build();
     }
 
     private static PluginDescriptor descriptor(final List<PluginDescriptor.PermissionRef> requestedPermissions) {

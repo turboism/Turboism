@@ -49,7 +49,10 @@ final class McpMultiDomainTransactionTest {
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,
             McpAnimationDomain.BAKE,
+            McpAnimationDomain.FORM_READ,
+            McpAnimationDomain.FORM_WRITE,
             McpAnimationExportDomain.PLAN,
+            McpAnimationExportDomain.MEDIA_PLAN,
             McpPsdRoundTripDomain.REPLACE,
             McpMirrorDomain.INSPECT,
             McpMirrorDomain.ART_MESH_READ);

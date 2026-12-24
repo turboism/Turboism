@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -65,9 +66,9 @@ public final class TextureAtlasLoadingTransformer implements ClassFileTransforme
             if (atlasBakePatched != null) return atlasBakePatched;
         }
         if (!MODEL.equals(className)) return null;
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!MODEL.equals(reader.getClassName())) return null;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         final LoadingVisitor visitor = new LoadingVisitor(writer, parallel);
         reader.accept(visitor, 0);
         return visitor.matches() ? writer.toByteArray() : null;

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoading;
@@ -38,7 +39,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
     }
 
     private static byte[] patch(final byte[] bytes, final boolean atlasOnly) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         require(reader.getClassName().equals(H), "unreviewed native d owner");
         final int[] maxLocals = {-1};
         reader.accept(

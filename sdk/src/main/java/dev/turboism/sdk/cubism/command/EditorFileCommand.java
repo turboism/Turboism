@@ -43,7 +43,13 @@ public enum EditorFileCommand {
      */
     // Record scope: PSD re-import into an active model uses verified PSD replace and import
     // selectors pinned on every reviewed release.
-    REIMPORT_PSD(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
+    REIMPORT_PSD(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /** Export the active animation scene as a video file (MP4, MOV, or WebM). */
+    EXPORT_VIDEO(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Export the active animation scene as an animated GIF file. */
+    EXPORT_ANIMATED_GIF(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Export the active animation scene as a PNG image sequence. */
+    EXPORT_PNG_SEQUENCE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

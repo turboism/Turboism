@@ -12,14 +12,22 @@ import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.modeling.ModelingBrush;
 import dev.turboism.sdk.cubism.modeling.ModelingTool;
 import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
+import java.awt.AWTEvent;
+import java.awt.Toolkit;
+import java.awt.event.FocusEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.lang.invoke.MethodType;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JComponent;
+import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -438,6 +446,296 @@ class ModelingBrushTest {
         }
     }
 
+    @Test
+    void eventDrivenReconciliationRespondsToInputFocusWindowViewModeAndProgrammaticUpdates() throws Exception {
+        Fixture f = new Fixture();
+        ModelingToolCoordinator coordinator = new ModelingToolCoordinator();
+        AtomicInteger notifications = new AtomicInteger();
+        var stateListener = coordinator.onStateChanged(notifications::incrementAndGet);
+        var registration = coordinator.register("plugin", 1, new Tool(), PermissionChecker.allowAll());
+        JFrame frame = null;
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                coordinator.connect(f.resolver, 7);
+                coordinator.lifecycleReady(7, true);
+            });
+            drainEdt();
+            assertTrue(coordinator.isEligible());
+
+            final boolean hasToolkit = !java.awt.GraphicsEnvironment.isHeadless();
+            if (hasToolkit) {
+                final AtomicReference<JFrame> frameRef = new AtomicReference<>();
+                SwingUtilities.invokeAndWait(() -> {
+                    JFrame testFrame = new JFrame("modeling-tool-test");
+                    testFrame.add(f.pack.component);
+                    frameRef.set(testFrame);
+                });
+                frame = frameRef.get();
+
+                // Ignored AWT events must not trigger SELECTED_OBJECTS reads or notifications.
+                int readsBeforeIgnored = f.mode.selector.selectedReads;
+                int notificationsBeforeIgnored = notifications.get();
+                postEvent(new MouseEvent(
+                        f.pack.component, MouseEvent.MOUSE_MOVED, 1L, 0, 10, 10, 0, false, MouseEvent.NOBUTTON));
+                postEvent(new MouseEvent(
+                        f.pack.component,
+                        MouseEvent.MOUSE_PRESSED,
+                        2L,
+                        InputEvent.BUTTON1_DOWN_MASK,
+                        10,
+                        10,
+                        1,
+                        false,
+                        MouseEvent.BUTTON1));
+                postEvent(new KeyEvent(f.pack.component, KeyEvent.KEY_PRESSED, 3L, 0, KeyEvent.VK_A, 'a'));
+                postEvent(new FocusEvent(f.pack.component, FocusEvent.FOCUS_LOST));
+                drainEdt();
+                assertEquals(
+                        readsBeforeIgnored,
+                        f.mode.selector.selectedReads,
+                        "ignored AWT events must not scan SELECTED_OBJECTS");
+                assertEquals(
+                        notificationsBeforeIgnored,
+                        notifications.get(),
+                        "ignored AWT events must not notify toolbar listeners");
+
+                // MOUSE_RELEASED reconciles eligibility after selection clears.
+                f.mode.selector.selected.clear();
+                int beforeMouseRelease = notifications.get();
+                postEvent(new MouseEvent(
+                        f.pack.component, MouseEvent.MOUSE_RELEASED, 4L, 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+                drainEdt();
+                assertFalse(coordinator.isEligible());
+                assertEquals(beforeMouseRelease + 1, notifications.get());
+
+                // KEY_RELEASED reconciles eligibility when selection returns.
+                f.mode.selector.selected.add(f.mesh);
+                int beforeKeyRelease = notifications.get();
+                postEvent(new KeyEvent(f.pack.component, KeyEvent.KEY_RELEASED, 5L, 0, KeyEvent.VK_A, 'a'));
+                drainEdt();
+                assertTrue(coordinator.isEligible());
+                assertEquals(beforeKeyRelease + 1, notifications.get());
+
+                // FOCUS_GAINED reconciles eligibility.
+                f.mode.selector.selected.clear();
+                int beforeFocus = notifications.get();
+                postEvent(new FocusEvent(f.pack.component, FocusEvent.FOCUS_GAINED));
+                drainEdt();
+                assertFalse(coordinator.isEligible());
+                assertEquals(beforeFocus + 1, notifications.get());
+
+                // WINDOW_GAINED_FOCUS reconciles eligibility.
+                f.mode.selector.selected.add(f.mesh);
+                int beforeWindowFocus = notifications.get();
+                postEvent(new WindowEvent(frame, WindowEvent.WINDOW_GAINED_FOCUS));
+                drainEdt();
+                assertTrue(coordinator.isEligible());
+                assertEquals(beforeWindowFocus + 1, notifications.get());
+
+                // WINDOW_ACTIVATED reconciles eligibility.
+                f.mode.selector.selected.clear();
+                int beforeWindowActivated = notifications.get();
+                postEvent(new WindowEvent(frame, WindowEvent.WINDOW_ACTIVATED));
+                drainEdt();
+                assertFalse(coordinator.isEligible());
+                assertEquals(beforeWindowActivated + 1, notifications.get());
+
+                // Burst of events in one EDT turn coalesces into a single reconciliation read.
+                f.mode.selector.selected.add(f.mesh);
+                final int readsBeforeBurst = f.mode.selector.selectedReads;
+                final int notificationsBeforeBurst = notifications.get();
+                final JFrame finalFrame = frame;
+                SwingUtilities.invokeAndWait(() -> {
+                    dispatchAwtEvent(new MouseEvent(
+                            f.pack.component, MouseEvent.MOUSE_RELEASED, 10L, 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+                    dispatchAwtEvent(new KeyEvent(f.pack.component, KeyEvent.KEY_RELEASED, 11L, 0, KeyEvent.VK_B, 'b'));
+                    dispatchAwtEvent(new FocusEvent(f.pack.component, FocusEvent.FOCUS_GAINED));
+                    dispatchAwtEvent(new WindowEvent(finalFrame, WindowEvent.WINDOW_GAINED_FOCUS));
+                });
+                drainEdt();
+                assertEquals(
+                        readsBeforeBurst + 1,
+                        f.mode.selector.selectedReads,
+                        "burst of AWT events must coalesce into one reconciliation pass");
+                assertEquals(notificationsBeforeBurst + 1, notifications.get());
+            }
+
+            // Programmatic selection mutation triggers reconciliation via requestReconcile().
+            f.mode.selector.selected.clear();
+            int beforeProgrammatic = notifications.get();
+            coordinator.requestReconcile();
+            drainEdt();
+            assertFalse(coordinator.isEligible());
+            assertEquals(beforeProgrammatic + 1, notifications.get());
+
+            // Direct modeChanged and VIEW_LISTENERS callbacks reconcile eligibility immediately.
+            f.mode.selector.selected.add(f.mesh);
+            int beforeMode = notifications.get();
+            SwingUtilities.invokeAndWait(() -> coordinator.modeChanged(f.document, f.mode));
+            assertEquals(beforeMode + 1, notifications.get());
+            assertTrue(coordinator.isEligible());
+
+            int beforeView = notifications.get();
+            SwingUtilities.invokeAndWait(() -> f.app.changeView(new View()));
+            assertEquals(beforeView + 1, notifications.get());
+            assertFalse(coordinator.isEligible());
+        } finally {
+            stateListener.close();
+            registration.close();
+            coordinator.close();
+            if (frame != null) {
+                final JFrame toDispose = frame;
+                SwingUtilities.invokeAndWait(toDispose::dispose);
+            }
+        }
+    }
+
+    @Test
+    void idleCoordinatorPerformsZeroSelectedObjectsReads() throws Exception {
+        Fixture f = new Fixture();
+        ModelingToolCoordinator coordinator = new ModelingToolCoordinator();
+        var registration = coordinator.register("plugin", 1, new Tool(), PermissionChecker.allowAll());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                coordinator.connect(f.resolver, 7);
+                coordinator.lifecycleReady(7, true);
+            });
+            drainEdt();
+            int readsAtRest = f.mode.selector.selectedReads;
+            Thread.sleep(250);
+            drainEdt();
+            assertEquals(
+                    readsAtRest,
+                    f.mode.selector.selectedReads,
+                    "idle coordinator must not poll SELECTED_OBJECTS on a timer");
+        } finally {
+            registration.close();
+            coordinator.close();
+        }
+    }
+
+    @Test
+    void hierarchyDetachmentAndHidingRevokeActiveToolAndRemoveListeners() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fixture f = new Fixture();
+            JPanel parent = new JPanel();
+            parent.add(f.pack.component);
+            ModelingToolCoordinator coordinator = new ModelingToolCoordinator();
+            var registration = coordinator.register("plugin", 1, new Tool(), PermissionChecker.allowAll());
+            try {
+                coordinator.connect(f.resolver, 7);
+                coordinator.lifecycleReady(7, true);
+                assertEquals(0, f.pack.component.getHierarchyListeners().length);
+
+                coordinator.toggle("plugin", 1, "brush");
+                assertTrue(coordinator.isActive("plugin", 1, "brush"));
+                assertEquals(1, f.pack.component.getHierarchyListeners().length);
+
+                // Detaching canvas from its parent revokes the active tool and detaches the listener.
+                parent.remove(f.pack.component);
+                assertFalse(coordinator.isActive("plugin", 1, "brush"));
+                assertEquals(0, f.pack.component.getComponentCount());
+                assertEquals(0, f.pack.component.getHierarchyListeners().length);
+
+                // Re-attach, re-activate, and simulate a showing-lost hierarchy event.
+                parent.add(f.pack.component);
+                coordinator.toggle("plugin", 1, "brush");
+                assertTrue(coordinator.isActive("plugin", 1, "brush"));
+                assertEquals(1, f.pack.component.getHierarchyListeners().length);
+
+                f.pack.component.dispatchEvent(new HierarchyEvent(
+                        f.pack.component,
+                        HierarchyEvent.HIERARCHY_CHANGED,
+                        f.pack.component,
+                        parent,
+                        HierarchyEvent.SHOWING_CHANGED));
+                assertFalse(coordinator.isActive("plugin", 1, "brush"));
+                assertEquals(0, f.pack.component.getComponentCount());
+                assertEquals(0, f.pack.component.getHierarchyListeners().length);
+            } finally {
+                registration.close();
+                coordinator.close();
+            }
+        });
+    }
+
+    @Test
+    void disconnectAndToolDisposalRemoveAllToolkitAndViewListeners() throws Exception {
+        Fixture f = new Fixture();
+        ModelingToolCoordinator coordinator = new ModelingToolCoordinator();
+        final boolean hasToolkit = !java.awt.GraphicsEnvironment.isHeadless();
+        final int baselineAwtListeners =
+                hasToolkit ? Toolkit.getDefaultToolkit().getAWTEventListeners().length : 0;
+        var registration = coordinator.register("plugin", 1, new Tool(), PermissionChecker.allowAll());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                coordinator.connect(f.resolver, 7);
+                coordinator.lifecycleReady(7, true);
+            });
+            drainEdt();
+            if (hasToolkit) {
+                assertEquals(
+                        baselineAwtListeners + 1,
+                        Toolkit.getDefaultToolkit().getAWTEventListeners().length,
+                        "connected coordinator with registered tool must install one AWTEventListener");
+            }
+            assertEquals(1, f.app.listeners.size());
+
+            // Disposing the last tool removes the AWTEventListener.
+            registration.close();
+            drainEdt();
+            if (hasToolkit) {
+                assertEquals(
+                        baselineAwtListeners,
+                        Toolkit.getDefaultToolkit().getAWTEventListeners().length,
+                        "disposing the last tool must remove the AWTEventListener");
+            }
+
+            // Re-registering re-installs the listener; disconnect removes both AWT and view listeners.
+            var replacement = coordinator.register("plugin", 2, new Tool(), PermissionChecker.allowAll());
+            try {
+                drainEdt();
+                if (hasToolkit) {
+                    assertEquals(
+                            baselineAwtListeners + 1,
+                            Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+                }
+                coordinator.disconnect();
+                drainEdt();
+                if (hasToolkit) {
+                    assertEquals(
+                            baselineAwtListeners,
+                            Toolkit.getDefaultToolkit().getAWTEventListeners().length,
+                            "disconnect must remove the AWTEventListener");
+                }
+                assertTrue(f.app.listeners.isEmpty(), "disconnect must remove native view listeners");
+            } finally {
+                replacement.close();
+            }
+        } finally {
+            registration.close();
+            coordinator.close();
+        }
+    }
+
+    private static void postEvent(AWTEvent event) throws Exception {
+        SwingUtilities.invokeAndWait(() -> dispatchAwtEvent(event));
+    }
+
+    private static void dispatchAwtEvent(AWTEvent event) {
+        final java.awt.Component target = (java.awt.Component) event.getSource();
+        if (event instanceof KeyEvent || event instanceof FocusEvent || event instanceof WindowEvent) {
+            java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(target, event);
+        } else {
+            target.dispatchEvent(event);
+        }
+    }
+
+    private static void drainEdt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {});
+        SwingUtilities.invokeAndWait(() -> {});
+    }
+
     private static void await(final CountDownLatch latch) {
         try {
             latch.await();
@@ -727,8 +1025,10 @@ class ModelingBrushTest {
     public static class Selector {
         List<Source> selected = new ArrayList<>();
         final Box box = new Box(this);
+        int selectedReads;
 
         public List<Source> objects() {
+            selectedReads++;
             return selected;
         }
 

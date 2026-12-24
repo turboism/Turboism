@@ -91,7 +91,7 @@ class ThemeStatusAdapterContractTest {
     void cubismReadServiceUsesThemeStatusAdapterAndDoesNotDependOnStatusToolbarAdapter() {
         RecordingHost host = new RecordingHost(true);
         CubismReadCapabilityServiceImpl service = CubismReadCapabilityServiceTestSupport.withThemeAdapter(
-                new CubismFacadeImpl(projectOnlySource(), projectReadGate()),
+                CubismFacadeImpl.builder(projectOnlySource(), projectReadGate()).build(),
                 M12ReadSnapshotSource.EMPTY,
                 ThemeStatusAdapterImpl.connected(host),
                 projectReadGate());
@@ -106,7 +106,7 @@ class ThemeStatusAdapterContractTest {
     @Test
     void cubismReadServiceFallsBackToM12SourceWhenThemeAdapterIsUnavailable() {
         CubismReadCapabilityServiceImpl service = CubismReadCapabilityServiceTestSupport.withThemeAdapter(
-                new CubismFacadeImpl(projectOnlySource(), projectReadGate()),
+                CubismFacadeImpl.builder(projectOnlySource(), projectReadGate()).build(),
                 new FixedThemeSource(),
                 ThemeStatusAdapterImpl.safeMode(),
                 projectReadGate());

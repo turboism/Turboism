@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.serialization;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -55,7 +56,7 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
                 failure = "native float-array method body differs from reviewed artifact";
                 return null;
             }
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
@@ -135,7 +136,7 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
     // Compare semantic instructions and branch targets, not constant-pool indexes,
     // debug labels or stack-map encoding (which the JVM may rewrite on retransform).
     private static List<String> shape(byte[] bytes) {
-        ClassReader reader = new ClassReader(bytes);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!TARGET.equals(reader.getClassName())) return null;
         List<List<String>> result = new ArrayList<>();
         int[] count = {0};

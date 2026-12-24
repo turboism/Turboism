@@ -75,6 +75,25 @@ public final class EditorFileCommandsVerificationManifest {
         "cubism.editor-command.file.motion.result-success",
         "cubism.editor-command.file.motion.result-json"
     );
+    /** Verified selector aliases required for non-modal scene media export (video, animated GIF, PNG sequence). */
+    public static final Set<String> EXPORT_MEDIA_ALIASES = Set.of(
+        "cubism.editor-command.file.media.app-ctrl-instance",
+        "cubism.editor-command.file.media.scene-width",
+        "cubism.editor-command.file.media.scene-height",
+        "cubism.editor-command.file.media.canvas-create",
+        "cubism.editor-command.file.media.array-list-create",
+        "cubism.editor-command.file.media.frame-time-create",
+        "cubism.editor-command.file.media.frame-time-set",
+        "cubism.editor-command.file.media.render-ctx-create",
+        "cubism.editor-command.file.media.render-ctx-dispose",
+        "cubism.editor-command.file.media.export-frame-png",
+        "cubism.editor-command.file.media.export-gif"
+    );
+    /** Verified selector aliases required for non-modal {@code CREATE_SCENE_FROM_SOUNDS} execution. */
+    public static final Set<String> CREATE_SCENE_FROM_SOUNDS_ALIASES = Set.of(
+        "cubism.editor-command.file.create-scene-from-sounds.instance",
+        "cubism.editor-command.file.create-scene-from-sounds.execute"
+    );
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         if (ReviewedHostArtifacts.CUBISM_5_0_00.equals(artifact)) {
@@ -255,6 +274,8 @@ public final class EditorFileCommandsVerificationManifest {
     ) {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
         aliases.addAll(EXPORT_MOTION_ALIASES);
+        aliases.addAll(EXPORT_MEDIA_ALIASES);
+        aliases.addAll(CREATE_SCENE_FROM_SOUNDS_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);
         }

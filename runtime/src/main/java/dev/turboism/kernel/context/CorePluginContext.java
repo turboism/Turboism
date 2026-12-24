@@ -1,9 +1,7 @@
 package dev.turboism.kernel.context;
 
-import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource;
-import dev.turboism.adapter.host.RuntimeHostAdapterAccess;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
@@ -11,7 +9,6 @@ import dev.turboism.failure.RuntimeFailureSink;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
 import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
@@ -73,266 +70,13 @@ public final class CorePluginContext implements PluginContext {
             temporaryDeformTools = new CorePluginInstallableService<>("temporary deform tools");
     private final RuntimePluginServiceDirectory serviceDirectory = new RuntimePluginServiceDirectory();
 
+    /**
+     * Safe-mode convenience constructor using inert host adapters and default unavailable optional services.
+     *
+     * @param dependencies immutable plugin dependencies and registries
+     */
     public CorePluginContext(final Dependencies dependencies) {
         this(dependencies, PluginContextEnvironment.safeMode().build());
-    }
-
-    /** Production composition seam for a verified, fail-closed host-session view. */
-    public CorePluginContext(final Dependencies dependencies, final RuntimeHostAdapterAccess hostAccess) {
-        this(dependencies, PluginContextEnvironment.builder(hostAccess).build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(localization)
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .pluginStorage(pluginStorage)
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .pluginStorage(pluginStorage)
-                        .userFiles(userFileAccessService)
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService,
-            final AsyncHostReadService asyncHostReadService) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(Objects.requireNonNull(localization, "localization"))
-                        .taskScheduler(Objects.requireNonNull(taskScheduler, "taskScheduler"))
-                        .pluginStorage(Objects.requireNonNull(pluginStorage, "pluginStorage"))
-                        .userFiles(Objects.requireNonNull(userFileAccessService, "userFileAccessService"))
-                        .hostReads(Objects.requireNonNull(asyncHostReadService, "asyncHostReadService"))
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService,
-            final AsyncHostReadService asyncHostReadService,
-            final dev.turboism.sdk.runtime.RuntimeSettingsService runtimeSettings) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(Objects.requireNonNull(localization, "localization"))
-                        .taskScheduler(Objects.requireNonNull(taskScheduler, "taskScheduler"))
-                        .pluginStorage(Objects.requireNonNull(pluginStorage, "pluginStorage"))
-                        .userFiles(Objects.requireNonNull(userFileAccessService, "userFileAccessService"))
-                        .hostReads(Objects.requireNonNull(asyncHostReadService, "asyncHostReadService"))
-                        .runtimeSettings(runtimeSettings)
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService,
-            final AsyncHostReadService asyncHostReadService,
-            final dev.turboism.sdk.runtime.RuntimeSettingsService runtimeSettings,
-            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(Objects.requireNonNull(localization, "localization"))
-                        .taskScheduler(Objects.requireNonNull(taskScheduler, "taskScheduler"))
-                        .pluginStorage(Objects.requireNonNull(pluginStorage, "pluginStorage"))
-                        .userFiles(Objects.requireNonNull(userFileAccessService, "userFileAccessService"))
-                        .hostReads(Objects.requireNonNull(asyncHostReadService, "asyncHostReadService"))
-                        .runtimeSettings(runtimeSettings)
-                        .fileChooserHistory(fileChooserHistory)
-                        .build());
-    }
-
-    public CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapterAccess hostAccess,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService,
-            final AsyncHostReadService asyncHostReadService,
-            final dev.turboism.sdk.runtime.RuntimeSettingsService runtimeSettings,
-            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
-            final ExportSettingsContributionService exportSettings) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAccess)
-                        .localization(Objects.requireNonNull(localization, "localization"))
-                        .taskScheduler(Objects.requireNonNull(taskScheduler, "taskScheduler"))
-                        .pluginStorage(Objects.requireNonNull(pluginStorage, "pluginStorage"))
-                        .userFiles(Objects.requireNonNull(userFileAccessService, "userFileAccessService"))
-                        .hostReads(Objects.requireNonNull(asyncHostReadService, "asyncHostReadService"))
-                        .runtimeSettings(runtimeSettings)
-                        .fileChooserHistory(fileChooserHistory)
-                        .exportSettings(Objects.requireNonNull(exportSettings, "exportSettings"))
-                        .build());
-    }
-
-    CorePluginContext(final Dependencies dependencies, final RuntimeHostAdapters hostAdapters) {
-        this(dependencies, PluginContextEnvironment.builder(hostAdapters).build());
-    }
-
-    CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapters hostAdapters,
-            final PluginLocalization localization) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAdapters)
-                        .localization(localization)
-                        .build());
-    }
-
-    CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapters hostAdapters,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAdapters)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .build());
-    }
-
-    CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapters hostAdapters,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAdapters)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .pluginStorage(pluginStorage)
-                        .build());
-    }
-
-    CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapters hostAdapters,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAdapters)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .pluginStorage(pluginStorage)
-                        .userFiles(userFileAccessService)
-                        .build());
-    }
-
-    CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapters hostAdapters,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService,
-            final AsyncHostReadService asyncHostReadService) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAdapters)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .pluginStorage(pluginStorage)
-                        .userFiles(userFileAccessService)
-                        .hostReads(asyncHostReadService)
-                        .build());
-    }
-
-    /** Test composition seam: package-private {@link RuntimeHostAdapters} view with an injected file-chooser history service. */
-    CorePluginContext(
-            final Dependencies dependencies,
-            final RuntimeHostAdapters hostAdapters,
-            final PluginLocalization localization,
-            final PluginTaskScheduler taskScheduler,
-            final PluginStorage pluginStorage,
-            final UserFileAccessService userFileAccessService,
-            final AsyncHostReadService asyncHostReadService,
-            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory) {
-        this(
-                dependencies,
-                PluginContextEnvironment.builder(hostAdapters)
-                        .localization(localization)
-                        .taskScheduler(taskScheduler)
-                        .pluginStorage(pluginStorage)
-                        .userFiles(userFileAccessService)
-                        .hostReads(asyncHostReadService)
-                        .fileChooserHistory(fileChooserHistory)
-                        .build());
-    }
-
-    CorePluginContext(final Dependencies dependencies, final CubismServicesFactory cubismServicesFactory) {
-        this(
-                dependencies,
-                PluginContextEnvironment.safeMode()
-                        .servicesFactory(Objects.requireNonNull(cubismServicesFactory, "cubismServicesFactory"))
-                        .build());
     }
 
     /**
@@ -616,301 +360,252 @@ public final class CorePluginContext implements PluginContext {
             Consumer<CubismFacadeAuditEvent> cubismAuditSink,
             Clock clock,
             RuntimeEventBroker eventBroker) {
-        /** Compatibility constructor for internal tests that provide pre-built SDK registries. */
-        public Dependencies(
+        private static final HostSnapshotSource EMPTY_HOST_SNAPSHOT_SOURCE = new HostSnapshotSource() {
+            private static final HostSelection EMPTY_SELECTION = new HostSelection(
+                    List.of(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty());
+
+            @Override
+            public java.util.Optional<HostProject> activeProject() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public java.util.Optional<HostDocument> activeDocument() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public java.util.Optional<HostModel> activeModel() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public HostSelection selection() {
+                return EMPTY_SELECTION;
+            }
+
+            @Override
+            public boolean isHostPresent() {
+                return false;
+            }
+
+            @Override
+            public long invalidationToken() {
+                return 0L;
+            }
+        };
+
+        /**
+         * Creates a fluent builder for {@link Dependencies} that derives {@link #permissions} from
+         * {@link PluginDescriptor#permissions()} and constructs the runtime registries from that list.
+         *
+         * @param descriptor plugin descriptor
+         * @param logger plugin logger
+         * @param paths plugin paths
+         * @param uiScheduler UI scheduler
+         * @param runtimeScheduler runtime scheduler
+         * @param diagnostics diagnostic report
+         * @param disposableScope plugin disposable scope
+         * @return a new dependencies builder
+         */
+        public static Builder builder(
                 final PluginDescriptor descriptor,
                 final PluginLogger logger,
                 final PluginPaths paths,
-                final List<PluginPermission> permissions,
-                final EventBus eventBus,
-                final ActionRegistry actions,
-                final MenuRegistry menus,
-                final MainToolbarRegistry mainToolbar,
-                final PaletteToolbarRegistry paletteToolbar,
-                final PaletteFilterRegistry paletteFilter,
-                final ContextMenuRegistry contextMenu,
-                final PluginConfigRegistry config,
                 final UiScheduler uiScheduler,
                 final RuntimeScheduler runtimeScheduler,
                 final DiagnosticReport diagnostics,
-                final DisposableScope disposableScope,
-                final HostSnapshotSource hostSnapshotSource,
-                final M12ReadSnapshotSource m12ReadSnapshotSource,
-                final UiHostStateSource uiHostStateSource,
-                final Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                final Clock clock) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    permissions,
-                    eventBus,
-                    actions,
-                    menus,
-                    mainToolbar,
-                    paletteToolbar,
-                    paletteFilter,
-                    contextMenu,
-                    config,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    new RuntimeEventBroker(runtimeScheduler));
+                final DisposableScope disposableScope) {
+            return new Builder(descriptor, logger, paths, uiScheduler, runtimeScheduler, diagnostics, disposableScope);
         }
 
         /**
-         * Production convenience constructor: all runtime registries are created from the
-         * permissions declared in the plugin descriptor. This guarantees that the runtime
-         * permission model cannot diverge from the descriptor.
+         * Fluent builder for {@link Dependencies}.
          */
-        public Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    M12ReadSnapshotSource.EMPTY,
-                    UiHostStateSource.DEFAULT,
-                    cubismAuditSink,
-                    clock);
-        }
+        public static final class Builder {
 
-        public Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                M12ReadSnapshotSource m12ReadSnapshotSource,
-                UiHostStateSource uiHostStateSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    RuntimeFailureSink.noop());
-        }
+            private final PluginDescriptor descriptor;
+            private final PluginLogger logger;
+            private final PluginPaths paths;
+            private final UiScheduler uiScheduler;
+            private final RuntimeScheduler runtimeScheduler;
+            private final DiagnosticReport diagnostics;
+            private final DisposableScope disposableScope;
+            private HostSnapshotSource hostSnapshotSource = EMPTY_HOST_SNAPSHOT_SOURCE;
+            private M12ReadSnapshotSource m12ReadSnapshotSource = M12ReadSnapshotSource.EMPTY;
+            private UiHostStateSource uiHostStateSource = UiHostStateSource.DEFAULT;
+            private Consumer<CubismFacadeAuditEvent> cubismAuditSink = ignored -> {};
+            private Clock clock = Clock.systemUTC();
+            private RuntimeFailureSink failureSink = RuntimeFailureSink.noop();
+            private RuntimeEventBroker eventBroker;
+            private dev.turboism.core.event.PluginEventOwnerKey eventOwner;
+            private ClassLoader pluginClassLoader;
 
-        /** Internal composition overload for a preview-session failure collector. */
-        public Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                M12ReadSnapshotSource m12ReadSnapshotSource,
-                UiHostStateSource uiHostStateSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock,
-                RuntimeFailureSink failureSink) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    failureSink,
-                    new RuntimeEventBroker(runtimeScheduler));
-        }
+            private Builder(
+                    final PluginDescriptor descriptor,
+                    final PluginLogger logger,
+                    final PluginPaths paths,
+                    final UiScheduler uiScheduler,
+                    final RuntimeScheduler runtimeScheduler,
+                    final DiagnosticReport diagnostics,
+                    final DisposableScope disposableScope) {
+                this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
+                this.logger = Objects.requireNonNull(logger, "logger");
+                this.paths = Objects.requireNonNull(paths, "paths");
+                this.uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
+                this.runtimeScheduler = Objects.requireNonNull(runtimeScheduler, "runtimeScheduler");
+                this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+                this.disposableScope = Objects.requireNonNull(disposableScope, "disposableScope");
+            }
 
-        /** Internal composition overload sharing one event broker across plugin contexts. */
-        public Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                M12ReadSnapshotSource m12ReadSnapshotSource,
-                UiHostStateSource uiHostStateSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock,
-                RuntimeFailureSink failureSink,
-                RuntimeEventBroker eventBroker) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    failureSink,
-                    eventBroker,
-                    Objects.requireNonNull(eventBroker, "eventBroker").pluginOwner(descriptor.id()));
-        }
+            /**
+             * Sets the host snapshot source.
+             *
+             * @param hostSnapshotSource host snapshot source
+             * @return this builder
+             */
+            public Builder hostSnapshotSource(final HostSnapshotSource hostSnapshotSource) {
+                this.hostSnapshotSource = Objects.requireNonNull(hostSnapshotSource, "hostSnapshotSource");
+                return this;
+            }
 
-        /** Internal composition overload bound to one admitted plugin event generation. */
-        public Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                M12ReadSnapshotSource m12ReadSnapshotSource,
-                UiHostStateSource uiHostStateSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock,
-                RuntimeFailureSink failureSink,
-                RuntimeEventBroker eventBroker,
-                dev.turboism.core.event.PluginEventOwnerKey eventOwner) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    failureSink,
-                    eventBroker,
-                    eventOwner,
-                    null);
-        }
+            /**
+             * Sets the M12 read snapshot source.
+             *
+             * @param m12ReadSnapshotSource M12 read snapshot source
+             * @return this builder
+             */
+            public Builder m12ReadSnapshotSource(final M12ReadSnapshotSource m12ReadSnapshotSource) {
+                this.m12ReadSnapshotSource = Objects.requireNonNull(m12ReadSnapshotSource, "m12ReadSnapshotSource");
+                return this;
+            }
 
-        /** Internal composition overload with the exact plugin ClassLoader for callback TCCL. */
-        public Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                M12ReadSnapshotSource m12ReadSnapshotSource,
-                UiHostStateSource uiHostStateSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock,
-                RuntimeFailureSink failureSink,
-                RuntimeEventBroker eventBroker,
-                dev.turboism.core.event.PluginEventOwnerKey eventOwner,
-                ClassLoader pluginClassLoader) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    CorePluginServiceFactory.defaultServices(
-                            descriptor,
-                            CorePluginServiceFactory.permissionsFromDescriptor(descriptor),
-                            paths,
-                            runtimeScheduler,
-                            disposableScope,
-                            cubismAuditSink,
-                            clock,
-                            logger,
-                            RuntimeFailureSink.require(failureSink),
-                            Objects.requireNonNull(eventBroker, "eventBroker"),
-                            Objects.requireNonNull(eventOwner, "eventOwner"),
-                            pluginClassLoader),
-                    eventBroker);
-        }
+            /**
+             * Sets the UI host state source.
+             *
+             * @param uiHostStateSource UI host state source
+             * @return this builder
+             */
+            public Builder uiHostStateSource(final UiHostStateSource uiHostStateSource) {
+                this.uiHostStateSource = Objects.requireNonNull(uiHostStateSource, "uiHostStateSource");
+                return this;
+            }
 
-        private Dependencies(
-                PluginDescriptor descriptor,
-                PluginLogger logger,
-                PluginPaths paths,
-                UiScheduler uiScheduler,
-                RuntimeScheduler runtimeScheduler,
-                DiagnosticReport diagnostics,
-                DisposableScope disposableScope,
-                HostSnapshotSource hostSnapshotSource,
-                M12ReadSnapshotSource m12ReadSnapshotSource,
-                UiHostStateSource uiHostStateSource,
-                Consumer<CubismFacadeAuditEvent> cubismAuditSink,
-                Clock clock,
-                CorePluginServiceFactory.DefaultServices services,
-                RuntimeEventBroker eventBroker) {
-            this(
-                    descriptor,
-                    logger,
-                    paths,
-                    CorePluginServiceFactory.permissionsFromDescriptor(descriptor),
-                    services.eventBus(),
-                    services.actions(),
-                    services.menus(),
-                    services.mainToolbar(),
-                    services.paletteToolbar(),
-                    services.paletteFilter(),
-                    services.contextMenu(),
-                    services.config(),
-                    uiScheduler,
-                    runtimeScheduler,
-                    diagnostics,
-                    disposableScope,
-                    hostSnapshotSource,
-                    m12ReadSnapshotSource,
-                    uiHostStateSource,
-                    cubismAuditSink,
-                    clock,
-                    eventBroker);
+            /**
+             * Sets the Cubism audit event sink.
+             *
+             * @param cubismAuditSink audit event consumer
+             * @return this builder
+             */
+            public Builder cubismAuditSink(final Consumer<CubismFacadeAuditEvent> cubismAuditSink) {
+                this.cubismAuditSink = Objects.requireNonNull(cubismAuditSink, "cubismAuditSink");
+                return this;
+            }
+
+            /**
+             * Sets the runtime clock.
+             *
+             * @param clock clock instance
+             * @return this builder
+             */
+            public Builder clock(final Clock clock) {
+                this.clock = Objects.requireNonNull(clock, "clock");
+                return this;
+            }
+
+            /**
+             * Sets the runtime failure sink.
+             *
+             * @param failureSink failure sink
+             * @return this builder
+             */
+            public Builder failureSink(final RuntimeFailureSink failureSink) {
+                this.failureSink = RuntimeFailureSink.require(failureSink);
+                return this;
+            }
+
+            /**
+             * Sets the shared runtime event broker.
+             *
+             * @param eventBroker runtime event broker
+             * @return this builder
+             */
+            public Builder eventBroker(final RuntimeEventBroker eventBroker) {
+                this.eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
+                return this;
+            }
+
+            /**
+             * Sets the admitted plugin event owner key.
+             *
+             * @param eventOwner plugin event owner key
+             * @return this builder
+             */
+            public Builder eventOwner(final dev.turboism.core.event.PluginEventOwnerKey eventOwner) {
+                this.eventOwner = Objects.requireNonNull(eventOwner, "eventOwner");
+                return this;
+            }
+
+            /**
+             * Sets the plugin classloader used for callback thread context classloading.
+             *
+             * @param pluginClassLoader plugin classloader, or {@code null}
+             * @return this builder
+             */
+            public Builder pluginClassLoader(final ClassLoader pluginClassLoader) {
+                this.pluginClassLoader = pluginClassLoader;
+                return this;
+            }
+
+            /**
+             * Builds the immutable {@link Dependencies} record with registries derived from the descriptor.
+             *
+             * @return assembled dependencies
+             */
+            public Dependencies build() {
+                final RuntimeEventBroker effectiveBroker =
+                        eventBroker != null ? eventBroker : new RuntimeEventBroker(runtimeScheduler);
+                final dev.turboism.core.event.PluginEventOwnerKey effectiveOwner =
+                        eventOwner != null ? eventOwner : effectiveBroker.pluginOwner(descriptor.id());
+                final List<PluginPermission> derivedPermissions =
+                        CorePluginServiceFactory.permissionsFromDescriptor(descriptor);
+                final CorePluginServiceFactory.DefaultServices services = CorePluginServiceFactory.defaultServices(
+                        descriptor,
+                        derivedPermissions,
+                        paths,
+                        runtimeScheduler,
+                        disposableScope,
+                        cubismAuditSink,
+                        clock,
+                        logger,
+                        failureSink,
+                        effectiveBroker,
+                        effectiveOwner,
+                        pluginClassLoader);
+                return new Dependencies(
+                        descriptor,
+                        logger,
+                        paths,
+                        derivedPermissions,
+                        services.eventBus(),
+                        services.actions(),
+                        services.menus(),
+                        services.mainToolbar(),
+                        services.paletteToolbar(),
+                        services.paletteFilter(),
+                        services.contextMenu(),
+                        services.config(),
+                        uiScheduler,
+                        runtimeScheduler,
+                        diagnostics,
+                        disposableScope,
+                        hostSnapshotSource,
+                        m12ReadSnapshotSource,
+                        uiHostStateSource,
+                        cubismAuditSink,
+                        clock,
+                        effectiveBroker);
+            }
         }
 
         /**

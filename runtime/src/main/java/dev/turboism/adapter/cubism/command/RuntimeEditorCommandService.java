@@ -6,6 +6,7 @@ import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
@@ -19,8 +20,11 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileMode;
+import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -140,6 +144,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
             else if (request.command() == EditorFileCommand.REIMPORT_PSD)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
+            else if (request.command() == EditorFileCommand.EXPORT_VIDEO)
+                permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
             permissions.require(
                     request.command().mode() == UserFileMode.READ ? READ_PERMISSION : WRITE_PERMISSION,
                     "cubism.editor-command." + request.commandId());
@@ -214,8 +220,13 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
             case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
             case IMPORT_SCENE_FROM_ANIMATION, MODELING_TEMPLATE, REIMPORT_PSD -> CubismOperation.IMPORT_PROJECT;
-            case EXPORT_EMBEDDED_MODEL, EXPORT_AS_TEMPLATE, EXPORT_MOTION, EXPORT_PHYSICS_SETTINGS ->
-                CubismOperation.EXPORT_PROJECT;
+            case EXPORT_EMBEDDED_MODEL,
+                    EXPORT_AS_TEMPLATE,
+                    EXPORT_MOTION,
+                    EXPORT_PHYSICS_SETTINGS,
+                    EXPORT_VIDEO,
+                    EXPORT_ANIMATED_GIF,
+                    EXPORT_PNG_SEQUENCE -> CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case CSV_IMPORT_MODEL_IDS, CSV_EXPORT_MODEL_IDS, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> null;
@@ -243,8 +254,33 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             for (String permission : parameterizedPermissions(request.command())) {
                 permissions.require(permission, "cubism.editor-command." + request.commandId());
             }
+            if (request.command() == EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS) {
+                permissions.require(PermissionIds.TURBOISM_FILE_READ, "cubism.editor-command." + request.commandId());
+            }
         } catch (CubismPermissionException exception) {
             return result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED);
+        }
+        if (request instanceof EditorCreateSceneFromSoundsRequest soundsRequest) {
+            final List<File> resolvedFiles =
+                    new ArrayList<>(soundsRequest.soundFiles().size());
+            for (UserFileHandle handle : soundsRequest.soundFiles()) {
+                final Path path;
+                try {
+                    path = fileResolver.resolveReadFile(handle);
+                } catch (RuntimeException exception) {
+                    return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+                }
+                if (path == null) {
+                    return result(request.commandId(), EditorCommandResult.Status.REJECTED);
+                }
+                resolvedFiles.add(path.toFile());
+            }
+            try {
+                return adapter.executeCreateSceneFromSounds(
+                        List.copyOf(resolvedFiles), soundsRequest.targetModelName());
+            } catch (RuntimeException exception) {
+                return result(request.commandId(), EditorCommandResult.Status.FAILED);
+            }
         }
         final Path resolvedFile;
         if (request instanceof EditorExportModelAsPngRequest png) {
