@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.integration;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -46,12 +47,13 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             EditorIntegrationSettingsDialogSelectorContract.EDIT_TOGGLE_CAPABILITY_ID;
     private static final String BUILD_HOOK_ALIAS = EditorIntegrationSettingsDialogSelectorContract.BUILD_HOOK_ALIAS;
 
-    private static final String BUILD_OWNER = hostSymbol("buildOwner");
+    private static final String BUILD_OWNER_SYMBOL = "buildOwner";
     private static final String BUILD_NAME = hostSymbol("buildName");
     private static final int BUILD_REQUIRED_ACCESS = 0x0012; // ACC_PRIVATE | ACC_FINAL
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostClassLoader;
+    private final String buildOwner;
     private final NativeEditToggleShowTransformer transformer;
     private final List<Class<?>> transformed = new ArrayList<>();
     private final AtomicBoolean installed = new AtomicBoolean(false);
@@ -60,6 +62,7 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             final Instrumentation instrumentation, final ClassLoader hostClassLoader, final StaticSelector build) {
         this.instrumentation = instrumentation;
         this.hostClassLoader = hostClassLoader;
+        this.buildOwner = build.ownerInternalName();
         this.transformer = new NativeEditToggleShowTransformer(
                 build.ownerInternalName(), build.memberName(), build.descriptor(), hostClassLoader, INGRESS_KEY);
     }
@@ -87,9 +90,12 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
         if (!verified.authorizesFeature(ADAPTER_SLICE_ID, CAPABILITY_ID, Set.of(BUILD_HOOK_ALIAS))) {
             throw new IllegalArgumentException("Edit-toggle dialog hook is not authorized.");
         }
+        final String buildOwner = optionalHostSymbol(verified.admittedCubismVersion(), BUILD_OWNER_SYMBOL)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Edit-toggle dialog hook is not supported on Cubism " + verified.admittedCubismVersion()));
         final StaticSelector selector = verified.verifiedSelector(BUILD_HOOK_ALIAS);
         if (selector.kind() != StaticSelector.Kind.METHOD
-                || !BUILD_OWNER.equals(selector.ownerInternalName())
+                || !buildOwner.equals(selector.ownerInternalName())
                 || !BUILD_NAME.equals(selector.memberName())
                 || selector.requiredAccessFlags() != BUILD_REQUIRED_ACCESS
                 || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
@@ -129,7 +135,7 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
         try {
             System.getProperties().put(INGRESS_KEY, ingress);
             instrumentation.addTransformer(transformer, true);
-            retransform(BUILD_OWNER.replace('/', '.'));
+            retransform(buildOwner.replace('/', '.'));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             close();
