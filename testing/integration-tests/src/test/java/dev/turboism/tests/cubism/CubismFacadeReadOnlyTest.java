@@ -101,15 +101,16 @@ class CubismFacadeReadOnlyTest {
 
     private static CubismFacade facadeFor(final FakeCubismHost host) {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
-        return new CubismFacadeImpl(
-                new FakeHostSnapshotSource(host),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.PROJECT_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK));
+        return CubismFacadeImpl.builder(
+                        new FakeHostSnapshotSource(host),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.PROJECT_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .build();
     }
 
     private static FakeCubismHost sampleHost() {

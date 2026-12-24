@@ -667,19 +667,20 @@ class PermissionCheckedSemanticCoverageTest {
 
     private static CubismFacadeImpl newFacade(
             final CubismModel delegate, final EditorObjectLifecycleCoordinator lifecycle) {
-        return new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate(
-                        "plugin.semantic",
-                        List.of(readPermission(true), writePermission(true)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                (CubismModelAccess) () -> delegate,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new TextureAtlasLayoutCoordinator(),
-                lifecycle,
-                () -> true);
+        return CubismFacadeImpl.builder(
+                        emptySource(),
+                        new CubismPermissionGate(
+                                "plugin.semantic",
+                                List.of(readPermission(true), writePermission(true)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess((CubismModelAccess) () -> delegate)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new PartLifecycleCoordinator())
+                .textureAtlasLayouts(new TextureAtlasLayoutCoordinator())
+                .editorObjectLifecycle(lifecycle)
+                .activeScope(() -> true)
+                .build();
     }
 
     private static PluginLogger noopLogger() {

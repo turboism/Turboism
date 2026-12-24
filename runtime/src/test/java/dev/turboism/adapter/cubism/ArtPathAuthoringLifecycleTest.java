@@ -160,15 +160,15 @@ final class ArtPathAuthoringLifecycleTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        return new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate("plugin.demo", permissions, ignored -> {}, FIXED_CLOCK),
-                (CubismModelAccess) () -> delegate,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new TextureAtlasLayoutCoordinator(),
-                lifecycle,
-                () -> true);
+        return CubismFacadeImpl.builder(
+                        emptySource(), new CubismPermissionGate("plugin.demo", permissions, ignored -> {}, FIXED_CLOCK))
+                .modelAccess((CubismModelAccess) () -> delegate)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new PartLifecycleCoordinator())
+                .textureAtlasLayouts(new TextureAtlasLayoutCoordinator())
+                .editorObjectLifecycle(lifecycle)
+                .activeScope(() -> true)
+                .build();
     }
 
     public static final class AfterSubscriber {

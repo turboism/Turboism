@@ -155,20 +155,18 @@ class SharedEditorStateInteractionTest {
                     ignored -> {},
                     FIXED_CLOCK);
 
-            final CubismFacadeImpl alphaFacade = new CubismFacadeImpl(
-                    source,
-                    alphaGate,
-                    CubismModelAccess.unavailable(),
-                    new ParameterLifecycleCoordinator(),
-                    new PartLifecycleCoordinator(),
-                    alphaOpen::get);
-            final CubismFacadeImpl betaFacade = new CubismFacadeImpl(
-                    source,
-                    betaGate,
-                    CubismModelAccess.unavailable(),
-                    new ParameterLifecycleCoordinator(),
-                    new PartLifecycleCoordinator(),
-                    betaOpen::get);
+            final CubismFacadeImpl alphaFacade = CubismFacadeImpl.builder(source, alphaGate)
+                    .modelAccess(CubismModelAccess.unavailable())
+                    .parameterLifecycle(new ParameterLifecycleCoordinator())
+                    .partLifecycle(new PartLifecycleCoordinator())
+                    .activeScope(alphaOpen::get)
+                    .build();
+            final CubismFacadeImpl betaFacade = CubismFacadeImpl.builder(source, betaGate)
+                    .modelAccess(CubismModelAccess.unavailable())
+                    .parameterLifecycle(new ParameterLifecycleCoordinator())
+                    .partLifecycle(new PartLifecycleCoordinator())
+                    .activeScope(betaOpen::get)
+                    .build();
             final SelectionQueryServiceImpl betaSelection = new SelectionQueryServiceImpl(
                     betaFacade, betaGate, broker, new AtomicReference<SelectionObservation>(), source);
 
