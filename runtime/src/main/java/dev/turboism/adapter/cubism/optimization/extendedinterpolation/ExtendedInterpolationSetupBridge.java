@@ -5,18 +5,20 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -27,10 +29,16 @@ import java.util.function.Supplier;
 /**
  * Loader-neutral bridge for the incremental {@code CModelSource.setup()} path.
  *
- * <p>The woven {@code CModelSource.setup()} gate consults one JDK functional-interface slot in
+ * <p>The woven {@code CModelSource.setup()} gate consults JDK functional-interface slots in
  * {@link System#getProperties()}:</p>
  *
  * <ul>
+ *   <li>{@link #SCOPE_ENTER_PROPERTY} - {@code Function<Object, Object>} receiving the
+ *       {@code CModelSource} instance on {@code setup()} entry and returning an opaque scope token
+ *       that enables per-setup shared ancestor-chain caching on the current thread.</li>
+ *   <li>{@link #SCOPE_EXIT_PROPERTY} - {@code Function<Object, Object>} receiving the opaque scope
+ *       token on normal and exceptional {@code setup()} exit to pop and release the per-setup
+ *       cache and drain collected baseline references.</li>
  *   <li>{@link #CONSULT_PROPERTY} - {@code Function<Object, Object>} receiving the
  *       {@code CExtendedInterpolationExtension} the setup entry was about to rebuild. Returning
  *       {@link Boolean#TRUE} means the bridge verified that extended-interpolation enablement,
@@ -55,6 +63,12 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
 
     /** Consult slot the woven setup entry calls. */
     public static final String CONSULT_PROPERTY = "turboism.extended-interpolation-setup.consult";
+
+    /** Scope-enter slot the woven {@code CModelSource.setup()} prologue calls. */
+    public static final String SCOPE_ENTER_PROPERTY = "turboism.extended-interpolation-setup.scope-enter";
+
+    /** Scope-exit slot the woven {@code CModelSource.setup()} epilogue calls. */
+    public static final String SCOPE_EXIT_PROPERTY = "turboism.extended-interpolation-setup.scope-exit";
 
     /** General incremental switch; when true, admits fingerprint-proven unchanged extensions even without an edit intent. */
     public static final String GENERAL_INCREMENTAL_PROPERTY =
@@ -131,12 +145,18 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private final LongAdder hostRebuilds = new LongAdder();
     private final LongAdder failures = new LongAdder();
 
-    private final Map<Object, AncestorFingerprint> ancestorBaselines = new WeakHashMap<>();
+    private final ReferenceQueue<Object> collectedExtensions = new ReferenceQueue<>();
+    private final ConcurrentHashMap<ExtensionKey, AncestorFingerprint> ancestorBaselines = new ConcurrentHashMap<>();
+    private final ThreadLocal<ExtensionLookupKey> baselineLookupProbe =
+            ThreadLocal.withInitial(ExtensionLookupKey::new);
+    private final ThreadLocal<SetupScope> currentScope = new ThreadLocal<>();
 
     private final AtomicBoolean active = new AtomicBoolean();
     private Properties installedProperties;
 
     private final Function<Object, Object> consult = this::onConsult;
+    private final Function<Object, Object> scopeEnter = this::onScopeEnter;
+    private final Function<Object, Object> scopeExit = this::onScopeExit;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
 
     public ExtendedInterpolationSetupBridge(final ClassLoader loader) throws ReflectiveOperationException {
@@ -269,18 +289,22 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         return recorded != 0 && System.nanoTime() - recorded <= INTENT_WINDOW_NANOS;
     }
 
-    /** Installs the consult and statistics slots. */
+    /** Installs the consult, scope lifecycle, and statistics slots. */
     public synchronized void install() {
         if (!active.compareAndSet(false, true)) {
             throw new IllegalStateException("extended interpolation setup bridge already active");
         }
         final Properties properties = System.getProperties();
         synchronized (properties) {
-            if (properties.containsKey(CONSULT_PROPERTY)) {
+            if (properties.containsKey(CONSULT_PROPERTY)
+                    || properties.containsKey(SCOPE_ENTER_PROPERTY)
+                    || properties.containsKey(SCOPE_EXIT_PROPERTY)) {
                 active.set(false);
                 throw new IllegalStateException("extended interpolation setup slot occupied");
             }
             properties.put(CONSULT_PROPERTY, consult);
+            properties.put(SCOPE_ENTER_PROPERTY, scopeEnter);
+            properties.put(SCOPE_EXIT_PROPERTY, scopeExit);
             properties.put(STATS_PROPERTY, statistics);
             installedProperties = properties;
         }
@@ -289,14 +313,19 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (!active.compareAndSet(true, false)) return;
-        synchronized (ancestorBaselines) {
-            ancestorBaselines.clear();
+        ancestorBaselines.clear();
+        while (collectedExtensions.poll() != null) {
+            // Drain any queued weak keys so references are released immediately.
         }
+        currentScope.remove();
+        baselineLookupProbe.remove();
         final Properties properties = installedProperties;
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
                 properties.remove(CONSULT_PROPERTY, consult);
+                properties.remove(SCOPE_ENTER_PROPERTY, scopeEnter);
+                properties.remove(SCOPE_EXIT_PROPERTY, scopeExit);
                 properties.remove(STATS_PROPERTY, statistics);
             }
         }
@@ -322,12 +351,69 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         return Boolean.getBoolean(GENERAL_INCREMENTAL_PROPERTY);
     }
 
+    private static boolean generalIncrementalEnabled(final SetupScope scope) {
+        return scope != null ? scope.generalIncremental : generalIncrementalEnabled();
+    }
+
+    /** Returns whether the current thread has an active per-setup scope; test support. */
+    boolean hasActiveScope() {
+        return currentScope.get() != null;
+    }
+
+    private Object onScopeEnter(final Object modelSource) {
+        if (!active.get()) {
+            return null;
+        }
+        try {
+            final SetupScope scope = new SetupScope(currentScope.get(), modelSource, generalIncrementalEnabled());
+            currentScope.set(scope);
+            return scope;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private Object onScopeExit(final Object token) {
+        if (!(token instanceof SetupScope scope)) {
+            return null;
+        }
+        try {
+            final SetupScope current = currentScope.get();
+            if (current == scope) {
+                if (scope.parent == null) {
+                    currentScope.remove();
+                } else {
+                    currentScope.set(scope.parent);
+                }
+            } else if (current != null) {
+                SetupScope cursor = current;
+                while (cursor != null && cursor != scope) {
+                    cursor = cursor.parent;
+                }
+                if (cursor == scope) {
+                    if (scope.parent == null) {
+                        currentScope.remove();
+                    } else {
+                        currentScope.set(scope.parent);
+                    }
+                }
+            }
+            scope.clear();
+            expungeCollectedBaselines();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        return null;
+    }
+
     private Object onConsult(final Object extension) {
         if (!active.get() || extension == null || !extensionType.isInstance(extension)) {
             return Boolean.FALSE;
         }
         consults.increment();
-        if (!nativeEditInFlight() && !generalIncrementalEnabled()) {
+        final SetupScope scope = currentScope.get();
+        if (!nativeEditInFlight() && !generalIncrementalEnabled(scope)) {
             noIntent.increment();
             nativeFallbacks.increment();
             return Boolean.FALSE;
@@ -335,7 +421,12 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         try {
             // Disabled extensions must run native setupFormStructure so newly enabled bindings activate.
             if (!(boolean) isExtendedInterpolationEnabled.invokeExact(extension)) {
-                refreshAncestorBaselineQuietly(extension, (Object) getOwner.invokeExact(extension));
+                final Object owner = (Object) getOwner.invokeExact(extension);
+                if (hasAnyExtendedBinding(extension, owner)) {
+                    refreshAncestorBaselineQuietly(extension, owner, scope);
+                } else {
+                    removeAncestorBaseline(extension);
+                }
                 notEnabled.increment();
                 nativeFallbacks.increment();
                 return Boolean.FALSE;
@@ -343,18 +434,18 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             final Object owner = (Object) getOwner.invokeExact(extension);
             final Object rebuiltGrid = (Object) getExtendedKeyformGridSource.invokeExact(extension);
             if (owner == null || rebuiltGrid == null || !hasPrimedKeyforms(extension)) {
-                refreshAncestorBaselineQuietly(extension, owner);
+                refreshAncestorBaselineQuietly(extension, owner, scope);
                 notPrimed.increment();
                 nativeFallbacks.increment();
                 return Boolean.FALSE;
             }
             if (!structureUnchanged(extension, owner, rebuiltGrid)) {
-                refreshAncestorBaselineQuietly(extension, owner);
+                refreshAncestorBaselineQuietly(extension, owner, scope);
                 bindingChanged.increment();
                 nativeFallbacks.increment();
                 return Boolean.FALSE;
             }
-            final AncestorFingerprint currentFingerprint = computeAncestorFingerprint(owner);
+            final AncestorFingerprint currentFingerprint = computeAncestorFingerprint(owner, scope);
             if (currentFingerprint == null) {
                 removeAncestorBaseline(extension);
                 ancestorChanged.increment();
@@ -379,19 +470,43 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
     }
 
-    private void refreshAncestorBaselineQuietly(final Object extension, final Object owner) {
+    private boolean hasAnyExtendedBinding(final Object extension, final Object owner) throws Throwable {
+        if (owner == null) {
+            return false;
+        }
+        final Object ownerGrid = (Object) getOwnerKeyformGridSource.invokeExact(owner);
+        if (ownerGrid != null) {
+            final List<?> ownerBindings = (List<?>) getKeyformBindings.invokeExact(ownerGrid);
+            if (ownerBindings != null) {
+                final Object linearType = linearTypeField.get(null);
+                final int count = ownerBindings.size();
+                for (int i = 0; i < count; i++) {
+                    final Object ownerBinding = ownerBindings.get(i);
+                    if (ownerBinding == null) {
+                        continue;
+                    }
+                    final Object ownerType = (Object) getExtendedInterpolationType.invokeExact(ownerBinding);
+                    if (ownerType != null && ownerType != linearType) {
+                        return true;
+                    }
+                }
+            }
+        }
+        final Object morphTargets = (Object) getExtendedKeyformMorphTargetSet.invokeExact(extension);
+        return morphTargets != null && (boolean) morphIsEnabled.invokeExact(morphTargets);
+    }
+
+    private void refreshAncestorBaselineQuietly(final Object extension, final Object owner, final SetupScope scope) {
         if (owner == null) {
             removeAncestorBaseline(extension);
             return;
         }
         try {
-            final AncestorFingerprint fingerprint = computeAncestorFingerprint(owner);
+            final AncestorFingerprint fingerprint = computeAncestorFingerprint(owner, scope);
             if (fingerprint == null) {
                 removeAncestorBaseline(extension);
             } else {
-                synchronized (ancestorBaselines) {
-                    ancestorBaselines.put(extension, fingerprint);
-                }
+                putAncestorBaseline(extension, fingerprint);
             }
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -399,17 +514,55 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
     }
 
-    private void removeAncestorBaseline(final Object extension) {
-        synchronized (ancestorBaselines) {
-            ancestorBaselines.remove(extension);
+    private void expungeCollectedBaselines() {
+        Reference<?> key;
+        while ((key = collectedExtensions.poll()) != null) {
+            ancestorBaselines.remove(key);
         }
     }
 
-    private boolean matchesAndUpdateBaseline(final Object extension, final AncestorFingerprint current) {
-        synchronized (ancestorBaselines) {
-            final AncestorFingerprint previous = ancestorBaselines.put(extension, current);
-            return previous != null && previous.equals(current);
+    private ExtensionLookupKey bindProbe(final Object extension) {
+        final ExtensionLookupKey probe = baselineLookupProbe.get();
+        probe.bind(extension);
+        return probe;
+    }
+
+    private void putAncestorBaseline(final Object extension, final AncestorFingerprint fingerprint) {
+        expungeCollectedBaselines();
+        ancestorBaselines.put(new ExtensionKey(extension, collectedExtensions), fingerprint);
+        Reference.reachabilityFence(extension);
+    }
+
+    @SuppressWarnings("CollectionIncompatibleType") // Transient probe shares identity equals/hash with ExtensionKey.
+    private void removeAncestorBaseline(final Object extension) {
+        expungeCollectedBaselines();
+        final ExtensionLookupKey probe = bindProbe(extension);
+        try {
+            ancestorBaselines.remove(probe);
+        } finally {
+            probe.clear();
         }
+        Reference.reachabilityFence(extension);
+    }
+
+    @SuppressWarnings("CollectionIncompatibleType") // Transient probe shares identity equals/hash with ExtensionKey.
+    private boolean matchesAndUpdateBaseline(final Object extension, final AncestorFingerprint current) {
+        final ExtensionLookupKey probe = bindProbe(extension);
+        final AncestorFingerprint existing;
+        try {
+            existing = ancestorBaselines.get(probe);
+        } finally {
+            probe.clear();
+        }
+        if (existing != null && existing.matches(current)) {
+            Reference.reachabilityFence(extension);
+            return true;
+        }
+        expungeCollectedBaselines();
+        final AncestorFingerprint previous =
+                ancestorBaselines.put(new ExtensionKey(extension, collectedExtensions), current);
+        Reference.reachabilityFence(extension);
+        return previous != null && previous.matches(current);
     }
 
     private Object resolveRootDeformerGuid() throws Throwable {
@@ -436,22 +589,40 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         return root != null && Objects.equals(targetDeformerGuid, root);
     }
 
-    private AncestorFingerprint computeAncestorFingerprint(final Object owner) throws Throwable {
+    private AncestorFingerprint computeAncestorFingerprint(final Object owner, final SetupScope scope)
+            throws Throwable {
         final long epoch = INVALIDATION_EPOCH.get();
         final Object ownerParentGuid = (Object) getOwnerParentGuid.invokeExact(owner);
         Object targetDeformerGuid = (Object) getTargetDeformerGuid.invokeExact(owner);
         if (isRootDeformerGuid(targetDeformerGuid)) {
-            return new AncestorFingerprint(epoch, ownerParentGuid, List.of());
+            return new AncestorFingerprint(epoch, ownerParentGuid, null);
         }
         final Object modelSource = (Object) getModelSource.invokeExact(owner);
         if (modelSource == null) {
             return null;
         }
-        final List<AncestorEntry> ancestors = new ArrayList<>();
-        final Set<Object> visitedGuids = new HashSet<>();
-        int depth = 0;
+        final boolean canCache = scope != null && scope.modelSource == modelSource;
+        if (canCache) {
+            final AncestorChainNode cached = scope.getCachedNode(targetDeformerGuid);
+            if (cached != null) {
+                return new AncestorFingerprint(epoch, ownerParentGuid, cached);
+            }
+        }
+
+        final List<PendingAncestor> pending = new ArrayList<>(4);
+        AncestorChainNode tail = null;
         while (!isRootDeformerGuid(targetDeformerGuid)) {
-            if (depth >= MAX_ANCESTOR_DEPTH || !visitedGuids.add(targetDeformerGuid)) {
+            if (canCache) {
+                final AncestorChainNode cached = scope.getCachedNode(targetDeformerGuid);
+                if (cached != null) {
+                    if (pending.size() + cached.depth > MAX_ANCESTOR_DEPTH) {
+                        return null;
+                    }
+                    tail = cached;
+                    break;
+                }
+            }
+            if (pending.size() >= MAX_ANCESTOR_DEPTH || containsPendingGuid(pending, targetDeformerGuid)) {
                 return null;
             }
             final Object ancestor = (Object) getModelObject.invokeExact(modelSource, targetDeformerGuid, false);
@@ -472,11 +643,31 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
                 }
                 editVersions[i] = (int) getFormEditVersion.invokeExact(form);
             }
-            ancestors.add(new AncestorEntry(targetDeformerGuid, ancestorParentGuid, editVersions));
+            pending.add(new PendingAncestor(targetDeformerGuid, ancestorParentGuid, editVersions));
             targetDeformerGuid = (Object) getTargetDeformerGuid.invokeExact(ancestor);
-            depth++;
         }
-        return new AncestorFingerprint(epoch, ownerParentGuid, List.copyOf(ancestors));
+
+        AncestorChainNode chain = tail;
+        for (int i = pending.size() - 1; i >= 0; i--) {
+            final PendingAncestor entry = pending.get(i);
+            final int nodeDepth = chain == null ? 1 : chain.depth + 1;
+            chain = new AncestorChainNode(
+                    entry.deformerGuid(), entry.parentGuid(), entry.keyformEditVersions(), chain, nodeDepth);
+            if (canCache) {
+                scope.putCachedNode(entry.deformerGuid(), chain);
+            }
+        }
+        return new AncestorFingerprint(epoch, ownerParentGuid, chain);
+    }
+
+    private static boolean containsPendingGuid(final List<PendingAncestor> pending, final Object guid) {
+        final int size = pending.size();
+        for (int i = 0; i < size; i++) {
+            if (Objects.equals(pending.get(i).deformerGuid(), guid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasPrimedKeyforms(final Object extension) throws Throwable {
@@ -656,17 +847,73 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         return true;
     }
 
-    private record AncestorFingerprint(long invalidationEpoch, Object ownerParentGuid, List<AncestorEntry> ancestors) {}
+    private static final class SetupScope {
+        private final SetupScope parent;
+        private Object modelSource;
+        private final boolean generalIncremental;
+        private Map<Object, AncestorChainNode> cachedNodes;
 
-    private static final class AncestorEntry {
+        private SetupScope(final SetupScope parent, final Object modelSource, final boolean generalIncremental) {
+            this.parent = parent;
+            this.modelSource = modelSource;
+            this.generalIncremental = generalIncremental;
+        }
+
+        private AncestorChainNode getCachedNode(final Object deformerGuid) {
+            return cachedNodes == null ? null : cachedNodes.get(deformerGuid);
+        }
+
+        private void putCachedNode(final Object deformerGuid, final AncestorChainNode node) {
+            if (cachedNodes == null) {
+                cachedNodes = new HashMap<>();
+            }
+            cachedNodes.put(deformerGuid, node);
+        }
+
+        private void clear() {
+            modelSource = null;
+            if (cachedNodes != null) {
+                cachedNodes.clear();
+                cachedNodes = null;
+            }
+        }
+    }
+
+    private record PendingAncestor(Object deformerGuid, Object parentGuid, int[] keyformEditVersions) {}
+
+    private record AncestorFingerprint(long invalidationEpoch, Object ownerParentGuid, AncestorChainNode chain) {
+        @SuppressWarnings("ReferenceEquality") // Intentional O(1) reference-equality fast path before structural walk.
+        private boolean matches(final AncestorFingerprint other) {
+            if (this == other) {
+                return true;
+            }
+            if (other == null
+                    || invalidationEpoch != other.invalidationEpoch
+                    || !Objects.equals(ownerParentGuid, other.ownerParentGuid)) {
+                return false;
+            }
+            return chain == other.chain || (chain != null && chain.equals(other.chain));
+        }
+    }
+
+    private static final class AncestorChainNode {
         private final Object deformerGuid;
         private final Object parentGuid;
         private final int[] keyformEditVersions;
+        private final AncestorChainNode parentNode;
+        private final int depth;
 
-        private AncestorEntry(final Object deformerGuid, final Object parentGuid, final int[] keyformEditVersions) {
+        private AncestorChainNode(
+                final Object deformerGuid,
+                final Object parentGuid,
+                final int[] keyformEditVersions,
+                final AncestorChainNode parentNode,
+                final int depth) {
             this.deformerGuid = deformerGuid;
             this.parentGuid = parentGuid;
             this.keyformEditVersions = keyformEditVersions;
+            this.parentNode = parentNode;
+            this.depth = depth;
         }
 
         @Override
@@ -674,19 +921,97 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             if (this == obj) {
                 return true;
             }
-            if (!(obj instanceof AncestorEntry other)) {
+            if (!(obj instanceof AncestorChainNode other)) {
                 return false;
             }
-            return Objects.equals(deformerGuid, other.deformerGuid)
-                    && Objects.equals(parentGuid, other.parentGuid)
-                    && Arrays.equals(keyformEditVersions, other.keyformEditVersions);
+            AncestorChainNode left = this;
+            AncestorChainNode right = other;
+            while (left != right) {
+                if (left == null || right == null) {
+                    return false;
+                }
+                if (left.depth != right.depth
+                        || !Objects.equals(left.deformerGuid, right.deformerGuid)
+                        || !Objects.equals(left.parentGuid, right.parentGuid)
+                        || !Arrays.equals(left.keyformEditVersions, right.keyformEditVersions)) {
+                    return false;
+                }
+                left = left.parentNode;
+                right = right.parentNode;
+            }
+            return true;
         }
 
         @Override
         public int hashCode() {
-            int result = Objects.hash(deformerGuid, parentGuid);
-            result = 31 * result + Arrays.hashCode(keyformEditVersions);
+            int result = 1;
+            for (AncestorChainNode cursor = this; cursor != null; cursor = cursor.parentNode) {
+                result = 31 * result + Objects.hash(cursor.deformerGuid, cursor.parentGuid);
+                result = 31 * result + Arrays.hashCode(cursor.keyformEditVersions);
+            }
             return result;
+        }
+    }
+
+    private static final class ExtensionLookupKey {
+        private int hash;
+        private Object extension;
+
+        private void bind(final Object extension) {
+            this.extension = Objects.requireNonNull(extension);
+            this.hash = System.identityHashCode(extension);
+        }
+
+        private void clear() {
+            this.extension = null;
+            this.hash = 0;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        @SuppressWarnings("ReferenceEquality") // Identity equality matches the weak baseline key contract.
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (other instanceof ExtensionKey key) {
+                return extension == key.get();
+            }
+            return other instanceof ExtensionLookupKey key && extension == key.extension;
+        }
+    }
+
+    private static final class ExtensionKey extends WeakReference<Object> {
+        private final int hash;
+
+        private ExtensionKey(final Object extension, final ReferenceQueue<Object> queue) {
+            super(Objects.requireNonNull(extension), queue);
+            this.hash = System.identityHashCode(extension);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        @SuppressWarnings("ReferenceEquality") // Identity equality matches the weak baseline key contract.
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (other instanceof ExtensionLookupKey probe) {
+                return probe.extension == get();
+            }
+            if (!(other instanceof ExtensionKey key)) {
+                return false;
+            }
+            final Object referent = get();
+            return referent != null && referent == key.get();
         }
     }
 }

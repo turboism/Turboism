@@ -10,8 +10,13 @@
       "method": "setup",
       "descriptor": "()V",
       "scratchSlots": {
-        "budget": 0,
-        "safetyMargin": 0
+        "budget": 3,
+        "safetyMargin": 2,
+        "names": [
+          "extension",
+          "scopeToken",
+          "pendingException"
+        ]
       }
     }
   },
