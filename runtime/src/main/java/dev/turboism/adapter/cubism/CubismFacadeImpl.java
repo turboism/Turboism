@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -1940,9 +1941,38 @@ public final class CubismFacadeImpl implements CubismFacade {
     }
 
     void runSemanticConfirmed(final CubismOperation operation, final String subjectId, final Runnable invocation) {
-        editorObjectLifecycle
+        runSemanticWithOutcome(
+                operation,
+                subjectId,
+                () -> {
+                    Objects.requireNonNull(invocation, "invocation").run();
+                    return Boolean.TRUE;
+                },
+                Boolean::booleanValue);
+    }
+
+    <T> T runSemanticWithOutcome(
+            final CubismOperation operation, final String subjectId, final Supplier<T> invocation) {
+        return runSemanticWithOutcome(operation, subjectId, invocation, result -> true);
+    }
+
+    <T> T runSemanticWithOutcome(
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<T> invocation,
+            final Predicate<T> confirmedPredicate) {
+        return editorObjectLifecycle
                 .semantic()
-                .runConfirmed(operation, CubismOperationOrigin.TURBOISM_API, Optional.of(subjectId), invocation);
+                .runWithOutcome(
+                        operation,
+                        CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        confirmedPredicate);
+    }
+
+    private static Optional<String> optionalSubjectId(final String subjectId) {
+        return subjectId == null || subjectId.isBlank() ? Optional.empty() : Optional.of(subjectId);
     }
 
     void requireModelRead(final String operation) {

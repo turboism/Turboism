@@ -59,8 +59,12 @@ class HostSessionSnapshotSourceTest {
         final HostSnapshotSource source = HostSessionSnapshotSource.forSession(projectWorkspace, reader);
 
         assertSame(first, source.selection());
+        final long before = source.versionOfSdkRuntime(source.observeSdkRuntime());
         current[0] = second;
         assertSame(second, source.selection());
+        final long after = source.versionOfSdkDocument(source.observeSdkDocument());
+        assertTrue(after > before);
+        assertEquals(after, source.versionOfSdkRuntime(source.observeSdkRuntime()));
     }
 
     @Test
@@ -70,6 +74,9 @@ class HostSessionSnapshotSourceTest {
         });
 
         assertThrows(IllegalStateException.class, source::selection);
+        final MutableWorkspace workspace = new MutableWorkspace(Optional.empty(), Optional.empty());
+        final HostSnapshotSource closed = HostSessionSnapshotSource.forSession(workspace, source::selection);
+        assertTrue(closed.observeSdkDocument().selection().selectedObjectIds().isEmpty());
     }
 
     @Test

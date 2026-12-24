@@ -125,6 +125,38 @@ class EditorSelectionReadAccessTest {
     }
 
     @Test
+    void repeatedReadsOnUnchangedLargeModelReuseGuidCacheWithoutRescanningGuids() {
+        final Fixture fixture = new Fixture();
+        for (int i = 0; i < 2_000; i++) {
+            fixture.source.objects.add(new ObjectSource(new Id("guid-large-" + i), new Id("Obj" + i)));
+        }
+        Host.document = fixture.document;
+        Host.updateManager.selection = List.of(fixture.warp.guid);
+        final EditorSelectionReadAccess access = access(true);
+
+        assertEquals(List.of("WarpA"), access.currentSelection().selectedObjectIds());
+        final int initialGuidReads = fixture.source.objects.stream()
+                .mapToInt(source -> source.guidReads)
+                .sum();
+        assertEquals(fixture.source.objects.size(), initialGuidReads);
+
+        // Subsequent reads on the same unchanged object list must hit the GUID cache (0 additional guid() reads)
+        // while still reading id() live on the matched source.
+        Host.updateManager.selection = List.of(fixture.mesh.guid);
+        assertEquals(List.of("MeshA"), access.currentSelection().selectedObjectIds());
+        Host.updateManager.selection = List.of(fixture.source.objects.get(1_500).guid);
+        assertEquals(List.of("Obj1497"), access.currentSelection().selectedObjectIds());
+
+        final int afterCachedGuidReads = fixture.source.objects.stream()
+                .mapToInt(source -> source.guidReads)
+                .sum();
+        assertEquals(
+                initialGuidReads,
+                afterCachedGuidReads,
+                "repeated reads on an unchanged model must not rescan O(N) object GUIDs");
+    }
+
+    @Test
     void projectsMixedMultiSelectionInHostOrder() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;

@@ -3503,11 +3503,11 @@
     "reason": "Stateful live mirror relation lifecycle with callback/Registration ownership is intentionally excluded from stateless MCP tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService#duplicateMirrored(Ldev/turboism/sdk/cubism/mirror/DuplicateMirroredRequest;)Ldev/turboism/sdk/cubism/mirror/DuplicateMirroredResult;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.mirror.apply",
     "operation": "duplicate_mirrored",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Duplicates one native object into a mirrored counterpart in a single standalone native Undo entry via turboism.authoring.mirror.apply."
@@ -3563,11 +3563,11 @@
     "reason": "Interactive editor UI selection mutation; MCP uses explicit object IDs rather than mutating viewport selection."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService#syncNow(Ldev/turboism/sdk/cubism/mirror/MirrorRelationDefinition;Ldev/turboism/sdk/cubism/mirror/MirrorDirection;)Ldev/turboism/sdk/cubism/mirror/MirrorSyncResult;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.mirror.apply",
     "operation": "sync_now",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Performs a stateless one-shot mirror synchronization in a single standalone native Undo entry via turboism.authoring.mirror.apply."
@@ -3593,11 +3593,11 @@
     "reason": "Stateless mirror inspection (validateTopology) exposed via turboism.authoring.mirror.inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mirror.WarpMirrorService#apply(Ldev/turboism/sdk/cubism/mirror/WarpMirrorRequest;)Ldev/turboism/sdk/cubism/mirror/WarpMirrorResult;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.mirror.warp",
     "operation": "warp_mirror",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Mirrors one Warp Deformer keyform in a single standalone native Undo entry via turboism.authoring.mirror.warp."
@@ -3853,6 +3853,16 @@
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setKeyframe(IFF)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setKeyframes(Ljava/util/Map;)I",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -4572,6 +4582,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setParameterKeyframes(Ljava/util/Map;Ljava/util/OptionalInt;)I",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setRepeat(Z)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -5253,11 +5273,11 @@
     "reason": "SDK model handle method on AtlasTexture accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AutoYure#applyBinding(Ldev/turboism/sdk/cubism/model/AutoYure$BindingSpec;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.auto_yure.apply",
     "operation": "apply_binding",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Applies or updates one Auto Sway binding via the non-dialog native sway creator with state preconditions and standalone native Undo; not a grouped transaction child."
@@ -5273,11 +5293,11 @@
     "reason": "Reads native Auto Sway (AutoYure) warp-deformer bindings on Cubism 5.1.00–5.3.05 with a fresh state token."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AutoYure#removeBinding(Ldev/turboism/sdk/cubism/id/DeformerId;Ldev/turboism/sdk/cubism/id/ParameterId;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.auto_yure.apply",
     "operation": "remove_binding",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Removes one Auto Sway binding with state preconditions and standalone native Undo; not a grouped transaction child."
@@ -7703,31 +7723,31 @@
     "reason": "SDK model handle method on ModelProfile accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#addModelImageGroup(Ljava/lang/String;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
     "operation": "add_model_image_group",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Standalone native Undo envelope with state preconditions and unique-name preflight; not admitted to grouped authoring transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#addTextureAtlas(Ljava/lang/String;II)Ldev/turboism/sdk/cubism/id/TextureAtlasId;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
     "operation": "add_texture_atlas",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Returns the native generated atlas ID; a later readback failure must preserve the confirmed receipt. Not a grouped transaction child."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#appendTextureAtlasPages(Ldev/turboism/sdk/cubism/model/AtlasPageAppendPlan;)Ljava/util/List;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
     "operation": "append_texture_atlas_pages",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Standalone native-Undo texture atlas page append with expectedState CAS, capability gating, and AtlasPageAppendPlan bounds enforcement."
@@ -7803,31 +7823,31 @@
     "reason": "Bounded immutable raw/model-image/layer/group/ArtMesh relation metadata with explicit current versus candidate sources, unresolved references, session pagination and generation/history binding. No pixels, PSD paths, file access or semantic inference; exact Runtime admission remains authoritative."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#removeModelImage(Ldev/turboism/sdk/cubism/id/ModelImageId;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
     "operation": "remove_model_image",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Requires an exact existing target, explicit deletion confirmation and fresh state; standalone native Undo only."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#removeRawImage(Ldev/turboism/sdk/cubism/id/RawImageId;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
     "operation": "remove_raw_image",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Removes only the raw image and its input connections. Exact52 composes native Undo factories; exact53 uses the non-cascading handler. Requires confirmation and fresh state."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#removeTextureAtlas(Ldev/turboism/sdk/cubism/id/TextureAtlasId;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
     "operation": "remove_texture_atlas",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Guarded, explicitly confirmed exact-ID removal in one native Undo envelope, outside grouped authoring transactions."
@@ -8193,11 +8213,11 @@
     "reason": "Explicit structural pair flag and reciprocal partner readback; nullable unknown metadata is never inferred. Ordinary normal-parameter pairing only, same group, no occupied pair overwrite. Owned transaction, exact native combined/group-undo admission, no arbitrary ordinary/Morph rig combination."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#updateDefinition(Ldev/turboism/sdk/cubism/model/ParameterDefinition;)V",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.parameters.update_definition",
     "operation": "update_definition",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Standalone native-Undo write isolated from turboism.transaction.execute because native parameter definition range updates commit their own Undo envelope."
@@ -12613,24 +12633,24 @@
     "reason": "Reads native MotionSync settings on Cubism 5.1.00–5.3.05 with a fresh state token."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#replaceEffectParameterGroups(Ldev/turboism/sdk/cubism/model/EffectParameterGroups$DocumentSpec;)Ldev/turboism/sdk/cubism/model/EffectParameterGroups;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.effect_parameter_groups.apply",
     "operation": "replace",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Replaces Eye Blink and Lip Sync effect parameter groups with state preconditions and standalone native Undo."
+    "reason": "Replaces Eye Blink and Lip Sync effect parameter groups with state preconditions and joins active authoring transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$DocumentSpec;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings;",
-    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.motion_sync.apply",
     "operation": "replace",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Replaces MotionSync settings with state preconditions and standalone native Undo."
+    "reason": "Replaces MotionSync settings with state preconditions and joins active authoring transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.EffectParameterGroups#eyeBlinkParameterIds()Ljava/util/List;",
     "classification": "MCP_READ",

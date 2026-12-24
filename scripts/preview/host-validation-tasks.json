@@ -1080,8 +1080,11 @@
       "defaultVariant": "maxrects",
       "variants": {
         "maxrects": [ "{version}", "{runLabel}", "maxrects" ],
+        "maxrects-assisted": [ "{version}", "{runLabel}", "maxrects", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ],
         "dalsoo": [ "{version}", "{runLabel}", "dalsoo" ],
-        "reopen": [ "{version}", "{runLabel}", "reopen" ]
+        "dalsoo-assisted": [ "{version}", "{runLabel}", "dalsoo", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ],
+        "reopen": [ "{version}", "{runLabel}", "reopen" ],
+        "reopen-assisted": [ "{version}", "{runLabel}", "reopen", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "resources": {
         "host-slot": 1,
@@ -1112,7 +1115,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "plugin": "deformer-batch-rename"
     },
@@ -1125,7 +1129,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "plugin": "paste-in-place"
     },
@@ -1138,7 +1143,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "plugin": "mirror-relation"
     },
@@ -1151,7 +1157,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "plugin": "physics-editor"
     },
@@ -1164,7 +1171,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "plugin": "parameter-sync"
     },
@@ -1178,7 +1186,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "scene-palette-enhancer": {
@@ -1191,7 +1200,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "modeling-guide": {
@@ -1204,7 +1214,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ]
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "artmesh-mirror": {
@@ -1217,7 +1228,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "artmesh-mirror", "{version}", "{runLabel}" ]
+        "standard": [ "artmesh-mirror", "{version}", "{runLabel}" ],
+        "assisted": [ "artmesh-mirror", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "command-palette": {
@@ -1230,7 +1242,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "command-palette", "{version}", "{runLabel}" ]
+        "standard": [ "command-palette", "{version}", "{runLabel}" ],
+        "assisted": [ "command-palette", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "cubism-tab-filter": {
@@ -1243,7 +1256,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "cubism-tab-filter", "{version}", "{runLabel}" ]
+        "standard": [ "cubism-tab-filter", "{version}", "{runLabel}" ],
+        "assisted": [ "cubism-tab-filter", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "demo": {
@@ -1256,7 +1270,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "demo", "{version}", "{runLabel}" ]
+        "standard": [ "demo", "{version}", "{runLabel}" ],
+        "assisted": [ "demo", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "frame-animation-import": {
@@ -1269,7 +1284,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "frame-animation-import", "{version}", "{runLabel}" ]
+        "standard": [ "frame-animation-import", "{version}", "{runLabel}" ],
+        "assisted": [ "frame-animation-import", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "geometric-mesh-layout": {
@@ -1282,7 +1298,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "geometric-mesh-layout", "{version}", "{runLabel}" ]
+        "standard": [ "geometric-mesh-layout", "{version}", "{runLabel}" ],
+        "assisted": [ "geometric-mesh-layout", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "main-view-ime-lock": {
@@ -1295,7 +1312,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "main-view-ime-lock", "{version}", "{runLabel}" ]
+        "standard": [ "main-view-ime-lock", "{version}", "{runLabel}" ],
+        "assisted": [ "main-view-ime-lock", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "palette-flyout": {
@@ -1308,7 +1326,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "palette-flyout", "{version}", "{runLabel}" ]
+        "standard": [ "palette-flyout", "{version}", "{runLabel}" ],
+        "assisted": [ "palette-flyout", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "palette-label-style": {
@@ -1321,7 +1340,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "palette-label-style", "{version}", "{runLabel}" ]
+        "standard": [ "palette-label-style", "{version}", "{runLabel}" ],
+        "assisted": [ "palette-label-style", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "project-inspector": {
@@ -1334,7 +1354,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "project-inspector", "{version}", "{runLabel}" ]
+        "standard": [ "project-inspector", "{version}", "{runLabel}" ],
+        "assisted": [ "project-inspector", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "project-work-time": {
@@ -1347,7 +1368,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "project-work-time", "{version}", "{runLabel}" ]
+        "standard": [ "project-work-time", "{version}", "{runLabel}" ],
+        "assisted": [ "project-work-time", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "recent-project-board": {
@@ -1360,7 +1382,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "recent-project-board", "{version}", "{runLabel}" ]
+        "standard": [ "recent-project-board", "{version}", "{runLabel}" ],
+        "assisted": [ "recent-project-board", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "texture-atlas-stats": {
@@ -1373,7 +1396,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "texture-atlas-stats", "{version}", "{runLabel}" ]
+        "standard": [ "texture-atlas-stats", "{version}", "{runLabel}" ],
+        "assisted": [ "texture-atlas-stats", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
     "warp-row-column-deform": {
@@ -1386,7 +1410,8 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "warp-row-column-deform", "{version}", "{runLabel}" ]
+        "standard": [ "warp-row-column-deform", "{version}", "{runLabel}" ],
+        "assisted": [ "warp-row-column-deform", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     }
   }

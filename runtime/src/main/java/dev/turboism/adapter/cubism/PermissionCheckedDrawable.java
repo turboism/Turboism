@@ -103,85 +103,119 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("artMesh.setName");
-        delegate.setName(name);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override
     public void setId(final String id) {
         facade.requireModelWrite("artMesh.setId");
-        delegate.setId(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override
     public void setTargetDeformer(final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
         facade.requireModelWrite("artMesh.setTargetDeformer");
-        delegate.setTargetDeformer(targetDeformer);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setTargetDeformer(targetDeformer));
     }
 
     @Override
     public void setClippingMaskIds(final List<dev.turboism.sdk.cubism.id.ArtMeshId> maskIds) {
         facade.requireModelWrite("artMesh.setClippingMaskIds");
-        delegate.setClippingMaskIds(maskIds);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setClippingMaskIds(maskIds));
     }
 
     @Override
     public void setInvertedMask(final boolean inverted) {
         facade.requireModelWrite("artMesh.setInvertedMask");
-        delegate.setInvertedMask(inverted);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setInvertedMask(inverted));
     }
 
     @Override
     public void setDrawOrder(final int drawOrder) {
         facade.requireModelWrite("artMesh.setDrawOrder");
-        delegate.setDrawOrder(drawOrder);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setDrawOrder(drawOrder));
     }
 
     @Override
     public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("artMesh.setMultiplyColor");
-        delegate.setMultiplyColor(color);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_DRAWABLE_COLOR, delegate.id().value(), () -> delegate.setMultiplyColor(color));
     }
 
     @Override
     public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("artMesh.setScreenColor");
-        delegate.setScreenColor(color);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_DRAWABLE_COLOR, delegate.id().value(), () -> delegate.setScreenColor(color));
     }
 
     @Override
     public void setColorComposition(final dev.turboism.sdk.cubism.model.ColorComposition composition) {
         facade.requireModelWrite("artMesh.setColorComposition");
-        delegate.setColorComposition(composition);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setColorComposition(composition));
     }
 
     @Override
     public void setAlphaComposition(final dev.turboism.sdk.cubism.model.AlphaComposition composition) {
         facade.requireModelWrite("artMesh.setAlphaComposition");
-        delegate.setAlphaComposition(composition);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setAlphaComposition(composition));
     }
 
     @Override
     public void setCulling(final boolean culling) {
         facade.requireModelWrite("artMesh.setCulling");
-        delegate.setCulling(culling);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES, delegate.id().value(), () -> delegate.setCulling(culling));
     }
 
     @Override
     public void setUserData(final String userData) {
         facade.requireModelWrite("artMesh.setUserData");
-        delegate.setUserData(userData);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setUserData(userData));
     }
 
     @Override
     public void setParent(final dev.turboism.sdk.cubism.model.Part parent, final int index) {
         facade.requireModelWrite("artMesh.setParentPart");
-        delegate.setParent(facade.unwrapPart(wrapperOwner, parent), index);
+        final dev.turboism.sdk.cubism.model.Part unwrapped = facade.unwrapPart(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override
     public void setParent(final dev.turboism.sdk.cubism.model.Deformer parent, final int index) {
         facade.requireModelWrite("artMesh.setParentDeformer");
-        delegate.setParent(facade.unwrapDeformer(wrapperOwner, parent), index);
+        final dev.turboism.sdk.cubism.model.Deformer unwrapped = facade.unwrapDeformer(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override
@@ -521,7 +555,11 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public boolean autoGenerateMesh(final String preset) {
         facade.requireModelWrite("artMesh.autoGenerateMesh");
-        return delegate.autoGenerateMesh(preset);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.AUTO_GENERATE_DRAWABLE_MESH,
+                delegate.id().value(),
+                () -> delegate.autoGenerateMesh(preset),
+                Boolean::booleanValue);
     }
 
     @Override

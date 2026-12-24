@@ -10,12 +10,20 @@ import dev.turboism.ui.contribution.EditorUiContributionIdentity;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.host.EditorUiFamily;
+import java.awt.AWTEvent;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 
 /** Reversible owner-scoped embedded-panel provider. */
 public final class EmbeddedPanelContributionProvider implements EditorUiContributionProvider {
@@ -144,7 +152,7 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
         private final long hostGeneration;
         private Map<EditorUiContributionIdentity, InstalledPanel> panels = Map.of();
         private List<Registration> bindings = List.of();
-        private Thread startupDockCleanup;
+        private Registration startupDockCleanup;
         private boolean closed;
 
         private Session(final long hostGeneration) {
@@ -187,41 +195,69 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
         }
 
         private void scheduleStartupDockCleanup(final RuntimeDockMaintenanceCoordinator.EmptyDockCleaner cleaner) {
-            final Thread cleanup = new Thread(
-                    () -> {
-                        for (int attempt = 1; attempt <= 5; attempt++) {
-                            if (Thread.currentThread().isInterrupted()) {
-                                return;
-                            }
-                            try {
-                                cleaner.clean();
-                                dev.turboism.runtime.log.RuntimeDiagnostics.debug(
-                                        "floating-panels", "Startup empty-dock cleanup completed");
-                                return;
-                            } catch (RuntimeException | Error failure) {
-                                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-                                dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                                        "floating-panels",
-                                        "Startup empty-dock cleanup retry " + attempt + " failed safely",
-                                        failure);
-                                if (attempt == 5) {
-                                    break;
-                                }
-                                try {
-                                    Thread.sleep(2_000L);
-                                } catch (InterruptedException interrupted) {
-                                    Thread.currentThread().interrupt();
-                                    return;
-                                }
-                            }
-                        }
+            final int maxAttempts = 5;
+            final AtomicBoolean finished = new AtomicBoolean();
+            final AtomicBoolean queued = new AtomicBoolean();
+            final AtomicInteger attempts = new AtomicInteger();
+            final AtomicReference<AWTEventListener> listenerRef = new AtomicReference<>();
+
+            final Runnable detach = () -> {
+                if (!finished.compareAndSet(false, true)) {
+                    return;
+                }
+                final AWTEventListener active = listenerRef.getAndSet(null);
+                if (active != null) {
+                    try {
+                        Toolkit.getDefaultToolkit().removeAWTEventListener(active);
+                    } catch (HeadlessException ignored) {
+                        // Toolkit unavailable in headless environments.
+                    }
+                }
+            };
+
+            final Runnable runAttempt = () -> {
+                queued.set(false);
+                if (finished.get() || closed) {
+                    detach.run();
+                    return;
+                }
+                final int attempt = attempts.incrementAndGet();
+                try {
+                    cleaner.clean();
+                    dev.turboism.runtime.log.RuntimeDiagnostics.debug(
+                            "floating-panels", "Startup empty-dock cleanup completed");
+                    detach.run();
+                } catch (RuntimeException | Error failure) {
+                    dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                    dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                            "floating-panels",
+                            "Startup empty-dock cleanup retry " + attempt + " failed safely",
+                            failure);
+                    if (attempt >= maxAttempts) {
                         dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                                 "floating-panels", "Startup empty-dock cleanup gave up after retries");
-                    },
-                    "turboism-startup-dock-cleanup");
-            cleanup.setDaemon(true);
-            startupDockCleanup = cleanup;
-            cleanup.start();
+                        detach.run();
+                    }
+                }
+            };
+
+            final Runnable scheduleAttempt = () -> {
+                if (finished.get() || closed || !queued.compareAndSet(false, true)) {
+                    return;
+                }
+                SwingUtilities.invokeLater(runAttempt);
+            };
+
+            final AWTEventListener listener = event -> scheduleAttempt.run();
+            try {
+                Toolkit.getDefaultToolkit()
+                        .addAWTEventListener(listener, AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
+                listenerRef.set(listener);
+            } catch (HeadlessException ignored) {
+                // Headless unit tests perform only the initial EDT attempt.
+            }
+            startupDockCleanup = detach::run;
+            scheduleAttempt.run();
         }
 
         private synchronized void reconcile(final List<EmbeddedPanelContributionDescriptor> descriptors) {
@@ -355,10 +391,10 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
                 // @containment-exempt: host invalidation failure merged with fatal prioritized
                 accumulated = FatalErrors.mergeForCleanup(accumulated, failure);
             }
-            final Thread cleanup = startupDockCleanup;
+            final Registration cleanup = startupDockCleanup;
             startupDockCleanup = null;
             if (cleanup != null) {
-                cleanup.interrupt();
+                cleanup.close();
             }
             final List<EmbeddedPanelHostOperations.PanelHandle> installedPanels =
                     panels.values().stream().map(InstalledPanel::handle).toList();

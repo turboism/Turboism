@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -14,10 +15,13 @@ import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * Read/write projections over one Editor animation timeline: the scene and track snapshot views
@@ -857,6 +861,102 @@ final class EditorTimelineProjections {
             });
         }
 
+        @Override
+        public int setParameterKeyframes(
+                final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
+            Objects.requireNonNull(parameterKeyframes, "parameterKeyframes");
+            Objects.requireNonNull(durationFrames, "durationFrames");
+            if (durationFrames.isPresent() && durationFrames.getAsInt() <= 0) {
+                throw new IllegalArgumentException("durationFrames must be > 0");
+            }
+            final Map<ParameterId, Map<Integer, Double>> validated = new LinkedHashMap<>(parameterKeyframes.size());
+            for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
+                final ParameterId paramId = Objects.requireNonNull(entry.getKey(), "parameterId");
+                final Map<Integer, Double> frames = Objects.requireNonNull(entry.getValue(), "keyframes");
+                final Map<Integer, Double> frameCopy = new LinkedHashMap<>(frames.size());
+                for (final Map.Entry<Integer, Double> kf : frames.entrySet()) {
+                    final Integer frame = Objects.requireNonNull(kf.getKey(), "frame");
+                    final Double value = Objects.requireNonNull(kf.getValue(), "value");
+                    if (!Double.isFinite(value)) {
+                        throw new IllegalArgumentException("keyframe value must be finite");
+                    }
+                    frameCopy.put(frame, value);
+                }
+                validated.put(paramId, frameCopy);
+            }
+            return EditorHostThread.dispatch(
+                    "Cubism animation track batch keyframe write",
+                    () -> setParameterKeyframesOnEdt(validated, durationFrames));
+        }
+
+        private int setParameterKeyframesOnEdt(
+                final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
+            core.requireWriteAuthorization();
+            core.requireCurrent();
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+
+            final Map<ParameterId, ProjectedAttribute> attrsByParam = new LinkedHashMap<>();
+            for (final AnimationAttribute attr : attributes) {
+                if (attr instanceof ProjectedAttribute projected) {
+                    projected.parameterId().ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, projected));
+                }
+            }
+
+            final List<Map.Entry<ProjectedAttribute, Map<Integer, Double>>> matched = new ArrayList<>();
+            final List<Object> undoTargets = new ArrayList<>();
+            final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
+            if (durationFrames.isPresent()) {
+                undoTargets.add(trackSource);
+                seenTargets.put(trackSource, Boolean.TRUE);
+            }
+            for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
+                final Map<Integer, Double> frames = entry.getValue();
+                if (frames.isEmpty()) {
+                    continue;
+                }
+                final ProjectedAttribute attr = attrsByParam.get(entry.getKey());
+                if (attr == null) {
+                    continue;
+                }
+                attr.validateScalarWritable();
+                matched.add(Map.entry(attr, frames));
+                final Object nativeAttr = attr.nativeAttribute();
+                if (seenTargets.putIfAbsent(nativeAttr, Boolean.TRUE) == null) {
+                    undoTargets.add(nativeAttr);
+                }
+            }
+
+            if (undoTargets.isEmpty()) {
+                return 0;
+            }
+
+            final int[] written = {0};
+            final AnimationBakingBridge.SessionToken token =
+                    AnimationBakingBridge.enterBakeSession(trackSource, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+            try {
+                core.writeBatch(sceneDocument, undoTargets, "Turboism: Set Track Parameter Keyframes", () -> {
+                    if (durationFrames.isPresent()) {
+                        core.resolver.invoke(
+                                "cubism.editor-model.track-source.set-duration",
+                                trackSource,
+                                durationFrames.getAsInt());
+                    }
+                    for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
+                        final Object nativeAttr = entry.getKey().nativeAttribute();
+                        for (final Map.Entry<Integer, Double> kf :
+                                entry.getValue().entrySet()) {
+                            core.resolver.invoke(
+                                    "cubism.editor-model.attr.set-value-auto", nativeAttr, kf.getKey(), kf.getValue());
+                            written[0]++;
+                        }
+                    }
+                });
+            } finally {
+                AnimationBakingBridge.exitBakeSession(token);
+            }
+            return written[0];
+        }
+
         private void editTrack(final String label, final Runnable mutation) {
             EditorHostThread.dispatch("Cubism animation track write", () -> {
                 core.requireWriteAuthorization();
@@ -1137,16 +1237,55 @@ final class EditorTimelineProjections {
             if (!Double.isFinite(value)) {
                 throw new IllegalArgumentException("keyframe value must be finite");
             }
-            if (kind == AnimationAttributeKind.POINT) {
-                throw new IllegalArgumentException("point attributes require x/y keyframe values");
-            }
-            requireWritableAttribute();
+            validateScalarWritable();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             core.write(
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
                     () -> core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value));
+        }
+
+        @Override
+        public int setKeyframes(final Map<Integer, Double> keyframesByFrame) {
+            Objects.requireNonNull(keyframesByFrame, "keyframesByFrame");
+            final Map<Integer, Double> validated = new LinkedHashMap<>(keyframesByFrame.size());
+            for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+                final Integer frame = Objects.requireNonNull(entry.getKey(), "frame");
+                final Double value = Objects.requireNonNull(entry.getValue(), "value");
+                if (!Double.isFinite(value)) {
+                    throw new IllegalArgumentException("keyframe value must be finite");
+                }
+                validated.put(frame, value);
+            }
+            return EditorHostThread.dispatch(
+                    "Cubism animation keyframe batch write", () -> setKeyframesOnEdt(validated));
+        }
+
+        private int setKeyframesOnEdt(final Map<Integer, Double> keyframesByFrame) {
+            validateScalarWritable();
+            if (keyframesByFrame.isEmpty()) {
+                return 0;
+            }
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+            core.write(sceneDocument, attribute, "Turboism: Set Animation Keyframes", () -> {
+                for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+                    core.resolver.invoke(
+                            "cubism.editor-model.attr.set-value-auto", attribute, entry.getKey(), entry.getValue());
+                }
+            });
+            return keyframesByFrame.size();
+        }
+
+        Object nativeAttribute() {
+            return attribute;
+        }
+
+        void validateScalarWritable() {
+            if (kind == AnimationAttributeKind.POINT) {
+                throw new IllegalArgumentException("point attributes require x/y keyframe values");
+            }
+            requireWritableAttribute();
         }
 
         @Override

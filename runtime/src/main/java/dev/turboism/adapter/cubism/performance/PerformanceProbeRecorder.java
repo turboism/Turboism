@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.performance;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.EnumMap;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
@@ -44,6 +46,7 @@ public final class PerformanceProbeRecorder {
     private final EnumMap<PerformanceProbeMetric, WorkflowState> workflows =
             new EnumMap<>(PerformanceProbeMetric.class);
     private final Set<ActiveWorkflowFrame> activeWorkflows = ConcurrentHashMap.newKeySet();
+    private final CopyOnWriteArrayList<Runnable> workflowActivityListeners = new CopyOnWriteArrayList<>();
     private final ThreadLocal<Deque<ActiveWorkflowFrame>> threadWorkflowStack =
             ThreadLocal.withInitial(ArrayDeque::new);
     private final LongAdder failures = new LongAdder();
@@ -72,6 +75,22 @@ public final class PerformanceProbeRecorder {
 
     ProcessMemorySampler memorySampler() {
         return memorySampler;
+    }
+
+    AutoCloseable addWorkflowActivityListener(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        workflowActivityListeners.add(listener);
+        return () -> workflowActivityListeners.remove(listener);
+    }
+
+    private void notifyWorkflowActivity() {
+        for (final Runnable listener : workflowActivityListeners) {
+            try {
+                listener.run();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
     }
 
     /**
@@ -193,6 +212,7 @@ public final class PerformanceProbeRecorder {
             final ActiveWorkflowFrame frame = new ActiveWorkflowFrame(metric, memorySampler.sampleNonBlocking());
             activeWorkflows.add(frame);
             threadWorkflowStack.get().push(frame);
+            notifyWorkflowActivity();
         }
         return System.nanoTime();
     }
@@ -230,6 +250,7 @@ public final class PerformanceProbeRecorder {
         if (workflow != null) {
             workflow.record(elapsedNanos, peakDeltaBytes);
         }
+        notifyWorkflowActivity();
     }
 
     private static ActiveWorkflowFrame popMatchingFrame(

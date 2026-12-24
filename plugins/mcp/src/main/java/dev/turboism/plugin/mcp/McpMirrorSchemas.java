@@ -42,21 +42,17 @@ final class McpMirrorSchemas {
                 List.of("deformerId", "direction"));
         final Map<String, Object> blockerOut = object(
                 properties(entry("code", stringSchema()), entry("reason", stringSchema())), List.of("code", "reason"));
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("outcome", stringSchema()),
-                                entry("changedPointCount", nonNegativeInteger()),
-                                entry("compensatedDescendantCount", nonNegativeInteger()),
-                                entry("blockers", array(blockerOut)),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("outcome", stringSchema()),
+                        entry("changedPointCount", nonNegativeInteger()),
+                        entry("compensatedDescendantCount", nonNegativeInteger()),
+                        entry("blockers", array(blockerOut)),
+                        entry("state", stateSchema())),
+                List.of("ok"));
         return linked(
                 entry("name", McpMirrorDomain.WARP),
                 entry("title", "Mirror Warp Deformer"),
@@ -182,25 +178,21 @@ final class McpMirrorSchemas {
                         entry("relation", relationIn),
                         entry("direction", enumSchema(SYNC_DIRECTIONS))),
                 List.of("operation"));
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("operation", stringSchema()),
-                                entry("createdGuid", stringSchema()),
-                                entry("createdId", stringSchema()),
-                                entry("createdName", stringSchema()),
-                                entry("resolvedParameterRules", array(parameterRuleSchema())),
-                                entry("vertexMapAtoB", array(nonNegativeInteger())),
-                                entry("syncedKeyforms", nonNegativeInteger()),
-                                entry("updatedRules", array(parameterRuleSchema())),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("operation", stringSchema()),
+                        entry("createdGuid", stringSchema()),
+                        entry("createdId", stringSchema()),
+                        entry("createdName", stringSchema()),
+                        entry("resolvedParameterRules", array(parameterRuleSchema())),
+                        entry("vertexMapAtoB", array(nonNegativeInteger())),
+                        entry("syncedKeyforms", nonNegativeInteger()),
+                        entry("updatedRules", array(parameterRuleSchema())),
+                        entry("state", stateSchema())),
+                List.of("ok"));
         return linked(
                 entry("name", McpMirrorDomain.APPLY),
                 entry("title", "Duplicate mirrored object or run one-shot mirror sync"),
@@ -218,6 +210,24 @@ final class McpMirrorSchemas {
                                 "destructiveHint", false,
                                 "idempotentHint", false,
                                 "openWorldHint", false)));
+    }
+
+    private static Map<String, Object> stateSchema() {
+        return object(
+                properties(
+                        entry("documentId", id()),
+                        entry("modelId", id()),
+                        entry("historyGeneration", nonNegativeInteger()),
+                        entry("historyRevision", nonNegativeInteger()),
+                        entry("historyDocumentBinding", id()),
+                        entry("historyManagerBinding", id())),
+                List.of(
+                        "documentId",
+                        "modelId",
+                        "historyGeneration",
+                        "historyRevision",
+                        "historyDocumentBinding",
+                        "historyManagerBinding"));
     }
 
     static Map<String, Object> artMeshReadDefinition() {
