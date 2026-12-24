@@ -3,29 +3,59 @@ package dev.turboism.adapter.cubism.physics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverview;
+import dev.turboism.adapter.cubism.editor.NativePhysicsParameterPanelSurface;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.ui.surface.HostPanelSection;
+import dev.turboism.sdk.ui.surface.HostPanelSurface;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
+import dev.turboism.sdk.ui.surface.SectionTone;
+import dev.turboism.sdk.ui.surface.SlotPosition;
 import java.awt.Component;
 import java.awt.Graphics2D;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.table.DefaultTableModel;
+import javax.tools.FileObject;
+import javax.tools.ForwardingJavaFileManager;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 class PhysicsEditorCoordinatorTest {
@@ -454,6 +484,307 @@ class PhysicsEditorCoordinatorTest {
         coordinator.close();
     }
 
+    @Test
+    void parameterPanelClassesDeclareZeroSwingTimers() {
+        for (final Field field : NativePhysicsParameterPanelSurface.class.getDeclaredFields()) {
+            assertNotEquals(
+                    Timer.class,
+                    field.getType(),
+                    "NativePhysicsParameterPanelSurface must not hold a javax.swing.Timer field");
+        }
+        for (final Field field : NativePhysicsParameterOverview.class.getDeclaredFields()) {
+            assertNotEquals(
+                    Timer.class,
+                    field.getType(),
+                    "NativePhysicsParameterOverview must not hold a javax.swing.Timer field");
+        }
+    }
+
+    @Test
+    void panelSurfaceSkipsIdleScansRefreshesOnEventsCoalescesBurstsAndCleansUpOnDisposal() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final AtomicReference<HostPanelSurface> openedSurface = new AtomicReference<>();
+        final AtomicInteger closedEvents = new AtomicInteger();
+        final var surfaceSub = coordinator.subscribeSurfaces(
+                HostPanelSurfaceService.PHYSICS_SIMULATOR_PARAMETERS_SURFACE_ID, event -> {
+                    if (event.kind() == HostPanelSurfaceEvent.Kind.OPENED) {
+                        openedSurface.set(event.surface());
+                    } else if (event.kind() == HostPanelSurfaceEvent.Kind.CLOSED) {
+                        closedEvents.incrementAndGet();
+                    }
+                });
+
+        final Outer outer = new Outer(true, false);
+        final Panel tablePanel = onEdt(() -> new Panel(outer));
+        onEdt(() -> coordinator.onPanelConstructed(tablePanel, PROFILE));
+        flushEdt();
+
+        final SimulatorPanelFixture fixture = SimulatorPanelFixture.create();
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        onEdt(() -> coordinator.onParameterPanelConstructed(fixture.parameterPanel));
+        flushEdt();
+
+        final HostPanelSurface surface = openedSurface.get();
+        assertNotNull(surface, "parameter panel surface should open for a matching native panel");
+        assertEquals(
+                0,
+                fixture.settingsSet.scanCount.get(),
+                "idle surface with no attachment and no state listeners must skip reflective scans");
+
+        // Trigger table selection, model change, container change, and direct commit while idle: still zero scans.
+        onEdt(() -> {
+            tablePanel.table.setRowSelectionInterval(0, 0);
+            tablePanel.table.getModel().setValueAt(false, 0, 0);
+            fixture.borderComponent.add(new JLabel("row"));
+            coordinator.notifyPhysicsStateChanged();
+        });
+        flushEdt();
+        assertEquals(
+                0,
+                fixture.settingsSet.scanCount.get(),
+                "events while surface is idle must not execute reflective scans");
+
+        // Subscribing triggers a refresh and delivers the live state.
+        final AtomicReference<PhysicsSimulatorParameterState> latest = new AtomicReference<>();
+        final var stateSub = surface.subscribePhysicsParameterState(latest::set);
+        flushEdt();
+        assertEquals("Group A", latest.get().selectedGroupName());
+        assertEquals(List.of("ParamInA"), latest.get().selectedGroupInputParameterIds());
+        assertEquals(List.of("ParamOutA", "ParamOutB"), latest.get().allOutputParameterIds());
+        final int scansAfterSubscribe = fixture.settingsSet.scanCount.get();
+        assertTrue(scansAfterSubscribe >= 1);
+
+        // Attach sectioned content and verify selection, model swap, container rebuild, and commit refresh it.
+        final var slotHandle = surface.attachSectionedContent(
+                SlotPosition.TOP,
+                List.of(new HostPanelSection("g", "Group", null, SectionTone.NEUTRAL, false, List.of())),
+                null);
+        flushEdt();
+
+        // 1. Table selection change refreshes state.
+        fixture.settingsSet.select("group-b");
+        onEdt(() -> tablePanel.table.setRowSelectionInterval(1, 1));
+        flushEdt();
+        assertEquals("Group B", latest.get().selectedGroupName());
+        assertEquals(List.of("ParamInB"), latest.get().selectedGroupInputParameterIds());
+
+        // 2. Table model edit refreshes state.
+        fixture.settingsSet.select("group-a");
+        onEdt(() -> tablePanel.table.getModel().setValueAt(true, 1, 0));
+        flushEdt();
+        assertEquals("Group A", latest.get().selectedGroupName());
+
+        // 3. Container rebuild refreshes state.
+        fixture.settingsSet.select("group-b");
+        onEdt(() -> fixture.borderComponent.add(new JLabel("rebuilt-row")));
+        flushEdt();
+        assertEquals("Group B", latest.get().selectedGroupName());
+
+        // 4. Direct commit notification refreshes state and coalesces a burst into a single EDT pass.
+        fixture.settingsSet.select("group-a");
+        final int beforeBurst = fixture.settingsSet.scanCount.get();
+        onEdt(() -> {
+            for (int i = 0; i < 20; i++) {
+                coordinator.notifyPhysicsStateChanged();
+            }
+        });
+        flushEdt();
+        assertEquals("Group A", latest.get().selectedGroupName());
+        assertEquals(
+                beforeBurst + 1,
+                fixture.settingsSet.scanCount.get(),
+                "a burst of notifications on the EDT must coalesce into exactly one refresh pass");
+
+        // 5. Window-scoped AWTEventListener: mount in frame1, verify unrelated frame2 events are ignored,
+        //    and rebinding to frame2 moves the WindowListener cleanly.
+        final JFrame frame1 = onEdt(() -> {
+            final JFrame frame = new JFrame("physics-panel-1");
+            frame.getContentPane().add(fixture.borderComponent);
+            frame.pack();
+            return frame;
+        });
+        final JFrame frame2 = onEdt(() -> {
+            final JFrame frame = new JFrame("physics-panel-2");
+            frame.getContentPane().add(new JButton("other"));
+            frame.pack();
+            return frame;
+        });
+        flushEdt();
+        try {
+            assertTrue(frame1.getWindowListeners().length >= 1, "ancestor window should have a bound WindowListener");
+
+            // Event from unrelated frame2 must NOT trigger a scan.
+            final int beforeOtherWindowEvent = fixture.settingsSet.scanCount.get();
+            onEdt(() -> {
+                final Component otherButton = frame2.getContentPane().getComponent(0);
+                final MouseEvent foreign = new MouseEvent(
+                        otherButton,
+                        MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        0,
+                        1,
+                        1,
+                        1,
+                        false,
+                        MouseEvent.BUTTON1);
+                for (final AWTEventListener listener :
+                        Toolkit.getDefaultToolkit().getAWTEventListeners()) {
+                    listener.eventDispatched(foreign);
+                }
+            });
+            flushEdt();
+            assertEquals(
+                    beforeOtherWindowEvent,
+                    fixture.settingsSet.scanCount.get(),
+                    "AWT events from an unrelated window must be ignored");
+
+            // Event from panel's own ancestor window triggers a scan.
+            final int beforeOwnWindowEvent = fixture.settingsSet.scanCount.get();
+            onEdt(() -> {
+                final MouseEvent local = new MouseEvent(
+                        fixture.borderComponent,
+                        MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        0,
+                        1,
+                        1,
+                        1,
+                        false,
+                        MouseEvent.BUTTON1);
+                for (final AWTEventListener listener :
+                        Toolkit.getDefaultToolkit().getAWTEventListeners()) {
+                    listener.eventDispatched(local);
+                }
+            });
+            flushEdt();
+            assertEquals(
+                    beforeOwnWindowEvent + 1,
+                    fixture.settingsSet.scanCount.get(),
+                    "in-window interaction should trigger one coalesced refresh");
+
+            // Dispose frame1 -> hierarchy becomes undisplayable -> surface closes and detaches all listeners.
+            onEdt(frame1::dispose);
+            flushEdt();
+            assertEquals(1, closedEvents.get(), "disposing the ancestor frame must close the surface");
+            assertEquals(
+                    0,
+                    fixture.borderComponent.getHierarchyListeners().length,
+                    "HierarchyListener must be detached on close");
+            assertEquals(
+                    0,
+                    fixture.borderComponent.getContainerListeners().length,
+                    "ContainerListener must be detached on close");
+            assertEquals(0, frame1.getWindowListeners().length, "WindowListener must be detached on close");
+            assertEquals(
+                    baselineAwtListeners,
+                    Toolkit.getDefaultToolkit().getAWTEventListeners().length,
+                    "AWTEventListener must be detached on close");
+        } finally {
+            onEdt(() -> {
+                frame1.dispose();
+                frame2.dispose();
+            });
+        }
+        slotHandle.close();
+        stateSub.close();
+        surfaceSub.close();
+        coordinator.close();
+    }
+
+    @Test
+    void legacyOverviewRefreshesOnEventsCoalescesBurstsAndDetachesListenersWhenClosedBeforeDisplayable()
+            throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final var contributionReg = coordinator.contribute(new PhysicsEditorContribution(true, false));
+
+        final Outer outer = new Outer(true, false);
+        final Panel tablePanel = onEdt(() -> new Panel(outer));
+        onEdt(() -> coordinator.onPanelConstructed(tablePanel, PROFILE));
+        flushEdt();
+
+        final SimulatorPanelFixture fixture = SimulatorPanelFixture.create();
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        onEdt(() -> coordinator.onParameterPanelConstructed(fixture.parameterPanel));
+        flushEdt();
+
+        // Initial attach ran one scan for the legacy overview (panel surface stays idle).
+        assertEquals(1, fixture.settingsSet.scanCount.get());
+
+        // Table selection triggers overview refresh.
+        fixture.settingsSet.select("group-b");
+        onEdt(() -> tablePanel.table.setRowSelectionInterval(1, 1));
+        flushEdt();
+        assertEquals(2, fixture.settingsSet.scanCount.get());
+
+        // Table model edit triggers overview refresh.
+        fixture.settingsSet.select("group-a");
+        onEdt(() -> tablePanel.table.getModel().setValueAt(false, 0, 0));
+        flushEdt();
+        assertEquals(3, fixture.settingsSet.scanCount.get());
+
+        // Container change triggers overview refresh.
+        fixture.settingsSet.select("group-b");
+        onEdt(() -> fixture.borderComponent.add(new JLabel("overview-row")));
+        flushEdt();
+        assertEquals(4, fixture.settingsSet.scanCount.get());
+
+        // Burst of commit notifications coalesces into one EDT scan.
+        onEdt(() -> {
+            for (int i = 0; i < 15; i++) {
+                coordinator.notifyPhysicsStateChanged();
+            }
+        });
+        flushEdt();
+        assertEquals(5, fixture.settingsSet.scanCount.get(), "overview refresh bursts must coalesce on the EDT");
+
+        // Closing before ever becoming displayable must detach all listeners cleanly without leaking.
+        contributionReg.close();
+        coordinator.close();
+        flushEdt();
+        assertEquals(
+                0,
+                fixture.borderComponent.getHierarchyListeners().length,
+                "closing before ever displayable must detach HierarchyListener");
+        assertEquals(
+                0,
+                fixture.borderComponent.getContainerListeners().length,
+                "closing before ever displayable must detach ContainerListener");
+        assertEquals(
+                baselineAwtListeners,
+                Toolkit.getDefaultToolkit().getAWTEventListeners().length,
+                "closing before ever displayable must detach AWTEventListener");
+    }
+
+    @Test
+    void legacyOverviewClosesAndDetachesListenersOnHierarchyDisposal() throws Exception {
+        final SimulatorPanelFixture fixture = SimulatorPanelFixture.create();
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        final NativePhysicsParameterOverview overview =
+                onEdt(() -> NativePhysicsParameterOverview.attach(fixture.parameterPanel, java.util.Locale.ENGLISH));
+        assertNotNull(overview);
+        assertTrue(overview.isOpen());
+
+        final JFrame frame = onEdt(() -> {
+            final JFrame window = new JFrame("overview-disposal");
+            window.getContentPane().add(fixture.borderComponent);
+            window.pack();
+            return window;
+        });
+        flushEdt();
+        try {
+            assertTrue(overview.isOpen());
+            onEdt(frame::dispose);
+            flushEdt();
+            assertFalse(overview.isOpen(), "disposing ancestor frame must close the legacy overview");
+            assertEquals(0, fixture.borderComponent.getHierarchyListeners().length);
+            assertEquals(0, fixture.borderComponent.getContainerListeners().length);
+            assertEquals(0, frame.getWindowListeners().length);
+            assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+        } finally {
+            onEdt(frame::dispose);
+        }
+    }
+
     private static void clickEnableHeader(final JTable table) throws Exception {
         onEdt(() -> {
             final int x = table.getTableHeader().getHeaderRect(0).x + 2;
@@ -646,6 +977,340 @@ class PhysicsEditorCoordinatorTest {
         public void setEnable(final boolean value) {
             if (owner.writes++ == owner.failAt) throw new IllegalStateException("fixture failure");
             enabled = value;
+        }
+    }
+
+    private static final class SimulatorPanelFixture {
+        private static volatile ClassLoader hostLoader;
+
+        private final Object parameterPanel;
+        private final JPanel borderComponent;
+        private final FakePhysicsSettingsSet settingsSet;
+
+        private SimulatorPanelFixture(
+                final Object parameterPanel, final JPanel borderComponent, final FakePhysicsSettingsSet settingsSet) {
+            this.parameterPanel = parameterPanel;
+            this.borderComponent = borderComponent;
+            this.settingsSet = settingsSet;
+        }
+
+        private static SimulatorPanelFixture create() throws Exception {
+            final ClassLoader loader = hostFixtureClassLoader();
+            final FakePhysicsSettingsSet settingsSet = new FakePhysicsSettingsSet();
+            final FakeModelSource modelSource = new FakeModelSource(settingsSet);
+            final FakeParameterSet parameterSet = new FakeParameterSet(List.of(
+                    new FakeParameter("p-in-a", "ParamInA"),
+                    new FakeParameter("p-in-b", "ParamInB"),
+                    new FakeParameter("p-out-a", "ParamOutA"),
+                    new FakeParameter("p-out-b", "ParamOutB")));
+            final Object model = loader.loadClass("com.live2d.cubism.doc.model.CModel")
+                    .getConstructor(Object.class, Object.class)
+                    .newInstance(modelSource, parameterSet);
+            final Object owner = loader.loadClass("com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel$d")
+                    .getConstructor(loader.loadClass("com.live2d.cubism.doc.model.CModel"))
+                    .newInstance(model);
+            final JPanel borderComponent = new JPanel();
+            final Object borderPane = loader.loadClass("com.live2d.ui.container.CBorderPane")
+                    .getConstructor(JPanel.class)
+                    .newInstance(borderComponent);
+            final Object parameterPanel = loader.loadClass(
+                            "com.live2d.cubism.view.palette.timeline.insidePanel.attribute.a.c")
+                    .getConstructor(
+                            loader.loadClass("com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel$d"),
+                            loader.loadClass("com.live2d.ui.container.CBorderPane"))
+                    .newInstance(owner, borderPane);
+            return new SimulatorPanelFixture(parameterPanel, borderComponent, settingsSet);
+        }
+
+        private static ClassLoader hostFixtureClassLoader() throws Exception {
+            ClassLoader loader = hostLoader;
+            if (loader != null) {
+                return loader;
+            }
+            synchronized (SimulatorPanelFixture.class) {
+                if (hostLoader != null) {
+                    return hostLoader;
+                }
+                hostLoader = compileHostFixtureClasses();
+                return hostLoader;
+            }
+        }
+
+        private static ClassLoader compileHostFixtureClasses() throws Exception {
+            final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+            assertNotNull(compiler, "JDK JavaCompiler is required to compile isolated simulator fixture classes");
+            final Map<String, String> sources = Map.of(
+                    "com.live2d.type.CColor",
+                    """
+                    package com.live2d.type;
+                    import java.awt.Color;
+                    public final class CColor {
+                        public final Color color;
+                        public CColor(final Color color) { this.color = color; }
+                    }
+                    """,
+                    "com.live2d.type.CInsets",
+                    """
+                    package com.live2d.type;
+                    public final class CInsets {
+                        public CInsets(final int top, final int left, final int bottom, final int right) {}
+                    }
+                    """,
+                    "com.live2d.ui.container.CBorderPane",
+                    """
+                    package com.live2d.ui.container;
+                    import javax.swing.JPanel;
+                    public final class CBorderPane {
+                        private final JPanel component;
+                        private Object top;
+                        public CBorderPane(final JPanel component) { this.component = component; }
+                        public Object getTop() { return top; }
+                        public void setTop(final Object top) { this.top = top; }
+                        public JPanel getJComponent() { return component; }
+                        public void revalidate() { component.revalidate(); }
+                        public void repaint() { component.repaint(); }
+                    }
+                    """,
+                    "com.live2d.ui.container.CVBox",
+                    """
+                    package com.live2d.ui.container;
+                    import com.live2d.type.CColor;
+                    import com.live2d.type.CInsets;
+                    import java.util.ArrayList;
+                    import java.util.List;
+                    import javax.swing.JPanel;
+                    public final class CVBox {
+                        private final JPanel component = new JPanel();
+                        private final List<Object> children = new ArrayList<>();
+                        public CVBox() {}
+                        public void setOpaque(final boolean opaque) {}
+                        public void setBackgroundColor(final CColor color) {}
+                        public void setPadding(final CInsets insets) {}
+                        public void setSpacing(final int spacing) {}
+                        public void unaryPlus(final Object child) { children.add(child); }
+                        public void removeAll() { children.clear(); }
+                        public void revalidate() { component.revalidate(); }
+                        public void repaint() { component.repaint(); }
+                        public JPanel getJComponent() { return component; }
+                    }
+                    """,
+                    "com.live2d.ui.control.CLabel",
+                    """
+                    package com.live2d.ui.control;
+                    import com.live2d.type.CColor;
+                    import javax.swing.JLabel;
+                    public final class CLabel {
+                        private final JLabel label;
+                        public CLabel(final String text) { this.label = new JLabel(text); }
+                        public void setTextColor(final CColor color) {}
+                        public void setToolTipText(final String text) { label.setToolTipText(text); }
+                        public void setFontSize(final int size) {}
+                        public JLabel getJLabel() { return label; }
+                        public JLabel getJComponent() { return label; }
+                    }
+                    """,
+                    "com.live2d.cubism.doc.model.CModel",
+                    """
+                    package com.live2d.cubism.doc.model;
+                    public final class CModel {
+                        private final Object source;
+                        private final Object parameterSet;
+                        public CModel(final Object source, final Object parameterSet) {
+                            this.source = source;
+                            this.parameterSet = parameterSet;
+                        }
+                        public Object getSource() { return source; }
+                        public Object getParameterSet() { return parameterSet; }
+                    }
+                    """,
+                    "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel",
+                    """
+                    package com.live2d.cubism.doc.modeling.ui.viewer;
+                    import com.live2d.cubism.doc.model.CModel;
+                    public final class ViewerUI_Panel {
+                        public static final class d {
+                            private final CModel model;
+                            public d(final CModel model) { this.model = model; }
+                            public CModel getModel() { return model; }
+                        }
+                    }
+                    """,
+                    "com.live2d.cubism.view.palette.timeline.insidePanel.attribute.a.c",
+                    """
+                    package com.live2d.cubism.view.palette.timeline.insidePanel.attribute.a;
+                    import com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel;
+                    import com.live2d.ui.container.CBorderPane;
+                    import java.util.ArrayList;
+                    import java.util.List;
+                    public final class c {
+                        private final ViewerUI_Panel.d owner;
+                        private final CBorderPane borderPane;
+                        public final List<Object> c = new ArrayList<>();
+                        public final List<Object> d = new ArrayList<>();
+                        public c(final ViewerUI_Panel.d owner, final CBorderPane borderPane) {
+                            this.owner = owner;
+                            this.borderPane = borderPane;
+                        }
+                        public CBorderPane getBorderPane() { return borderPane; }
+                    }
+                    """);
+            final Map<String, ByteArrayOutputStream> compiled = new HashMap<>();
+            final List<JavaFileObject> units = new ArrayList<>();
+            for (final Map.Entry<String, String> entry : sources.entrySet()) {
+                units.add(
+                        new SimpleJavaFileObject(
+                                URI.create("string:///" + entry.getKey().replace('.', '/') + ".java"),
+                                JavaFileObject.Kind.SOURCE) {
+                            @Override
+                            public CharSequence getCharContent(final boolean ignoreEncodingErrors) {
+                                return entry.getValue();
+                            }
+                        });
+            }
+            try (StandardJavaFileManager std = compiler.getStandardFileManager(null, null, null);
+                    ForwardingJavaFileManager<StandardJavaFileManager> manager = new ForwardingJavaFileManager<>(std) {
+                        @Override
+                        public JavaFileObject getJavaFileForOutput(
+                                final Location location,
+                                final String className,
+                                final JavaFileObject.Kind kind,
+                                final FileObject sibling) {
+                            final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                            compiled.put(className, buffer);
+                            return new SimpleJavaFileObject(
+                                    URI.create("mem:///" + className.replace('.', '/') + kind.extension), kind) {
+                                @Override
+                                public OutputStream openOutputStream() {
+                                    return buffer;
+                                }
+                            };
+                        }
+                    }) {
+                final Boolean ok = compiler.getTask(null, manager, null, Arrays.asList("-proc:none"), null, units)
+                        .call();
+                assertTrue(Boolean.TRUE.equals(ok), "isolated simulator fixture classes must compile");
+            }
+            return new ClassLoader(PhysicsEditorCoordinatorTest.class.getClassLoader()) {
+                @Override
+                protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            final ByteArrayOutputStream bytes = compiled.get(name);
+                            if (bytes != null) {
+                                final byte[] raw = bytes.toByteArray();
+                                loaded = defineClass(name, raw, 0, raw.length);
+                            } else {
+                                loaded = super.loadClass(name, false);
+                            }
+                        }
+                        if (resolve) {
+                            resolveClass(loaded);
+                        }
+                        return loaded;
+                    }
+                }
+            };
+        }
+    }
+
+    public record FakeGuid(String uuid) {
+        public String getUuidString() {
+            return uuid;
+        }
+    }
+
+    public record FakeId(String value) {
+        public String getIdString() {
+            return value;
+        }
+    }
+
+    public record FakeParameter(String guid, String id) {
+        public FakeGuid getGuid() {
+            return new FakeGuid(guid);
+        }
+
+        public FakeId getId() {
+            return new FakeId(id);
+        }
+    }
+
+    public record FakeParameterSet(List<FakeParameter> parameters) {
+        public List<FakeParameter> getParameters() {
+            return parameters;
+        }
+    }
+
+    public record FakeInput(String parameterGuid) {
+        public FakeGuid getSource() {
+            return new FakeGuid(parameterGuid);
+        }
+    }
+
+    public record FakeOutput(String parameterGuid) {
+        public FakeGuid getDestination() {
+            return new FakeGuid(parameterGuid);
+        }
+    }
+
+    public record FakePhysicsGroup(
+            String guid, String id, String name, List<FakeInput> inputs, List<FakeOutput> outputs) {
+        public FakeGuid getGuid() {
+            return new FakeGuid(guid);
+        }
+
+        public FakeId getId() {
+            return new FakeId(id);
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public List<FakeInput> getInputs() {
+            return inputs;
+        }
+
+        public List<FakeOutput> getOutputs() {
+            return outputs;
+        }
+    }
+
+    public record FakeModelSource(FakePhysicsSettingsSet settingsSet) {
+        public FakePhysicsSettingsSet getPhysicsSettingsSourceSet() {
+            return settingsSet;
+        }
+    }
+
+    public static final class FakePhysicsSettingsSet {
+        private final AtomicInteger scanCount = new AtomicInteger();
+        private final List<FakePhysicsGroup> groups = List.of(
+                new FakePhysicsGroup(
+                        "group-a",
+                        "PhysicsSetting1",
+                        "Group A",
+                        List.of(new FakeInput("p-in-a")),
+                        List.of(new FakeOutput("p-out-a"))),
+                new FakePhysicsGroup(
+                        "group-b",
+                        "PhysicsSetting2",
+                        "Group B",
+                        List.of(new FakeInput("p-in-b")),
+                        List.of(new FakeOutput("p-out-b"))));
+        private volatile String selectedGuid = "group-a";
+
+        public void select(final String guid) {
+            this.selectedGuid = guid;
+        }
+
+        public FakeGuid getSelectedPhysicsSetting() {
+            return new FakeGuid(selectedGuid);
+        }
+
+        public List<FakePhysicsGroup> getSources() {
+            scanCount.incrementAndGet();
+            return groups;
         }
     }
 }

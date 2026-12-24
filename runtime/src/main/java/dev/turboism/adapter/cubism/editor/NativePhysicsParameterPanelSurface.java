@@ -28,12 +28,26 @@ import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
 import dev.turboism.sdk.ui.surface.SectionTone;
 import dev.turboism.sdk.ui.surface.SlotPosition;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Font;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ContainerAdapter;
+import java.awt.event.ContainerEvent;
+import java.awt.event.ContainerListener;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -48,9 +62,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /**
@@ -109,7 +123,12 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private static final String SIGNATURE_EMPTY = "empty";
     private static final String SIGNATURE_FIELD_SEPARATOR = ":";
 
-    private static final int REFRESH_INTERVAL_MILLIS = 100;
+    private static final long INTERACTION_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
+            | AWTEvent.MOUSE_MOTION_EVENT_MASK
+            | AWTEvent.MOUSE_WHEEL_EVENT_MASK
+            | AWTEvent.KEY_EVENT_MASK;
+    private static final long HIERARCHY_WATCH_FLAGS =
+            HierarchyEvent.DISPLAYABILITY_CHANGED | HierarchyEvent.PARENT_CHANGED | HierarchyEvent.SHOWING_CHANGED;
     private static final float INITIAL_ROW_VALUE = 0.0F;
     private static final int OUTER_PADDING = 4;
     private static final int SECTION_PADDING_X = 4;
@@ -150,11 +169,52 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private final ClassLoader loader;
     private final Palette palette;
     private final Runnable onClosed;
-    private final Timer refreshTimer;
+    private final AtomicBoolean refreshPending = new AtomicBoolean();
     private final List<Consumer<PhysicsSimulatorParameterState>> stateListeners = new CopyOnWriteArrayList<>();
     private final List<RowHandle> rows = new ArrayList<>();
+    private final List<Container> observedContainers = new ArrayList<>();
+
+    private final HierarchyListener hierarchyListener = this::handleHierarchyChanged;
+    private final ContainerListener containerListener = new ContainerAdapter() {
+        @Override
+        public void componentAdded(final ContainerEvent event) {
+            if (!closed && !rendering) {
+                requestRefresh();
+            }
+        }
+
+        @Override
+        public void componentRemoved(final ContainerEvent event) {
+            if (!closed && !rendering) {
+                requestRefresh();
+            }
+        }
+    };
+    private final WindowListener windowListener = new WindowAdapter() {
+        @Override
+        public void windowOpened(final WindowEvent event) {
+            requestRefresh();
+        }
+
+        @Override
+        public void windowActivated(final WindowEvent event) {
+            requestRefresh();
+        }
+
+        @Override
+        public void windowClosed(final WindowEvent event) {
+            if (everDisplayable && (observedComponent == null || !observedComponent.isDisplayable())) {
+                close();
+            }
+        }
+    };
+    private final AWTEventListener awtEventListener = this::handleAwtEvent;
 
     private final Object slotLock = new Object();
+    private Component observedComponent;
+    private volatile Window boundWindow;
+    private boolean awtListenerInstalled;
+    private boolean rendering;
     private Object slotRoot;
     private SlotAttachment activeAttachment;
     private volatile PhysicsSimulatorParameterState latestState = PhysicsSimulatorParameterState.EMPTY;
@@ -180,9 +240,6 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         this.loader = parameterPanel.getClass().getClassLoader();
         this.palette = paletteFor(UIManager.getColor(PANEL_BACKGROUND_KEY));
         this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
-        this.refreshTimer = new Timer(REFRESH_INTERVAL_MILLIS, event -> refreshSafely());
-        this.refreshTimer.setRepeats(true);
-        this.refreshTimer.setInitialDelay(0);
     }
 
     /**
@@ -216,12 +273,24 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             }
             final NativePhysicsParameterPanelSurface surface =
                     new NativePhysicsParameterPanelSurface(parameterPanel, owner, modelGetter, borderPane, onClosed);
-            surface.refreshSafely();
-            surface.refreshTimer.start();
+            surface.installListenersOnEdt();
             return surface;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
+        }
+    }
+
+    /** Schedules one coalesced EDT refresh pass if the surface is open. */
+    public void requestRefresh() {
+        if (closed) {
+            return;
+        }
+        if (refreshPending.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                refreshPending.set(false);
+                refreshSafely();
+            });
         }
     }
 
@@ -251,6 +320,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             activeAttachment = attachment;
         }
         EdtDispatch.post("physics panel slot attach", () -> renderAttachmentSafely(attachment));
+        requestRefresh();
         return () -> detachAttachment(attachment);
     }
 
@@ -282,6 +352,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         }
         stateListeners.add(listener);
         listener.accept(latestState);
+        requestRefresh();
         return () -> stateListeners.remove(listener);
     }
 
@@ -309,7 +380,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             return;
         }
         closed = true;
-        refreshTimer.stop();
+        refreshPending.set(false);
+        detachListenersOnEdt();
         stateListeners.clear();
         rows.clear();
         synchronized (slotLock) {
@@ -317,6 +389,138 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         }
         removeSlotRootOnEdt();
         onClosed.run();
+    }
+
+    private void installListenersOnEdt() {
+        final Object panelComponent = ReflectAccess.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
+        if (panelComponent instanceof Component swingComponent) {
+            observedComponent = swingComponent;
+            if (swingComponent.isDisplayable()) {
+                everDisplayable = true;
+            }
+            swingComponent.addHierarchyListener(hierarchyListener);
+            if (swingComponent instanceof Container container) {
+                attachContainerListener(container);
+            }
+            rebindWindowOnEdt();
+        }
+        final Object rawPanelComponent = ReflectAccess.tryInvokeZeroArg(parameterPanel, C_WIDGET_GET_COMPONENT);
+        if (rawPanelComponent instanceof Container container) {
+            attachContainerListener(container);
+        }
+        try {
+            Toolkit.getDefaultToolkit().addAWTEventListener(awtEventListener, INTERACTION_EVENT_MASK);
+            awtListenerInstalled = true;
+        } catch (SecurityException | HeadlessException ignored) {
+            // Restricted or headless environments without toolkit listeners rely on direct Swing callbacks.
+        }
+    }
+
+    private void attachContainerListener(final Container container) {
+        for (final Container existing : observedContainers) {
+            if (existing == container) {
+                return;
+            }
+        }
+        observedContainers.add(container);
+        container.addContainerListener(containerListener);
+    }
+
+    private void detachListenersOnEdt() {
+        if (observedComponent != null) {
+            observedComponent.removeHierarchyListener(hierarchyListener);
+            observedComponent = null;
+        }
+        for (final Container container : observedContainers) {
+            container.removeContainerListener(containerListener);
+        }
+        observedContainers.clear();
+        final Window window = boundWindow;
+        boundWindow = null;
+        if (window != null) {
+            window.removeWindowListener(windowListener);
+        }
+        if (awtListenerInstalled) {
+            awtListenerInstalled = false;
+            try {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(awtEventListener);
+            } catch (SecurityException | HeadlessException ignored) {
+                // Toolkit listener already unavailable.
+            }
+        }
+    }
+
+    private void handleHierarchyChanged(final HierarchyEvent event) {
+        if (closed) {
+            return;
+        }
+        if ((event.getChangeFlags() & HIERARCHY_WATCH_FLAGS) == 0L) {
+            return;
+        }
+        final Component component = observedComponent;
+        if (component == null) {
+            return;
+        }
+        if (component.isDisplayable()) {
+            everDisplayable = true;
+            rebindWindowOnEdt();
+            requestRefresh();
+        } else if (everDisplayable) {
+            close();
+        } else {
+            rebindWindowOnEdt();
+        }
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private void rebindWindowOnEdt() {
+        if (closed || observedComponent == null) {
+            return;
+        }
+        final Window current = SwingUtilities.getWindowAncestor(observedComponent);
+        final Window previous = boundWindow;
+        if (previous == current) {
+            return;
+        }
+        if (previous != null) {
+            previous.removeWindowListener(windowListener);
+        }
+        boundWindow = current;
+        if (current != null) {
+            current.addWindowListener(windowListener);
+        }
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private void handleAwtEvent(final AWTEvent event) {
+        if (closed || !hasActiveConsumer()) {
+            return;
+        }
+        final Window window = boundWindow;
+        if (window == null) {
+            return;
+        }
+        final Object source = event.getSource();
+        if (!(source instanceof Component component)) {
+            return;
+        }
+        final Window eventWindow = source instanceof Window w ? w : SwingUtilities.getWindowAncestor(component);
+        if (eventWindow != window) {
+            return;
+        }
+        if (event instanceof MouseEvent mouseEvent && mouseEvent.getID() == MouseEvent.MOUSE_MOVED) {
+            return;
+        }
+        requestRefresh();
+    }
+
+    private boolean hasActiveConsumer() {
+        if (!stateListeners.isEmpty()) {
+            return true;
+        }
+        synchronized (slotLock) {
+            return activeAttachment != null;
+        }
     }
 
     @SuppressWarnings("ReferenceEquality")
@@ -372,11 +576,16 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         if (!SwingUtilities.isEventDispatchThread()) {
             return;
         }
-        final Object panelComponent = ReflectAccess.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
+        final Object panelComponent = observedComponent != null
+                ? observedComponent
+                : ReflectAccess.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
         if (panelComponent instanceof Component swingComponent && swingComponent.isDisplayable()) {
             everDisplayable = true;
         } else if (everDisplayable) {
             close();
+            return;
+        }
+        if (!hasActiveConsumer()) {
             return;
         }
         final Object model = modelGetter.invoke(attributeOwner);
@@ -473,23 +682,28 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     }
 
     private void renderAttachmentOnEdt(final SlotAttachment attachment) throws Exception {
-        if (slotRoot == null) {
-            if (invoke(borderPane, BORDER_PANE_GET_TOP) != null) {
-                return;
+        rendering = true;
+        try {
+            if (slotRoot == null) {
+                if (invoke(borderPane, BORDER_PANE_GET_TOP) != null) {
+                    return;
+                }
+                slotRoot = createSlotRoot();
+                invoke(borderPane, BORDER_PANE_SET_TOP, slotRoot);
             }
-            slotRoot = createSlotRoot();
-            invoke(borderPane, BORDER_PANE_SET_TOP, slotRoot);
+            final RowIndex rowIndex = RowIndex.read(parameterPanel);
+            invoke(slotRoot, C_CONTAINER_REMOVE_ALL);
+            rows.clear();
+            for (final HostPanelSection section : attachment.sections) {
+                addSection(section, rowIndex, attachment.onHeaderClick);
+            }
+            invoke(slotRoot, C_WIDGET_REVALIDATE);
+            invoke(slotRoot, C_WIDGET_REPAINT);
+            invoke(borderPane, C_WIDGET_REVALIDATE);
+            invoke(borderPane, C_WIDGET_REPAINT);
+        } finally {
+            rendering = false;
         }
-        final RowIndex rowIndex = RowIndex.read(parameterPanel);
-        invoke(slotRoot, C_CONTAINER_REMOVE_ALL);
-        rows.clear();
-        for (final HostPanelSection section : attachment.sections) {
-            addSection(section, rowIndex, attachment.onHeaderClick);
-        }
-        invoke(slotRoot, C_WIDGET_REVALIDATE);
-        invoke(slotRoot, C_WIDGET_REPAINT);
-        invoke(borderPane, C_WIDGET_REVALIDATE);
-        invoke(borderPane, C_WIDGET_REPAINT);
     }
 
     private void addSection(
