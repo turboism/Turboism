@@ -599,6 +599,173 @@ final class NativeShaderUniformBridgeTest {
         }
     }
 
+    @Test
+    void disabledPathsAndEndFrameDoNotAllocateThreadLocalState() {
+        final Gl gl = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl.context;
+        final float[] projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+        NativeShaderUniformBridge.enabled(false);
+        assertFalse(NativeShaderUniformBridge.hasThreadState());
+        assertFalse(NativeShaderUniformBridge.hasEntryPool());
+
+        NativeShaderUniformBridge.endFrame();
+        assertFalse(NativeShaderUniformBridge.hasThreadState());
+
+        NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+        assertFalse(NativeShaderUniformBridge.hasThreadState());
+
+        assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        assertEquals(1, gl.calls);
+        assertFalse(NativeShaderUniformBridge.hasThreadState());
+
+        assertTrue(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection));
+        NativeShaderUniformBridge.recordCameraMatrix(
+                gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection);
+        assertFalse(NativeShaderUniformBridge.hasThreadState());
+    }
+
+    @Test
+    void enabledFalseClearsCacheRemovesThreadLocalsAndPreservesHitParityOnReenable() {
+        final Gl gl = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl.context;
+
+        assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+        final HashMap<String, Object> uniforms = new HashMap<>(Map.of("uAlpha", 1.0f));
+        final Map.Entry<?, ?>[] borrowed = NativeShaderUniformBridge.borrowMapEntries(uniforms);
+        NativeShaderUniformBridge.releaseMapEntries(borrowed);
+
+        assertTrue(NativeShaderUniformBridge.hasThreadState());
+        assertTrue(NativeShaderUniformBridge.hasRetainedThreadStateReferences());
+        assertTrue(NativeShaderUniformBridge.hasEntryPool());
+
+        NativeShaderUniformBridge.enabled(false);
+        assertFalse(NativeShaderUniformBridge.hasThreadState());
+        assertFalse(NativeShaderUniformBridge.hasEntryPool());
+
+        // Re-enabling after disable must re-query fresh locations and restore cache hit parity.
+        NativeShaderUniformBridge.enabled(true);
+        gl.epoch = 1000;
+        final int callsBefore = gl.calls;
+        final long hitsBefore = NativeShaderUniformBridge.hits();
+        assertEquals(1306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        assertEquals(callsBefore + 1, gl.calls);
+        for (int i = 0; i < 5; i++) {
+            assertEquals(1306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        }
+        assertEquals(callsBefore + 1, gl.calls);
+        assertEquals(hitsBefore + 5, NativeShaderUniformBridge.hits());
+    }
+
+    @Test
+    void crossThreadDisableRemovesWorkerThreadStateOnEndFrameAndEntryPoolOnFinalRelease() throws Exception {
+        final Gl gl = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl.context;
+        final HashMap<String, Object> outerMap = new HashMap<>(Map.of("uOuter", 1.0f));
+        final HashMap<String, Object> innerMap = new HashMap<>(Map.of("uInner", 2.0f));
+
+        final CountDownLatch workerWarmed = new CountDownLatch(1);
+        final CountDownLatch disabledOnMain = new CountDownLatch(1);
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            final Future<?> workerTask = worker.submit(() -> {
+                assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+                final Map.Entry<?, ?>[] outer = NativeShaderUniformBridge.borrowMapEntries(outerMap);
+                final Map.Entry<?, ?>[] inner = NativeShaderUniformBridge.borrowMapEntries(innerMap);
+
+                assertTrue(NativeShaderUniformBridge.hasThreadState());
+                assertTrue(NativeShaderUniformBridge.hasRetainedThreadStateReferences());
+                assertTrue(NativeShaderUniformBridge.hasEntryPool());
+
+                workerWarmed.countDown();
+                try {
+                    assertTrue(disabledOnMain.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    fail(interrupted);
+                }
+
+                // Inner release must retain ENTRY_POOL while outer buffer is still in use.
+                NativeShaderUniformBridge.releaseMapEntries(inner);
+                assertTrue(NativeShaderUniformBridge.hasEntryPool());
+
+                // Final release while disabled must remove ENTRY_POOL.
+                NativeShaderUniformBridge.releaseMapEntries(outer);
+                assertFalse(NativeShaderUniformBridge.hasEntryPool());
+
+                // Frame exit while disabled must remove THREAD_STATE.
+                NativeShaderUniformBridge.endFrame();
+                assertFalse(NativeShaderUniformBridge.hasThreadState());
+            });
+
+            assertTrue(workerWarmed.await(5, TimeUnit.SECONDS));
+            NativeShaderUniformBridge.enabled(false);
+            disabledOnMain.countDown();
+            workerTask.get(5, TimeUnit.SECONDS);
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void invalidateAllClearsRetainedHostReferencesOnCurrentAndOtherThreads() throws Exception {
+        final Gl gl = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl.context;
+
+        assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+        assertTrue(NativeShaderUniformBridge.hasRetainedThreadStateReferences());
+
+        final CountDownLatch workerWarmed = new CountDownLatch(1);
+        final CountDownLatch invalidatedOnMain = new CountDownLatch(1);
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            final Future<?> workerTask = worker.submit(() -> {
+                assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+                assertTrue(NativeShaderUniformBridge.hasRetainedThreadStateReferences());
+
+                workerWarmed.countDown();
+                try {
+                    assertTrue(invalidatedOnMain.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    fail(interrupted);
+                }
+
+                // Frame exit after cross-thread invalidateAll() clears host class, access, and state references.
+                NativeShaderUniformBridge.endFrame();
+                assertFalse(NativeShaderUniformBridge.hasRetainedThreadStateReferences());
+
+                // Subsequent enabled lookups re-populate and serve hits cleanly.
+                final int callsBefore = gl.calls;
+                final long hitsBefore = NativeShaderUniformBridge.hits();
+                assertEquals(1306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                assertEquals(callsBefore + 1, gl.calls);
+                assertEquals(1306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                assertEquals(callsBefore + 1, gl.calls);
+                assertEquals(hitsBefore + 1, NativeShaderUniformBridge.hits());
+                NativeShaderUniformBridge.endFrame();
+            });
+
+            assertTrue(workerWarmed.await(5, TimeUnit.SECONDS));
+            gl.epoch = 1000;
+            NativeShaderUniformBridge.invalidateAll();
+            assertFalse(NativeShaderUniformBridge.hasRetainedThreadStateReferences());
+            invalidatedOnMain.countDown();
+            workerTask.get(5, TimeUnit.SECONDS);
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
     private static int countEntries(final Map.Entry<?, ?>[] entries) {
         int count = 0;
         while (count < entries.length && entries[count] != null) {
