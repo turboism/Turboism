@@ -65,6 +65,7 @@
 - `cubism.editor-model.motion-sync.bake`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.host-conflict-polygons.read`: 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (パラメータコントローラー読み取り): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (パラメータコントローラー書き込み): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (パーツインスペクタ書き込み): 検証済みレコードなし 5.0.00–5.2.03
@@ -80,7 +81,10 @@
 | API | 種別 | バージョン |
 |---|---|---|
 | `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorCreateYureRequest#EditorCreateYureRequest()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
@@ -139,6 +143,7 @@
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
@@ -149,6 +154,8 @@
 | `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount#DrawableConflictPolygonCount()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonReport#HostConflictPolygonReport()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#AudioParameter()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeOptions()` | method | 5.1.00–5.3.05 |
@@ -295,6 +302,13 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | サーフェス / 識別子 | 非対応バージョン | 公式導入バージョン | 理由 |
 |---|---|---|---|
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3. |
+| `cubism.host-conflict-polygons.read` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonReport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.command.EditorCreateYureRequest` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CREATE_YURE and AutoYure authoring classes were introduced in Cubism 5.1.00. |
+| `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest` | 5.0.00–5.1.01 | [5.1.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | OPEN_PARAMETER_GROUP_SETTING command was introduced in Cubism 5.1.02. |
+| `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | DISPLAY_MULTI_PASTE_SHAPE_DIALOG command and AppSetting flag were introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.model.Part#maskIds` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part mask-id access requires the 5.3 inspector schema. |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition exists only on Cubism 5.3. |
 | `dev.turboism.sdk.cubism.model.Part#setAlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition exists only on Cubism 5.3. |
@@ -433,6 +447,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`file-chooser-history.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`float-array-parse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`gl-error-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`host-conflict-polygons.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`host-identity.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`image-archive-reuse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`incremental-update.json` | `TargetClassTable` | 5.0.00–5.3.05 |

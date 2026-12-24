@@ -516,7 +516,7 @@ class EditorHistorySnapshotProviderTest {
             final HistorySnapshot second = provider.swingSnapshot(swingManager, swingResolver);
             assertEquals(1L, provider.swingDecodeCount(), "only the newly added uncached edit should decode");
             assertEquals(2, second.entries().size());
-            assertEquals("Uncached Edit", second.entries().get(1).label());
+            assertEquals("SWING.UNKNOWN", second.entries().get(1).label());
 
             provider.swingSnapshot(swingManager, swingResolver);
             assertEquals(1L, provider.swingDecodeCount(), "subsequent projection must reuse cached decode");

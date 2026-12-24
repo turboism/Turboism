@@ -28,11 +28,13 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.DEFORMER_LIFECYCLE, "deformer-lifecycle"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_ANIMATION, "editor-command-animation"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_EXPORT, "editor-command-export"),
+            Map.entry(SliceRegistry.EDITOR_COMMAND_EXTENDED, "editor-command-extended"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_MODELING, "editor-command-modeling"),
             Map.entry(SliceRegistry.EDITOR_FILE_COMMANDS, "editor-file-commands"),
             Map.entry(SliceRegistry.EDITOR_MODEL, "editor-model"),
             Map.entry(SliceRegistry.EMBEDDED_PANEL, "ui-embedded-panel"),
             Map.entry(SliceRegistry.EXTERNAL_APP_INTEGRATION, "integration-external-app"),
+            Map.entry(SliceRegistry.HOST_CONFLICT_POLYGONS, "host-conflict-polygons"),
             Map.entry(SliceRegistry.MAIN_TOOLBAR, "ui-main-toolbar"),
             Map.entry(SliceRegistry.PROJECT_WORKSPACE, "project-workspace"),
             Map.entry(SliceRegistry.PROTECTED_EXPORT, "protected-export"),
@@ -48,8 +50,9 @@ class VerifiedSliceResolverFactoryTest {
     @MethodSource("allDescriptors")
     void preservesReviewedSliceContract(final SliceDescriptor descriptor) throws Exception {
         final Path root = EditorSelectorContractTestPaths.projectRoot();
-        final Path record =
-                root.resolve("build/generated/verification/cubism-5.2.03-" + RECORDS.get(descriptor) + ".json");
+        final String recordVersion = descriptor == SliceRegistry.HOST_CONFLICT_POLYGONS ? "5.3.05" : "5.2.03";
+        final Path record = root.resolve(
+                "build/generated/verification/cubism-" + recordVersion + "-" + RECORDS.get(descriptor) + ".json");
         final var loaded = new StaticVerificationRecordLoader().load(record);
         final var expected = loaded.record().artifact();
         final var manifest = descriptor.manifestFor(new HostArtifactDigest(expected.size(), expected.sha256()));

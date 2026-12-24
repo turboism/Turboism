@@ -243,6 +243,16 @@ public enum CubismOperation {
     MANAGE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.manage"),
     /** Runs a Parameter Controller preview bake onto animation curves. */
     BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake"),
+    /** Applies or adjusts a Template Editor transform or layout edit. */
+    APPLY_TEMPLATE_TRANSFORM("cubism.editor.template.apply-transform"),
+    /** Updates Scene Blending settings or blend-target configuration. */
+    UPDATE_SCENE_BLENDING_SETTINGS("cubism.editor.scene-blending.update-settings"),
+    /** Updates Morph Editor, multi-model, or texture-relocator state. */
+    UPDATE_MORPH_EDITOR("cubism.editor.morph.update"),
+    /** Updates Design Layer entries, ordering, or properties. */
+    UPDATE_DESIGN_LAYER("cubism.editor.design-layer.update"),
+    /** Updates Swing or legacy sub-editor UI state. */
+    UPDATE_EDITOR_UI_STATE("cubism.editor.ui-state.update"),
     /** Creates or removes Cubism 5.3+ Model Aliases. */
     MANAGE_ALIASES("cubism.model.alias.manage"),
     /** Updates Cubism 5.3+ Model Alias properties, compositing, or keyforms. */

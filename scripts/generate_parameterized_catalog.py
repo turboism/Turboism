@@ -67,6 +67,10 @@ VERIFIED_REASONS: dict[str, str] = {
         "typed EditorAutoCreateDeformersRequest verified across Cubism 5.1.00-5.3.05 "
         "via independent adapter.editor-command.modeling slice"
     ),
+    "BLEND_SHAPE": (
+        "typed EditorBlendShapeRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
     "CHANGE_ALL_MESH_DRAW_ORDER": (
         "typed EditorChangeAllMeshDrawOrderRequest verified across Cubism 5.2.03-5.3.05 "
         "via independent adapter.editor-command.modeling slice"
@@ -75,9 +79,21 @@ VERIFIED_REASONS: dict[str, str] = {
         "typed EditorChangeMeshDrawOrderRequest verified across Cubism 5.2.03-5.3.05 "
         "via independent adapter.editor-command.modeling slice"
     ),
+    "CONVERT_ID_MODEL": (
+        "typed EditorConvertIdModelRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice (CubismIdConverter)"
+    ),
     "CREATE_SCENE_FROM_SOUNDS": (
         "typed EditorCreateSceneFromSoundsRequest verified across Cubism 5.0.00-5.3.05 "
         "via RuntimeEditorCommandService using active READ UserFileHandle grants"
+    ),
+    "CREATE_YURE": (
+        "typed EditorCreateYureRequest verified across Cubism 5.1.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "DISPLAY_MULTI_PASTE_SHAPE_DIALOG": (
+        "typed EditorDisplayMultiPasteShapeDialogRequest verified across Cubism 5.2.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
     ),
     "EDIT_EXTENSION_INTERPOLATION": (
         "typed EditorEditExtensionInterpolationRequest verified across Cubism 5.0.00-5.3.05 "
@@ -139,9 +155,29 @@ VERIFIED_REASONS: dict[str, str] = {
         "typed EditorModelingReflectionRequest verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.modeling slice"
     ),
+    "MODELING_STATISTICS": (
+        "typed EditorModelingStatisticsRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
     "NEW_ANIMATION": (
         "typed EditorNewAnimationRequest verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.animation slice"
+    ),
+    "OPEN_PARAMETER_BOOKMARK_SETTING": (
+        "typed EditorParameterBookmarkSettingRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "OPEN_PARAMETER_GROUP_SETTING": (
+        "typed EditorParameterGroupSettingRequest verified across Cubism 5.1.02-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "OPEN_PARAMETER_SETTING": (
+        "typed EditorParameterSettingRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "OPEN_PASTE_BLEND_SETTING_DIALOG": (
+        "typed EditorPasteBlendSettingRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
     ),
     "PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG": (
         "typed EditorParamControllerDisplaySettingsRequest verified across Cubism 5.2.00-5.3.05 "
@@ -158,6 +194,26 @@ VERIFIED_REASONS: dict[str, str] = {
     "RESIZE_MODEL_DOCUMENT": (
         "typed EditorResizeModelDocumentRequest verified across Cubism 5.0.00-5.3.05 "
         "via VerifiedModelingCommandExecutor with native Undo/Redo round-trip"
+    ),
+    "SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG": (
+        "typed EditorMorphTargetConstraintEditRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "SHOW_VIEWER": (
+        "typed EditorShowViewerRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "TEXTURE_ATLAS": (
+        "typed EditorTextureAtlasRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "VALIDATE_DEFORMER_DIALOG": (
+        "typed EditorValidateDeformerDialogRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
+    ),
+    "VALIDATE_PARAMETER_MAPPING_DIALOG": (
+        "typed EditorValidateParameterMappingDialogRequest verified across Cubism 5.0.00-5.3.05 "
+        "via independent adapter.editor-command.extended slice"
     ),
 }
 
@@ -202,10 +258,82 @@ DOMAIN_SERVICE_REASONS: dict[str, str] = {
     ),
 }
 
-BLOCKED_REASONS: dict[str, str] = {
-    "MODELING_STATISTICS": (
-        "fail-closed UNAVAILABLE: statistics singleton appCtrlImpl.ar.e is private with no public accessor; "
-        "removed from MCP discovery until a verified host accessor exists"
+BLOCKED_REASONS: dict[str, str] = {}
+
+# Explicit governance classification for the 19 pure-UI / preference dialog commands that
+# intentionally remain fail-closed (EVIDENCE_REQUIRED / UNAVAILABLE) in headless execution.
+NON_HEADLESS_UI_REASONS: dict[str, str] = {
+    "ART_PATH_BRUSH_DIALOG": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive ArtPath brush editor; "
+        "alternative: ArtPaths#setBrushGuid; remains fail-closed"
+    ),
+    "COLLECTION": (
+        "non-headless UI dialog only (PURE_UI_DIALOG): interactive asset collection browser; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "CREATE_ROTATION_DEFORMER": (
+        "non-headless UI dialog only (INTERACTIVE_CREATION_DIALOG): interactive rotation-deformer creation dialog; "
+        "alternative: ModelObjects#createRotationDeformer; remains fail-closed"
+    ),
+    "CREATE_WARP_DEFORMER": (
+        "non-headless UI dialog only (INTERACTIVE_CREATION_DIALOG): interactive warp-deformer creation dialog; "
+        "alternative: ModelObjects#createWarpDeformer; remains fail-closed"
+    ),
+    "FIND_OBJECT_DIALOG": (
+        "non-headless UI dialog only (PURE_UI_DIALOG): interactive object search dialog; "
+        "alternative: CubismModel read collections / turboism.model.snapshot; remains fail-closed"
+    ),
+    "KEYBOARD_SHORTCUT_SETTING": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive keyboard shortcut preferences; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "OPEN_LINE_INFO_PICK_DIALOG": (
+        "non-headless UI dialog only (PURE_UI_DIALOG): interactive viewport line-info picker; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "OPEN_MOTIONPATH_SETTING": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive timeline motion-path display preferences; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "OPEN_ONIONSKIN_SETTING": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive viewport onion-skin display preferences; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "SETTING_GUIDES_MODELING_SETTING": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive modeling guide-line overlay preferences; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "SHOW_ANIMATION_PREVIEW_SETTING_DIALOG": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive animation preview preferences; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "SHOW_CONFIG_DIALOG": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive global application preferences; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "SHOW_EFFECT_SETTING_DIALOG": (
+        "non-headless UI dialog only (INTERACTIVE_SETTINGS_DIALOG): interactive effect-parameter-group dialog; "
+        "alternative: CubismModel#effectParameterGroups / EffectParameterGroups; remains fail-closed"
+    ),
+    "SHOW_LABEL_COPY_DIALOG": (
+        "non-headless UI dialog only (PURE_UI_DIALOG): interactive timeline label-copy dialog; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "SHOW_MOTION_SYNC_SETTING_DAILOG": (
+        "non-headless UI dialog only (INTERACTIVE_SETTINGS_DIALOG): interactive MotionSync configuration dialog; "
+        "alternative: CubismModel#motionSyncSettings / MotionSyncSettings; remains fail-closed"
+    ),
+    "SHOW_ROTATE3D_SETTING_DIALOG": (
+        "non-headless UI dialog only (PURE_UI_DIALOG): interactive 3D rotation preview dialog; "
+        "no headless alternative; remains fail-closed"
+    ),
+    "SHOW_SHOW_LABEL_COPY_DIALOG": (
+        "non-headless UI dialog only (PURE_UI_DIALOG): legacy interactive label-copy dialog (absent on 5.3.00+); "
+        "no headless alternative; remains fail-closed"
+    ),
+    "WORKSPACE_SETTING": (
+        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive workspace layout preferences; "
+        "alternative: Workspace domain API; remains fail-closed"
     ),
 }
 
@@ -399,6 +527,8 @@ def render(root: Path) -> dict[str, str]:
             reason = DOMAIN_SERVICE_REASONS[name]
         elif name in BLOCKED_REASONS:
             reason = BLOCKED_REASONS[name]
+        elif name in NON_HEADLESS_UI_REASONS:
+            reason = NON_HEADLESS_UI_REASONS[name]
         else:
             reason = DEFAULT_UNAVAILABLE_REASON
 

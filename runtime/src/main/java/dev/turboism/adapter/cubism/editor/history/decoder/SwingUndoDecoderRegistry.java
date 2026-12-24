@@ -76,6 +76,12 @@ public final class SwingUndoDecoderRegistry {
     private final SwingSceneBlendingUndoDecoder sceneBlending = new SwingSceneBlendingUndoDecoder();
     private final SwingAtlasEditorUndoDecoder atlas = new SwingAtlasEditorUndoDecoder();
     private final SwingMovieTrackUndoDecoder movie = new SwingMovieTrackUndoDecoder();
+    private final SwingMovieEditorUndoDecoder movieEditor = new SwingMovieEditorUndoDecoder();
+    private final SwingMorphEditorUndoDecoder morphEditor = new SwingMorphEditorUndoDecoder();
+    private final SwingDesignLayerUndoDecoder designLayer = new SwingDesignLayerUndoDecoder();
+    private final SwingAnimeUndoDecoder anime = new SwingAnimeUndoDecoder();
+    private final SwingUiCoreUndoDecoder uiCore = new SwingUiCoreUndoDecoder();
+    private final SwingLegacyUiUndoDecoder legacyUi = new SwingLegacyUiUndoDecoder();
 
     static Set<String> declaredTier2TargetTypes() {
         final java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
@@ -84,6 +90,12 @@ public final class SwingUndoDecoderRegistry {
         types.addAll(SwingSceneBlendingUndoDecoder.declaredTargetTypes());
         types.addAll(SwingAtlasEditorUndoDecoder.declaredTargetTypes());
         types.addAll(SwingMovieTrackUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingMovieEditorUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingMorphEditorUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingDesignLayerUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingAnimeUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingUiCoreUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingLegacyUiUndoDecoder.declaredTargetTypes());
         return Set.copyOf(types);
     }
 
@@ -94,6 +106,12 @@ public final class SwingUndoDecoderRegistry {
         properties.addAll(SwingSceneBlendingUndoDecoder.declaredProperties());
         properties.addAll(SwingAtlasEditorUndoDecoder.declaredProperties());
         properties.addAll(SwingMovieTrackUndoDecoder.declaredProperties());
+        properties.addAll(SwingMovieEditorUndoDecoder.declaredProperties());
+        properties.addAll(SwingMorphEditorUndoDecoder.declaredProperties());
+        properties.addAll(SwingDesignLayerUndoDecoder.declaredProperties());
+        properties.addAll(SwingAnimeUndoDecoder.declaredProperties());
+        properties.addAll(SwingUiCoreUndoDecoder.declaredProperties());
+        properties.addAll(SwingLegacyUiUndoDecoder.declaredProperties());
         return Set.copyOf(properties);
     }
 
@@ -108,6 +126,12 @@ public final class SwingUndoDecoderRegistry {
         codes.addAll(SwingSceneBlendingUndoDecoder.declaredDiagnosticCodes());
         codes.addAll(SwingAtlasEditorUndoDecoder.declaredDiagnosticCodes());
         codes.addAll(SwingMovieTrackUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingMovieEditorUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingMorphEditorUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingDesignLayerUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingAnimeUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingUiCoreUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingLegacyUiUndoDecoder.declaredDiagnosticCodes());
         return Set.copyOf(codes);
     }
 
@@ -128,9 +152,9 @@ public final class SwingUndoDecoderRegistry {
 
     private SwingDecodeResult decodeInternal(
             final VerifiedMemberResolver resolver, final Object edit, final DecodeBudget budget, final int depth) {
-        final String label = presentationName(edit);
         final boolean significant = isSignificant(edit);
         final String domain = SwingUndoDomainClassifier.classify(resolver, edit);
+        final String label = normalizedSummary(domain);
 
         if (!budget.enter(edit, depth)) {
             return new SwingDecodeResult(
@@ -186,7 +210,38 @@ public final class SwingUndoDecoderRegistry {
         if (decoded.isPresent()) {
             return decoded;
         }
-        return movie.decode(resolver, edit, label);
+        decoded = movie.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = movieEditor.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = morphEditor.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = designLayer.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = anime.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = uiCore.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        return legacyUi.decode(resolver, edit, label);
+    }
+
+    static String normalizedSummary(final String domain) {
+        if (domain != null && !domain.isBlank() && !SwingUndoDomainClassifier.UNKNOWN_DOMAIN.equals(domain)) {
+            return domain;
+        }
+        return SwingUndoDomainClassifier.UNKNOWN_DOMAIN;
     }
 
     private Optional<HistoryEntryDetail> decodeCompound(

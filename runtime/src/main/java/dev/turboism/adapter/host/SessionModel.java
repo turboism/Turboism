@@ -96,6 +96,11 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonReport hostConflictPolygons() {
+        return host.current(generation, CubismModel::hostConflictPolygons, delegate);
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         return host.current(generation, CubismModel::psdDocuments, delegate);
     }

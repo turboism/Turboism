@@ -1,0 +1,149 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "host-conflict-polygons",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.host-conflict-polygons",
+    "capabilityIds": [
+      "cubism.host-conflict-polygons.read"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-host-conflict-polygons-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-host-conflict-polygons-static-verifier",
+    "safeMode": "Fail closed and report host conflict-polygon diagnostics as unsupported when exact artifact identity, classloader identity, or ConflictPolygon selectors do not match.",
+    "capabilityConditions": {
+      "cubism.host-conflict-polygons.read": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.interface",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1537,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.01"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.get-calc-count",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+        "memberName": "getCalcConflictPolygonCount",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.02"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.3.00-",
+      "value": [
+        0,
+        1
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.3.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.3.00": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    }
+  }
+}

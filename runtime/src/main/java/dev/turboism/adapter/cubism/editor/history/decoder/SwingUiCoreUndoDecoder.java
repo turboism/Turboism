@@ -1,0 +1,193 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
+
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Read-only Tier-2 decoder for Swing UI table edits and Swing Core state-snapshot edits.
+ */
+final class SwingUiCoreUndoDecoder {
+
+    private static final String TABLE_CELL_CLASS =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class";
+    private static final String TABLE_CELL_ROW =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.row";
+    private static final String TABLE_CELL_COL =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.column";
+    private static final String TABLE_CELL_BEFORE =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.before";
+    private static final String TABLE_CELL_AFTER =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.after";
+
+    private static final String TABLE_BATCH_CLASS =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.class";
+    private static final String TABLE_BATCH_EDITS =
+            "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.edits";
+
+    private static final String CORE_STATE_CLASS =
+            "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.class";
+    private static final String CORE_STATE_TARGET =
+            "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.target";
+    private static final String CORE_STATE_BEFORE =
+            "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.before";
+    private static final String CORE_STATE_AFTER =
+            "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.after";
+
+    static Set<String> declaredTargetTypes() {
+        return Set.of("SWING_TABLE_CELL", "SWING_TABLE", "SWING_STATE");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("tableCell", "tableEdits", "state");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.swing-ui.cell-partial",
+                "history.swing.swing-ui.batch-partial",
+                "history.swing.swing-core.state-partial");
+    }
+
+    Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        if (isExactInstance(resolver, TABLE_CELL_CLASS, edit)) {
+            return decodeTableCell(resolver, edit, label);
+        }
+        if (isExactInstance(resolver, TABLE_BATCH_CLASS, edit)) {
+            return decodeTableBatch(resolver, edit, label);
+        }
+        if (isExactInstance(resolver, CORE_STATE_CLASS, edit)) {
+            return decodeCoreState(resolver, edit, label);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<HistoryEntryDetail> decodeTableCell(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        if (!authorized(
+                resolver,
+                Set.of(TABLE_CELL_CLASS, TABLE_CELL_ROW, TABLE_CELL_COL, TABLE_CELL_BEFORE, TABLE_CELL_AFTER))) {
+            return Optional.empty();
+        }
+        final Optional<Object> row = readField(resolver, TABLE_CELL_ROW, edit);
+        final Optional<Object> col = readField(resolver, TABLE_CELL_COL, edit);
+        final Optional<String> cellId = row.isPresent() && col.isPresent()
+                ? Optional.of(row.orElseThrow() + ":" + col.orElseThrow())
+                : Optional.empty();
+        final HistoryTarget target = new HistoryTarget("SWING_TABLE_CELL", cellId, Optional.empty());
+        final Optional<String> before =
+                readField(resolver, TABLE_CELL_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> after =
+                readField(resolver, TABLE_CELL_AFTER, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        if (before.isPresent() && after.isPresent()) {
+            return Optional.of(new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(HistoryChange.set(0, "tableCell", before.orElseThrow(), after.orElseThrow())),
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+        return Optional.of(new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("tableCell"),
+                        before,
+                        after,
+                        OBJECT_CONTEXT)),
+                Optional.empty(),
+                Optional.of("history.swing.swing-ui.cell-partial")));
+    }
+
+    private Optional<HistoryEntryDetail> decodeTableBatch(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        if (!authorized(resolver, Set.of(TABLE_BATCH_CLASS, TABLE_BATCH_EDITS))) {
+            return Optional.empty();
+        }
+        final HistoryTarget target = new HistoryTarget("SWING_TABLE", Optional.empty(), Optional.empty());
+        final Optional<Object> edits = readField(resolver, TABLE_BATCH_EDITS, edit);
+        if (edits.isPresent() && edits.orElseThrow() instanceof Collection<?> collection) {
+            return Optional.of(new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(HistoryChange.set(0, "tableEdits", "0", String.valueOf(collection.size()))),
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+        return Optional.of(new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("tableEdits"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        OBJECT_CONTEXT)),
+                Optional.empty(),
+                Optional.of("history.swing.swing-ui.batch-partial")));
+    }
+
+    private Optional<HistoryEntryDetail> decodeCoreState(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        if (!authorized(resolver, Set.of(CORE_STATE_CLASS, CORE_STATE_TARGET, CORE_STATE_BEFORE, CORE_STATE_AFTER))) {
+            return Optional.empty();
+        }
+        final Optional<String> id =
+                readField(resolver, CORE_STATE_TARGET, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+        final HistoryTarget target = new HistoryTarget("SWING_STATE", id, Optional.empty());
+        final Optional<String> before =
+                readField(resolver, CORE_STATE_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> after =
+                readField(resolver, CORE_STATE_AFTER, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        if (before.isPresent() && after.isPresent()) {
+            return Optional.of(new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(HistoryChange.set(0, "state", before.orElseThrow(), after.orElseThrow())),
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+        return Optional.of(new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("state"),
+                        before,
+                        after,
+                        OBJECT_CONTEXT)),
+                Optional.empty(),
+                Optional.of("history.swing.swing-core.state-partial")));
+    }
+}

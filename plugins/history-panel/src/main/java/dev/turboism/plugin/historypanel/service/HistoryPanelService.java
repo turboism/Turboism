@@ -79,6 +79,7 @@ public final class HistoryPanelService {
     private volatile Registration panel;
     private volatile String fingerprint = "";
     private volatile HistorySnapshot renderedSnapshot;
+    private volatile List<HistorySnapshot> renderedSubEditorSnapshots = List.of();
 
     public HistoryPanelService(
             final CubismHistory history,
@@ -164,26 +165,38 @@ public final class HistoryPanelService {
     private void refresh() {
         try {
             final HistorySnapshot snapshot = history.snapshot();
+            final List<HistorySnapshot> subSnapshots = safeSubEditorSnapshots();
             // The verified provider hands back the identical immutable snapshot while the host
             // history is unchanged; that identity check skips re-hashing every entry and detail.
-            if (snapshot == renderedSnapshot) {
+            if (snapshot == renderedSnapshot && subSnapshots.equals(renderedSubEditorSnapshots)) {
                 return;
             }
-            final String nextFingerprint = fingerprint(snapshot);
+            final String nextFingerprint = fingerprint(snapshot, subSnapshots);
             if (nextFingerprint.equals(fingerprint)) {
                 return;
             }
-            replacePanel(render(snapshot));
+            replacePanel(render(snapshot, subSnapshots));
             // Only advance the fingerprint after the panel was re-contributed
             // successfully, so a transient EDT failure retries next poll.
             fingerprint = nextFingerprint;
             renderedSnapshot = snapshot;
+            renderedSubEditorSnapshots = subSnapshots;
             onRefresh.run();
             logger.info("History panel refreshed: " + nextFingerprint
                     + " entries=" + snapshot.entries().size()
+                    + " subEditors=" + subSnapshots.size()
                     + " position=" + snapshot.position());
         } catch (RuntimeException failure) {
             logger.warn("History panel refresh failed safely: " + failure.getMessage());
+        }
+    }
+
+    private List<HistorySnapshot> safeSubEditorSnapshots() {
+        try {
+            final List<HistorySnapshot> raw = history.subEditorSnapshots();
+            return raw == null ? List.of() : List.copyOf(raw);
+        } catch (RuntimeException failure) {
+            return List.of();
         }
     }
 
@@ -193,48 +206,102 @@ public final class HistoryPanelService {
                 PANEL_ID, localization.text(PANEL_TITLE_KEY), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
     }
 
-    private static String fingerprint(final HistorySnapshot snapshot) {
+    private static String fingerprint(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+        final StringBuilder fp = new StringBuilder();
         if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
-            return "unavailable";
+            fp.append("unavailable");
+        } else {
+            fp.append(snapshot.generation())
+                    .append(':')
+                    .append(snapshot.revision())
+                    .append(':')
+                    .append(snapshot.entries().hashCode());
         }
-        return snapshot.generation() + ":" + snapshot.revision() + ":"
-                + snapshot.entries().hashCode();
+        for (final HistorySnapshot sub : subSnapshots) {
+            if (sub == null || sub.availability() != HistorySnapshot.Availability.AVAILABLE) {
+                continue;
+            }
+            fp.append("|sub:")
+                    .append(sub.managerBindingId())
+                    .append(':')
+                    .append(sub.generation())
+                    .append(':')
+                    .append(sub.revision())
+                    .append(':')
+                    .append(sub.position())
+                    .append(':')
+                    .append(sub.entries().hashCode());
+        }
+        return fp.toString();
     }
 
     PanelView render(final HistorySnapshot snapshot) {
-        final PanelView status = PanelView.spaceBetween(
-                PanelView.text(localization.text(PANEL_TITLE_KEY)),
-                PanelView.text(
-                        localization.format(PANEL_COUNT_KEY, snapshot.entries().size())));
-        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot)));
+        return render(snapshot, List.of());
     }
 
-    private PanelView renderRows(final HistorySnapshot snapshot) {
-        if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
+    PanelView render(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+        final int totalEntries = snapshot.entries().size()
+                + subSnapshots.stream()
+                        .filter(s -> s != null && s.availability() == HistorySnapshot.Availability.AVAILABLE)
+                        .mapToInt(s -> s.entries().size())
+                        .sum();
+        final PanelView status = PanelView.spaceBetween(
+                PanelView.text(localization.text(PANEL_TITLE_KEY)),
+                PanelView.text(localization.format(PANEL_COUNT_KEY, totalEntries)));
+        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot, subSnapshots)));
+    }
+
+    private PanelView renderRows(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+        final List<HistorySnapshot> activeSubs = subSnapshots.stream()
+                .filter(s -> s != null
+                        && s.availability() == HistorySnapshot.Availability.AVAILABLE
+                        && !s.entries().isEmpty())
+                .toList();
+        if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE && activeSubs.isEmpty()) {
             return PanelView.column(
                     PanelView.text(localization.text("history.panel.unavailable")),
                     PanelView.text(localization.text("history.panel.unavailable.detail")));
         }
         final List<PanelView> children = new ArrayList<>();
-        if (snapshot.entries().isEmpty()) {
-            children.add(PanelView.text(localization.text("history.panel.empty")));
+        if (snapshot.availability() == HistorySnapshot.Availability.AVAILABLE) {
+            if (snapshot.entries().isEmpty() && activeSubs.isEmpty()) {
+                children.add(PanelView.text(localization.text("history.panel.empty")));
+            }
+            boolean first = true;
+            for (final HistoryEntry entry : snapshot.entries()) {
+                // Two-pixel row separator between adjacent entries only; the last
+                // entry gets no trailing separator.
+                if (!first) {
+                    children.add(PanelView.separator());
+                }
+                first = false;
+                // Forked entries (neither undoable nor redoable) never appear in
+                // the snapshot's reachable set (SDK contract: contiguous from zero),
+                // so they are removed from the list by construction.
+                children.add(renderEntry(snapshot.position(), entry));
+            }
         }
-        boolean first = true;
-        for (final HistoryEntry entry : snapshot.entries()) {
-            // Two-pixel row separator between adjacent entries only; the last
-            // entry gets no trailing separator.
-            if (!first) {
+        for (final HistorySnapshot sub : activeSubs) {
+            if (!children.isEmpty()) {
                 children.add(PanelView.separator());
             }
-            first = false;
-            // Forked entries (neither undoable nor redoable) never appear in
-            // the snapshot's reachable set (SDK contract: contiguous from zero),
-            // so they are removed from the list by construction.
-            children.add(renderEntry(snapshot.position(), entry));
+            children.add(PanelView.text(localization.format(
+                    "history.panel.sub-editor.header", sub.entries().size())));
+            for (final HistoryEntry entry : sub.entries()) {
+                children.add(PanelView.separator());
+                children.add(renderSubEditorEntry(entry));
+            }
         }
         // The whole undo/redo list lives inside a scroll view; rows are
         // compact with no vertical padding between them.
         return PanelView.column(children.toArray(PanelView[]::new));
+    }
+
+    private PanelView renderSubEditorEntry(final HistoryEntry entry) {
+        final RowPresentation presentation = rowPresentation(entry.detail(), "");
+        final String label =
+                presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
+        return PanelView.text(label);
     }
 
     /** Returns the localized action label for a navigable history entry. */

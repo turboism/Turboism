@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "editor-command-extended",
+  "records": [ "cubism-5.0.00-editor-command-extended.json", "cubism-5.0.01-editor-command-extended.json", "cubism-5.0.02-editor-command-extended.json", "cubism-5.0.03-editor-command-extended.json", "cubism-5.0.04-editor-command-extended.json", "cubism-5.0.05-editor-command-extended.json", "cubism-5.0.06-editor-command-extended.json", "cubism-5.1.00-editor-command-extended.json", "cubism-5.1.01-editor-command-extended.json", "cubism-5.1.02-editor-command-extended.json", "cubism-5.1.03-editor-command-extended.json", "cubism-5.2.00-editor-command-extended.json", "cubism-5.2.01-editor-command-extended.json", "cubism-5.2.02-editor-command-extended.json", "cubism-5.2.03-editor-command-extended.json", "cubism-5.3.00-editor-command-extended.json", "cubism-5.3.01-editor-command-extended.json", "cubism-5.3.02-editor-command-extended.json", "cubism-5.3.03-editor-command-extended.json", "cubism-5.3.04-editor-command-extended.json", "cubism-5.3.05-editor-command-extended.json" ],
+  "files": [ "dev/turboism/mapping/verification/EditorCommandExtendedVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "EditorCommandExtendedAliases",
+    "prefix": "cubism.editor-command.extended."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

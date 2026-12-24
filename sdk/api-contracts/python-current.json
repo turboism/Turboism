@@ -6500,6 +6500,62 @@
             ]
           }
         },
+        "EditorBlendShapeRequest": {
+          "bases": [
+            "EditorParameterizedRequest"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "equals": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "o"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "hash_code": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "to_string": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorCanvasSettingsRequest": {
           "bases": [
             "SdkRecord"
@@ -7853,6 +7909,62 @@
             ]
           }
         },
+        "EditorConvertIdModelRequest": {
+          "bases": [
+            "EditorParameterizedRequest"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "equals": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "o"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "hash_code": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "to_string": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorCreateSceneFromSoundsRequest": {
           "bases": [
             "SdkRecord"
@@ -7867,6 +7979,78 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorCreateYureRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "flip": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "root_direction": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "sync_left_right": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorDisplayMultiPasteShapeDialogRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -8851,6 +9035,81 @@
             ]
           }
         },
+        "EditorMorphTargetConstraintEditRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "action": {
+              "annotation": "EditorMorphTargetConstraintEditRequest.Action",
+              "has_default": true,
+              "order": 0
+            },
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "constraint_parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "constraint_parameter_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "morph_target_parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorMorphTargetConstraintEditRequest.Action": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD": {
+              "annotation": "EditorMorphTargetConstraintEditRequest.Action",
+              "has_default": false,
+              "order": 0
+            },
+            "CLEAR": {
+              "annotation": "EditorMorphTargetConstraintEditRequest.Action",
+              "has_default": false,
+              "order": 2
+            },
+            "REMOVE": {
+              "annotation": "EditorMorphTargetConstraintEditRequest.Action",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "EditorMotionExportOptions": {
           "bases": [
             "SdkRecord"
@@ -9023,6 +9282,164 @@
               "annotation": "bool",
               "has_default": true,
               "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorParameterBookmarkSettingRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_lock_pin": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "hide_parameter_bookmark_label": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "label_copy_with_track": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "label_opacity": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "label_size_effect": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "window_opacity": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "window_position_recall": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorParameterGroupSettingRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "description": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorParameterSettingRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "max_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "min_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "repeat": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -9465,6 +9882,42 @@
             ]
           }
         },
+        "EditorPasteBlendSettingRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorPngSequenceExportOptions": {
           "bases": [
             "SdkRecord"
@@ -9718,6 +10171,200 @@
             ]
           }
         },
+        "EditorShowViewerRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "reorganize_track_cursor_settings": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorTextureAtlasRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_DIMENSION": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "MIN_DIMENSION": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "atlas_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorValidateDeformerDialogRequest": {
+          "bases": [
+            "EditorParameterizedRequest"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "equals": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "o"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "hash_code": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "to_string": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorValidateParameterMappingDialogRequest": {
+          "bases": [
+            "EditorParameterizedRequest"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "equals": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "o"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "hash_code": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "to_string": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorVideoExportOptions": {
           "bases": [
             "SdkRecord"
@@ -9822,6 +10469,9 @@
         }
       },
       "constants": {
+        "Action": {
+          "annotation": null
+        },
         "Availability": {
           "annotation": null
         },
@@ -9842,19 +10492,24 @@
         }
       },
       "exports": [
+        "Action",
         "Availability",
         "Axis",
         "EditorAddParameterForRotationDeformerRequest",
         "EditorAnimatedGifExportOptions",
         "EditorAutoBlend4CornerRequest",
         "EditorAutoCreateDeformersRequest",
+        "EditorBlendShapeRequest",
         "EditorCanvasSettingsRequest",
         "EditorChangeAllMeshDrawOrderRequest",
         "EditorChangeMeshDrawOrderRequest",
         "EditorCommand",
         "EditorCommandResult",
         "EditorCommandService",
+        "EditorConvertIdModelRequest",
         "EditorCreateSceneFromSoundsRequest",
+        "EditorCreateYureRequest",
+        "EditorDisplayMultiPasteShapeDialogRequest",
         "EditorEditExtensionInterpolationRequest",
         "EditorEditMultiKeyForArtPathRequest",
         "EditorEditMultiKeyRequest",
@@ -9876,17 +10531,26 @@
         "EditorModelTrackTarget",
         "EditorModelingReflectionRequest",
         "EditorModelingStatisticsRequest",
+        "EditorMorphTargetConstraintEditRequest",
         "EditorMotionExportOptions",
         "EditorNewAnimationRequest",
         "EditorOverwritePolicy",
         "EditorParamControllerDisplaySettingsRequest",
+        "EditorParameterBookmarkSettingRequest",
+        "EditorParameterGroupSettingRequest",
+        "EditorParameterSettingRequest",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
+        "EditorPasteBlendSettingRequest",
         "EditorPngSequenceExportOptions",
         "EditorPsdReimportOptions",
         "EditorReflectFadeRequest",
         "EditorResizeArtMeshWithScaleRequest",
         "EditorResizeModelRequest",
+        "EditorShowViewerRequest",
+        "EditorTextureAtlasRequest",
+        "EditorValidateDeformerDialogRequest",
+        "EditorValidateParameterMappingDialogRequest",
         "EditorVideoExportOptions",
         "InterpolationType",
         "Mode",
@@ -15259,6 +15923,11 @@
             "SdkEnum"
           ],
           "fields": {
+            "APPLY_TEMPLATE_TRANSFORM": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 112
+            },
             "AUTO_GENERATE_DRAWABLE_MESH": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15392,7 +16061,7 @@
             "MANAGE_ALIASES": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 112
+              "order": 117
             },
             "MANAGE_ANIMATION_SCENES": {
               "annotation": "CubismOperation",
@@ -15747,7 +16416,7 @@
             "UPDATE_ALIAS_PROPERTIES": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 113
+              "order": 118
             },
             "UPDATE_ANIMATION_ATTRIBUTE": {
               "annotation": "CubismOperation",
@@ -15784,10 +16453,20 @@
               "has_default": false,
               "order": 96
             },
+            "UPDATE_DESIGN_LAYER": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 115
+            },
             "UPDATE_DRAWABLE_PROPERTIES": {
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 93
+            },
+            "UPDATE_EDITOR_UI_STATE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 116
             },
             "UPDATE_GLUE_PROPERTIES": {
               "annotation": "CubismOperation",
@@ -15809,6 +16488,11 @@
               "has_default": false,
               "order": 84
             },
+            "UPDATE_MORPH_EDITOR": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 114
+            },
             "UPDATE_PARAMETER_DEFINITION": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15828,6 +16512,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 67
+            },
+            "UPDATE_SCENE_BLENDING_SETTINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 113
             }
           },
           "is_dataclass": false,
@@ -21406,6 +22095,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "HistorySnapshot"
+              }
+            ],
+            "sub_editor_snapshots": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[HistorySnapshot]"
               }
             ],
             "unavailable": [
@@ -36522,6 +37219,14 @@
                 "return_annotation": "Glues"
               }
             ],
+            "host_conflict_polygons": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "HostConflictPolygonReport"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -38881,6 +39586,25 @@
             ]
           }
         },
+        "DrawableConflictPolygonCount": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "conflict_polygon_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "drawable_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "DrawableEvaluationState": {
           "bases": [
             "SdkRecord"
@@ -39841,6 +40565,46 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "HostConflictPolygonReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "drawables": {
+              "annotation": "list[DrawableConflictPolygonCount]",
+              "has_default": true,
+              "order": 2
+            },
+            "has_conflict_polygons": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "total_conflict_polygon_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "from_drawables": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[DrawableConflictPolygonCount]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawables"
+                  }
+                ],
+                "return_annotation": "HostConflictPolygonReport"
               }
             ]
           }
@@ -49247,6 +50011,7 @@
         "DetailAvailability",
         "DrawOrderShift",
         "Drawable",
+        "DrawableConflictPolygonCount",
         "DrawableEvaluationState",
         "Drawables",
         "EffectParameterGroups",
@@ -49262,6 +50027,7 @@
         "GlueVertexBinding",
         "Glues",
         "GroupSpec",
+        "HostConflictPolygonReport",
         "InfluencyDetail",
         "InputBinding",
         "InstanceRenderType",

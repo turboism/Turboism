@@ -7,9 +7,15 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -30,11 +36,19 @@ import java.util.function.Consumer;
  */
 public final class SwingUndoIngress implements AutoCloseable {
 
+    private static final int MAX_TRACKED_MANAGERS = 256;
+
     private final VerifiedMemberResolver swingResolver;
     private final EditorHistorySnapshotProvider snapshotProvider;
     private final NativeEditIngress.Publisher publisher;
     private final Consumer<Runnable> eventThread;
     private final SwingUndoDecoderRegistry decoders = new SwingUndoDecoderRegistry();
+    private final Map<String, Integer> lastObservedPositions = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, Integer> eldest) {
+            return size() > MAX_TRACKED_MANAGERS;
+        }
+    };
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final LongAdder published = new LongAdder();
@@ -111,15 +125,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                             event.manager(), HistoryLifecycleEvent.Kind.REDO, pendingObservations, observationOrder);
                     publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
                 }
-                case UNDO_OR_REDO -> {
-                    queueObservation(
-                            event.manager(), HistoryLifecycleEvent.Kind.MOVE_TO, pendingObservations, observationOrder);
-                    publish(
-                            CubismOperation.EXECUTE_EDITOR_COMMAND,
-                            CubismOperationOrigin.HOST_UI,
-                            Optional.empty(),
-                            Optional.of("Undo or Redo"));
-                }
+                case UNDO_OR_REDO -> acceptUndoOrRedo(event.manager(), pendingObservations);
                 case DISCARD_ALL_EDITS ->
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.MOVE_TO, pendingObservations, observationOrder);
@@ -127,6 +133,45 @@ public final class SwingUndoIngress implements AutoCloseable {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.increment();
+        }
+    }
+
+    private void acceptUndoOrRedo(
+            final Object manager, final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations) {
+        pendingObservations.remove(manager);
+        final Optional<HistorySnapshot> observed =
+                snapshotProvider.recordSwingObservation(manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO);
+        if (observed.isEmpty()) {
+            return;
+        }
+        final HistorySnapshot snapshot = observed.orElseThrow();
+        final String managerId = snapshot.managerBindingId();
+        final Integer previousPosition;
+        synchronized (lastObservedPositions) {
+            previousPosition = lastObservedPositions.put(managerId, snapshot.position());
+        }
+        if (previousPosition != null) {
+            if (snapshot.position() < previousPosition) {
+                publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+            } else if (snapshot.position() > previousPosition) {
+                publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
+            }
+            return;
+        }
+        if (!snapshot.canUndo() && snapshot.canRedo()) {
+            publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+        } else if (snapshot.canUndo() && !snapshot.canRedo()) {
+            publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
+        }
+    }
+
+    private void recordPosition(final Optional<HistorySnapshot> observed) {
+        if (observed.isEmpty()) {
+            return;
+        }
+        final HistorySnapshot snapshot = observed.orElseThrow();
+        synchronized (lastObservedPositions) {
+            lastObservedPositions.put(snapshot.managerBindingId(), snapshot.position());
         }
     }
 
@@ -144,8 +189,9 @@ public final class SwingUndoIngress implements AutoCloseable {
             final SwingUndoDecoderRegistry.SwingDecodeResult decoded = decoders.decode(swingResolver, edit);
             EditorHistoryMetadataRegistry.registerObservedSwing(edit, decoded);
             queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
+            final CubismOperation operation = resolveOperation(decoded.domain(), decoded.detail());
             publish(
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    operation,
                     CubismOperationOrigin.HOST_UI,
                     Optional.of(decoded.domain()),
                     Optional.of(decoded.label()));
@@ -153,10 +199,92 @@ public final class SwingUndoIngress implements AutoCloseable {
         }
         queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
         publish(
-                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
                 CubismOperationOrigin.HOST_UI,
                 Optional.empty(),
                 Optional.empty());
+    }
+
+    static CubismOperation resolveOperation(final String domain, final HistoryEntryDetail detail) {
+        final String normalized = domain == null ? "" : domain.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "SWING.PHYSICS" -> CubismOperation.UPDATE_PHYSICS_SETTINGS;
+            case "SWING.ATLAS_EDITOR" -> CubismOperation.UPDATE_MODEL_TEXTURES;
+            case "SWING.TEMPLATE" -> CubismOperation.APPLY_TEMPLATE_TRANSFORM;
+            case "SWING.SCENE_BLENDING" -> CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS;
+            case "SWING.MOVIE_TRACK", "SWING.MOVIE_EDITOR" -> resolveMovieEditorOperation(detail);
+            case "SWING.ANIME" -> resolveAnimeOperation(detail);
+            case "SWING.MORPH_EDITOR" -> CubismOperation.UPDATE_MORPH_EDITOR;
+            case "SWING.DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
+            case "SWING.COMPOUND" -> resolveCompoundOperation(detail);
+            default -> CubismOperation.UPDATE_EDITOR_UI_STATE;
+        };
+    }
+
+    private static CubismOperation resolveMovieEditorOperation(final HistoryEntryDetail detail) {
+        if (detail != null) {
+            for (final HistoryTarget target : detail.targets()) {
+                final String type = target.type();
+                if ("MOVIE_ATTR".equals(type)) {
+                    return CubismOperation.UPDATE_ANIMATION_ATTRIBUTE;
+                }
+                if ("MOVIE_SCENE".equals(type)) {
+                    return CubismOperation.UPDATE_ANIMATION_SCENE;
+                }
+                if ("MOVIE_TRACK".equals(type) || "MOVIE_EFFECT".equals(type)) {
+                    return CubismOperation.UPDATE_ANIMATION_TRACK;
+                }
+            }
+        }
+        return CubismOperation.UPDATE_ANIMATION_TRACK;
+    }
+
+    private static CubismOperation resolveAnimeOperation(final HistoryEntryDetail detail) {
+        if (detail != null) {
+            for (final HistoryTarget target : detail.targets()) {
+                final String type = target.type();
+                if ("ANIME_ATTR".equals(type) || "MOVIE_ATTR".equals(type)) {
+                    return CubismOperation.UPDATE_ANIMATION_ATTRIBUTE;
+                }
+                if ("ANIME_SCENE".equals(type) || "MOVIE_SCENE".equals(type)) {
+                    return CubismOperation.UPDATE_ANIMATION_SCENE;
+                }
+            }
+        }
+        return CubismOperation.UPDATE_ANIMATION_TRACK;
+    }
+
+    private static CubismOperation resolveCompoundOperation(final HistoryEntryDetail detail) {
+        if (detail != null && detail.group().isPresent()) {
+            for (final HistoryEntryDetail child : detail.group().orElseThrow().children()) {
+                for (final HistoryTarget target : child.targets()) {
+                    final CubismOperation fromTarget = operationForTargetType(target.type());
+                    if (fromTarget != null) {
+                        return fromTarget;
+                    }
+                }
+            }
+        }
+        return CubismOperation.UPDATE_EDITOR_UI_STATE;
+    }
+
+    private static CubismOperation operationForTargetType(final String type) {
+        if (type == null) {
+            return null;
+        }
+        return switch (type) {
+            case "PHYSICS_SETTINGS", "PHYSICS_PRESET", "PHYSICS_SETTINGS_SET" ->
+                CubismOperation.UPDATE_PHYSICS_SETTINGS;
+            case "ATLAS_ITEM", "ATLAS_LAYER", "ATLAS_CANVAS", "ATLAS_TAB" -> CubismOperation.UPDATE_MODEL_TEXTURES;
+            case "TEMPLATE_TRANSFORM" -> CubismOperation.APPLY_TEMPLATE_TRANSFORM;
+            case "SCENE_BLENDING_SETTINGS" -> CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS;
+            case "MOVIE_ATTR", "ANIME_ATTR" -> CubismOperation.UPDATE_ANIMATION_ATTRIBUTE;
+            case "MOVIE_SCENE", "ANIME_SCENE" -> CubismOperation.UPDATE_ANIMATION_SCENE;
+            case "MOVIE_TRACK", "MOVIE_EFFECT" -> CubismOperation.UPDATE_ANIMATION_TRACK;
+            case "MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB" -> CubismOperation.UPDATE_MORPH_EDITOR;
+            case "DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
+            default -> null;
+        };
     }
 
     private static void queueObservation(
@@ -173,9 +301,12 @@ public final class SwingUndoIngress implements AutoCloseable {
             final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
             final List<Object> observationOrder) {
         for (final Object manager : observationOrder) {
-            final HistoryLifecycleEvent.Kind kind = pendingObservations.get(manager);
+            final HistoryLifecycleEvent.Kind kind = pendingObservations.remove(manager);
+            if (kind == null) {
+                continue;
+            }
             try {
-                snapshotProvider.recordSwingObservation(manager, swingResolver, kind);
+                recordPosition(snapshotProvider.recordSwingObservation(manager, swingResolver, kind));
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 failures.increment();
