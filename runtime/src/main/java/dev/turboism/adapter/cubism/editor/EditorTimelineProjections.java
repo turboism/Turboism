@@ -1004,45 +1004,47 @@ final class EditorTimelineProjections {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
 
-            final Map<ParameterId, ProjectedAttribute> attrsByParam = new LinkedHashMap<>();
-            for (final AnimationAttribute attr : attributes) {
-                if (attr instanceof ProjectedAttribute projected) {
-                    projected.parameterId().ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, projected));
-                }
-            }
-
-            final List<Map.Entry<ProjectedAttribute, Map<Integer, Double>>> matched = new ArrayList<>();
-            final List<Object> undoTargets = new ArrayList<>();
-            final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
-            if (durationFrames.isPresent()) {
-                undoTargets.add(trackSource);
-                seenTargets.put(trackSource, Boolean.TRUE);
-            }
-            for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
-                final Map<Integer, Double> frames = entry.getValue();
-                if (frames.isEmpty()) {
-                    continue;
-                }
-                final ProjectedAttribute attr = attrsByParam.get(entry.getKey());
-                if (attr == null) {
-                    continue;
-                }
-                attr.validateScalarWritable();
-                matched.add(Map.entry(attr, frames));
-                final Object nativeAttr = attr.nativeAttribute();
-                if (seenTargets.putIfAbsent(nativeAttr, Boolean.TRUE) == null) {
-                    undoTargets.add(nativeAttr);
-                }
-            }
-
-            if (undoTargets.isEmpty()) {
-                return 0;
-            }
-
-            final int[] written = {0};
             final AnimationBakingBridge.SessionToken token =
                     AnimationBakingBridge.enterBakeSession(trackSource, AnimationBakingBridge.BakeKind.SCENE_BAKE);
             try {
+                final Map<ParameterId, ProjectedAttribute> attrsByParam = new LinkedHashMap<>();
+                for (final AnimationAttribute attr : attributes) {
+                    if (attr instanceof ProjectedAttribute projected) {
+                        projected.parameterId().ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, projected));
+                    }
+                }
+
+                final List<Map.Entry<ProjectedAttribute, Map<Integer, Double>>> matched = new ArrayList<>();
+                final List<Object> undoTargets = new ArrayList<>();
+                final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
+                if (durationFrames.isPresent()) {
+                    undoTargets.add(trackSource);
+                    seenTargets.put(trackSource, Boolean.TRUE);
+                }
+                for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
+                    final Map<Integer, Double> frames = entry.getValue();
+                    if (frames.isEmpty()) {
+                        continue;
+                    }
+                    final ProjectedAttribute attr = AnimationBakingBridge.resolveParameterTrack(
+                            trackSource, entry.getKey(), () -> attrsByParam.get(entry.getKey()));
+                    if (attr == null) {
+                        continue;
+                    }
+                    attr.validateScalarWritable();
+                    matched.add(Map.entry(attr, frames));
+                    final Object nativeAttr =
+                            AnimationBakingBridge.resolveCurveBuilder(trackSource, attr, attr::nativeAttribute);
+                    if (seenTargets.putIfAbsent(nativeAttr, Boolean.TRUE) == null) {
+                        undoTargets.add(nativeAttr);
+                    }
+                }
+
+                if (undoTargets.isEmpty()) {
+                    return 0;
+                }
+
+                final int[] written = {0};
                 core.writeBatch(sceneDocument, undoTargets, "Turboism: Set Track Parameter Keyframes", () -> {
                     if (durationFrames.isPresent()) {
                         core.resolver.invoke(
@@ -1051,7 +1053,8 @@ final class EditorTimelineProjections {
                                 durationFrames.getAsInt());
                     }
                     for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
-                        final Object nativeAttr = entry.getKey().nativeAttribute();
+                        final Object nativeAttr = AnimationBakingBridge.resolveCurveBuilder(
+                                trackSource, entry.getKey(), entry.getKey()::nativeAttribute);
                         for (final Map.Entry<Integer, Double> kf :
                                 entry.getValue().entrySet()) {
                             core.resolver.invoke(
@@ -1060,10 +1063,10 @@ final class EditorTimelineProjections {
                         }
                     }
                 });
+                return written[0];
             } finally {
                 AnimationBakingBridge.exitBakeSession(token);
             }
-            return written[0];
         }
 
         private void editTrack(final String label, final Runnable mutation) {
