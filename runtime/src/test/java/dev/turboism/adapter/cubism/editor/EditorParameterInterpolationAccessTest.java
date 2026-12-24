@@ -1292,7 +1292,6 @@ class EditorParameterInterpolationAccessTest {
                 method(M + "extended-morph-set.enabled", ExtendedMorphSet.class, "isExtendedInterpolationEnabled"),
                 method(M + "extended-morph-set.needs-setup", ExtendedMorphSet.class, "isNeedSetupFormStructure"),
                 method(M + "extended-morph-set.contains-illegal", ExtendedMorphSet.class, "containsIllegalSetting"),
-                method(M + "extended-morph-set.all-settings", ExtendedMorphSet.class, "getAllSettings"),
                 method(M + "extended-morph-set.setting", ExtendedMorphSet.class, "getSetting", Guid.class),
                 method(
                         M + "extended-morph-set.set-setting",
@@ -1948,7 +1947,6 @@ class EditorParameterInterpolationAccessTest {
                 method(M + "extended-morph-set.enabled", ExtendedMorphSet.class, "isExtendedInterpolationEnabled"),
                 method(M + "extended-morph-set.needs-setup", ExtendedMorphSet.class, "isNeedSetupFormStructure"),
                 method(M + "extended-morph-set.contains-illegal", ExtendedMorphSet.class, "containsIllegalSetting"),
-                method(M + "extended-morph-set.all-settings", ExtendedMorphSet.class, "getAllSettings"),
                 method(M + "extended-morph-set.setting", ExtendedMorphSet.class, "getSetting", Guid.class),
                 method(
                         M + "extended-morph-set.set-setting",

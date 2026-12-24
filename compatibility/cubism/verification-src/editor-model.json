@@ -66304,44 +66304,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-model.extended-morph-set.all-settings",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
-        "memberName": "getAllSettings",
-        "descriptor": "()Ljava/util/List;",
-        "requiredAccessFlags": 17,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_all_settings"
-        },
-        {
-          "versions": "5.2.03",
-          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_all_settings"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_all_settings"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-model.extended-morph-set.bake",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
@@ -68200,8 +68162,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -69532,8 +69493,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -70865,8 +70825,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -72198,8 +72157,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -73698,8 +73656,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -75198,8 +75155,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -76698,8 +76654,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -78256,8 +78211,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -79814,8 +79768,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -81399,8 +81352,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -82993,8 +82945,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -84587,8 +84538,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -86181,8 +86131,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     },
     {
@@ -87775,8 +87724,7 @@
         1734,
         1735,
         1736,
-        1737,
-        1738
+        1737
       ]
     }
   ],

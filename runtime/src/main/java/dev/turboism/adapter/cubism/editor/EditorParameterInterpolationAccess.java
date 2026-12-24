@@ -317,7 +317,6 @@ final class EditorParameterInterpolationAccess {
                 .build());
     }
 
-    @SuppressWarnings("unchecked")
     void bakeBlendShape(
             Object source,
             Object modelSource,
@@ -373,7 +372,9 @@ final class EditorParameterInterpolationAccess {
                     rebuild(source);
                     List<?> generatedForms = new ArrayList<>(morphTargetExtendedKeyforms(ext));
                     bakedFormCount[0] = generatedForms.size();
-                    Collection<Object> keyforms = (Collection<Object>) sourceKeyforms(target.type(), source);
+                    Collection<Object> keyforms = EditorHostCollections.asMutableCollection(
+                            sourceKeyforms(target.type(), source),
+                            "Native keyform collection is unavailable for bake.");
                     keyforms.addAll(generatedForms);
                     Object targetMorphSet = call("cubism.editor-model.parameter-controllable.morph-target-set", source);
                     if (targetMorphSet == null) {

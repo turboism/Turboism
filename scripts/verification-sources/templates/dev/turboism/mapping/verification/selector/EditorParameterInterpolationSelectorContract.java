@@ -81,7 +81,6 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.editor-model.extended-morph-set.enabled",
         "cubism.editor-model.extended-morph-set.needs-setup",
         "cubism.editor-model.extended-morph-set.contains-illegal",
-        "cubism.editor-model.extended-morph-set.all-settings",
         "cubism.editor-model.extended-morph-set.setting",
         "cubism.editor-model.extended-morph-set.set-setting",
         "cubism.editor-model.extended-morph-set.remove-setting",

@@ -1759,7 +1759,6 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.extended-interpolation.owner",
             "cubism.editor-model.extended-interpolation.setup-forms",
             "cubism.editor-model.extended-interpolation.update-forms",
-            "cubism.editor-model.extended-morph-set.all-settings",
             "cubism.editor-model.extended-morph-set.bake",
             "cubism.editor-model.extended-morph-set.class",
             "cubism.editor-model.extended-morph-set.contains-illegal",
@@ -3370,6 +3369,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.add(EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         return Set.copyOf(values);
     }
@@ -3420,6 +3420,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3851,7 +3852,10 @@ public final class EditorModelVerificationManifest {
                     union(
                         union(
                             EditorRenderPixelsSelectorContract.NEW_ALIASES,
-                            dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES
+                            union(
+                                dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES,
+                                dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES
+                            )
                         ),
                         Set.of(
                             "cubism.editor-model.model-source.all-parameters",
