@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -27,7 +28,6 @@ import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.JViewport;
-import javax.swing.Timer;
 
 /**
  * Coordinates interactive Texture Atlas Editor canvas rendering, drag UI coalescing, and camera
@@ -90,8 +90,6 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     private static final int LINKED_PAN_ARG_COUNT = 2;
 
     private static final long DRAG_TEXT_MIN_INTERVAL_NANOS = 50_000_000L;
-    private static final long ACTIVE_WHEEL_ZOOM_WINDOW_NANOS = 150_000_000L;
-    private static final int WHEEL_SETTLE_DELAY_MS = 160;
     private static final double ZOOM_HALF_DIVISOR = 2.0d;
     private static final double MIN_ZOOM_SCALE = 1.0e-6d;
     private static final int AXIS_ALIGNED_TRANSFORM_MASK = AffineTransform.TYPE_GENERAL_TRANSFORM
@@ -107,7 +105,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     private final Object statsLock = new Object();
     private final Object cameraLock = new Object();
     private final ThreadLocal<Deque<DragFrame>> dragStack = ThreadLocal.withInitial(ArrayDeque::new);
-    private final Map<Object, PendingCameraSync> pendingCameras = Collections.synchronizedMap(new WeakHashMap<>());
+    private final Map<Object, PendingCameraSync> pendingCameras = new WeakHashMap<>();
 
     private final Predicate<Object[]> overlayRenderCallback = this::renderOverlay;
     private final Predicate<Object> elideTrailingRepaintCallback = this::shouldElideTrailingRepaint;
@@ -128,12 +126,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             new AtlasInteractiveRenderSpriteCache.RenderMetrics();
 
     private Properties installedProperties;
-    private volatile long lastWheelZoomNanos;
-    private volatile boolean wheelZoomActive;
     private volatile long lastDragTextUpdateNanos;
-    private long wheelZoomGeneration;
-    private WeakReference<JComponent> lastZoomCanvas = new WeakReference<>(null);
-    private Timer zoomSettleTimer;
 
     private long overlayCalls;
     private long overlayFallbacks;
@@ -212,15 +205,19 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             installedProperties = null;
         }
         synchronized (cameraLock) {
-            wheelZoomGeneration++;
-            wheelZoomActive = false;
-            if (zoomSettleTimer != null) {
-                zoomSettleTimer.stop();
-                zoomSettleTimer = null;
+            for (final PendingCameraSync pending : pendingCameras.values()) {
+                if (pending != null) {
+                    final JScrollPane pane = pending.scrollPaneRef.get();
+                    final HierarchyListener listener = pending.listener;
+                    pending.listener = null;
+                    pending.scrollPaneRef = new WeakReference<>(null);
+                    if (pane != null && listener != null) {
+                        pane.removeHierarchyListener(listener);
+                    }
+                }
             }
-            lastZoomCanvas = new WeakReference<>(null);
+            pendingCameras.clear();
         }
-        pendingCameras.clear();
         spriteCache.clear();
         dragStack.remove();
     }
@@ -232,7 +229,6 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             map.put("overlayCalls", overlayCalls);
             map.put("overlaySpriteHits", spriteMetrics.spriteHits);
             map.put("overlaySpriteBuilds", spriteMetrics.spriteBuilds);
-            map.put("overlayZoomScaledHits", spriteMetrics.zoomScaledHits);
             map.put("overlayDirectDrawn", spriteMetrics.directDrawn);
             map.put("overlayFrustumCulled", spriteMetrics.frustumCulled);
             map.put("overlayFallbacks", overlayFallbacks);
@@ -278,13 +274,11 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             }
             final Color fill = host.fillColor(args[0]);
             final Color stroke = host.strokeColor(args[0]);
-            final boolean wheelActive =
-                    wheelZoomActive && (System.nanoTime() - lastWheelZoomNanos) <= ACTIVE_WHEEL_ZOOM_WINDOW_NANOS;
             synchronized (statsLock) {
                 overlayCalls++;
             }
-            final boolean handled = spriteCache.renderOverlay(
-                    g2d, shapes, savedTx, fill, stroke, isIconPass, wheelActive, spriteMetrics);
+            final boolean handled =
+                    spriteCache.renderOverlay(g2d, shapes, savedTx, fill, stroke, isIconPass, spriteMetrics);
             if (!handled) {
                 synchronized (statsLock) {
                     overlayFallbacks++;
@@ -450,14 +444,6 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
                 && args[3] instanceof Double ratioBox)) {
             return false;
         }
-        final long generation;
-        synchronized (cameraLock) {
-            lastWheelZoomNanos = System.nanoTime();
-            wheelZoomActive = true;
-            generation = ++wheelZoomGeneration;
-        }
-        scheduleWheelSettleRepaint(args[0], generation);
-
         final int dx = dxBox;
         final int dy = dyBox;
         final double ratio = ratioBox;
@@ -472,43 +458,6 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         return false;
     }
 
-    private void scheduleWheelSettleRepaint(final Object cameraPanel, final long generation) {
-        if (cameraPanel == null) {
-            return;
-        }
-        final JComponent canvas = host.cameraViewportCanvas(cameraPanel);
-        if (canvas == null || !canvas.isShowing()) {
-            return;
-        }
-        synchronized (cameraLock) {
-            if (!active.get() || wheelZoomGeneration != generation) {
-                return;
-            }
-            lastZoomCanvas = new WeakReference<>(canvas);
-            if (zoomSettleTimer != null) {
-                zoomSettleTimer.stop();
-            }
-            zoomSettleTimer = new Timer(WHEEL_SETTLE_DELAY_MS, ignored -> onWheelSettle(generation));
-            zoomSettleTimer.setRepeats(false);
-            zoomSettleTimer.start();
-        }
-    }
-
-    private void onWheelSettle(final long generation) {
-        final JComponent target;
-        synchronized (cameraLock) {
-            if (!active.get() || wheelZoomGeneration != generation) {
-                return;
-            }
-            wheelZoomActive = false;
-            zoomSettleTimer = null;
-            target = lastZoomCanvas.get();
-        }
-        if (target != null && target.isShowing()) {
-            target.repaint();
-        }
-    }
-
     private boolean shouldDeferLinkedZoom(final Object[] args) {
         if (!isEnabled() || args == null || args.length != LINKED_ZOOM_ARG_COUNT || args[0] == null) {
             return false;
@@ -521,11 +470,16 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         if (scrollPane == null || scrollPane.isShowing()) {
             return false;
         }
-        final PendingCameraSync pending = acquirePending(linkedCamera, scrollPane);
-        pending.hasZoom = true;
-        pending.zoomAnchor = new Point(anchor);
-        pending.zoomLevel = zoom >= MIN_ZOOM_SCALE ? zoom : pending.zoomLevel;
-        pending.hasPan = false;
+        synchronized (cameraLock) {
+            if (!active.get()) {
+                return false;
+            }
+            final PendingCameraSync pending = acquirePendingLocked(linkedCamera, scrollPane);
+            pending.hasZoom = true;
+            pending.zoomAnchor = new Point(anchor);
+            pending.zoomLevel = zoom >= MIN_ZOOM_SCALE ? zoom : pending.zoomLevel;
+            pending.hasPan = false;
+        }
         synchronized (statsLock) {
             linkedZoomsDeferred++;
         }
@@ -559,52 +513,127 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         if (scrollPane == null || scrollPane.isShowing()) {
             return false;
         }
-        final PendingCameraSync pending = acquirePending(linkedCamera, scrollPane);
-        pending.hasPan = true;
-        pending.panPosition = new Point(viewPos);
+        synchronized (cameraLock) {
+            if (!active.get()) {
+                return false;
+            }
+            final PendingCameraSync pending = acquirePendingLocked(linkedCamera, scrollPane);
+            pending.hasPan = true;
+            pending.panPosition = new Point(viewPos);
+        }
         synchronized (statsLock) {
             linkedPansDeferred++;
         }
         return true;
     }
 
-    private PendingCameraSync acquirePending(final Object linkedCamera, final JScrollPane scrollPane) {
+    private PendingCameraSync acquirePendingLocked(final Object linkedCamera, final JScrollPane scrollPane) {
         PendingCameraSync pending = pendingCameras.get(linkedCamera);
         if (pending == null) {
             pending = new PendingCameraSync();
             pendingCameras.put(linkedCamera, pending);
-            final WeakReference<Object> cameraRef = new WeakReference<>(linkedCamera);
-            final WeakReference<JScrollPane> paneRef = new WeakReference<>(scrollPane);
-            final PendingCameraSync pendingRef = pending;
-            final HierarchyListener listener = event -> {
-                if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) {
-                    return;
-                }
-                final JScrollPane pane = paneRef.get();
-                final Object cam = cameraRef.get();
-                if (pane != null && cam != null && pane.isShowing()) {
-                    flushPendingCameraSync(cam, pane, pendingRef);
-                }
-            };
+        }
+        final JScrollPane priorPane = pending.scrollPaneRef.get();
+        if (pending.listener == null || priorPane != scrollPane) {
+            if (pending.listener != null && priorPane != null) {
+                priorPane.removeHierarchyListener(pending.listener);
+            }
+            final HierarchyListener listener = createShowingListener(linkedCamera, scrollPane, pending);
+            pending.scrollPaneRef = new WeakReference<>(scrollPane);
+            pending.listener = listener;
             scrollPane.addHierarchyListener(listener);
         }
         return pending;
     }
 
+    private HierarchyListener createShowingListener(
+            final Object linkedCamera, final JScrollPane scrollPane, final PendingCameraSync pending) {
+        final WeakReference<Object> cameraRef = new WeakReference<>(linkedCamera);
+        final WeakReference<JScrollPane> paneRef = new WeakReference<>(scrollPane);
+        final HierarchyListener[] selfRef = new HierarchyListener[1];
+        final HierarchyListener listener = event -> {
+            final JScrollPane pane = paneRef.get();
+            final Object cam = cameraRef.get();
+            if (!active.get() || cam == null) {
+                detachStaleListener(pane, event.getComponent(), selfRef[0], cam, pending);
+                return;
+            }
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) {
+                return;
+            }
+            if (pane != null && pane.isShowing()) {
+                flushPendingCameraSync(cam, pane, pending);
+            }
+        };
+        selfRef[0] = listener;
+        return listener;
+    }
+
+    private void detachStaleListener(
+            final JScrollPane pane,
+            final Component eventSource,
+            final HierarchyListener listener,
+            final Object linkedCamera,
+            final PendingCameraSync pending) {
+        synchronized (cameraLock) {
+            if (pending.listener == listener) {
+                pending.listener = null;
+                pending.scrollPaneRef = new WeakReference<>(null);
+            }
+            if (linkedCamera != null && pendingCameras.get(linkedCamera) == pending) {
+                pendingCameras.remove(linkedCamera);
+            }
+            if (listener != null) {
+                if (pane != null) {
+                    pane.removeHierarchyListener(listener);
+                } else if (eventSource != null) {
+                    eventSource.removeHierarchyListener(listener);
+                }
+            }
+        }
+    }
+
+    private void detachPendingCameraSync(
+            final Object linkedCamera, final JScrollPane scrollPane, final PendingCameraSync pending) {
+        synchronized (cameraLock) {
+            final HierarchyListener listener = pending.listener;
+            final JScrollPane registeredPane = pending.scrollPaneRef.get();
+            pending.listener = null;
+            pending.scrollPaneRef = new WeakReference<>(null);
+            if (listener != null) {
+                if (registeredPane != null) {
+                    registeredPane.removeHierarchyListener(listener);
+                }
+                if (scrollPane != null && scrollPane != registeredPane) {
+                    scrollPane.removeHierarchyListener(listener);
+                }
+            }
+            if (linkedCamera != null && pendingCameras.get(linkedCamera) == pending) {
+                pendingCameras.remove(linkedCamera);
+            }
+        }
+    }
+
     private void flushPendingCameraSync(
             final Object linkedCamera, final JScrollPane scrollPane, final PendingCameraSync pending) {
-        if (!pending.hasZoom && !pending.hasPan) {
-            return;
+        final boolean hadZoom;
+        final Point anchor;
+        final double zoom;
+        final boolean hadPan;
+        final Point panPos;
+        synchronized (cameraLock) {
+            hadZoom = pending.hasZoom;
+            anchor = pending.zoomAnchor;
+            zoom = pending.zoomLevel;
+            hadPan = pending.hasPan;
+            panPos = pending.panPosition;
+            pending.hasZoom = false;
+            pending.hasPan = false;
         }
-        final boolean hadZoom = pending.hasZoom;
-        final Point anchor = pending.zoomAnchor;
-        final double zoom = pending.zoomLevel;
-        final boolean hadPan = pending.hasPan;
-        final Point panPos = pending.panPosition;
-        pending.hasZoom = false;
-        pending.hasPan = false;
-
         try {
+            if (!hadZoom && !hadPan) {
+                return;
+            }
             if (hadZoom && anchor != null && zoom >= MIN_ZOOM_SCALE) {
                 host.applyCameraZoom(linkedCamera, anchor, zoom);
             }
@@ -623,6 +652,8 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             synchronized (statsLock) {
                 failures++;
             }
+        } finally {
+            detachPendingCameraSync(linkedCamera, scrollPane, pending);
         }
     }
 
@@ -657,5 +688,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         double zoomLevel = 1.0d;
         boolean hasPan;
         Point panPosition;
+        WeakReference<JScrollPane> scrollPaneRef = new WeakReference<>(null);
+        HierarchyListener listener;
     }
 }
