@@ -176,3 +176,5 @@ dev.turboism.bootstrap.MirrorSyncHookContributor
 dev.turboism.bootstrap.DeformerColorHookContributor
 dev.turboism.bootstrap.SlidableIntDragHookContributor
 dev.turboism.bootstrap.ModelingGuideHookContributor
+# Signals early theme bootstrap as soon as Cubism's dark or light theme setup()Z succeeds.
+dev.turboism.bootstrap.HostDefaultsReadyHookContributor
