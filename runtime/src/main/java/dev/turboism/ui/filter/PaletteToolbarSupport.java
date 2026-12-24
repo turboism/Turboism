@@ -1,6 +1,7 @@
 package dev.turboism.ui.filter;
 
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.toolbar.PaletteToolbarContributionDescriptor;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
@@ -15,6 +16,7 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.awt.RenderingHints;
+import java.beans.PropertyChangeListener;
 import java.net.URL;
 import java.util.List;
 import java.util.Objects;
@@ -25,6 +27,8 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -126,8 +130,7 @@ final class PaletteToolbarSupport {
 
     static final String TOOLBAR_BUTTON_MARKER_KEY = "turboism.paletteToolbar.button";
 
-    private static final Color PLACEHOLDER_COLOR = new Color(150, 150, 150);
-    private static final Color CLEAR_BUTTON_COLOR = new Color(70, 70, 70);
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
     private static final int FILTER_ROW_VERTICAL_PADDING = 2;
     private static final int FILTER_ROW_HORIZONTAL_PADDING = 4;
     private static final int FILTER_ROW_HEIGHT = FILTER_PANEL_HEIGHT + FILTER_ROW_VERTICAL_PADDING * 2;
@@ -148,6 +151,14 @@ final class PaletteToolbarSupport {
             case "end", "last" -> FlowLayout.RIGHT;
             default -> throw new IllegalStateException("palette toolbar anchor is unsupported: " + anchor);
         };
+    }
+
+    static Color placeholderColor(final boolean dark) {
+        return TurboismThemeTokens.textMuted(dark);
+    }
+
+    static Color clearButtonColor(final boolean dark) {
+        return TurboismThemeTokens.textPrimary(dark);
     }
 
     /** Creates the filter box (placeholder field + clear button overlay). Pure Swing, ported from legacy. */
@@ -171,7 +182,7 @@ final class PaletteToolbarSupport {
                 try {
                     graphics2d.setRenderingHint(
                             RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    graphics2d.setColor(PLACEHOLDER_COLOR);
+                    graphics2d.setColor(placeholderColor(TurboismThemeTokens.isDark()));
                     graphics2d.setFont(getFont());
                     final Insets insets = getInsets();
                     final FontMetrics fontMetrics = graphics2d.getFontMetrics();
@@ -187,7 +198,51 @@ final class PaletteToolbarSupport {
         filterField.setMargin(FILTER_TEXT_MARGIN);
         filterField.setToolTipText(placeholder);
 
-        final JButton clearButton = new JButton("×");
+        final JButton clearButton = new JButton("×") {
+            private final PropertyChangeListener lookAndFeelListener = event -> {
+                if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
+                    if (SwingUtilities.isEventDispatchThread()) {
+                        applyClearTheme();
+                    } else {
+                        SwingUtilities.invokeLater(this::applyClearTheme);
+                    }
+                }
+            };
+            private boolean listenerRegistered;
+
+            private void applyClearTheme() {
+                setForeground(clearButtonColor(TurboismThemeTokens.isDark()));
+                repaint();
+                if (filterField != null) {
+                    filterField.repaint();
+                }
+            }
+
+            @Override
+            public void updateUI() {
+                super.updateUI();
+                setForeground(clearButtonColor(TurboismThemeTokens.isDark()));
+            }
+
+            @Override
+            public void addNotify() {
+                super.addNotify();
+                if (!listenerRegistered) {
+                    UIManager.addPropertyChangeListener(lookAndFeelListener);
+                    listenerRegistered = true;
+                }
+                applyClearTheme();
+            }
+
+            @Override
+            public void removeNotify() {
+                if (listenerRegistered) {
+                    listenerRegistered = false;
+                    UIManager.removePropertyChangeListener(lookAndFeelListener);
+                }
+                super.removeNotify();
+            }
+        };
         clearButton.setName(CLEAR_BUTTON_NAME);
         clearButton.setFocusable(false);
         clearButton.setMargin(ZERO_INSETS);
@@ -197,7 +252,7 @@ final class PaletteToolbarSupport {
         clearButton.setOpaque(false);
         clearButton.setFocusPainted(false);
         clearButton.setFont(filterField.getFont().deriveFont(Font.BOLD, CLEAR_BUTTON_FONT_SIZE));
-        clearButton.setForeground(CLEAR_BUTTON_COLOR);
+        clearButton.setForeground(clearButtonColor(TurboismThemeTokens.isDark()));
         clearButton.setPreferredSize(CLEAR_BUTTON_SIZE);
         clearButton.setMinimumSize(CLEAR_BUTTON_SIZE);
         clearButton.addActionListener(event -> {

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: animation, frame-animation, sprite-sheet, parameter
-turboismApi: "[0.70.14,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ interface: swing
 
 | 属性 | 内容 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.frame-animation-import` |
 | 分类 | `modeling` (建模) |
 | 标签 | animation, frame-animation, sprite-sheet, parameter |
@@ -38,7 +38,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围:** `[0.70.14,)`.
+- **SDK API 范围:** `[0.70.19,)`.
 - **Cubism:** 支持全部经过验证的 Editor 版本 `5.0.00` 到 `5.3.04`。
 - **界面模式:** `swing`。
 - **插件依赖:** 无。
