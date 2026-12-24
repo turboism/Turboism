@@ -45,9 +45,6 @@ final class McpMultiDomainTransactionTest {
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
             McpSkinningDomain.APPLY,
-            McpRotate3DDomain.APPLY,
-            McpParameterControllerDomain.APPLY,
-            McpAutoFaceDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,
@@ -170,6 +167,9 @@ final class McpMultiDomainTransactionTest {
                     McpAutoYureDomain.APPLY,
                     McpEffectParameterGroupsDomain.APPLY,
                     McpMotionSyncDomain.APPLY,
+                    McpRotate3DDomain.APPLY,
+                    McpParameterControllerDomain.APPLY,
+                    McpAutoFaceDomain.APPLY,
                     McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                     McpMirrorDomain.WARP,
                     McpMirrorDomain.APPLY)) {
@@ -198,6 +198,41 @@ final class McpMultiDomainTransactionTest {
                     "cubism.editor-model.art-mesh.parameter-interpolation.read",
                     byName.get(McpParameterInterpolationDomain.READ).get("providerCapabilityId"));
             assertTrue(eligibleCount >= 40, "Expected broad opt-in across MCP domains, got " + eligibleCount);
+
+            // Verify per-operation transaction eligibility on mixed-operation apply tools:
+            // motion_sync.apply bake and parameter_controller.apply preview_bake remain non-transactional.
+            assertNestedOperationEligibility(byName.get(McpMotionSyncDomain.APPLY), "replace", true);
+            assertNestedOperationEligibility(byName.get(McpMotionSyncDomain.APPLY), "bake", false);
+            assertNestedOperationEligibility(
+                    byName.get(McpParameterControllerDomain.APPLY),
+                    McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                    true);
+            assertNestedOperationEligibility(
+                    byName.get(McpParameterControllerDomain.APPLY),
+                    McpParameterControllerDomain.OP_CONVERT_TO_LINE,
+                    true);
+            assertNestedOperationEligibility(
+                    byName.get(McpParameterControllerDomain.APPLY), McpParameterControllerDomain.OP_SPLIT_LINE, true);
+            assertNestedOperationEligibility(
+                    byName.get(McpParameterControllerDomain.APPLY),
+                    McpParameterControllerDomain.OP_REVERSE_LINE_DIRECTION,
+                    true);
+            assertNestedOperationEligibility(
+                    byName.get(McpParameterControllerDomain.APPLY),
+                    McpParameterControllerDomain.OP_SET_CALCULATION_ORDER,
+                    true);
+            assertNestedOperationEligibility(
+                    byName.get(McpParameterControllerDomain.APPLY),
+                    McpParameterControllerDomain.OP_PREVIEW_BAKE,
+                    false);
+            assertNestedOperationEligibility(
+                    byName.get(McpRotate3DDomain.APPLY), McpRotate3DDomain.OP_APPLY_BINDING, true);
+            assertNestedOperationEligibility(
+                    byName.get(McpRotate3DDomain.APPLY), McpRotate3DDomain.OP_REMOVE_BINDING, true);
+            assertNestedOperationEligibility(
+                    byName.get(McpAutoFaceDomain.APPLY), McpAutoFaceDomain.OP_GENERATE_DEFORMERS, true);
+            assertNestedOperationEligibility(
+                    byName.get(McpAutoFaceDomain.APPLY), McpAutoFaceDomain.OP_GENERATE_MOTION, true);
             assertTrue(ineligibleCount >= 5, "Expected control/external tools to remain ineligible");
         }
     }
@@ -782,5 +817,22 @@ final class McpMultiDomainTransactionTest {
             builder.header("MCP-Session-Id", session);
         }
         return HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void assertNestedOperationEligibility(
+            final Map<String, Object> tool, final String operationName, final boolean expectedEligible) {
+        assertTrue(tool != null, "Missing tool descriptor for operation " + operationName);
+        final List<Map<String, Object>> nested = (List<Map<String, Object>>) tool.get("operations");
+        assertTrue(nested != null && !nested.isEmpty(), "Missing nested operations on " + tool.get("name"));
+        final Map<String, Object> match = nested.stream()
+                .filter(op -> operationName.equals(op.get("operation")))
+                .findFirst()
+                .orElseThrow(() ->
+                        new AssertionError("Missing nested operation " + operationName + " on " + tool.get("name")));
+        assertEquals(
+                expectedEligible,
+                Boolean.TRUE.equals(match.get("transactionEligible")),
+                "Unexpected transactionEligible for " + tool.get("name") + "/" + operationName);
     }
 }

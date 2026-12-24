@@ -286,6 +286,58 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.runSemanticConfirmed(
                         CubismOperation.MANAGE_PARAMETERS, delegate.name(), () -> controllers.importJson(checkedJson));
             }
+
+            @Override
+            public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
+                facade.requireModelWrite("model.parameterControllers.convertToLineController");
+                final String start = java.util.Objects.requireNonNull(startControllerGuid, "startControllerGuid");
+                final String end = java.util.Objects.requireNonNull(endControllerGuid, "endControllerGuid");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETERS,
+                        start + "->" + end,
+                        () -> controllers.convertToLineController(start, end));
+            }
+
+            @Override
+            public List<String> splitLineController(final String lineControllerGuid) {
+                facade.requireModelWrite("model.parameterControllers.splitLineController");
+                final String checked = java.util.Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETERS, checked, () -> controllers.splitLineController(checked));
+            }
+
+            @Override
+            public String reverseLineControllerDirection(final String lineControllerGuid) {
+                facade.requireModelWrite("model.parameterControllers.reverseLineControllerDirection");
+                final String checked = java.util.Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETERS,
+                        checked,
+                        () -> controllers.reverseLineControllerDirection(checked));
+            }
+
+            @Override
+            public List<CalculationOrderEntry> calculationOrder() {
+                facade.requireModelRead("model.parameterControllers.calculationOrder");
+                return controllers.calculationOrder();
+            }
+
+            @Override
+            public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
+                facade.requireModelWrite("model.parameterControllers.setCalculationOrder");
+                final List<CalculationOrderUpdate> checked = java.util.Objects.requireNonNull(order, "order");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETERS,
+                        delegate.name(),
+                        () -> controllers.setCalculationOrder(checked));
+            }
+
+            @Override
+            public PreviewBakeResult previewBake() {
+                facade.requireModelWrite("model.parameterControllers.previewBake");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETERS, delegate.name(), controllers::previewBake);
+            }
         };
     }
 

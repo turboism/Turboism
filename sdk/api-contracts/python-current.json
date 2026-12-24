@@ -37469,12 +37469,41 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "calculation_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterControllers.CalculationOrderEntry]"
+              }
+            ],
             "controllers": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ParameterControllerMarker]"
+              }
+            ],
+            "convert_to_line_controller": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "str"
               }
             ],
             "export_json": [
@@ -37500,6 +37529,14 @@
                 "return_annotation": "None"
               }
             ],
+            "preview_bake": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterControllers.PreviewBakeResult"
+              }
+            ],
             "remove_controller": [
               {
                 "is_async": false,
@@ -37513,6 +37550,51 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "reverse_line_controller_direction": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ],
+            "set_calculation_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ParameterControllers.CalculationOrderUpdate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "split_line_controller": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "list[str]"
               }
             ],
             "upsert_controller": [
@@ -37531,6 +37613,54 @@
               }
             ]
           }
+        },
+        "ParameterControllers.CalculationOrderEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "controller_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "head_controller_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterControllers.CalculationOrderUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "head_controller_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "ParameterControllers.ControllerSpec": {
           "bases": [
@@ -37566,6 +37696,30 @@
               "annotation": "ParameterControllerTargetTracking",
               "has_default": true,
               "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterControllers.PreviewBakeResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "baked_group_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "baked_head_controller_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -42167,6 +42321,12 @@
         "BindingSpec": {
           "annotation": null
         },
+        "CalculationOrderEntry": {
+          "annotation": null
+        },
+        "CalculationOrderUpdate": {
+          "annotation": null
+        },
         "Check": {
           "annotation": null
         },
@@ -42257,6 +42417,9 @@
         "PostProcessing": {
           "annotation": null
         },
+        "PreviewBakeResult": {
+          "annotation": null
+        },
         "ResolutionState": {
           "annotation": null
         },
@@ -42335,6 +42498,8 @@
         "BindingSpec",
         "BlendMode",
         "BlendShapeOperations",
+        "CalculationOrderEntry",
+        "CalculationOrderUpdate",
         "Canvas",
         "Check",
         "Code",
@@ -42441,6 +42606,7 @@
         "PhysicsSettingsSource",
         "Point2",
         "PostProcessing",
+        "PreviewBakeResult",
         "RawImageDetails",
         "RawLayerBinding",
         "RawLayerDetails",

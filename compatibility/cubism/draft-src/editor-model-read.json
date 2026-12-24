@@ -10342,6 +10342,144 @@
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.param-ctrl-group-set.point": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-marker.track-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-single-marker.point-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-single-marker.create-with-point": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-line-marker.start-point-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-line-marker.end-point-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-line-marker.create-with-points": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.scene-source.param-ctrl-calc-order-set": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-order-set.list": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-order-set.set-list": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-order-set.refresh": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-order-set.undo": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-group-info.track-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-group-info.enabled": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-group-info.set-enabled": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group.head-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group.markers": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-bake-utils.instance": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-bake-utils.bake-groups": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-bake-utils.preview-bake": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
     ]
   },
   "envelopes": [

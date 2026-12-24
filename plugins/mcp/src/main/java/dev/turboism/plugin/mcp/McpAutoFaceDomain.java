@@ -26,7 +26,7 @@ import java.util.function.Supplier;
 
 /**
  * Exposes Cubism Auto Generation of Facial Motion ({@code autoface}) local ONNX readiness checks
- * and standalone native-Undo headless authoring on Cubism Editor 5.0.00 through 5.3.05.
+ * and transaction-eligible native-Undo headless authoring on Cubism Editor 5.0.00 through 5.3.05.
  */
 final class McpAutoFaceDomain {
 
@@ -93,7 +93,7 @@ final class McpAutoFaceDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.auto-face.write",
                                 versions,
@@ -101,21 +101,21 @@ final class McpAutoFaceDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_GENERATE_DEFORMERS,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Generates facial deformers for explicit facial part assignments in "
-                                                        + "a standalone native Undo envelope without opening any "
-                                                        + "dialog."),
+                                                "Generates facial deformers for explicit facial part assignments "
+                                                        + "with native Undo admission and joins active authoring "
+                                                        + "transactions without opening any dialog."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_GENERATE_MOTION,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Generates XY (and optional 4-corner) facial motion keyforms inside "
-                                                        + "a standalone native Undo envelope after verifying local "
-                                                        + "ONNX model files."))),
+                                                "Generates XY (and optional 4-corner) facial motion keyforms with "
+                                                        + "native Undo admission and joins active authoring "
+                                                        + "transactions after verifying local ONNX model files."))),
                         execution,
                         this::apply)));
     }
@@ -467,9 +467,10 @@ final class McpAutoFaceDomain {
                 entry(
                         "description",
                         "Executes headless Auto Generation of Facial Motion (generate_deformers or generate_motion) "
-                                + "on Cubism 5.0.00–5.3.05 inside a standalone native Undo envelope without opening "
-                                + "any UI dialog or downloading ONNX models. Requires a fresh expectedState token "
-                                + "from turboism.auto_face.status."),
+                                + "on Cubism 5.0.00–5.3.05 with native Undo admission and joins active "
+                                + "turboism.transaction.execute envelopes without opening any UI dialog or "
+                                + "downloading ONNX models. Requires a fresh expectedState token from "
+                                + "turboism.auto_face.status."),
                 entry("inputSchema", inputSchema),
                 entry("outputSchema", applyOutputSchema()),
                 entry(

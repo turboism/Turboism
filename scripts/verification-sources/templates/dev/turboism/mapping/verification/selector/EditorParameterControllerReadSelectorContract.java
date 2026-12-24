@@ -58,7 +58,15 @@ public final class EditorParameterControllerReadSelectorContract {
         "cubism.editor-model.param-ctrl-line-marker.class",
         "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
         "cubism.editor-model.param-ctrl-json-serializer.create",
-        "cubism.editor-model.param-ctrl-json-serializer.export"
+        "cubism.editor-model.param-ctrl-json-serializer.export",
+        "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
+        "cubism.editor-model.param-ctrl-calc-order-set.list",
+        "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+        "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+        "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+        "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+        "cubism.editor-model.param-ctrl-group.head-guid",
+        "cubism.editor-model.param-ctrl-group.markers"
     );
 
     private EditorParameterControllerReadSelectorContract() {
