@@ -51,6 +51,8 @@ final class ExtendedInterpolationSetupTransformerTest {
     @AfterEach
     void tearDown() {
         System.getProperties().remove(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY);
+        System.getProperties().remove(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY);
+        System.getProperties().remove(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.STATS_PROPERTY);
         ExtendedInterpolationSetupBridge.clearNativeEditIntent();
         try {
@@ -71,13 +73,112 @@ final class ExtendedInterpolationSetupTransformerTest {
         assertEquals(2, transformer.sites());
 
         final Class<?> type = loader.define(MODEL_SOURCE, woven);
-        // Retransformation cannot add methods, so the rewrite must not declare one.
+        // Retransformation cannot add methods or fields, so the rewrite must not declare any.
+        assertEquals(0, type.getDeclaredFields().length);
         assertEquals(
                 0,
                 java.util.Arrays.stream(type.getDeclaredMethods())
                         .filter(method -> method.getName().startsWith("turboism$"))
                         .count());
         assertNotNull(type.getDeclaredMethod("setup"));
+    }
+
+    @Test
+    void wovenSetupCallsScopeEnterBeforeConsultAndScopeExitOnNormalReturn() throws Exception {
+        final java.util.List<String> events = new java.util.ArrayList<>();
+        final Object scopeToken = new Object();
+        final java.util.concurrent.atomic.AtomicReference<Object> enteredModel =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<Object> exitedToken =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        System.getProperties().put(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, (java.util.function.Function<
+                        Object, Object>)
+                model -> {
+                    enteredModel.set(model);
+                    events.add("enter");
+                    return scopeToken;
+                });
+        System.getProperties()
+                .put(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY, (java.util.function.Function<Object, Object>)
+                        extension -> {
+                            events.add("consult");
+                            return Boolean.TRUE;
+                        });
+        System.getProperties()
+                .put(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY, (java.util.function.Function<Object, Object>)
+                        token -> {
+                            exitedToken.set(token);
+                            events.add("exit");
+                            return null;
+                        });
+
+        final Class<?> type = transformedSource();
+        final Object instance = type.getDeclaredConstructor().newInstance();
+        type.getMethod("setup").invoke(instance);
+
+        assertEquals(java.util.List.of("enter", "consult", "consult", "exit"), events);
+        assertTrue(enteredModel.get() == instance);
+        assertTrue(exitedToken.get() == scopeToken);
+        assertEquals(0, forcedCalls());
+    }
+
+    @Test
+    void wovenSetupCallsScopeExitOnUncaughtExceptionAndRethrowsOriginal() throws Exception {
+        final java.util.List<String> events = new java.util.ArrayList<>();
+        final Object scopeToken = new Object();
+        System.getProperties().put(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, (java.util.function.Function<
+                        Object, Object>)
+                model -> {
+                    events.add("enter");
+                    return scopeToken;
+                });
+        System.getProperties().put(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY, (java.util.function.Function<
+                        Object, Object>)
+                token -> {
+                    if (token == scopeToken) {
+                        events.add("exit");
+                    }
+                    return null;
+                });
+
+        final byte[] throwingSource = fixtureThrowingModelSource();
+        final ExtendedInterpolationSetupTransformer transformer =
+                new ExtendedInterpolationSetupTransformer(loader, artifact, throwingSource);
+        final byte[] woven = transformer.transform(null, loader, MODEL_SOURCE, null, loader.domain, throwingSource);
+        assertNotNull(woven, String.valueOf(transformer.failure()));
+        final Class<?> type = loader.define(MODEL_SOURCE, woven);
+        final Object instance = type.getDeclaredConstructor().newInstance();
+
+        final java.lang.reflect.InvocationTargetException thrown = assertThrows(
+                java.lang.reflect.InvocationTargetException.class,
+                () -> type.getMethod("setup").invoke(instance));
+        assertTrue(thrown.getCause() instanceof IllegalStateException);
+        assertEquals("setup-boom", thrown.getCause().getMessage());
+        assertEquals(java.util.List.of("enter", "exit"), events);
+    }
+
+    @Test
+    void throwingScopeEnterAndExitAreIsolatedFromHostSetup() throws Exception {
+        System.getProperties().put(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, (java.util.function.Function<
+                        Object, Object>)
+                model -> {
+                    throw new IllegalStateException("enter-boom");
+                });
+        System.getProperties()
+                .put(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY, (java.util.function.Function<Object, Object>)
+                        token -> {
+                            throw new IllegalStateException("exit-boom");
+                        });
+        final Class<?> type = transformedSource();
+        type.getMethod("setup").invoke(type.getDeclaredConstructor().newInstance());
+        assertEquals(2, forcedCalls());
+
+        // Also verify throwing exit when enter succeeds does not abort setup.
+        System.getProperties().put(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, (java.util.function.Function<
+                        Object, Object>)
+                model -> new Object());
+        type.getMethod("setup").invoke(type.getDeclaredConstructor().newInstance());
+        assertEquals(4, forcedCalls());
     }
 
     @Test
@@ -230,6 +331,46 @@ final class ExtendedInterpolationSetupTransformerTest {
                     false);
         }
         setup.visitInsn(RETURN);
+        setup.visitMaxs(0, 0);
+        setup.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** {@code CModelSource.setup()} with two forced call sites followed by an uncaught exception throw. */
+    private byte[] fixtureThrowingModelSource() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, MODEL_SOURCE, null, "java/lang/Object", null);
+        final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        final MethodVisitor setup = writer.visitMethod(ACC_PUBLIC | ACC_FINAL, "setup", "()V", null, null);
+        setup.visitCode();
+        for (int i = 0; i < 2; i++) {
+            setup.visitTypeInsn(NEW, EXTENSION);
+            setup.visitInsn(DUP);
+            setup.visitMethodInsn(INVOKESPECIAL, EXTENSION, "<init>", "()V", false);
+            setup.visitInsn(ICONST_0);
+            setup.visitInsn(ICONST_0);
+            setup.visitInsn(ICONST_3);
+            setup.visitInsn(ACONST_NULL);
+            setup.visitMethodInsn(
+                    INVOKESTATIC,
+                    EXTENSION,
+                    ExtendedInterpolationSetupTarget.FORCED_METHOD,
+                    ExtendedInterpolationSetupTarget.FORCED_DESCRIPTOR,
+                    false);
+        }
+        setup.visitTypeInsn(NEW, "java/lang/IllegalStateException");
+        setup.visitInsn(DUP);
+        setup.visitLdcInsn("setup-boom");
+        setup.visitMethodInsn(
+                INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+        setup.visitInsn(ATHROW);
         setup.visitMaxs(0, 0);
         setup.visitEnd();
         writer.visitEnd();
