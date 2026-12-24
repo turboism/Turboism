@@ -47,10 +47,10 @@ final class WarpDeformCacheRetentionTest {
             final WeakReference<Object> viewHolderRef = new WeakReference<>(viewHolder);
             final WeakReference<Object> sourceRef = new WeakReference<>(deformerSource);
 
-            // Simulate the real strong back-reference cycle in EditModelTopologyCache.
+            // Populate EditModelTopologyCache with weak reference to model and verify CLOSE eviction.
             EditModelTopologyCache topologyCache =
                     subtreeCoordinator.modelCaches.getOrCompute(model, EditModelTopologyCache::new);
-            topologyCache.model = model;
+            topologyCache.modelRef = new WeakReference<>(model);
             topologyCache.validBaseline = true;
             subtreeCoordinator.setLatestCache(topologyCache);
             subtreeCoordinator.recordDeformerSourceMutated(deformerSource);
@@ -157,7 +157,7 @@ final class WarpDeformCacheRetentionTest {
         entry.lastDefFormRef = new WeakReference<>(new BackReferencingNode(deformer));
         entry.lastInterpFormRef = new WeakReference<>(new BackReferencingNode(deformer));
         EditModelTopologyCache topologyCache = new EditModelTopologyCache();
-        topologyCache.model = deformer;
+        topologyCache.modelRef = new WeakReference<>(deformer);
         entry.lastSubtreeCacheRef = new WeakReference<>(topologyCache);
 
         // Populate SelectionDrawState with back-references to viewHolder.
@@ -346,6 +346,243 @@ final class WarpDeformCacheRetentionTest {
         }
     }
 
+    @Test
+    void modelCachesAllowsModelAndDocumentGraphCollectionWithoutClearCachesOrClose() {
+        final EditSubtreeCoordinator coordinator = new EditSubtreeCoordinator(null, null);
+
+        Object model = new Object();
+        Object modelSource = new BackReferencingNode(model);
+        Object document = new BackReferencingNode(modelSource);
+        Object viewContext = new BackReferencingNode(model);
+        Object renderContext = new BackReferencingNode(model);
+        Object renderType = new BackReferencingNode(model);
+        Object part = new BackReferencingNode(model);
+        Object partSource = new BackReferencingNode(modelSource);
+        Object deformer = new BackReferencingNode(model);
+        Object deformerSource = new BackReferencingNode(modelSource);
+        Object artMesh = new BackReferencingNode(model);
+        Object artMeshSource = new BackReferencingNode(modelSource);
+        Object affecter = new BackReferencingNode(model);
+        Object defInterpForm = new BackReferencingNode(deformer);
+        Object meshInterpForm = new BackReferencingNode(artMesh);
+        Object parentGuid = new BackReferencingNode(part);
+        Object selectionItem = new BackReferencingNode(deformer);
+
+        final WeakReference<Object> modelRef = new WeakReference<>(model);
+        final WeakReference<Object> modelSourceRef = new WeakReference<>(modelSource);
+        final WeakReference<Object> documentRef = new WeakReference<>(document);
+        final WeakReference<Object> viewContextRef = new WeakReference<>(viewContext);
+        final WeakReference<Object> renderContextRef = new WeakReference<>(renderContext);
+        final WeakReference<Object> partRef = new WeakReference<>(part);
+        final WeakReference<Object> deformerRef = new WeakReference<>(deformer);
+        final WeakReference<Object> artMeshRef = new WeakReference<>(artMesh);
+        final WeakReference<Object> affecterRef = new WeakReference<>(affecter);
+        final WeakReference<Object> defFormRef = new WeakReference<>(defInterpForm);
+        final WeakReference<Object> meshFormRef = new WeakReference<>(meshInterpForm);
+
+        EditModelTopologyCache cache = coordinator.modelCaches.getOrCompute(model, EditModelTopologyCache::new);
+        final WeakReference<EditModelTopologyCache> cacheRef = new WeakReference<>(cache);
+        cache.modelRef = EditModelTopologyCache.toWeakRef(model);
+        cache.modelSourceRef = EditModelTopologyCache.toWeakRef(modelSource);
+        cache.documentRef = EditModelTopologyCache.toWeakRef(document);
+        cache.viewContextRef = EditModelTopologyCache.toWeakRef(viewContext);
+        cache.renderContextRef = EditModelTopologyCache.toWeakRef(renderContext);
+        cache.lastRenderTypeRef = EditModelTopologyCache.toWeakRef(renderType);
+        cache.lastUpdCtxSelection = weakArray(selectionItem);
+        cache.parts = weakArray(part);
+        cache.partSources = weakArray(partSource);
+        cache.deformers = weakArray(deformer);
+        cache.deformerSources = weakArray(deformerSource);
+        cache.allArtMeshes = weakArray(artMesh);
+        cache.visibleMeshes = weakArray(artMesh);
+        cache.visibleMeshSources = weakArray(artMeshSource);
+        cache.affecters = weakArray(affecter);
+        cache.lastDefInterpForm = weakArray(defInterpForm);
+        cache.lastMeshInterpForm = weakArray(meshInterpForm);
+        cache.lastMeshParentGuid = weakArray(parentGuid);
+        cache.visibleMeshIndexByRef.put(artMesh, 0);
+        cache.visibleMeshIndicesBySource.put(artMeshSource, new int[] {0});
+        cache.deformerIndexByRef.put(deformer, 0);
+        cache.deformerEpochs.put(deformerSource, 1L);
+        cache.validBaseline = true;
+        coordinator.setLatestCache(cache);
+        coordinator.recordDeformerSourceMutated(deformerSource);
+
+        // Drop all external strong references without calling clearCaches() or firing CLOSE.
+        cache = null;
+        model = null;
+        modelSource = null;
+        document = null;
+        viewContext = null;
+        renderContext = null;
+        renderType = null;
+        part = null;
+        partSource = null;
+        deformer = null;
+        deformerSource = null;
+        artMesh = null;
+        artMeshSource = null;
+        affecter = null;
+        defInterpForm = null;
+        meshInterpForm = null;
+        parentGuid = null;
+        selectionItem = null;
+
+        assertCollected(modelRef, "CModel must be collected without clearCaches() or CLOSE");
+        assertCollected(modelSourceRef, "CModelSource must be collected without clearCaches() or CLOSE");
+        assertCollected(documentRef, "Document must be collected without clearCaches() or CLOSE");
+        assertCollected(viewContextRef, "ViewContext must be collected without clearCaches() or CLOSE");
+        assertCollected(renderContextRef, "RenderContext must be collected without clearCaches() or CLOSE");
+        assertCollected(partRef, "CPart must be collected without clearCaches() or CLOSE");
+        assertCollected(deformerRef, "Deformer must be collected without clearCaches() or CLOSE");
+        assertCollected(artMeshRef, "CArtMesh must be collected without clearCaches() or CLOSE");
+        assertCollected(affecterRef, "Affecter must be collected without clearCaches() or CLOSE");
+        assertCollected(defFormRef, "Deformer interpolated form must be collected without clearCaches() or CLOSE");
+        assertCollected(meshFormRef, "Mesh interpolated form must be collected without clearCaches() or CLOSE");
+
+        // Next access expunges stale WeakIdentityMap entries and allows EditModelTopologyCache collection.
+        assertNull(coordinator.modelCaches.get(new Object()));
+        assertCollected(cacheRef, "EditModelTopologyCache must be collected after stale entry expunge");
+        assertNull(coordinator.latestCacheSnapshot());
+    }
+
+    @Test
+    void multiDocumentTabsKeepLiveModelsWarmWhileDiscardedModelCollects() {
+        final EditSubtreeCoordinator coordinator = new EditSubtreeCoordinator(null, null);
+
+        Object modelA = new Object();
+        final Object modelB = new Object();
+        final WeakReference<Object> modelARef = new WeakReference<>(modelA);
+
+        EditModelTopologyCache cacheA = coordinator.modelCaches.getOrCompute(modelA, EditModelTopologyCache::new);
+        cacheA.modelRef = EditModelTopologyCache.toWeakRef(modelA);
+        cacheA.deformers = weakArray(new BackReferencingNode(modelA));
+        cacheA.validBaseline = true;
+
+        final EditModelTopologyCache cacheB = coordinator.modelCaches.getOrCompute(modelB, EditModelTopologyCache::new);
+        cacheB.modelRef = EditModelTopologyCache.toWeakRef(modelB);
+        cacheB.deformers = weakArray(new BackReferencingNode(modelB));
+        cacheB.validBaseline = true;
+
+        // Both open tabs stay warm in cache.
+        assertSame(cacheA, coordinator.modelCaches.get(modelA));
+        assertSame(cacheB, coordinator.modelCaches.get(modelB));
+
+        // Discarding modelA allows GC without disturbing live modelB.
+        cacheA = null;
+        modelA = null;
+        assertCollected(modelARef, "Discarded model tab should be collected while another tab remains open");
+        assertSame(cacheB, coordinator.modelCaches.get(modelB));
+        assertTrue(cacheB.matchesModel(modelB));
+    }
+
+    @Test
+    void shouldSkipCleanArtMeshAppearanceHandlesClearedModelRefSafely() {
+        final EditSubtreeCoordinator coordinator = new EditSubtreeCoordinator(null, null);
+        final Object model = new Object();
+        final Object mesh = new Object();
+
+        final EditModelTopologyCache cache = coordinator.modelCaches.getOrCompute(model, EditModelTopologyCache::new);
+        cache.modelRef = new WeakReference<>(model);
+        cache.visibleMeshes = weakArray(mesh);
+        cache.visibleMeshIndexByRef.put(mesh, 0);
+        cache.validBaseline = true;
+        cache.armAppearanceSkip(Thread.currentThread(), new boolean[] {false});
+        coordinator.setLatestCache(cache);
+
+        // Live weak reference allows clean appearance skip.
+        assertTrue(coordinator.shouldSkipCleanArtMeshAppearance(mesh, model));
+
+        // Null model fails closed without NPE.
+        assertFalse(coordinator.shouldSkipCleanArtMeshAppearance(mesh, null));
+
+        // Cleared modelRef fails closed without NPE.
+        cache.armAppearanceSkip(Thread.currentThread(), new boolean[] {false});
+        cache.modelRef.clear();
+        assertFalse(coordinator.shouldSkipCleanArtMeshAppearance(mesh, model));
+        assertFalse(coordinator.shouldSkipCleanArtMeshAppearance(mesh, null));
+    }
+
+    @Test
+    void topologyCacheWeakReferenceHelpersFailClosedWhenCleared() throws Throwable {
+        final Object live = new Object();
+        final WeakReference<Object> liveRef = new WeakReference<>(live);
+        assertTrue(EditModelTopologyCache.matchesWeakRef(liveRef, live));
+        assertFalse(EditModelTopologyCache.matchesWeakRef(liveRef, new Object()));
+        assertFalse(EditModelTopologyCache.matchesWeakRef(liveRef, null));
+        assertTrue(EditModelTopologyCache.matchesWeakRef(null, null));
+        assertFalse(EditModelTopologyCache.matchesWeakRef(null, live));
+
+        final WeakReference<Object> clearedRef = new WeakReference<>(new Object());
+        clearedRef.clear();
+        assertFalse(EditModelTopologyCache.matchesWeakRef(clearedRef, null));
+        assertFalse(EditModelTopologyCache.matchesWeakRef(clearedRef, live));
+
+        final Object model = new Object();
+        final Object modelSource = new Object();
+        final Object doc = new Object();
+        final Object viewCtx = new Object();
+        final Object renderCtx = new Object();
+        final Object mesh = new Object();
+
+        final EditModelTopologyCache cache = new EditModelTopologyCache();
+        cache.validBaseline = true;
+        cache.modelRef = new WeakReference<>(model);
+        cache.modelSourceRef = new WeakReference<>(modelSource);
+        cache.documentRef = new WeakReference<>(doc);
+        cache.viewContextRef = new WeakReference<>(viewCtx);
+        cache.renderContextRef = new WeakReference<>(renderCtx);
+        cache.visibleMeshes = weakArray(mesh);
+
+        // Clearing any top-level weak ref or visibleMesh entry must fail closed before host handle access.
+        cache.documentRef.clear();
+        assertFalse(cache.matchesTopologyAndGlobals(
+                model, modelSource, doc, viewCtx, null, renderCtx, List.of(mesh), null));
+
+        cache.documentRef = new WeakReference<>(doc);
+        cache.visibleMeshes[0].clear();
+        assertFalse(cache.matchesTopologyAndGlobals(
+                model, modelSource, doc, viewCtx, null, renderCtx, List.of(mesh), null));
+    }
+
+    @Test
+    void documentReloadOrInPlaceReplaceClearsCachesWhileDistinctTabOpenPreservesThem() throws Exception {
+        final ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator();
+        final EditSubtreeCoordinator subtreeCoordinator = new EditSubtreeCoordinator(null, null);
+        final EditOverlayElisionCoordinator overlayCoordinator =
+                new EditOverlayElisionCoordinator(null, subtreeCoordinator);
+        final EditSubtreeBridge subtreeBridge = new EditSubtreeBridge(subtreeCoordinator);
+        final EditOverlayBridge overlayBridge = new EditOverlayBridge(overlayCoordinator);
+        final WarpDeformEditBridge bridge = new WarpDeformEditBridge(subtreeBridge, overlayBridge, null, lifecycle);
+        bridge.install();
+        try {
+            // Opening document A tracks it as open.
+            fireLifecycle(lifecycle, ProjectFileOperationType.OPEN, "model-a", Optional.empty(), true);
+            final Object modelA = new Object();
+            final EditModelTopologyCache cacheA =
+                    subtreeCoordinator.modelCaches.getOrCompute(modelA, EditModelTopologyCache::new);
+            subtreeCoordinator.setLatestCache(cacheA);
+
+            // Opening a distinct document B tab keeps document A's cache warm.
+            fireLifecycle(lifecycle, ProjectFileOperationType.OPEN, "model-b", Optional.empty(), true);
+            assertSame(cacheA, subtreeCoordinator.modelCaches.get(modelA));
+
+            // Reloading already-open document A clears stale caches.
+            fireLifecycle(lifecycle, ProjectFileOperationType.OPEN, "model-a", Optional.empty(), true);
+            assertNull(subtreeCoordinator.modelCaches.get(modelA));
+            assertNull(subtreeCoordinator.latestCacheSnapshot());
+
+            // In-place replace (request targeting an existing contentId) clears stale caches.
+            final Object modelB = new Object();
+            subtreeCoordinator.modelCaches.getOrCompute(modelB, EditModelTopologyCache::new);
+            fireLifecycle(lifecycle, ProjectFileOperationType.OPEN, "model-c", Optional.of("model-b"), true);
+            assertNull(subtreeCoordinator.modelCaches.get(modelB));
+        } finally {
+            bridge.close();
+            lifecycle.close();
+        }
+    }
+
     private static List<WeakReference<?>> runParallelDagCapturingModelGraph(final SubtreeParallelExecutor executor) {
         final int[] dirtyDefIndices = {0, 1, 2, 3, 4};
         final boolean[] dirtyDefFlags = {true, true, true, true, true};
@@ -399,16 +636,25 @@ final class WarpDeformCacheRetentionTest {
             final ProjectFileLifecycleCoordinator lifecycle,
             final ProjectFileOperationType type,
             final boolean succeeded) {
+        fireLifecycle(
+                lifecycle,
+                type,
+                ProjectContentKind.MODEL.name().toLowerCase(Locale.ROOT) + "-a",
+                Optional.empty(),
+                succeeded);
+    }
+
+    private static void fireLifecycle(
+            final ProjectFileLifecycleCoordinator lifecycle,
+            final ProjectFileOperationType type,
+            final String contentId,
+            final Optional<String> requestContentId,
+            final boolean succeeded) {
         final ProjectFileOperation op =
-                new ProjectFileOperation(ProjectContentKind.MODEL, type, Optional.empty(), "Model A", Optional.empty());
+                new ProjectFileOperation(ProjectContentKind.MODEL, type, requestContentId, "Model A", Optional.empty());
         final ProjectFileLifecycleCoordinator.Invocation invocation = lifecycle.begin(op);
         final ProjectContentSnapshot snapshot = new ProjectContentSnapshot(
-                ProjectContentKind.MODEL.name().toLowerCase(Locale.ROOT) + "-a",
-                "Model A",
-                ProjectContentKind.MODEL,
-                Optional.empty(),
-                List.of(),
-                List.of());
+                contentId, "Model A", ProjectContentKind.MODEL, Optional.empty(), List.of(), List.of());
         lifecycle.complete(invocation, snapshot, succeeded, null);
     }
 
@@ -423,6 +669,14 @@ final class WarpDeformCacheRetentionTest {
             }
         }
         assertNull(ref.get(), message);
+    }
+
+    private static WeakReference<Object>[] weakArray(final Object... items) {
+        final WeakReference<Object>[] refs = EditModelTopologyCache.newWeakArray(items.length);
+        for (int i = 0; i < items.length; i++) {
+            refs[i] = EditModelTopologyCache.toWeakRef(items[i]);
+        }
+        return refs;
     }
 
     /** Synthetic child/value holding a strong reference back to its WeakIdentityMap key. */

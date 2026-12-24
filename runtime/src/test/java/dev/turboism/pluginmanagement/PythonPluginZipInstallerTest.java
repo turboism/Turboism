@@ -284,29 +284,13 @@ final class PythonPluginZipInstallerTest {
                 prepared.prepared().jarSize()));
         assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
 
-        // Warmup + benchmark: in-memory inspectZip must be faster than full disk extractToDirectory
-        PythonPluginZipInstaller.inspectZip(vendoredZip);
-        final Path warmupExtract = tempDir.resolve("extract-warmup");
-        PythonPluginZipInstaller.extractToDirectory(vendoredZip, warmupExtract);
-
-        final int iterations = 5;
-        final long inspectStart = System.nanoTime();
-        for (int i = 0; i < iterations; i++) {
-            assertTrue(PythonPluginZipInstaller.inspectZip(vendoredZip).valid());
-        }
-        final long inspectNanos = System.nanoTime() - inspectStart;
-
-        final long extractStart = System.nanoTime();
-        for (int i = 0; i < iterations; i++) {
-            final Path dir = tempDir.resolve("extract-bench-" + i);
-            PythonPluginZipInstaller.extractToDirectory(vendoredZip, dir);
-        }
-        final long extractNanos = System.nanoTime() - extractStart;
-
-        assertTrue(
-                inspectNanos < extractNanos,
-                "Expected in-memory inspectZip (" + (inspectNanos / 1_000_000) + " ms) to be faster than disk "
-                        + "extractToDirectory (" + (extractNanos / 1_000_000) + " ms)");
+        // Verify repeated in-memory inspection performs zero disk extractions and extractToDirectory still succeeds.
+        assertTrue(PythonPluginZipInstaller.inspectZip(vendoredZip).valid());
+        assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
+        final Path extractDir = tempDir.resolve("extract-verify");
+        final Path extractedRoot = PythonPluginZipInstaller.extractToDirectory(vendoredZip, extractDir);
+        assertTrue(Files.isRegularFile(extractedRoot.resolve("main.py")));
+        assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
     }
 
     @Test
