@@ -3,11 +3,14 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,11 +24,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import kotlin.Pair;
@@ -154,6 +165,314 @@ final class ExportDiskWritePatcherTest {
         assertFalse(ExportDiskWriterSupport.isParallelEligible(2, 8L), "A tiny payload stays sequential");
         assertTrue(ExportDiskWriterSupport.isParallelEligible(2, 1024L * 1024L), "A large payload is batched");
         assertTrue(ExportDiskWriterSupport.isParallelEligible(WIDE_BATCH_FILES, 1024L * 1024L));
+    }
+
+    @Test
+    void repeatedParallelExportsReuseSharedDaemonWorkers(@TempDir final Path root) throws IOException {
+        final Path firstDir = root.resolve("run-0");
+        Files.createDirectories(firstDir);
+        ExportDiskWriterSupport.writeFiles(
+                new File(firstDir.toFile(), MOC_FILE_NAME),
+                artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES),
+                new ArrayList<>());
+
+        final ThreadPoolExecutor lane = ExportDiskWriterSupport.sharedWriterLane();
+        assertFalse(lane.isShutdown(), "Shared writer lane must stay open across exports");
+        assertFalse(lane.isTerminated(), "Shared writer lane must stay alive across exports");
+        final long completedAfterFirst = lane.getCompletedTaskCount();
+        assertTrue(
+                completedAfterFirst >= WIDE_BATCH_FILES,
+                "First parallel export must execute through the shared writer lane");
+
+        final Set<Thread> firstWorkers = liveExportWriterThreads();
+        assertFalse(firstWorkers.isEmpty(), "Shared writer lane must have live daemon workers");
+        assertTrue(
+                firstWorkers.size() <= lane.getMaximumPoolSize(),
+                "Worker count must stay bounded by the shared pool maximum");
+        for (final Thread worker : firstWorkers) {
+            assertTrue(worker.isDaemon(), "Shared writer worker must be a daemon thread: " + worker.getName());
+        }
+
+        final int repeatCount = 3;
+        for (int run = 1; run <= repeatCount; run++) {
+            final Path runDir = root.resolve("run-" + run);
+            Files.createDirectories(runDir);
+            final List<Pair<String, byte[]>> batch = artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES);
+            final List<String> paths = new ArrayList<>();
+            ExportDiskWriterSupport.writeFiles(new File(runDir.toFile(), MOC_FILE_NAME), batch, paths);
+            assertEquals(batch.size(), paths.size(), "Every artifact must report one path on run " + run);
+        }
+
+        assertSame(lane, ExportDiskWriterSupport.sharedWriterLane(), "Repeated exports must reuse one shared lane");
+        assertFalse(lane.isShutdown(), "Repeated exports must never shut down the shared lane");
+        assertTrue(
+                lane.getCompletedTaskCount() >= completedAfterFirst + ((long) repeatCount * WIDE_BATCH_FILES),
+                "Subsequent parallel exports must dispatch tasks onto the shared lane");
+
+        final Set<Thread> afterWorkers = liveExportWriterThreads();
+        assertTrue(
+                afterWorkers.size() <= lane.getMaximumPoolSize(),
+                "Repeated exports must not leak extra worker threads");
+        assertTrue(
+                afterWorkers.containsAll(firstWorkers),
+                "Repeated parallel exports must reuse existing daemon worker threads");
+        for (final Thread worker : afterWorkers) {
+            assertTrue(worker.isDaemon(), "Shared writer worker must remain a daemon thread: " + worker.getName());
+        }
+    }
+
+    @Test
+    void interruptedCallerPreservesInterruptStatusAndCancelsPendingTasks(@TempDir final Path root) throws Exception {
+        final ThreadPoolExecutor controlledLane = RuntimeThreads.fixedLane(
+                1, WIDE_BATCH_FILES + 4, RuntimeThreads.daemonThreads("export-interrupt-test"));
+        final CountDownLatch workerBlocked = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        try {
+            controlledLane.execute(() -> {
+                workerBlocked.countDown();
+                try {
+                    releaseWorker.await(10L, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(workerBlocked.await(10L, TimeUnit.SECONDS), "Blocker task must occupy the worker");
+
+            final List<Pair<String, byte[]>> batch = artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES);
+            final CountDownLatch allSubmitted = new CountDownLatch(batch.size());
+            final List<Future<?>> recordedFutures = new CopyOnWriteArrayList<>();
+            final RecordingExecutorService recordingLane =
+                    new RecordingExecutorService(controlledLane, recordedFutures, allSubmitted);
+
+            final Path interruptedDir = root.resolve("interrupted");
+            Files.createDirectories(interruptedDir);
+            final AtomicReference<Throwable> thrown = new AtomicReference<>();
+            final AtomicBoolean interruptedAfterCall = new AtomicBoolean(false);
+            final Thread caller = new Thread(
+                    () -> {
+                        try {
+                            ExportDiskWriterSupport.writeFiles(
+                                    new File(interruptedDir.toFile(), MOC_FILE_NAME),
+                                    batch,
+                                    new ArrayList<>(),
+                                    recordingLane);
+                        } catch (Throwable failure) {
+                            thrown.set(failure);
+                        } finally {
+                            interruptedAfterCall.set(Thread.currentThread().isInterrupted());
+                        }
+                    },
+                    "export-interrupt-caller");
+            caller.setDaemon(true);
+            caller.start();
+
+            assertTrue(allSubmitted.await(10L, TimeUnit.SECONDS), "All batch tasks must be submitted");
+            caller.interrupt();
+            caller.join(10_000L);
+            assertFalse(caller.isAlive(), "Interrupted caller must exit promptly");
+
+            final Throwable failure = assertInstanceOf(
+                    IllegalStateException.class, thrown.get(), "Interrupted export must propagate failure");
+            assertInstanceOf(
+                    InterruptedException.class, failure.getCause(), "Failure cause must be InterruptedException");
+            assertTrue(
+                    interruptedAfterCall.get(),
+                    "Interrupted caller must retain Thread.currentThread().isInterrupted()");
+            assertEquals(batch.size(), recordedFutures.size(), "Every batch artifact must have been submitted");
+            for (final Future<?> future : recordedFutures) {
+                assertTrue(future.isCancelled(), "Pending task from interrupted batch must be cancelled");
+            }
+            assertFalse(controlledLane.isShutdown(), "Interrupting one batch must not shut down the lane");
+
+            releaseWorker.countDown();
+            controlledLane.submit(() -> {}).get(10L, TimeUnit.SECONDS);
+            for (final Pair<String, byte[]> artifact : batch) {
+                assertFalse(
+                        Files.exists(interruptedDir.resolve(artifact.getFirst())),
+                        "Cancelled batch artifact must not be written after interruption: " + artifact.getFirst());
+            }
+        } finally {
+            releaseWorker.countDown();
+            controlledLane.shutdownNow();
+        }
+
+        // Verify the shared lane stays usable after an interrupted caller hits it directly.
+        final Path sharedInterruptedDir = root.resolve("shared-interrupted");
+        Files.createDirectories(sharedInterruptedDir);
+        final AtomicReference<Throwable> sharedThrown = new AtomicReference<>();
+        final AtomicBoolean sharedInterrupted = new AtomicBoolean(false);
+        final Thread preInterruptedCaller = new Thread(
+                () -> {
+                    Thread.currentThread().interrupt();
+                    try {
+                        ExportDiskWriterSupport.writeFiles(
+                                new File(sharedInterruptedDir.toFile(), MOC_FILE_NAME),
+                                artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES),
+                                new ArrayList<>());
+                    } catch (Throwable failure) {
+                        sharedThrown.set(failure);
+                    } finally {
+                        sharedInterrupted.set(Thread.currentThread().isInterrupted());
+                    }
+                },
+                "export-shared-interrupt-caller");
+        preInterruptedCaller.setDaemon(true);
+        preInterruptedCaller.start();
+        preInterruptedCaller.join(10_000L);
+        assertFalse(preInterruptedCaller.isAlive(), "Pre-interrupted caller must exit promptly");
+        assertTrue(sharedInterrupted.get(), "Pre-interrupted caller must keep interrupt status set");
+        assertNotNull(sharedThrown.get(), "Pre-interrupted caller must fail");
+        assertFalse(
+                ExportDiskWriterSupport.sharedWriterLane().isShutdown(),
+                "Shared writer lane must remain open after an interrupted export");
+
+        final Path recoveryDir = root.resolve("recovery");
+        Files.createDirectories(recoveryDir);
+        final List<Pair<String, byte[]>> recoveryBatch = artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES);
+        final List<String> recoveryPaths = new ArrayList<>();
+        ExportDiskWriterSupport.writeFiles(new File(recoveryDir.toFile(), MOC_FILE_NAME), recoveryBatch, recoveryPaths);
+        assertBatchMatches(recoveryDir, recoveryBatch, recoveryPaths);
+    }
+
+    @Test
+    void saturatedConcurrentExportsPreserveContentsAndPathOrder(@TempDir final Path root) throws Exception {
+        final ThreadPoolExecutor saturatedLane =
+                RuntimeThreads.fixedLane(1, 1, RuntimeThreads.daemonThreads("export-saturated-test"));
+        try {
+            runConcurrentExports(root.resolve("saturated"), 6, saturatedLane);
+        } finally {
+            saturatedLane.shutdownNow();
+        }
+
+        runConcurrentExports(root.resolve("shared-concurrent"), 4, null);
+    }
+
+    private static void runConcurrentExports(final Path baseDir, final int threadCount, final ThreadPoolExecutor lane)
+            throws Exception {
+        final CountDownLatch startGate = new CountDownLatch(1);
+        final List<Thread> threads = new ArrayList<>(threadCount);
+        final List<AtomicReference<Throwable>> failures = new ArrayList<>(threadCount);
+        final List<Path> exportDirs = new ArrayList<>(threadCount);
+        final List<List<Pair<String, byte[]>>> batches = new ArrayList<>(threadCount);
+        final List<List<String>> reportedPaths = new ArrayList<>(threadCount);
+
+        for (int index = 0; index < threadCount; index++) {
+            final Path exportDir = baseDir.resolve("export-" + index);
+            Files.createDirectories(exportDir);
+            final List<Pair<String, byte[]>> batch = artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES, index);
+            final List<String> paths = new ArrayList<>();
+            final AtomicReference<Throwable> failure = new AtomicReference<>();
+            exportDirs.add(exportDir);
+            batches.add(batch);
+            reportedPaths.add(paths);
+            failures.add(failure);
+
+            final Thread worker = new Thread(
+                    () -> {
+                        try {
+                            assertTrue(startGate.await(10L, TimeUnit.SECONDS));
+                            if (lane != null) {
+                                ExportDiskWriterSupport.writeFiles(
+                                        new File(exportDir.toFile(), MOC_FILE_NAME), batch, paths, lane);
+                            } else {
+                                ExportDiskWriterSupport.writeFiles(
+                                        new File(exportDir.toFile(), MOC_FILE_NAME), batch, paths);
+                            }
+                        } catch (Throwable error) {
+                            failure.set(error);
+                        }
+                    },
+                    "export-concurrent-caller-" + index);
+            worker.setDaemon(true);
+            worker.start();
+            threads.add(worker);
+        }
+
+        startGate.countDown();
+        for (final Thread worker : threads) {
+            worker.join(30_000L);
+            assertFalse(worker.isAlive(), "Concurrent export thread timed out: " + worker.getName());
+        }
+
+        for (int index = 0; index < threadCount; index++) {
+            assertNull(failures.get(index).get(), "Concurrent export " + index + " must succeed without rejection");
+            assertBatchMatches(exportDirs.get(index), batches.get(index), reportedPaths.get(index));
+        }
+    }
+
+    private static void assertBatchMatches(
+            final Path exportDir, final List<Pair<String, byte[]>> batch, final List<String> writtenPaths)
+            throws IOException {
+        assertEquals(batch.size(), writtenPaths.size(), "Every artifact must report one path");
+        for (int index = 0; index < batch.size(); index++) {
+            final File expected = new File(exportDir.toFile(), batch.get(index).getFirst());
+            assertEquals(expected.getAbsolutePath(), writtenPaths.get(index), "Path order must follow the pair order");
+            assertArrayEquals(
+                    batch.get(index).getSecond(),
+                    Files.readAllBytes(expected.toPath()),
+                    "Artifact content must match exactly");
+        }
+    }
+
+    private static Set<Thread> liveExportWriterThreads() {
+        final Set<Thread> workers = new HashSet<>();
+        for (final Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread.isAlive() && thread.getName().startsWith("export-disk-writer-")) {
+                workers.add(thread);
+            }
+        }
+        return workers;
+    }
+
+    private static final class RecordingExecutorService extends AbstractExecutorService {
+        private final ThreadPoolExecutor delegate;
+        private final List<Future<?>> recorded;
+        private final CountDownLatch submissions;
+
+        RecordingExecutorService(
+                final ThreadPoolExecutor delegate, final List<Future<?>> recorded, final CountDownLatch submissions) {
+            this.delegate = delegate;
+            this.recorded = recorded;
+            this.submissions = submissions;
+        }
+
+        @Override
+        public Future<?> submit(final Runnable task) {
+            final Future<?> future = delegate.submit(task);
+            recorded.add(future);
+            submissions.countDown();
+            return future;
+        }
+
+        @Override
+        public void shutdown() {
+            delegate.shutdown();
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            return delegate.shutdownNow();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return delegate.isShutdown();
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return delegate.isTerminated();
+        }
+
+        @Override
+        public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+            return delegate.awaitTermination(timeout, unit);
+        }
+
+        @Override
+        public void execute(final Runnable command) {
+            delegate.execute(command);
+        }
     }
 
     @Test
@@ -389,11 +708,15 @@ final class ExportDiskWritePatcherTest {
     }
 
     private static List<Pair<String, byte[]>> artifacts(final int count, final int payloadBytes) {
+        return artifacts(count, payloadBytes, 0);
+    }
+
+    private static List<Pair<String, byte[]>> artifacts(final int count, final int payloadBytes, final int seed) {
         final List<Pair<String, byte[]>> artifacts = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             final byte[] payload = new byte[payloadBytes];
             for (int offset = 0; offset < payloadBytes; offset++) {
-                payload[offset] = (byte) (index * 31 + offset);
+                payload[offset] = (byte) (seed * 17 + index * 31 + offset);
             }
             artifacts.add(new Pair<>(artifactName(index), payload));
         }

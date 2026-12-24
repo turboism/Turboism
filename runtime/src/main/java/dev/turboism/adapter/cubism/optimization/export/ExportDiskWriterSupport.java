@@ -13,7 +13,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
@@ -51,6 +53,9 @@ public final class ExportDiskWriterSupport {
 
     /** Upper bound on writers, so a large model cannot flood the machine with blocked writers. */
     private static final int MAX_PARALLEL_WORKERS = 8;
+
+    /** Bounded queue capacity for the shared writer lane before callers fall back inline. */
+    private static final int WORKER_QUEUE_CAPACITY = 1024;
 
     /** Thread-name prefix of the writer lane. */
     private static final String WORKER_PREFIX = "export-disk-writer";
@@ -122,6 +127,19 @@ public final class ExportDiskWriterSupport {
      * @param writtenPaths receiver for the absolute path of every written artifact, nullable
      */
     public static void writeFiles(final File baseFile, final List<?> pairs, final List<String> writtenPaths) {
+        writeFiles(baseFile, pairs, writtenPaths, null);
+    }
+
+    /**
+     * Writes {@code pairs} below the directory of {@code baseFile} using the supplied parallel lane.
+     *
+     * @param baseFile host export target file whose directory roots the artifacts
+     * @param pairs artifacts as {@code (name, bytes)} pairs
+     * @param writtenPaths receiver for the absolute path of every written artifact, nullable
+     * @param lane executor service to use for parallel batches, or {@code null} for the shared lane
+     */
+    static void writeFiles(
+            final File baseFile, final List<?> pairs, final List<String> writtenPaths, final ExecutorService lane) {
         if (pairs == null || pairs.isEmpty()) {
             return;
         }
@@ -133,17 +151,22 @@ public final class ExportDiskWriterSupport {
                 entries.add(entry);
             }
         }
-        writeEntries(entries, writtenPaths);
+        writeEntries(entries, writtenPaths, lane);
     }
 
     private static void writeEntries(final List<Entry> entries, final List<String> writtenPaths) {
+        writeEntries(entries, writtenPaths, null);
+    }
+
+    private static void writeEntries(
+            final List<Entry> entries, final List<String> writtenPaths, final ExecutorService lane) {
         if (entries.isEmpty()) {
             return;
         }
         final List<Entry> ordered = lastWritePerTarget(entries);
         createParentDirectories(ordered);
         if (shouldWriteInParallel(ordered)) {
-            writeInParallel(ordered);
+            writeInParallel(ordered, lane != null ? lane : sharedWriterLane());
         } else {
             writeSequentially(ordered);
         }
@@ -203,17 +226,15 @@ public final class ExportDiskWriterSupport {
         }
     }
 
-    private static void writeInParallel(final List<Entry> entries) {
-        final int workers = Math.min(MAX_PARALLEL_WORKERS, entries.size());
-        final ThreadPoolExecutor lane = RuntimeThreads.fixedLane(
-                workers,
-                entries.size(),
-                RuntimeThreads.daemonThreads(
-                        WORKER_PREFIX, RuntimeThreads.contextClassLoader(ExportDiskWriterSupport.class)));
+    private static void writeInParallel(final List<Entry> entries, final ExecutorService lane) {
+        final List<Future<?>> writes = new ArrayList<>(entries.size());
         try {
-            final List<Future<?>> writes = new ArrayList<>(entries.size());
             for (final Entry entry : entries) {
-                writes.add(lane.submit(() -> writeEntry(entry)));
+                try {
+                    writes.add(lane.submit(() -> writeEntry(entry)));
+                } catch (RejectedExecutionException saturated) {
+                    writeEntry(entry);
+                }
             }
             Throwable failure = null;
             for (final Future<?> write : writes) {
@@ -222,16 +243,41 @@ public final class ExportDiskWriterSupport {
                 } catch (ExecutionException failed) {
                     failure = FatalErrors.mergeForCleanup(failure, failed.getCause());
                 } catch (InterruptedException interrupted) {
-                    FatalErrors.rethrowIfFatal(interrupted);
+                    Thread.currentThread().interrupt();
                     failure = FatalErrors.mergeForCleanup(failure, interrupted);
+                    break;
                 }
             }
             if (failure != null) {
                 throw FatalErrors.propagate(failure);
             }
         } finally {
-            lane.shutdownNow();
+            for (final Future<?> write : writes) {
+                if (!write.isDone()) {
+                    write.cancel(true);
+                }
+            }
         }
+    }
+
+    /**
+     * Returns the lazily initialized shared bounded daemon writer lane.
+     *
+     * @return shared bounded daemon executor for parallel export writes
+     */
+    static ThreadPoolExecutor sharedWriterLane() {
+        return SharedWriterLane.INSTANCE;
+    }
+
+    private static ThreadPoolExecutor createWriterLane() {
+        final int workers = Math.min(
+                MAX_PARALLEL_WORKERS,
+                Math.max(SINGLE_THREAD, Runtime.getRuntime().availableProcessors()));
+        return RuntimeThreads.fixedLane(
+                workers,
+                WORKER_QUEUE_CAPACITY,
+                RuntimeThreads.daemonThreads(
+                        WORKER_PREFIX, RuntimeThreads.contextClassLoader(ExportDiskWriterSupport.class)));
     }
 
     private static void writeEntry(final Entry entry) {
@@ -276,6 +322,13 @@ public final class ExportDiskWriterSupport {
             pairHandles = cached;
             return cached;
         }
+    }
+
+    /** Lazy holder for the shared bounded daemon writer lane. */
+    private static final class SharedWriterLane {
+        private static final ThreadPoolExecutor INSTANCE = createWriterLane();
+
+        private SharedWriterLane() {}
     }
 
     /** One resolved export artifact. */
