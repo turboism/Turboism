@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor;
+package dev.turboism.adapter.cubism;
 
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.file.Path;
@@ -66,7 +66,13 @@ public final class EditorTrackAssetGrantBridge {
         });
     }
 
-    static Path resolveReadFile(final UserFileHandle handle) {
+    /**
+     * Resolves a caller-owned read-file grant handle to a validated host path.
+     *
+     * @param handle user file handle granted for track asset binding
+     * @return validated host path, or {@code null} when rejected or unowned
+     */
+    public static Path resolveReadFile(final UserFileHandle handle) {
         return readFileResolver.apply(CALLER_PLUGIN_ID.get(), Objects.requireNonNull(handle, "handle"));
     }
 }

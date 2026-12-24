@@ -1,8 +1,8 @@
 package dev.turboism.userfile;
 
+import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.command.EditorFileCommandResolver;
 import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
-import dev.turboism.adapter.cubism.editor.EditorTrackAssetGrantBridge;
 import dev.turboism.cleanup.CleanupEvidenceCollector;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.DurableWriteException;

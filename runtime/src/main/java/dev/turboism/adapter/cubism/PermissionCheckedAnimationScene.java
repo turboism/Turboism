@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism;
 
-import dev.turboism.adapter.cubism.editor.EditorTrackAssetGrantBridge;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationScene;
