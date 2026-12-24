@@ -187,6 +187,102 @@ final class NativePhysicsBakeBridgeTest {
         assertEquals(5, host.hairAttr.sequence.points.size());
         assertEquals(1, host.editMode.beginCount);
         assertEquals(1, host.editMode.endCount);
+
+        // Verify fitted Bezier handles were copied from detached sequence for interior keys
+        // while boundary outward-facing handles remain untouched when out-of-range neighbors exist.
+        final FakeMutableSequence detached = FakeMutableSequence.detachedInstances.get(0);
+        final FakeBezierPt detachedStart = detached.getPoint(10);
+        final FakeBezierPt detachedMid = detached.getPoint(13);
+        final FakeBezierPt detachedEnd = detached.getPoint(15);
+        final FakeBezierPt targetStart = host.hairAttr.sequence.getPoint(10);
+        final FakeBezierPt targetMid = host.hairAttr.sequence.getPoint(13);
+        final FakeBezierPt targetEnd = host.hairAttr.sequence.getPoint(15);
+
+        // Interior keyframe (13): both prev and next handles match fitted handles byte-for-byte.
+        assertCtrlPtEquals(detachedMid.getPrev(), targetMid.getPrev());
+        assertCtrlPtEquals(detachedMid.getNext(), targetMid.getNext());
+
+        // Start boundary (10) has out-of-range keyframe at 2: outward prev stays default auto-tangent, inward next
+        // copied.
+        assertEquals(9.5f, targetStart.getPrev().getPosF());
+        assertFalse(targetStart.getPrev().isCorner());
+        assertCtrlPtEquals(detachedStart.getNext(), targetStart.getNext());
+
+        // End boundary (15) has out-of-range keyframe at 25: inward prev copied, outward next stays default
+        // auto-tangent.
+        assertCtrlPtEquals(detachedEnd.getPrev(), targetEnd.getPrev());
+        assertEquals(15.5f, targetEnd.getNext().getPosF());
+        assertFalse(targetEnd.getNext().isCorner());
+    }
+
+    @Test
+    void partialRangeBakeCopiesOutwardBoundaryHandleWhenNoOutOfRangeKeyExistsOnThatSide() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 31;
+        host.movieInfo.loopMotion = true;
+        // Out-of-range keyframe exists ONLY after toFrame (at frame 25), not before fromFrame (10).
+        host.hairAttr.sequence.points.put(25, -0.75);
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(15),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                false);
+
+        NativePhysicsBakeBridge.bake(resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+        final FakeMutableSequence detached = FakeMutableSequence.detachedInstances.get(0);
+        // Start boundary (10) has no out-of-range neighbor before it: BOTH prev and next handles copied.
+        assertCtrlPtEquals(
+                detached.getPoint(10).getPrev(),
+                host.hairAttr.sequence.getPoint(10).getPrev());
+        assertCtrlPtEquals(
+                detached.getPoint(10).getNext(),
+                host.hairAttr.sequence.getPoint(10).getNext());
+        // End boundary (15) has out-of-range neighbor at 25: inward prev copied, outward next preserved.
+        assertCtrlPtEquals(
+                detached.getPoint(15).getPrev(),
+                host.hairAttr.sequence.getPoint(15).getPrev());
+        assertEquals(15.5f, host.hairAttr.sequence.getPoint(15).getNext().getPosF());
+    }
+
+    @Test
+    void synchronousBakeRejectsSwingEdtInvocation() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var request = defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false);
+
+        final AtomicReference<Throwable> thrown = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                NativePhysicsBakeBridge.bake(
+                        resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+            } catch (final Throwable t) {
+                thrown.set(t);
+            }
+        });
+
+        assertTrue(thrown.get() instanceof IllegalStateException, "Expected IllegalStateException on EDT");
+        assertTrue(
+                thrown.get().getMessage().contains("bakePhysicsAsync"),
+                "Exception message should direct caller to bakePhysicsAsync");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, host.editMode.beginCount);
+        assertEquals(0, FakePhysicsControllerCompanion.stepCalls);
+    }
+
+    private static void assertCtrlPtEquals(final FakeBezierCtrlPt expected, final FakeBezierCtrlPt actual) {
+        assertEquals(expected.getPosF(), actual.getPosF());
+        assertEquals(expected.getDoubleValue(), actual.getDoubleValue());
+        assertEquals(expected.isCorner(), actual.isCorner());
     }
 
     @Test
@@ -462,13 +558,61 @@ final class NativePhysicsBakeBridgeTest {
         }
     }
 
+    public static final class FakeBezierCtrlPt {
+        float pos;
+        double value;
+        boolean corner;
+
+        FakeBezierCtrlPt(final float pos, final double value, final boolean corner) {
+            this.pos = pos;
+            this.value = value;
+            this.corner = corner;
+        }
+
+        public float getPosF() {
+            return pos;
+        }
+
+        public double getDoubleValue() {
+            return value;
+        }
+
+        public boolean isCorner() {
+            return corner;
+        }
+
+        public void setPosF(final float pos) {
+            this.pos = pos;
+        }
+
+        public void setDoubleValue(final double value) {
+            this.value = value;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
+        }
+    }
+
     public static final class FakeBezierPt {
         final int pos;
         final double value;
+        final FakeBezierCtrlPt prev;
+        final FakeBezierCtrlPt next;
 
         FakeBezierPt(final int pos, final double value) {
+            this(
+                    pos,
+                    value,
+                    new FakeBezierCtrlPt(pos - 0.5f, value, false),
+                    new FakeBezierCtrlPt(pos + 0.5f, value, false));
+        }
+
+        FakeBezierPt(final int pos, final double value, final FakeBezierCtrlPt prev, final FakeBezierCtrlPt next) {
             this.pos = pos;
             this.value = value;
+            this.prev = prev;
+            this.next = next;
         }
 
         public int getPos() {
@@ -477,6 +621,14 @@ final class NativePhysicsBakeBridgeTest {
 
         public Object getValue() {
             return value;
+        }
+
+        public FakeBezierCtrlPt getPrev() {
+            return prev;
+        }
+
+        public FakeBezierCtrlPt getNext() {
+            return next;
         }
     }
 
@@ -495,9 +647,19 @@ final class NativePhysicsBakeBridgeTest {
                 reduced.put(middle.getKey(), middle.getValue());
                 reduced.put(last.getKey(), last.getValue());
                 sequence.points.clear();
+                sequence.bezierPoints.clear();
                 sequence.points.putAll(reduced);
-                for (final Integer frame : reduced.keySet()) {
+                for (final var entry : reduced.entrySet()) {
+                    final int frame = entry.getKey();
+                    final double val = entry.getValue();
                     sequence.curveTypes.put(frame, "SMOOTH");
+                    sequence.bezierPoints.put(
+                            frame,
+                            new FakeBezierPt(
+                                    frame,
+                                    val,
+                                    new FakeBezierCtrlPt(frame - 0.33f, val + 0.125, true),
+                                    new FakeBezierCtrlPt(frame + 0.37f, val - 0.25, true)));
                 }
             }
         }
@@ -507,6 +669,7 @@ final class NativePhysicsBakeBridgeTest {
         static final List<FakeMutableSequence> detachedInstances = new CopyOnWriteArrayList<>();
 
         final Map<Integer, Double> points = new LinkedHashMap<>();
+        final Map<Integer, FakeBezierPt> bezierPoints = new LinkedHashMap<>();
         final Map<Integer, String> curveTypes = new LinkedHashMap<>();
         final Map<Integer, String> handles = new LinkedHashMap<>();
         final FakeAttrF ownerAttr;
@@ -529,6 +692,7 @@ final class NativePhysicsBakeBridgeTest {
         public void clear() {
             clearCount++;
             points.clear();
+            bezierPoints.clear();
             curveTypes.clear();
             handles.clear();
         }
@@ -539,6 +703,7 @@ final class NativePhysicsBakeBridgeTest {
 
         public void setDoubleValueAuto(final int frame, final double value) {
             points.put(frame, value);
+            bezierPoints.put(frame, new FakeBezierPt(frame, value));
         }
 
         public String getCurveType(final int frame) {
@@ -549,11 +714,25 @@ final class NativePhysicsBakeBridgeTest {
             curveTypes.put(frame, curveType);
         }
 
+        public FakeBezierPt getPoint(final int frame) {
+            final FakeBezierPt existing = bezierPoints.get(frame);
+            if (existing != null) {
+                return existing;
+            }
+            final Double val = points.get(frame);
+            if (val == null) {
+                return null;
+            }
+            final FakeBezierPt created = new FakeBezierPt(frame, val);
+            bezierPoints.put(frame, created);
+            return created;
+        }
+
         public Object[] getPoints() {
             final FakeBezierPt[] result = new FakeBezierPt[points.size()];
             int i = 0;
             for (final var entry : points.entrySet()) {
-                result[i++] = new FakeBezierPt(entry.getKey(), entry.getValue());
+                result[i++] = getPoint(entry.getKey());
             }
             return result;
         }
@@ -585,6 +764,7 @@ final class NativePhysicsBakeBridgeTest {
 
         public void removeValueAuto(final int frame) {
             sequence.points.remove(frame);
+            sequence.bezierPoints.remove(frame);
         }
     }
 
@@ -1542,6 +1722,18 @@ final class NativePhysicsBakeBridgeTest {
                             1,
                             8));
             selectors.put(
+                    "cubism.editor-model.mutable-sequence.point",
+                    method(
+                            "cubism.editor-model.mutable-sequence.point",
+                            FakeMutableSequence.class,
+                            "getPoint",
+                            "(I)L" + internal(FakeBezierPt.class) + ";",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-point.class",
+                    clazz("t.bp", "cubism.editor-model.bezier-point.class", internal(FakeBezierPt.class), 1, 0));
+            selectors.put(
                     "cubism.editor-model.bezier-point.pos",
                     method("cubism.editor-model.bezier-point.pos", FakeBezierPt.class, "getPos", "()I", 1, 8));
             selectors.put(
@@ -1551,6 +1743,86 @@ final class NativePhysicsBakeBridgeTest {
                             FakeBezierPt.class,
                             "getValue",
                             "()Ljava/lang/Object;",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-point.prev",
+                    method(
+                            "cubism.editor-model.bezier-point.prev",
+                            FakeBezierPt.class,
+                            "getPrev",
+                            "()L" + internal(FakeBezierCtrlPt.class) + ";",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-point.next",
+                    method(
+                            "cubism.editor-model.bezier-point.next",
+                            FakeBezierPt.class,
+                            "getNext",
+                            "()L" + internal(FakeBezierCtrlPt.class) + ";",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.class",
+                    clazz(
+                            "t.bcp",
+                            "cubism.editor-model.bezier-ctrl-point.class",
+                            internal(FakeBezierCtrlPt.class),
+                            1,
+                            0));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.pos",
+                    method(
+                            "cubism.editor-model.bezier-ctrl-point.pos",
+                            FakeBezierCtrlPt.class,
+                            "getPosF",
+                            "()F",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.value",
+                    method(
+                            "cubism.editor-model.bezier-ctrl-point.value",
+                            FakeBezierCtrlPt.class,
+                            "getDoubleValue",
+                            "()D",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.corner",
+                    method(
+                            "cubism.editor-model.bezier-ctrl-point.corner",
+                            FakeBezierCtrlPt.class,
+                            "isCorner",
+                            "()Z",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.set-pos",
+                    method(
+                            "cubism.editor-model.bezier-ctrl-point.set-pos",
+                            FakeBezierCtrlPt.class,
+                            "setPosF",
+                            "(F)V",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.set-value",
+                    method(
+                            "cubism.editor-model.bezier-ctrl-point.set-value",
+                            FakeBezierCtrlPt.class,
+                            "setDoubleValue",
+                            "(D)V",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-ctrl-point.set-corner",
+                    method(
+                            "cubism.editor-model.bezier-ctrl-point.set-corner",
+                            FakeBezierCtrlPt.class,
+                            "setCorner",
+                            "(Z)V",
                             1,
                             8));
             selectors.put(

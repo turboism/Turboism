@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.core.MocInfo;
 import dev.turboism.sdk.cubism.id.ModelId;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletionStage;
 
 /**
  * One Cubism model exposed as natural objects and methods.
@@ -639,11 +640,38 @@ public interface CubismModel {
      * @return summary of baked output parameters, resulting keyframe counts, and optional backup scene GUID
      * @throws IllegalArgumentException when {@code request} is null or references an unknown
      *     animation document, scene, track, physics group, or output parameter
+     * @throws IllegalStateException when invoked synchronously on the Swing EDT instead of
+     *     {@link #bakePhysicsAsync(PhysicsSettings.PhysicsBakeRequest)}
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
      *     physics baking
      */
     @CubismEditor(from = "5.0.00")
     default PhysicsSettings.PhysicsBakeResult bakePhysics(final PhysicsSettings.PhysicsBakeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("Cubism physics baking is unavailable.");
+    }
+
+    /**
+     * Performs non-dialog programmatic physics-to-animation baking asynchronously without blocking
+     * the Swing EDT.
+     *
+     * <p>Stage 1 captures the model and timeline snapshot on the host thread, Stage 2 executes the
+     * two-loop physics simulation on a background worker lane, and Stage 3 commits the baked curves
+     * in a single native Undo step on the host thread.</p>
+     *
+     * @param request baking request specifying target animation track, frame range, physics group
+     *     or output parameter filters, FPS, {@code ParamBreath} inclusion, curve mode, and optional
+     *     scene backup
+     * @return completion stage yielding the summary of baked output parameters, resulting keyframe
+     *     counts, and optional backup scene GUID
+     * @throws IllegalArgumentException when {@code request} is null or references an unknown
+     *     animation document, scene, track, physics group, or output parameter
+     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
+     *     physics baking
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<PhysicsSettings.PhysicsBakeResult> bakePhysicsAsync(
+            final PhysicsSettings.PhysicsBakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
         throw new UnsupportedOperationException("Cubism physics baking is unavailable.");
     }

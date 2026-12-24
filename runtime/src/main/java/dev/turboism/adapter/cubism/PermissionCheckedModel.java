@@ -203,6 +203,18 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult>
+            bakePhysicsAsync(final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
+        facade.requireModelWrite("model.bakePhysics");
+        final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest checked =
+                Objects.requireNonNull(request, "request");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                delegate.id().value(),
+                () -> delegate.bakePhysicsAsync(checked));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         facade.requireModelRead("model.autoYure");
         final dev.turboism.sdk.cubism.model.AutoYure autoYure = delegate.autoYure();

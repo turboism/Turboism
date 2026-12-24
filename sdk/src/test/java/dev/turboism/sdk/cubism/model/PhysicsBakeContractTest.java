@@ -141,5 +141,8 @@ final class PhysicsBakeContractTest {
                 PhysicsSettings.CurveMode.OPTIMAL_CURVE,
                 false);
         assertThrows(UnsupportedOperationException.class, () -> stub.bakePhysics(request));
+        assertThrows(UnsupportedOperationException.class, () -> stub.bakePhysicsAsync(request));
+        assertThrows(NullPointerException.class, () -> stub.bakePhysics(null));
+        assertThrows(NullPointerException.class, () -> stub.bakePhysicsAsync(null));
     }
 }
