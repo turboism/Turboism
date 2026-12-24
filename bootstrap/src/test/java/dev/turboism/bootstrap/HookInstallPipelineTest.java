@@ -148,6 +148,197 @@ class HookInstallPipelineTest {
         assertTrue(registry.contains(healthy.id()));
     }
 
+    @Test
+    void runtimeStartedSerialContributorsBatchIntoOneRetransformationInManifestOrder() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final HookContributor first = FakeContributor.serialForPhase(
+                "first",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(() -> events.add("log:a")),
+                new FakeWeave(events, "a", false, FirstTarget.class));
+        final HookContributor inline =
+                FakeContributor.serialForPhase("inline", HookContributor.Phase.RUNTIME_STARTED, events, List.of());
+        final HookContributor second = FakeContributor.serialForPhase(
+                "second",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(() -> events.add("log:b")),
+                new FakeWeave(events, "b", false, FirstTarget.class, SecondTarget.class));
+
+        final List<HookContributor> installed = pipeline(retransform)
+                .installPhase(List.of(first, inline, second), HookContributor.Phase.RUNTIME_STARTED, environment());
+
+        assertEquals(List.of(first, inline, second), installed);
+        assertEquals(
+                List.of("gateway", "prepare:a", "prepare:b", "retransform", "finish:a", "log:a", "finish:b", "log:b"),
+                events);
+        assertEquals(
+                List.of(List.of(FirstTarget.class, SecondTarget.class)),
+                retransform.batched(),
+                "shared targets across RUNTIME_STARTED contributors must be deduplicated into one batch");
+    }
+
+    @Test
+    void runtimeStartedBatchFailureRollsBackAndReplaysEachHookIndividually() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, true);
+        final List<String> warnings = new ArrayList<>();
+        final HookContributor first = FakeContributor.serialForPhase(
+                "first",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(),
+                new FakeWeave(events, "a", false, FirstTarget.class));
+        final HookContributor second = FakeContributor.serialForPhase(
+                "second",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(),
+                new FakeWeave(events, "b", false, SecondTarget.class));
+
+        final List<HookContributor> installed = pipeline(retransform, warnings::add)
+                .installPhase(List.of(first, second), HookContributor.Phase.RUNTIME_STARTED, environment());
+
+        assertEquals(List.of(first, second), installed);
+        assertEquals(
+                List.of("gateway", "prepare:a", "prepare:b", "rollback:b", "rollback:a", "weave:a", "weave:b"), events);
+        assertEquals(
+                List.of("Turboism batched retransform fell back to per-hook weaving: IllegalStateException"), warnings);
+    }
+
+    @Test
+    void directRetransformDuringDeferredBindIsRejectedWhileHealthySiblingStillWeaves() {
+        final List<List<Class<?>>> retransformCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final Instrumentation base = recordingInstrumentation(retransformCalls);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(base).build();
+
+        final HookContributor offending = new HookContributor() {
+            @Override
+            public String id() {
+                return "OFFENDING_DIRECT_RETRANSFORM";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) throws Exception {
+                environment.instrumentation().retransformClasses(FirstTarget.class);
+                return () -> {};
+            }
+        };
+
+        final HookContributor healthy = new HookContributor() {
+            @Override
+            public String id() {
+                return "HEALTHY_DEFERRED";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                WeaveDeferral.defer(new DeferredWeave() {
+                    @Override
+                    public Instrumentation instrumentation() {
+                        return environment.instrumentation();
+                    }
+
+                    @Override
+                    public List<Class<?>> prepareAndRegister() {
+                        events.add("prepare:healthy");
+                        return List.of(SecondTarget.class);
+                    }
+
+                    @Override
+                    public void finishAfterRetransform() {
+                        events.add("finish:healthy");
+                    }
+
+                    @Override
+                    public void weave() throws Exception {
+                        events.add("weave:healthy");
+                        environment.instrumentation().retransformClasses(SecondTarget.class);
+                    }
+
+                    @Override
+                    public void resetAfterBatchRollback() {}
+                });
+                return () -> {};
+            }
+        };
+
+        final List<HookContributor> installed =
+                pipeline(WeaveRetransform.instrumentation()).installPhase(List.of(offending, healthy), PHASE, env);
+
+        assertEquals(List.of(healthy), installed);
+        assertFalse(registry.contains(offending.id()), "offending contributor must not be enrolled");
+        assertTrue(registry.contains(healthy.id()), "healthy sibling must still install");
+        assertEquals(List.of(List.of(SecondTarget.class)), retransformCalls);
+    }
+
+    @Test
+    void instrumentationGatewayUnwrapsPerHookReportingWrappersOverSameBase() throws Exception {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final Instrumentation base = recordingInstrumentation(retransformCalls);
+        final Instrumentation hookA = HookInstrumentation.wrap(base, "HOOK_A");
+        final Instrumentation hookB = HookInstrumentation.wrap(base, "HOOK_B");
+
+        final DeferredWeave weaveA = new FakeWeave(events, "a", false, hookA, FirstTarget.class);
+        final DeferredWeave weaveB = new FakeWeave(events, "b", false, hookB, SecondTarget.class);
+
+        final Optional<WeaveRetransform.Gateway> gateway =
+                WeaveRetransform.instrumentation().gatewayFor(List.of(weaveA, weaveB));
+        assertTrue(gateway.isPresent(), "wrappers over the same base Instrumentation must share a gateway");
+        gateway.orElseThrow().retransform(List.of(FirstTarget.class, SecondTarget.class));
+        assertEquals(List.of(List.of(FirstTarget.class, SecondTarget.class)), retransformCalls);
+    }
+
+    private static Instrumentation recordingInstrumentation(final List<List<Class<?>>> retransformCalls) {
+        return (Instrumentation) java.lang.reflect.Proxy.newProxyInstance(
+                HookInstallPipelineTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                    case "retransformClasses" -> {
+                        retransformCalls.add(List.of((Class<?>[]) args[0]));
+                        yield null;
+                    }
+                    case "addTransformer" -> null;
+                    case "removeTransformer" -> true;
+                    case "toString" -> "RecordingInstrumentation";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
     private HookInstallPipeline pipeline(final WeaveRetransform retransform) {
         return pipeline(retransform, message -> {});
     }
@@ -166,20 +357,31 @@ class HookInstallPipelineTest {
         private final List<String> events;
         private final String id;
         private final boolean failsOnFinish;
+        private final Instrumentation instrumentation;
         private final List<Class<?>> targets;
         private boolean finished;
 
         private FakeWeave(
                 final List<String> events, final String id, final boolean failsOnFinish, final Class<?>... targets) {
+            this(events, id, failsOnFinish, null, targets);
+        }
+
+        private FakeWeave(
+                final List<String> events,
+                final String id,
+                final boolean failsOnFinish,
+                final Instrumentation instrumentation,
+                final Class<?>... targets) {
             this.events = events;
             this.id = id;
             this.failsOnFinish = failsOnFinish;
+            this.instrumentation = instrumentation;
             this.targets = List.of(targets);
         }
 
         @Override
         public Instrumentation instrumentation() {
-            return null;
+            return instrumentation;
         }
 
         @Override
@@ -217,6 +419,7 @@ class HookInstallPipelineTest {
     private static final class FakeContributor implements HookContributor {
 
         private final String id;
+        private final Phase phase;
         private final List<String> events;
         private final List<Runnable> afterWeave;
         private final List<DeferredWeave> weaves;
@@ -225,12 +428,14 @@ class HookInstallPipelineTest {
 
         private FakeContributor(
                 final String id,
+                final Phase phase,
                 final List<String> events,
                 final List<Runnable> afterWeave,
                 final List<DeferredWeave> weaves,
                 final boolean defersWeave,
                 final boolean rejectsInstall) {
             this.id = id;
+            this.phase = phase;
             this.events = events;
             this.afterWeave = afterWeave;
             this.weaves = weaves;
@@ -243,7 +448,7 @@ class HookInstallPipelineTest {
                 final List<String> events,
                 final List<Runnable> afterWeave,
                 final DeferredWeave weave) {
-            return new FakeContributor(id, events, afterWeave, List.of(weave), true, false);
+            return new FakeContributor(id, PHASE, events, afterWeave, List.of(weave), true, false);
         }
 
         private static FakeContributor deferring(
@@ -251,12 +456,21 @@ class HookInstallPipelineTest {
             return deferred(id, events, List.of(), weave);
         }
 
+        private static FakeContributor serialForPhase(
+                final String id,
+                final Phase phase,
+                final List<String> events,
+                final List<Runnable> afterWeave,
+                final DeferredWeave... weaves) {
+            return new FakeContributor(id, phase, events, afterWeave, List.of(weaves), false, false);
+        }
+
         private static FakeContributor inline(final String id, final List<String> events) {
-            return new FakeContributor(id, events, List.of(), List.of(), false, false);
+            return new FakeContributor(id, PHASE, events, List.of(), List.of(), false, false);
         }
 
         private static FakeContributor rejectingInstall(final String id, final List<String> events) {
-            return new FakeContributor(id, events, List.of(), List.of(), false, true);
+            return new FakeContributor(id, PHASE, events, List.of(), List.of(), false, true);
         }
 
         @Override
@@ -266,7 +480,7 @@ class HookInstallPipelineTest {
 
         @Override
         public Phase phase() {
-            return PHASE;
+            return phase;
         }
 
         @Override

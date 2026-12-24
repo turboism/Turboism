@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.integration;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -57,6 +58,7 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
     private final NativeEditToggleShowTransformer transformer;
     private final List<Class<?>> transformed = new ArrayList<>();
     private final AtomicBoolean installed = new AtomicBoolean(false);
+    private volatile Class<?> stagedTarget;
 
     private VerifiedEditToggleHookInstaller(
             final Instrumentation instrumentation, final ClassLoader hostClassLoader, final StaticSelector build) {
@@ -133,33 +135,81 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
         try {
-            System.getProperties().put(INGRESS_KEY, ingress);
-            instrumentation.addTransformer(transformer, true);
-            retransform(buildOwner.replace('/', '.'));
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return VerifiedEditToggleHookInstaller.this.prepareAndRegister(ingress);
+                }
+
+                @Override
+                public void finishAfterRetransform() {
+                    VerifiedEditToggleHookInstaller.this.finishAfterRetransform();
+                }
+
+                @Override
+                public void weave() {
+                    VerifiedEditToggleHookInstaller.this.weaveInline(ingress);
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    VerifiedEditToggleHookInstaller.this.close();
+                }
+            });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             close();
-            throw failure;
+            if (failure instanceof Exception exception) {
+                throw exception;
+            }
+            throw new IllegalStateException("Edit-toggle dialog hook installation failed", failure);
         }
         return true;
     }
 
-    private void retransform(final String className) {
+    private List<Class<?>> prepareAndRegister(final Runnable ingress) {
+        installed.set(true);
+        System.getProperties().put(INGRESS_KEY, ingress);
+        instrumentation.addTransformer(transformer, true);
+        final String className = buildOwner.replace('/', '.');
+        stagedTarget = null;
         for (final Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(className)) {
-            if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
-                continue;
+            if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
+                stagedTarget = loaded;
+                return List.of(loaded);
             }
-            try {
-                instrumentation.retransformClasses(loaded);
-            } catch (Exception failure) {
-                throw new IllegalStateException("Edit-toggle dialog hook transformation failed: " + className, failure);
-            }
+        }
+        // Not loaded yet: the registered transformer still applies at first definition.
+        return List.of();
+    }
+
+    private void finishAfterRetransform() {
+        final Class<?> loaded = stagedTarget;
+        stagedTarget = null;
+        if (loaded != null) {
             synchronized (transformed) {
                 transformed.add(loaded);
             }
-            return;
         }
-        // Not loaded yet: the registered transformer still applies at first definition.
+    }
+
+    private void weaveInline(final Runnable ingress) {
+        final List<Class<?>> targets = prepareAndRegister(ingress);
+        if (!targets.isEmpty()) {
+            final Class<?> loaded = targets.get(0);
+            try {
+                instrumentation.retransformClasses(loaded);
+            } catch (Exception failure) {
+                throw new IllegalStateException(
+                        "Edit-toggle dialog hook transformation failed: " + loaded.getName(), failure);
+            }
+            finishAfterRetransform();
+        }
     }
 
     /** {@return the transformer's latest outcome; diagnostics and tests} */
@@ -199,14 +249,17 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             restore = List.copyOf(transformed);
             transformed.clear();
         }
-        for (final Class<?> loaded : restore) {
-            if (!instrumentation.isModifiableClass(loaded)) continue;
-            try {
-                instrumentation.retransformClasses(loaded);
-            } catch (Exception failure) {
-                throw new IllegalStateException(
-                        "Edit-toggle dialog hook restoration failed: " + loaded.getName(), failure);
-            }
+        stagedTarget = null;
+        if (restore.isEmpty()) {
+            return;
         }
+        BatchRetransform.restoreOrDefer(
+                instrumentation,
+                restore,
+                null,
+                failure -> new IllegalStateException(
+                        "Edit-toggle dialog hook restoration failed: "
+                                + restore.get(0).getName(),
+                        failure));
     }
 }

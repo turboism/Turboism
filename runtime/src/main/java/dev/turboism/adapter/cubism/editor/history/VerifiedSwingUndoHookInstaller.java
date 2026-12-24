@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -39,6 +40,8 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
     private volatile boolean transformerRegistered;
     private Class<?> transformedClass;
     private BiConsumer<Object, Object> publishedReceiver;
+    private long stagedBeforeCount;
+    private String stagedBinaryName;
 
     private VerifiedSwingUndoHookInstaller(
             final Instrumentation instrumentation,
@@ -144,13 +147,32 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
         try {
-            if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
-                throw new IllegalStateException("Swing undo callback slot is already owned by another installation");
-            }
-            publishedReceiver = receiver;
-            instrumentation.addTransformer(transformer, true);
-            transformerRegistered = true;
-            retransformTarget();
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return VerifiedSwingUndoHookInstaller.this.prepareAndRegister(receiver);
+                }
+
+                @Override
+                public void finishAfterRetransform() {
+                    VerifiedSwingUndoHookInstaller.this.finishAfterRetransform();
+                }
+
+                @Override
+                public void weave() {
+                    VerifiedSwingUndoHookInstaller.this.weaveInline(receiver);
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    VerifiedSwingUndoHookInstaller.this.close();
+                }
+            });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             try {
@@ -159,11 +181,21 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 FatalErrors.rethrowIfFatal(cleanupFailure);
                 failure.addSuppressed(cleanupFailure);
             }
-            throw failure;
+            if (failure instanceof Exception exception) {
+                throw exception;
+            }
+            throw new IllegalStateException("Swing undo hook installation failed", failure);
         }
     }
 
-    private void retransformTarget() {
+    private synchronized List<Class<?>> prepareAndRegister(final BiConsumer<Object, Object> receiver) {
+        installed.set(true);
+        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+            throw new IllegalStateException("Swing undo callback slot is already owned by another installation");
+        }
+        publishedReceiver = receiver;
+        instrumentation.addTransformer(transformer, true);
+        transformerRegistered = true;
         final String binaryName = ownerInternalName.replace('/', '.');
         try {
             final Class<?> loaded = Class.forName(binaryName, false, hostClassLoader);
@@ -171,13 +203,29 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 throw new IllegalStateException("Swing undo target class is not modifiable: " + binaryName);
             }
             transformedClass = loaded;
-            final long before = transformer.successfulTransformationCount();
-            instrumentation.retransformClasses(loaded);
-            if (transformer.successfulTransformationCount() <= before) {
-                throw new IllegalStateException("Swing undo target class was not patched: " + binaryName);
-            }
+            stagedBeforeCount = transformer.successfulTransformationCount();
+            stagedBinaryName = binaryName;
+            return List.of(loaded);
         } catch (Exception failure) {
             throw new IllegalStateException("Swing undo hook retransformation failed: " + binaryName, failure);
+        }
+    }
+
+    private synchronized void finishAfterRetransform() {
+        if (transformer.successfulTransformationCount() <= stagedBeforeCount) {
+            throw new IllegalStateException("Swing undo target class was not patched: " + stagedBinaryName);
+        }
+    }
+
+    private synchronized void weaveInline(final BiConsumer<Object, Object> receiver) {
+        final List<Class<?>> targets = prepareAndRegister(receiver);
+        try {
+            if (!targets.isEmpty()) {
+                instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
+            }
+            finishAfterRetransform();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Swing undo hook retransformation failed: " + stagedBinaryName, failure);
         }
     }
 
@@ -213,6 +261,15 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         final Class<?> toRestore = transformedClass;
         transformedClass = null;
         if (toRestore != null && instrumentation.isModifiableClass(toRestore)) {
+            if (failure == null && BatchRetransform.isRestoreBatchActive()) {
+                BatchRetransform.restoreOrDefer(
+                        instrumentation,
+                        List.of(toRestore),
+                        null,
+                        restorationFailure ->
+                                new IllegalStateException("Swing undo hook cleanup failed", restorationFailure));
+                return;
+            }
             try {
                 instrumentation.retransformClasses(toRestore);
             } catch (Throwable restorationFailure) {

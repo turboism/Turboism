@@ -35,6 +35,9 @@ public final class RuntimeExportAccelerationTransformer
      */
     private static final BytecodePatchRouter ROUTER = BytecodePatchRouter.builder()
             .exact(
+                    CArrayListMutationEpochPatcher.TARGET,
+                    (internalName, loader, classfileBuffer) -> CArrayListMutationEpochPatcher.patch(classfileBuffer))
+            .exact(
                     ArchiveWriterPatcher.TARGET,
                     (internalName, loader, classfileBuffer) -> ArchiveWriterPatcher.patch(loader, classfileBuffer))
             .exact(BufferedRandomAccessPatcher.TARGET, BufferedRandomAccessPatcher::tryPatch)

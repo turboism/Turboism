@@ -448,6 +448,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
 
                 synchronized (admissionLock) {
                     while (recordQueue.isEmpty() && pendingPruneSeq <= completedPruneSeq && !closed) {
+                        // ast-grep-ignore: no-sleep-polling-loop (bounded log writer idle wait)
                         admissionLock.wait(100);
                     }
 
@@ -764,6 +765,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
                     return false;
                 }
                 final long waitMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos);
+                // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded log drain wait)
                 admissionLock.wait(Math.max(1, waitMillis));
             }
             return true;

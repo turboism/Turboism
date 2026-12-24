@@ -16,7 +16,7 @@ import org.objectweb.asm.Opcodes;
 /** Keeps native topology failures recoverable without opening the native warning dialog. */
 final class NonInteractiveSkinningCore {
 
-    static final String OWNER = hostSymbol("nonInteractiveSkinningCore.owner");
+    static final String OWNER = hostSymbol("nonInteractiveSkinningCore.ownerClass");
 
     static final String APPLY_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/CModel;"
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Ljava/util/List;"

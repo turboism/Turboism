@@ -19,7 +19,7 @@
       }
     },
     "reinit": {
-      "owner": "com/live2d/cubism/doc/model/deformer/CWarpDeformerForm",
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
       "method": "reinit",
       "descriptor": "*",
       "scratchSlots": {
@@ -29,7 +29,7 @@
       }
     },
     "drawSelectedPoint": {
-      "owner": "com/live2d/cubism/view/canvas/draw/WarpDeformer_Draw",
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
       "method": "drawSelectedPoint",
       "descriptor": "*",
       "scratchSlots": {
