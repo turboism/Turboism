@@ -102,6 +102,10 @@ The plugin has Preview status and is included in official release packages. Its 
 
 ## Changelog
 
+### 0.68.4
+
+- Expand full-feature Cubism compatibility declarations to include reviewed versions 5.0.00 through 5.1.03.
+
 ### 0.68.3
 
 - Update the Cubism 5.3.05 compatibility declaration.

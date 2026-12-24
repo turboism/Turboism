@@ -2436,6 +2436,236 @@ class EditorObjectReadAccessTest {
         assertEquals(2, second.source.allArtMeshesCalls);
     }
 
+    @Test
+    void publicModelOpenReadScopeReducesScansToOnePerFamilyAndSupportsNesting() {
+        final int meshCount = 240;
+        final int deformerCount = 80;
+        final int artPathCount = 48;
+        final int glueCount = 32;
+        final Fixture fixture = largeModelFixture(meshCount, deformerCount, artPathCount, glueCount);
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(resolverWithArtPaths("5.3.02"), "session-scope").active();
+
+        // Unscoped baseline.
+        fixture.resetCollectionCalls();
+        final long unscopedStart = System.nanoTime();
+        final List<String> unscopedDrawables = projectAllDrawables(model);
+        final List<String> unscopedArtPaths = projectAllArtPaths(model);
+        final List<String> unscopedGlues = projectAllGlues(model);
+        final long unscopedNanos = System.nanoTime() - unscopedStart;
+        final int unscopedMeshScans = fixture.source.allArtMeshesCalls;
+        final int unscopedDeformerScans = fixture.source.allDeformersCalls;
+        final int unscopedArtPathScans = fixture.source.allArtPathsCalls;
+        final int unscopedGlueScans = fixture.source.allGluesCalls;
+
+        assertTrue(unscopedMeshScans > meshCount, "unscoped drawables should scan per getter");
+        assertTrue(unscopedDeformerScans > meshCount, "unscoped deformers should scan per getter");
+        assertTrue(unscopedArtPathScans > artPathCount, "unscoped ArtPaths should scan per getter");
+        assertTrue(unscopedGlueScans > glueCount, "unscoped Glues should scan per getter");
+
+        // Scoped via public CubismModel.openReadScope() — including nested try-with-resources.
+        fixture.resetCollectionCalls();
+        final List<String> scopedDrawables;
+        final List<String> scopedArtPaths;
+        final List<String> scopedGlues;
+        final long scopedNanos;
+        final long scopedStart = System.nanoTime();
+        try (var outer = model.openReadScope()) {
+            scopedDrawables = projectAllDrawables(model);
+            try (var inner = model.openReadScope()) {
+                scopedArtPaths = projectAllArtPaths(model);
+            }
+            // Outer scope remains active after inner closes.
+            scopedGlues = projectAllGlues(model);
+        }
+        scopedNanos = System.nanoTime() - scopedStart;
+
+        assertEquals(1, fixture.source.allArtMeshesCalls);
+        assertEquals(1, fixture.source.model.allArtMeshesCalls);
+        assertEquals(1, fixture.source.allArtPathsCalls);
+        assertEquals(1, fixture.source.allGluesCalls);
+        // Outer and inner scopes each cache their own frame cleanly without leaking ThreadLocal state:
+        // outer scans deformers once for drawables, inner scans deformers once for artPaths.
+        assertEquals(2, fixture.source.allDeformersCalls);
+        assertEquals(unscopedDrawables, scopedDrawables);
+        assertEquals(unscopedArtPaths, scopedArtPaths);
+        assertEquals(unscopedGlues, scopedGlues);
+
+        // Single public read scope across all families executes exactly 1 scan per family.
+        fixture.resetCollectionCalls();
+        final long singleScopeStart = System.nanoTime();
+        try (var ignored = model.openReadScope()) {
+            assertEquals(unscopedDrawables, projectAllDrawables(model));
+            assertEquals(unscopedArtPaths, projectAllArtPaths(model));
+            assertEquals(unscopedGlues, projectAllGlues(model));
+        }
+        final long singleScopeNanos = System.nanoTime() - singleScopeStart;
+        assertEquals(1, fixture.source.allArtMeshesCalls);
+        assertEquals(1, fixture.source.model.allArtMeshesCalls);
+        assertEquals(1, fixture.source.allDeformersCalls);
+        assertEquals(1, fixture.source.model.allDeformersCalls);
+        assertEquals(1, fixture.source.allArtPathsCalls);
+        assertEquals(1, fixture.source.allGluesCalls);
+
+        // After closing the scope, ThreadLocal state is cleared and reads are unscoped again.
+        fixture.resetCollectionCalls();
+        final var firstMesh = model.drawables().all().get(0);
+        firstMesh.name();
+        firstMesh.name();
+        assertEquals(3, fixture.source.allArtMeshesCalls);
+
+        System.out.printf(
+                "CubismModel.openReadScope benchmark (M=%d, D=%d, A=%d, G=%d): "
+                        + "all-art-meshes %d->1, all-deformers %d->1, all-art-paths %d->1, all-glues %d->1 "
+                        + "(unscoped %.2fms -> singleScope %.2fms, nested %.2fms)%n",
+                meshCount,
+                deformerCount,
+                artPathCount,
+                glueCount,
+                unscopedMeshScans,
+                unscopedDeformerScans,
+                unscopedArtPathScans,
+                unscopedGlueScans,
+                unscopedNanos / 1_000_000.0,
+                singleScopeNanos / 1_000_000.0,
+                scopedNanos / 1_000_000.0);
+    }
+
+    @Test
+    void writeMutationDuringPublicModelOpenReadScopeInvalidatesSnapshotImmediately() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(resolver("5.3.02", true), "session-scope-write").active();
+
+        try (var ignored = model.openReadScope()) {
+            fixture.resetCollectionCalls();
+            final var mesh = model.drawables().find(new ArtMeshId("ArtMeshFace"));
+            assertEquals("Face Mesh", mesh.name());
+            assertTrue(mesh.visible());
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+
+            // A write inside the open scope invalidates the cached snapshot immediately.
+            mesh.setVisible(false);
+            assertFalse(mesh.visible());
+            assertTrue(
+                    fixture.source.allArtMeshesCalls >= 2,
+                    "write during openReadScope must invalidate cached snapshot and force a fresh host read");
+
+            // Structural removal during the same open scope is observed immediately as stale.
+            fixture.source.evaluate = () -> {
+                fixture.source.artMeshSources.remove(0);
+                fixture.source.model.artMeshes.remove(0);
+            };
+            model.update();
+
+            assertThrows(IllegalStateException.class, mesh::name);
+        }
+    }
+
+    @Test
+    void artPathIndexDoesNotDoubleScanCollectionWhenUnscoped() {
+        final Fixture fixture = largeModelFixture(4, 2, 16, 0);
+        Host.document = fixture.document;
+        final var resolver = resolverWithArtPaths("5.3.02");
+        final var core = new EditorObjectReadCore(resolver, (id, m) -> {}, null);
+        final var targetSource = fixture.source.artPathSources.get(7);
+
+        fixture.resetCollectionCalls();
+        assertEquals(7, core.artPathIndex("session-ap", fixture.source, fixture.source.model, targetSource));
+        assertEquals(1, fixture.source.allArtPathsCalls);
+    }
+
+    @Test
+    void runtimeModelObjectServiceListUsesSingleCollectionScanPerFamilyOutsideHostReadEpoch() {
+        final int meshCount = 120;
+        final int deformerCount = 40;
+        final int artPathCount = 24;
+        final int glueCount = 0;
+        final Fixture fixture = largeModelFixture(meshCount, deformerCount, artPathCount, glueCount);
+        Host.document = fixture.document;
+        final var editorModel =
+                new EditorBackedCubismModelAccess(resolverWithArtPaths("5.3.02"), "session-list").active();
+        final dev.turboism.sdk.cubism.model.CubismModel model = new dev.turboism.sdk.cubism.model.CubismModel() {
+            @Override
+            public dev.turboism.sdk.cubism.id.ModelId id() {
+                return editorModel.id();
+            }
+
+            @Override
+            public ReadScope openReadScope() {
+                return editorModel.openReadScope();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Parameters parameters() {
+                return editorModel.parameters();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Parts parts() {
+                return new dev.turboism.sdk.cubism.model.Parts() {
+                    @Override
+                    public List<dev.turboism.sdk.cubism.model.Part> all() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.Part find(final dev.turboism.sdk.cubism.model.PartId id) {
+                        throw new java.util.NoSuchElementException(id.value());
+                    }
+                };
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Drawables drawables() {
+                return editorModel.drawables();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Deformers deformers() {
+                return editorModel.deformers();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.WarpDeformers warpDeformers() {
+                return editorModel.warpDeformers();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.RotationDeformers rotationDeformers() {
+                return editorModel.rotationDeformers();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Glues glues() {
+                return editorModel.glues();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+                return editorModel.artPaths();
+            }
+
+            @Override
+            public void update() {
+                editorModel.update();
+            }
+        };
+        final var service = new dev.turboism.adapter.cubism.model.RuntimeModelObjectService(
+                () -> model, (permission, operation) -> {}, () -> true);
+
+        fixture.resetCollectionCalls();
+        final var listed = service.list();
+
+        assertEquals(meshCount + deformerCount + artPathCount + glueCount, listed.size());
+        assertEquals(1, fixture.source.allArtMeshesCalls);
+        assertEquals(1, fixture.source.model.allArtMeshesCalls);
+        assertEquals(1, fixture.source.allDeformersCalls);
+        assertEquals(1, fixture.source.model.allDeformersCalls);
+        assertEquals(1, fixture.source.allGluesCalls);
+        assertEquals(1, fixture.source.allArtPathsCalls);
+    }
+
     private static Fixture largeModelFixture(
             final int meshCount, final int deformerCount, final int artPathCount, final int glueCount) {
         final Fixture fixture = new Fixture();
