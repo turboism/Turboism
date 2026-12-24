@@ -55,7 +55,7 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(22, contracts.size());
+        assertEquals(23, contracts.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
         assertFalse(Json.stringify(commandResult.content()).contains("\"path\""));
     }
@@ -451,6 +451,42 @@ final class McpHistoryCommandDomainTest {
         final Map<String, Object> error =
                 (Map<String, Object>) result.structuredContent().get("error");
         return (String) error.get("code");
+    }
+
+    @Test
+    void dispatchesParamControllerDisplaySettingsTypedContract() {
+        final FakeCommands commands = new FakeCommands(Set.of());
+        final McpHistoryCommandDomain domain =
+                new McpHistoryCommandDomain(new FakeHistory(snapshot(1, 1, 0, 0)), commands);
+
+        final McpHistoryCommandDomain.ToolCallResult result = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "param_controller_display_settings",
+                        "showMarkerName",
+                        false,
+                        "showMarkerTargetLink",
+                        true,
+                        "showMoveArea",
+                        true,
+                        "showWhenPlayScene",
+                        false,
+                        "showWhenHideTrack",
+                        true));
+
+        assertFalse(result.isError());
+        assertEquals(Boolean.TRUE, result.structuredContent().get("ok"));
+        assertTrue(
+                commands.lastParameterized
+                        instanceof dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest);
+        final var req = (dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest)
+                commands.lastParameterized;
+        assertFalse(req.showMarkerName());
+        assertTrue(req.showMarkerTargetLink());
+        assertTrue(req.showMoveArea());
+        assertFalse(req.showWhenPlayScene());
+        assertTrue(req.showWhenHideTrack());
     }
 
     private static HistorySnapshot snapshot(

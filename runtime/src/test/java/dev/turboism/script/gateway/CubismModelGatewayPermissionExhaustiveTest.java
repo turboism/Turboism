@@ -122,6 +122,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ParameterControllers.class.getName() + "#previewBake",
             ParameterControllers.class.getName() + "#reverseLineControllerDirection",
             ParameterControllers.class.getName() + "#splitLineController",
+            ParameterControllers.class.getName() + "#upsertPoint",
             ParameterGroups.class.getName() + "#addGroup",
             Parameters.class.getName() + "#copy",
             Parameters.class.getName() + "#create",

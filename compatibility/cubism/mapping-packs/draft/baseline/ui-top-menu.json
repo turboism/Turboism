@@ -865,6 +865,162 @@
       "x.verification": {
         "ownerInternalName": "com/live2d/cubism/doc/model/ModelHandler"
       }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_app-setting-instance",
+      "name": "cubism.editor-command.param-ctrl-display.app-setting-instance",
+      "kind": "field",
+      "runtime": "INSTANCE",
+      "descriptor": "Lcom/live2d/cubism/setting/AppSetting;",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_get-tool",
+      "name": "cubism.editor-command.param-ctrl-display.get-tool",
+      "kind": "method",
+      "runtime": "getTool",
+      "descriptor": "()Lcom/live2d/cubism/setting/AppSetting$ToolSetting;",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_get-setting",
+      "name": "cubism.editor-command.param-ctrl-display.get-setting",
+      "kind": "method",
+      "runtime": "getParamCtrlSetting",
+      "descriptor": "()Lcom/live2d/cubism/setting/AppSetting$ParamCtrlSetting;",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ToolSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-marker-name",
+      "name": "cubism.editor-command.param-ctrl-display.is-show-marker-name",
+      "kind": "method",
+      "runtime": "isShowMarkerName",
+      "descriptor": "()Z",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-marker-name",
+      "name": "cubism.editor-command.param-ctrl-display.set-show-marker-name",
+      "kind": "method",
+      "runtime": "setShowMarkerName",
+      "descriptor": "(Z)V",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-marker-target-link",
+      "name": "cubism.editor-command.param-ctrl-display.is-show-marker-target-link",
+      "kind": "method",
+      "runtime": "isShowMarkerTargetLink",
+      "descriptor": "()Z",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-marker-target-link",
+      "name": "cubism.editor-command.param-ctrl-display.set-show-marker-target-link",
+      "kind": "method",
+      "runtime": "setShowMarkerTargetLink",
+      "descriptor": "(Z)V",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-move-area",
+      "name": "cubism.editor-command.param-ctrl-display.is-show-move-area",
+      "kind": "method",
+      "runtime": "isShowMoveArea",
+      "descriptor": "()Z",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-move-area",
+      "name": "cubism.editor-command.param-ctrl-display.set-show-move-area",
+      "kind": "method",
+      "runtime": "setShowMoveArea",
+      "descriptor": "(Z)V",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-when-play-scene",
+      "name": "cubism.editor-command.param-ctrl-display.is-show-when-play-scene",
+      "kind": "method",
+      "runtime": "isShowWhenPlayScene",
+      "descriptor": "()Z",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-when-play-scene",
+      "name": "cubism.editor-command.param-ctrl-display.set-show-when-play-scene",
+      "kind": "method",
+      "runtime": "setShowWhenPlayScene",
+      "descriptor": "(Z)V",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-when-hide-track",
+      "name": "cubism.editor-command.param-ctrl-display.is-show-when-hide-track",
+      "kind": "method",
+      "runtime": "isShowWhenHideTrack",
+      "descriptor": "()Z",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-when-hide-track",
+      "name": "cubism.editor-command.param-ctrl-display.set-show-when-hide-track",
+      "kind": "method",
+      "runtime": "setShowWhenHideTrack",
+      "descriptor": "(Z)V",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting"
+      }
     }
   ]
 }
