@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.ModelTargetProjection;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -32,9 +33,6 @@ final class CanvasMoveGesture {
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
     private static final String VIEW = "com.live2d.cubism.view.context.CEViewContext";
     private static final String ACTION_MANAGER = "com.live2d.cubism.view.context.actionManager.CEActionManager";
-    private static final String BOX_ACTION = hostSymbol("boxAction");
-    private static final String ROTATION_POINT_ACTION = hostSymbol("rotationPointAction");
-    private static final String MESH_POINT_ACTION = hostSymbol("meshPointAction");
     private static final String POINT_HIT = hostSymbol("pointHit");
     private static final String ROTATION_POINT =
             "com.live2d.cubism.doc.model.deformer.rotation.RotationDeformerPointRef";
@@ -209,10 +207,20 @@ final class CanvasMoveGesture {
                         || currentAction.getReturnType() == void.class) {
                     return null;
                 }
-                final BoxAccess box = tryBoxAccess(loader, app);
-                final PointAccess mesh = tryPointAccess(loader, MESH_POINT_ACTION, MESH_UNDO_FIELD, MESH_POINT, true);
-                final PointAccess rotation =
-                        tryPointAccess(loader, ROTATION_POINT_ACTION, ROTATION_UNDO_FIELD, ROTATION_POINT, false);
+                final String version = resolver.admittedCubismVersion();
+                final String boxAction =
+                        optionalHostSymbol(version, "boxAction").orElse(null);
+                final String meshPointAction =
+                        optionalHostSymbol(version, "meshPointAction").orElse(null);
+                final String rotationPointAction =
+                        optionalHostSymbol(version, "rotationPointAction").orElse(null);
+                final BoxAccess box = boxAction == null ? null : tryBoxAccess(loader, app, boxAction);
+                final PointAccess mesh = meshPointAction == null
+                        ? null
+                        : tryPointAccess(loader, meshPointAction, MESH_UNDO_FIELD, MESH_POINT, true);
+                final PointAccess rotation = rotationPointAction == null
+                        ? null
+                        : tryPointAccess(loader, rotationPointAction, ROTATION_UNDO_FIELD, ROTATION_POINT, false);
                 if (box == null && mesh == null && rotation == null) {
                     return null;
                 }
@@ -222,9 +230,9 @@ final class CanvasMoveGesture {
             }
         }
 
-        private static BoxAccess tryBoxAccess(final ClassLoader loader, final Class<?> app) {
+        private static BoxAccess tryBoxAccess(final ClassLoader loader, final Class<?> app, final String boxAction) {
             try {
-                return BoxAccess.create(loader, app);
+                return BoxAccess.create(loader, app, boxAction);
             } catch (ReflectiveOperationException | RuntimeException unavailable) {
                 return null;
             }
@@ -268,8 +276,9 @@ final class CanvasMoveGesture {
             Method selector,
             Method selected) {
 
-        static BoxAccess create(final ClassLoader loader, final Class<?> app) throws ReflectiveOperationException {
-            final Class<?> type = hostType(loader, BOX_ACTION);
+        static BoxAccess create(final ClassLoader loader, final Class<?> app, final String boxAction)
+                throws ReflectiveOperationException {
+            final Class<?> type = hostType(loader, boxAction);
             final Class<?> kind = hostType(loader, ACTION_KIND);
             final Class<?> document = hostType(loader, DOCUMENT);
             final Class<?> selector = hostType(loader, SELECTOR);

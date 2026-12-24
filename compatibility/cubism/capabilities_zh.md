@@ -214,17 +214,12 @@
 | `dev.turboism.sdk.cubism.model.Rotate3DTargetKind` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingBrush` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingToolContext` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingToolRegistry` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions#TextureAtlasAutoLayoutOptions()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem#TextureAtlasEditorItem()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage#TextureAtlasEditorPage()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform#TextureAtlasItemTransform()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.ui.HostViewPanel` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.ui.HostViewPanelHandle` | type | 5.2.00–5.3.05 |
 
 ## 仅在部分版本可用的 Editor 命令
 
@@ -307,6 +302,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPanel` | 5.0.00–5.1.03 | — | Texture atlas editor panel integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | 5.0.00–5.1.03 | — | Texture atlas editor session integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorUi` | 5.0.00–5.1.03 | — | Texture atlas editor UI integration requires editor UI selectors introduced in Cubism 5.2.00. |
+| `cubism.view.texture-atlas-editor` | 5.0.00–5.1.03 | — | HostViewAnchors.TEXTURE_ATLAS_EDITOR attaches panels to the native texture-atlas editor dialog, whose editor UI selectors were introduced in Cubism 5.2.00. |
 | `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |

@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""Enforce all-version Cubism verification coverage and static JAR selector verification.
+
+Validates unconditionally (in PR CI, devCheck, and release-gates):
+1. Every family in ``compatibility/cubism/verification-src/*.json`` covers all
+   reviewed Cubism Editor releases declared in ``compatibility/cubism/reviewed-releases.json``
+   (currently 21 releases, ``5.0.00`` through ``5.3.05``) with ``status == "VERIFIED_STATIC"``
+   on every materialized record and every selector — unless omitted older versions are
+   explicitly backed by ``scripts/cubism-version-coverage-boundaries.json`` and proven
+   ``absentOn`` in ``compatibility/cubism/version-boundaries.json``. Stale or unbacked
+   boundary entries fail closed.
+2. Every ``compatibility/cubism/verification-src/<slice>.json`` is bound by at least one
+   ``scripts/verification-sources/families/*.json`` family, and every family JSON's bound
+   version set for each slice matches its ``verification-src`` coverage exactly.
+
+Validates additionally whenever Cubism host artifacts (``turboism/cubism-host-artifacts``)
+are available via ``--cubism-ref``, ``TURBOISM_CUBISM_REF``, or ``<repo>/cubism-ref``
+(or unconditionally when ``--require-jars`` is passed):
+3. Every reviewed release's ``Live2D_Cubism.jar`` exists and matches its exact byte size
+   and SHA-256 in ``compatibility/cubism/reviewed-releases.json``.
+4. Every materialized verification record across all families and all reviewed versions
+   matches its declared artifact JAR size/SHA-256 and every selector passes structural
+   static verification (``VERIFIED_STATIC``) against the actual JAR bytecode.
+
+Usage:
+    check_cubism_version_coverage.py [repo-root] [--cubism-ref DIR] [--require-jars]
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from materialize_verification_records import materialize_family, read_json  # noqa: E402
+from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases  # noqa: E402
+from turboism_dev.versions import cubism_version_key  # noqa: E402
+
+RELEASES_RELATIVE = Path(SOURCE_RELATIVE)
+VERIFICATION_SRC_RELATIVE = Path("compatibility/cubism/verification-src")
+VERSION_BOUNDARIES_RELATIVE = Path("compatibility/cubism/version-boundaries.json")
+COVERAGE_BOUNDARIES_RELATIVE = Path("scripts/cubism-version-coverage-boundaries.json")
+FAMILIES_RELATIVE = Path("scripts/verification-sources/families")
+RECORD_FILENAME_RE = re.compile(r"^cubism-(5\.\d+\.\d{2})-([a-z][a-z0-9-]*)\.json$")
+BOUNDARY_FORMAT = "turboism.cubism-version-coverage-boundaries/v1"
+
+
+def _load_bytecode_verifier():
+    """Load scripts/dev/cubism_matrix/bytecode.py directly without triggering cubism_matrix.__init__."""
+    bytecode_path = Path(__file__).resolve().parent / "dev" / "cubism_matrix" / "bytecode.py"
+    spec = importlib.util.spec_from_file_location("_turboism_cubism_bytecode", bytecode_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"unable to load bytecode verifier from {bytecode_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def resolve_cubism_ref_dir(root: Path, explicit: str | None = None) -> Path | None:
+    """Locate the cubism-host-artifacts directory if configured or present locally."""
+    if explicit:
+        candidate = Path(explicit).expanduser().resolve()
+        return candidate if candidate.is_dir() else None
+    configured = os.environ.get("TURBOISM_CUBISM_REF")
+    if configured:
+        candidate = Path(configured).expanduser().resolve()
+        return candidate if candidate.is_dir() else None
+    local = root / "cubism-ref"
+    if local.is_dir():
+        return local
+    return None
+
+
+def _sha256_and_size(path: Path) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+            size += len(chunk)
+    return digest.hexdigest(), size
+
+
+def _load_version_boundaries(root: Path) -> tuple[dict[str, set[str]], list[str]]:
+    path = root / VERSION_BOUNDARIES_RELATIVE
+    if not path.is_file():
+        return {}, [f"missing {VERSION_BOUNDARIES_RELATIVE}"]
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, [f"{VERSION_BOUNDARIES_RELATIVE}: invalid JSON: {exc}"]
+    boundaries = doc.get("boundaries")
+    if not isinstance(boundaries, list):
+        return {}, [f"{VERSION_BOUNDARIES_RELATIVE}: 'boundaries' list is required"]
+    result: dict[str, set[str]] = {}
+    for entry in boundaries:
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            absent = entry.get("absentOn")
+            if isinstance(absent, list):
+                result[entry["id"]] = {str(v) for v in absent}
+    return result, []
+
+
+def _load_coverage_boundaries(root: Path) -> tuple[dict[str, dict], list[str]]:
+    path = root / COVERAGE_BOUNDARIES_RELATIVE
+    if not path.is_file():
+        return {}, []
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, [f"{COVERAGE_BOUNDARIES_RELATIVE}: invalid JSON: {exc}"]
+    if not isinstance(doc, dict) or doc.get("format") != BOUNDARY_FORMAT:
+        return {}, [f"{COVERAGE_BOUNDARIES_RELATIVE}: format must be {BOUNDARY_FORMAT!r}"]
+    families = doc.get("families")
+    if not isinstance(families, dict):
+        return {}, [f"{COVERAGE_BOUNDARIES_RELATIVE}: 'families' object is required"]
+    errors: list[str] = []
+    parsed: dict[str, dict] = {}
+    for name, entry in families.items():
+        if (
+            not isinstance(name, str)
+            or not name
+            or not isinstance(entry, dict)
+            or not isinstance(entry.get("introducedIn"), str)
+            or not isinstance(entry.get("boundaryIds"), list)
+            or not entry["boundaryIds"]
+            or not all(isinstance(bid, str) and bid.strip() for bid in entry["boundaryIds"])
+            or not isinstance(entry.get("rationale"), str)
+            or not entry["rationale"].strip()
+        ):
+            errors.append(f"{COVERAGE_BOUNDARIES_RELATIVE}: malformed boundary entry for {name!r}")
+            continue
+        parsed[name] = entry
+    return parsed, errors
+
+
+def verify_jars_against_records(
+    cubism_ref: Path,
+    releases: dict[str, dict],
+    materialized_records: dict[str, bytes],
+) -> tuple[list[str], int, int]:
+    """Verify every reviewed JAR identity and every materialized record's selectors."""
+    failures: list[str] = []
+    bytecode = _load_bytecode_verifier()
+    jar_indices: dict[Path, object] = {}
+    verified_jars: dict[Path, tuple[str, int]] = {}
+    records_checked = 0
+    selectors_checked = 0
+
+    try:
+        for version, release in sorted(releases.items(), key=lambda item: cubism_version_key(item[0])):
+            artifact = release.get("artifact") or {}
+            jar_name = artifact.get("name", "Live2D_Cubism.jar")
+            jar_path = cubism_ref / version / jar_name
+            if not jar_path.is_file():
+                failures.append(
+                    f"missing host artifact JAR for reviewed release {version}: {jar_path}"
+                )
+                continue
+            sha256, size = _sha256_and_size(jar_path)
+            verified_jars[jar_path] = (sha256, size)
+            if size != artifact.get("size") or sha256 != artifact.get("sha256"):
+                failures.append(
+                    f"host artifact identity mismatch for {version}/{jar_name}: "
+                    f"got size={size} sha256={sha256}, expected size={artifact.get('size')} "
+                    f"sha256={artifact.get('sha256')}"
+                )
+
+        for filename, raw in sorted(materialized_records.items()):
+            document = json.loads(raw.decode("utf-8"))
+            version = document.get("cubismVersion")
+            artifact = document.get("artifact") or {}
+            jar_name = artifact.get("name")
+            if not isinstance(version, str) or not isinstance(jar_name, str):
+                failures.append(f"{filename}: missing cubismVersion or artifact.name")
+                continue
+            jar_path = cubism_ref / version / jar_name
+            if not jar_path.is_file():
+                failures.append(f"{filename}: missing referenced host JAR {jar_path}")
+                continue
+            if jar_path not in verified_jars:
+                verified_jars[jar_path] = _sha256_and_size(jar_path)
+            sha256, size = verified_jars[jar_path]
+            if size != artifact.get("size") or sha256 != artifact.get("sha256"):
+                failures.append(
+                    f"{filename}: artifact mismatch for {version}/{jar_name} "
+                    f"(got size={size} sha256={sha256}, expected size={artifact.get('size')} "
+                    f"sha256={artifact.get('sha256')})"
+                )
+                continue
+            jar_index = jar_indices.get(jar_path)
+            if jar_index is None:
+                jar_index = bytecode.JarIndex(jar_path)
+                jar_indices[jar_path] = jar_index
+            records_checked += 1
+            for selector in document.get("selectors") or ():
+                selectors_checked += 1
+                status = bytecode.verify_selector(jar_index, selector)
+                if status != "VERIFIED_STATIC":
+                    failures.append(
+                        f"{filename}: selector {selector.get('alias')!r} failed static JAR "
+                        f"verification on {version}/{jar_name}: {status}"
+                    )
+    finally:
+        for jar_index in jar_indices.values():
+            jar_index.zf.close()
+
+    return failures, records_checked, selectors_checked
+
+
+def check_cubism_version_coverage(
+    root: Path,
+    *,
+    cubism_ref: Path | None = None,
+    require_jars: bool = False,
+) -> tuple[list[str], dict[str, object]]:
+    """Run unconditional all-version coverage checks and optional/required JAR static checks."""
+    failures: list[str] = []
+    releases_path = root / RELEASES_RELATIVE
+    try:
+        release_list = load_releases(releases_path)
+    except (OSError, ValueError) as exc:
+        return [f"{RELEASES_RELATIVE}: {exc}"], {}
+
+    ordered_versions = [r["version"] for r in release_list]
+    reviewed_set = set(ordered_versions)
+    releases_by_version = {r["version"]: r for r in release_list}
+
+    version_boundaries, vb_errors = _load_version_boundaries(root)
+    failures.extend(vb_errors)
+    coverage_boundaries, cb_errors = _load_coverage_boundaries(root)
+    failures.extend(cb_errors)
+
+    ver_src_dir = root / VERIFICATION_SRC_RELATIVE
+    if not ver_src_dir.is_dir():
+        failures.append(f"missing {VERIFICATION_SRC_RELATIVE}")
+        return failures, {}
+
+    ver_src_files = sorted(ver_src_dir.glob("*.json"))
+    if not ver_src_files:
+        failures.append(f"{VERIFICATION_SRC_RELATIVE}: no verification-src family files found")
+        return failures, {}
+
+    slice_versions: dict[str, set[str]] = {}
+    materialized_records: dict[str, bytes] = {}
+    used_boundaries: set[str] = set()
+
+    for path in ver_src_files:
+        try:
+            source = read_json(path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            failures.append(f"{path.relative_to(root).as_posix()}: invalid JSON: {exc}")
+            continue
+        family = source.get("family")
+        if family != path.stem:
+            failures.append(
+                f"{path.relative_to(root).as_posix()}: family {family!r} does not match filename stem {path.stem!r}"
+            )
+            continue
+        declared_releases = source.get("releases")
+        if not isinstance(declared_releases, dict) or not declared_releases:
+            failures.append(f"{VERIFICATION_SRC_RELATIVE}/{path.name}: missing or empty 'releases' map")
+            continue
+
+        unknown_versions = sorted(set(declared_releases) - reviewed_set, key=cubism_version_key)
+        if unknown_versions:
+            failures.append(
+                f"{VERIFICATION_SRC_RELATIVE}/{path.name}: unreviewed version(s) not in "
+                f"{RELEASES_RELATIVE}: {', '.join(unknown_versions)}"
+            )
+
+        for ver, meta in sorted(declared_releases.items(), key=lambda item: cubism_version_key(item[0])):
+            if not isinstance(meta, dict) or not isinstance(meta.get("verifiedAt"), str) or not meta["verifiedAt"].strip():
+                failures.append(
+                    f"{VERIFICATION_SRC_RELATIVE}/{path.name}: release {ver} is missing a verifiedAt timestamp"
+                )
+
+        covered = set(declared_releases) & reviewed_set
+        slice_versions[family] = covered
+
+        if family in coverage_boundaries:
+            used_boundaries.add(family)
+            entry = coverage_boundaries[family]
+            introduced_in = entry["introducedIn"]
+            if introduced_in not in reviewed_set:
+                failures.append(
+                    f"{COVERAGE_BOUNDARIES_RELATIVE}: family {family!r} introducedIn={introduced_in!r} "
+                    f"is not in {RELEASES_RELATIVE}"
+                )
+                expected_versions = reviewed_set
+            else:
+                intro_key = cubism_version_key(introduced_in)
+                omitted_by_boundary = {
+                    v for v in ordered_versions if cubism_version_key(v) < intro_key
+                }
+                if not omitted_by_boundary:
+                    failures.append(
+                        f"{COVERAGE_BOUNDARIES_RELATIVE}: stale boundary for {family!r} "
+                        f"(introducedIn={introduced_in!r} omits zero reviewed releases)"
+                    )
+                for bid in entry["boundaryIds"]:
+                    absent = version_boundaries.get(bid)
+                    if absent is None:
+                        failures.append(
+                            f"{COVERAGE_BOUNDARIES_RELATIVE}: family {family!r} references unknown "
+                            f"boundaryId {bid!r} not in {VERSION_BOUNDARIES_RELATIVE}"
+                        )
+                    else:
+                        unproven = sorted(omitted_by_boundary - absent, key=cubism_version_key)
+                        if unproven:
+                            failures.append(
+                                f"{COVERAGE_BOUNDARIES_RELATIVE}: boundaryId {bid!r} in "
+                                f"{VERSION_BOUNDARIES_RELATIVE} does not prove absence of {family!r} "
+                                f"on {', '.join(unproven)}"
+                            )
+                covered_before_intro = sorted(covered & omitted_by_boundary, key=cubism_version_key)
+                if covered_before_intro:
+                    failures.append(
+                        f"{COVERAGE_BOUNDARIES_RELATIVE}: stale boundary for {family!r}; "
+                        f"verification-src already covers {', '.join(covered_before_intro)}"
+                    )
+                expected_versions = reviewed_set - omitted_by_boundary
+        else:
+            expected_versions = reviewed_set
+
+        missing_versions = sorted(expected_versions - covered, key=cubism_version_key)
+        if missing_versions:
+            failures.append(
+                f"{VERIFICATION_SRC_RELATIVE}/{path.name}: incomplete version coverage "
+                f"({len(covered)}/{len(expected_versions)} required reviewed releases); "
+                f"missing: {', '.join(missing_versions)}"
+            )
+
+        if not unknown_versions:
+            try:
+                records = materialize_family(source, releases_by_version)
+            except (ValueError, KeyError, TypeError) as exc:
+                failures.append(f"{VERIFICATION_SRC_RELATIVE}/{path.name}: materialization failed: {exc}")
+                continue
+            for rec_name, raw in records.items():
+                materialized_records[rec_name] = raw
+                doc = json.loads(raw.decode("utf-8"))
+                if doc.get("status") != "VERIFIED_STATIC":
+                    failures.append(
+                        f"{rec_name}: record status must be 'VERIFIED_STATIC', got {doc.get('status')!r}"
+                    )
+                selectors = doc.get("selectors")
+                if not isinstance(selectors, list) or not selectors:
+                    failures.append(f"{rec_name}: record has no selectors")
+                    continue
+                for selector in selectors:
+                    if selector.get("status") != "VERIFIED_STATIC":
+                        failures.append(
+                            f"{rec_name}: selector {selector.get('alias')!r} status must be "
+                            f"'VERIFIED_STATIC', got {selector.get('status')!r}"
+                        )
+
+    for stale_family in sorted(set(coverage_boundaries) - used_boundaries):
+        failures.append(
+            f"{COVERAGE_BOUNDARIES_RELATIVE}: stale boundary entry for missing verification-src "
+            f"family {stale_family!r}"
+        )
+
+    families_dir = root / FAMILIES_RELATIVE
+    if not families_dir.is_dir():
+        failures.append(f"missing {FAMILIES_RELATIVE}")
+    else:
+        bound_slices: set[str] = set()
+        for fam_path in sorted(families_dir.glob("*.json")):
+            try:
+                fam_doc = json.loads(fam_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                failures.append(f"{FAMILIES_RELATIVE}/{fam_path.name}: invalid JSON: {exc}")
+                continue
+            by_slice: dict[str, set[str]] = {}
+            for rec_name in fam_doc.get("records") or ():
+                match = RECORD_FILENAME_RE.match(str(rec_name))
+                if not match:
+                    failures.append(
+                        f"{FAMILIES_RELATIVE}/{fam_path.name}: invalid record filename {rec_name!r}"
+                    )
+                    continue
+                ver, sl = match.groups()
+                if ver not in reviewed_set:
+                    failures.append(
+                        f"{FAMILIES_RELATIVE}/{fam_path.name}: record {rec_name!r} references "
+                        f"unreviewed version {ver!r}"
+                    )
+                by_slice.setdefault(sl, set()).add(ver)
+            for sl, bound_vs in sorted(by_slice.items()):
+                bound_slices.add(sl)
+                expected_vs = slice_versions.get(sl)
+                if expected_vs is None:
+                    failures.append(
+                        f"{FAMILIES_RELATIVE}/{fam_path.name}: binds unknown verification-src slice {sl!r}"
+                    )
+                    continue
+                missing_bound = sorted(expected_vs - bound_vs, key=cubism_version_key)
+                if missing_bound:
+                    failures.append(
+                        f"{FAMILIES_RELATIVE}/{fam_path.name}: slice {sl!r} is missing bound "
+                        f"reviewed version(s): {', '.join(missing_bound)}"
+                    )
+                extra_bound = sorted(bound_vs - expected_vs, key=cubism_version_key)
+                if extra_bound:
+                    failures.append(
+                        f"{FAMILIES_RELATIVE}/{fam_path.name}: slice {sl!r} binds unmaterialized "
+                        f"version(s): {', '.join(extra_bound)}"
+                    )
+
+        unbound_slices = sorted(set(slice_versions) - bound_slices)
+        for sl in unbound_slices:
+            failures.append(
+                f"{VERIFICATION_SRC_RELATIVE}/{sl}.json: verification-src slice is not bound by "
+                f"any family in {FAMILIES_RELATIVE}"
+            )
+
+    jar_summary = {"jarsVerified": False, "recordsChecked": 0, "selectorsChecked": 0}
+    if cubism_ref is not None:
+        jar_failures, rec_count, sel_count = verify_jars_against_records(
+            cubism_ref, releases_by_version, materialized_records
+        )
+        failures.extend(jar_failures)
+        jar_summary = {
+            "jarsVerified": True,
+            "recordsChecked": rec_count,
+            "selectorsChecked": sel_count,
+        }
+    elif require_jars:
+        failures.append(
+            "static JAR verification required (--require-jars) but cubism-host-artifacts "
+            "directory was not found; pass --cubism-ref <dir> or set TURBOISM_CUBISM_REF"
+        )
+
+    summary: dict[str, object] = {
+        "reviewedReleases": len(ordered_versions),
+        "verificationSrcFamilies": len(slice_versions),
+        "materializedRecords": len(materialized_records),
+        **jar_summary,
+    }
+    return failures, summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument(
+        "--cubism-ref",
+        default=None,
+        help="path to cubism-host-artifacts directory containing <version>/Live2D_Cubism.jar",
+    )
+    parser.add_argument(
+        "--require-jars",
+        action="store_true",
+        help="fail closed if cubism-host-artifacts JARs are not available locally",
+    )
+    args = parser.parse_args()
+
+    root = Path(args.root).resolve()
+    cubism_ref = resolve_cubism_ref_dir(root, args.cubism_ref)
+    if args.cubism_ref and cubism_ref is None:
+        print(f"FAIL: --cubism-ref directory does not exist: {args.cubism_ref}", file=sys.stderr)
+        return 2
+
+    failures, summary = check_cubism_version_coverage(
+        root,
+        cubism_ref=cubism_ref,
+        require_jars=args.require_jars,
+    )
+    if failures:
+        for failure in failures:
+            print(f"FAIL: {failure}")
+        print(f"\n{len(failures)} cubism-version-coverage finding(s)")
+        return 1
+
+    if summary.get("jarsVerified"):
+        print(
+            f"PASS: all {summary['reviewedReleases']} reviewed Cubism releases covered across "
+            f"{summary['verificationSrcFamilies']} verification families "
+            f"({summary['materializedRecords']} records); static JAR verification passed for "
+            f"{summary['recordsChecked']} records ({summary['selectorsChecked']} selectors)"
+        )
+    else:
+        print(
+            f"PASS: all {summary['reviewedReleases']} reviewed Cubism releases covered across "
+            f"{summary['verificationSrcFamilies']} verification families "
+            f"({summary['materializedRecords']} records); static JAR verification skipped "
+            "(TURBOISM_CUBISM_REF not configured)"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

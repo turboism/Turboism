@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,6 +78,10 @@ def _write(root: Path, rel: str, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def _write_json(root: Path, rel: str, payload: dict) -> None:
+    _write(root, rel, json.dumps(payload, indent=2) + "\n")
+
+
 def _base_tree(root: Path) -> None:
     _write(
         root,
@@ -92,6 +97,45 @@ def _base_tree(root: Path) -> None:
         root,
         "sdk/src/main/java/dev/turboism/sdk/cubism/HiddenService.java",
         PACKAGE_PRIVATE,
+    )
+    _write_json(
+        root,
+        "compatibility/cubism/reviewed-releases.json",
+        {
+            "releases": [
+                {"version": "5.0.00"},
+                {"version": "5.1.03"},
+                {"version": "5.2.00"},
+                {"version": "5.3.00"},
+            ]
+        },
+    )
+    _write_json(
+        root,
+        "compatibility/cubism/version-boundaries.json",
+        {
+            "format": "turboism.version-boundaries/v1",
+            "boundaries": [
+                {
+                    "id": "dev.turboism.sdk.cubism.AnnotatedService",
+                    "absentOn": ["5.0.00", "5.1.03"],
+                    "reason": "Synthetic 5.2.00+ boundary.",
+                },
+                {
+                    "id": "dev.turboism.sdk.cubism.Outer",
+                    "absentOn": ["5.0.00", "5.1.03"],
+                    "reason": "Synthetic 5.2.00+ boundary.",
+                },
+            ],
+        },
+    )
+    _write_json(
+        root,
+        "scripts/version-monotonicity-exceptions.json",
+        {
+            "format": "turboism.version-monotonicity-exceptions/v1",
+            "exceptions": [],
+        },
     )
 
 
@@ -183,6 +227,107 @@ class AnnotationGateTest(unittest.TestCase):
         )
         self._baseline()
         self.assertEqual(1, CHECK.run(self.root, False))
+
+    def test_unbacked_restrictive_type_annotation_fails(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/UnbackedService.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.2.00")
+public interface UnbackedService {
+    void work();
+}
+""",
+        )
+        self.assertEqual(1, CHECK.run(self.root, False))
+
+    def test_unbacked_restrictive_ui_type_annotation_fails(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/ui/UnbackedPanel.java",
+            """
+package dev.turboism.sdk.ui;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.2.00")
+public interface UnbackedPanel {
+    void attach();
+}
+""",
+        )
+        self.assertEqual(1, CHECK.run(self.root, False))
+
+    def test_unbacked_restrictive_method_annotation_fails(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/FullService.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.0.00")
+public interface FullService {
+    @CubismEditor(from = "5.2.00")
+    void gated();
+}
+""",
+        )
+        self.assertEqual(1, CHECK.run(self.root, False))
+
+    def test_non_restrictive_from_first_reviewed_version_passes_without_boundary(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/FullService.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.0.00")
+public interface FullService {
+    void work();
+}
+""",
+        )
+        self.assertEqual(0, CHECK.run(self.root, False))
+
+    def test_restrictive_annotation_backed_by_monotonicity_exception_passes(self) -> None:
+        self._baseline()
+        rel = "sdk/src/main/java/dev/turboism/sdk/cubism/ExceptionBackedService.java"
+        _write(
+            self.root,
+            rel,
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.2.00")
+public interface ExceptionBackedService {
+    void work();
+}
+""",
+        )
+        _write_json(
+            self.root,
+            "scripts/version-monotonicity-exceptions.json",
+            {
+                "format": "turboism.version-monotonicity-exceptions/v1",
+                "exceptions": [
+                    {
+                        "kind": "java-annotation",
+                        "path": rel,
+                        "site": "5.2.00",
+                        "missing": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic exception.",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(0, CHECK.run(self.root, False))
+
+    def test_real_repository_passes(self) -> None:
+        self.assertEqual(0, CHECK.run(ROOT, False))
 
 
 if __name__ == "__main__":
