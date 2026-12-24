@@ -14,79 +14,192 @@ import java.util.Objects;
 @CubismEditor
 public interface PhysicsSimulatorService {
 
-    /** Lists all built-in and user-defined physics input and pendulum presets. */
+    /**
+     * Lists all built-in and user-defined physics input and pendulum presets.
+     *
+     * @return the list presets
+     */
     PresetCatalog listPresets();
 
-    /** Creates a user-defined physics preset and persists it to Cubism's preset store. */
+    /**
+     * Creates a user-defined physics preset and persists it to Cubism's preset store.
+     *
+     * @param request the request
+     * @return the resulting {@code PresetEntry}
+     */
     PresetEntry createPreset(CreatePresetRequest request);
 
-    /** Overwrites an existing user-defined physics preset in Cubism's preset store. */
+    /**
+     * Overwrites an existing user-defined physics preset in Cubism's preset store.
+     *
+     * @param request the request
+     * @return the update preset
+     */
     PresetEntry updatePreset(CreatePresetRequest request);
 
-    /** Renames an existing user-defined physics preset. */
+    /**
+     * Renames an existing user-defined physics preset.
+     *
+     * @param kind the kind
+     * @param currentName the current name
+     * @param newName the new name
+     * @return the rename preset
+     */
     PresetEntry renamePreset(PresetKind kind, String currentName, String newName);
 
-    /** Deletes a user-defined physics preset; rejects built-in presets. */
+    /**
+     * Deletes a user-defined physics preset; rejects built-in presets.
+     *
+     * @param kind the kind
+     * @param name the name
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean deletePreset(PresetKind kind, String name);
 
-    /** Imports physics presets from a Cubism preset XML payload and persists the merged store. */
+    /**
+     * Imports physics presets from a Cubism preset XML payload and persists the merged store.
+     *
+     * @param xmlBytes the XML bytes
+     * @return the import presets XML
+     */
     PresetCatalog importPresetsXml(byte[] xmlBytes);
 
-    /** Exports the current merged physics presets as a Cubism preset XML payload. */
+    /**
+     * Exports the current merged physics presets as a Cubism preset XML payload.
+     *
+     * @return the export presets XML
+     */
     byte[] exportPresetsXml();
 
-    /** Resets either input presets or pendulum presets back to Cubism factory defaults. */
+    /**
+     * Resets either input presets or pendulum presets back to Cubism factory defaults.
+     *
+     * @param kind the kind
+     * @return the reset presets
+     */
     PresetCatalog resetPresets(PresetKind kind);
 
-    /** Applies named input and/or pendulum presets to an existing or newly created physics group. */
+    /**
+     * Applies named input and/or pendulum presets to an existing or newly created physics group.
+     *
+     * @param request the request
+     * @return the apply preset
+     */
     PhysicsSettings applyPreset(ApplyPresetRequest request);
 
-    /** Evaluates physics groups across deterministic input excitation sweeps and reports output peaks. */
+    /**
+     * Evaluates physics groups across deterministic input excitation sweeps and reports output peaks.
+     *
+     * @param request the request
+     * @return the simulate
+     */
     SimulationResult simulate(SimulationRequest request);
 
-    /** Adjusts or resets physics output scales and recorded peak output metrics. */
+    /**
+     * Adjusts or resets physics output scales and recorded peak output metrics.
+     *
+     * @param request the request
+     * @return the adjust output scale
+     */
     OutputAdjustmentResult adjustOutputScale(OutputAdjustmentRequest request);
 
-    /** Replaces active model physics settings from a Cubism {@code .physics3.json} payload. */
+    /**
+     * Replaces active model physics settings from a Cubism {@code .physics3.json} payload.
+     *
+     * @param jsonBytes the JSON bytes
+     * @return the import physics JSON
+     */
     PhysicsJsonImportResult importPhysicsJson(byte[] jsonBytes);
 
-    /** Exports active model physics settings in Cubism {@code .physics3.json} format. */
+    /**
+     * Exports active model physics settings in Cubism {@code .physics3.json} format.
+     *
+     * @param includeFps the include FPS
+     * @return the export physics JSON
+     */
     PhysicsJsonExportResult exportPhysicsJson(boolean includeFps);
 
-    /** Resets the active model's physics calculation FPS to Cubism's default value. */
+    /**
+     * Resets the active model's physics calculation FPS to Cubism's default value.
+     *
+     * @return the reset calculation FPS
+     */
     int resetCalculationFps();
 
-    /** Reads cursor-tracking parameter bindings stored on the active model. */
+    /**
+     * Reads cursor-tracking parameter bindings stored on the active model.
+     *
+     * @return the cursor tracking settings
+     */
     List<CursorTrackingBinding> cursorTrackingSettings();
 
-    /** Replaces cursor-tracking parameter bindings stored on the active model. */
+    /**
+     * Replaces cursor-tracking parameter bindings stored on the active model.
+     *
+     * @param bindings the bindings
+     * @return the replace cursor tracking settings
+     */
     List<CursorTrackingBinding> replaceCursorTrackingSettings(List<CursorTrackingBinding> bindings);
 
     /** Resets every parameter on the active model to its default value. */
     void resetParametersToDefault();
 
-    /** Removes physics input and output bindings referencing parameters missing from the active model. */
+    /**
+     * Removes physics input and output bindings referencing parameters missing from the active model.
+     *
+     * @return the clean invalid parameters
+     */
     int cleanInvalidParameters();
 
-    /** Reads the current state of the live Cubism Physics Simulator window. */
+    /**
+     * Reads the current state of the live Cubism Physics Simulator window.
+     *
+     * @return the window state
+     */
     SimulatorWindowState windowState();
 
-    /** Opens or focuses Cubism's native Physics Simulator window for the active model. */
+    /**
+     * Opens or focuses Cubism's native Physics Simulator window for the active model.
+     *
+     * @return the open window
+     */
     SimulatorWindowState openWindow();
 
-    /** Closes Cubism's native Physics Simulator window when open. */
+    /**
+     * Closes Cubism's native Physics Simulator window when open.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean closeWindow();
 
-    /** Applies menu, preview, playback, and editing controls to the live Physics Simulator window. */
+    /**
+     * Applies menu, preview, playback, and editing controls to the live Physics Simulator window.
+     *
+     * @param request the request
+     * @return the configure window
+     */
     SimulatorWindowState configureWindow(WindowControlRequest request);
 
-    /** Lists playlists and scene groups associated with the active model or simulator session. */
+    /**
+     * Lists playlists and scene groups associated with the active model or simulator session.
+     *
+     * @return the playlists
+     */
     PlaylistCatalog playlists();
 
-    /** Mutates playlists or scene groups associated with the active simulator session. */
+    /**
+     * Mutates playlists or scene groups associated with the active simulator session.
+     *
+     * @param request the request
+     * @return the manage playlists
+     */
     PlaylistCatalog managePlaylists(PlaylistMutationRequest request);
 
-    /** Returns a fail-closed sentinel when no native simulator provider is installed. */
+    /**
+     * Returns a fail-closed sentinel when no native simulator provider is installed.
+     *
+     * @return the unavailable
+     */
     static PhysicsSimulatorService unavailable() {
         return Unavailable.INSTANCE;
     }
@@ -195,10 +308,22 @@ public interface PhysicsSimulatorService {
         REMOVE_PLAYLIST_ITEM
     }
 
-    /** Normalization range used by physics input presets. */
+    /**
+     * Normalization range used by physics input presets.
+     *
+     * @param min the min
+     * @param defaultValue the default value
+     * @param max the max
+     */
     record NormalizationRange(float min, float defaultValue, float max) {
 
-        /** Validates finite normalization bounds. */
+        /**
+         * Validates finite normalization bounds.
+         *
+         * @param min the min
+         * @param defaultValue the default value
+         * @param max the max
+         */
         public NormalizationRange {
             if (!Float.isFinite(min) || !Float.isFinite(defaultValue) || !Float.isFinite(max)) {
                 throw new IllegalArgumentException("Normalization bounds must be finite.");
@@ -206,10 +331,24 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Input driver entry stored inside an input preset. */
+    /**
+     * Input driver entry stored inside an input preset.
+     *
+     * @param parameterId the parameter ID
+     * @param type the type
+     * @param weight the weight
+     * @param reverse the reverse
+     */
     record InputPresetEntry(String parameterId, String type, float weight, boolean reverse) {
 
-        /** Validates required identifier, type, and finite weight. */
+        /**
+         * Validates required identifier, type, and finite weight.
+         *
+         * @param parameterId the parameter ID
+         * @param type the type
+         * @param weight the weight
+         * @param reverse the reverse
+         */
         public InputPresetEntry {
             Objects.requireNonNull(parameterId, "parameterId");
             Objects.requireNonNull(type, "type");
@@ -219,11 +358,31 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Pendulum segment entry stored inside a physical-model preset. */
+    /**
+     * Pendulum segment entry stored inside a physical-model preset.
+     *
+     * @param index the index
+     * @param x the x
+     * @param y the y
+     * @param mobility the mobility
+     * @param delay the delay
+     * @param acceleration the acceleration
+     * @param length the length
+     */
     record PendulumPresetVertex(
             int index, float x, float y, float mobility, float delay, float acceleration, float length) {
 
-        /** Validates non-negative segment index, finite parameters, and non-negative length. */
+        /**
+         * Validates non-negative segment index, finite parameters, and non-negative length.
+         *
+         * @param index the index
+         * @param x the x
+         * @param y the y
+         * @param mobility the mobility
+         * @param delay the delay
+         * @param acceleration the acceleration
+         * @param length the length
+         */
         public PendulumPresetVertex {
             if (index < 0
                     || !Float.isFinite(x)
@@ -238,7 +397,20 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Immutable snapshot of one Cubism physics preset. */
+    /**
+     * Immutable snapshot of one Cubism physics preset.
+     *
+     * @param key the key
+     * @param name the name
+     * @param displayName the display name
+     * @param aliasName the alias name
+     * @param kind the kind
+     * @param builtIn the built in
+     * @param positionNormalization the position normalization
+     * @param angleNormalization the angle normalization
+     * @param inputs the inputs
+     * @param vertices the vertices
+     */
     record PresetEntry(
             String key,
             String name,
@@ -251,7 +423,20 @@ public interface PhysicsSimulatorService {
             List<InputPresetEntry> inputs,
             List<PendulumPresetVertex> vertices) {
 
-        /** Normalizes optional metadata and creates immutable lists. */
+        /**
+         * Normalizes optional metadata and creates immutable lists.
+         *
+         * @param key the key
+         * @param name the name
+         * @param displayName the display name
+         * @param aliasName the alias name
+         * @param kind the kind
+         * @param builtIn the built in
+         * @param positionNormalization the position normalization
+         * @param angleNormalization the angle normalization
+         * @param inputs the inputs
+         * @param vertices the vertices
+         */
         public PresetEntry {
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(name, "name");
@@ -263,17 +448,39 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Snapshot of all physics presets visible to the Cubism host. */
+    /**
+     * Snapshot of all physics presets visible to the Cubism host.
+     *
+     * @param available the available
+     * @param inputPresets the input presets
+     * @param pendulumPresets the pendulum presets
+     */
     record PresetCatalog(boolean available, List<PresetEntry> inputPresets, List<PresetEntry> pendulumPresets) {
 
-        /** Copies preset lists defensively. */
+        /**
+         * Copies preset lists defensively.
+         *
+         * @param available the available
+         * @param inputPresets the input presets
+         * @param pendulumPresets the pendulum presets
+         */
         public PresetCatalog {
             inputPresets = inputPresets == null ? List.of() : List.copyOf(inputPresets);
             pendulumPresets = pendulumPresets == null ? List.of() : List.copyOf(pendulumPresets);
         }
     }
 
-    /** Request to create or overwrite a user-defined physics preset. */
+    /**
+     * Request to create or overwrite a user-defined physics preset.
+     *
+     * @param kind the kind
+     * @param name the name
+     * @param overwrite the overwrite
+     * @param positionNormalization the position normalization
+     * @param angleNormalization the angle normalization
+     * @param inputs the inputs
+     * @param vertices the vertices
+     */
     record CreatePresetRequest(
             PresetKind kind,
             String name,
@@ -283,7 +490,17 @@ public interface PhysicsSimulatorService {
             List<InputPresetEntry> inputs,
             List<PendulumPresetVertex> vertices) {
 
-        /** Validates kind, non-blank preset name, and immutable item lists. */
+        /**
+         * Validates kind, non-blank preset name, and immutable item lists.
+         *
+         * @param kind the kind
+         * @param name the name
+         * @param overwrite the overwrite
+         * @param positionNormalization the position normalization
+         * @param angleNormalization the angle normalization
+         * @param inputs the inputs
+         * @param vertices the vertices
+         */
         public CreatePresetRequest {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(name, "name");
@@ -295,7 +512,15 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Request to apply named input and/or pendulum presets to a physics group. */
+    /**
+     * Request to apply named input and/or pendulum presets to a physics group.
+     *
+     * @param groupId the group ID
+     * @param groupName the group name
+     * @param inputPresetName the input preset name
+     * @param pendulumPresetName the pendulum preset name
+     * @param createIfMissing the create if missing
+     */
     record ApplyPresetRequest(
             String groupId,
             String groupName,
@@ -303,7 +528,15 @@ public interface PhysicsSimulatorService {
             String pendulumPresetName,
             boolean createIfMissing) {
 
-        /** Validates target group identifier and ensures at least one preset is specified. */
+        /**
+         * Validates target group identifier and ensures at least one preset is specified.
+         *
+         * @param groupId the group ID
+         * @param groupName the group name
+         * @param inputPresetName the input preset name
+         * @param pendulumPresetName the pendulum preset name
+         * @param createIfMissing the create if missing
+         */
         public ApplyPresetRequest {
             Objects.requireNonNull(groupId, "groupId");
             if (groupId.isBlank()) {
@@ -318,11 +551,25 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Request to run a deterministic physics simulation sweep on the active model. */
+    /**
+     * Request to run a deterministic physics simulation sweep on the active model.
+     *
+     * @param groupIds the group IDs
+     * @param stepsPerSweep the steps per sweep
+     * @param excitationAmplitude the excitation amplitude
+     * @param applyToLiveOutputs the apply to live outputs
+     */
     record SimulationRequest(
             List<String> groupIds, int stepsPerSweep, float excitationAmplitude, boolean applyToLiveOutputs) {
 
-        /** Validates step budget and excitation amplitude. */
+        /**
+         * Validates step budget and excitation amplitude.
+         *
+         * @param groupIds the group IDs
+         * @param stepsPerSweep the steps per sweep
+         * @param excitationAmplitude the excitation amplitude
+         * @param applyToLiveOutputs the apply to live outputs
+         */
         public SimulationRequest {
             groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
             if (stepsPerSweep <= 0 || !Float.isFinite(excitationAmplitude) || excitationAmplitude <= 0.0F) {
@@ -331,7 +578,19 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Peak output measurement observed for one physics output binding during simulation. */
+    /**
+     * Peak output measurement observed for one physics output binding during simulation.
+     *
+     * @param groupId the group ID
+     * @param parameterId the parameter ID
+     * @param vertexIndex the vertex index
+     * @param type the type
+     * @param weight the weight
+     * @param scale the scale
+     * @param peakNegative the peak negative
+     * @param peakPositive the peak positive
+     * @param maxOutputPercent the max output percent
+     */
     record SimulatedOutputMetric(
             String groupId,
             String parameterId,
@@ -343,7 +602,19 @@ public interface PhysicsSimulatorService {
             float peakPositive,
             float maxOutputPercent) {
 
-        /** Validates identifiers and finite metric values. */
+        /**
+         * Validates identifiers and finite metric values.
+         *
+         * @param groupId the group ID
+         * @param parameterId the parameter ID
+         * @param vertexIndex the vertex index
+         * @param type the type
+         * @param weight the weight
+         * @param scale the scale
+         * @param peakNegative the peak negative
+         * @param peakPositive the peak positive
+         * @param maxOutputPercent the max output percent
+         */
         public SimulatedOutputMetric {
             Objects.requireNonNull(groupId, "groupId");
             Objects.requireNonNull(parameterId, "parameterId");
@@ -351,16 +622,39 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Outcome of a deterministic physics simulation sweep. */
+    /**
+     * Outcome of a deterministic physics simulation sweep.
+     *
+     * @param available the available
+     * @param effectiveFps the effective FPS
+     * @param totalSteps the total steps
+     * @param outputs the outputs
+     */
     record SimulationResult(boolean available, int effectiveFps, int totalSteps, List<SimulatedOutputMetric> outputs) {
 
-        /** Copies output metric list defensively. */
+        /**
+         * Copies output metric list defensively.
+         *
+         * @param available the available
+         * @param effectiveFps the effective FPS
+         * @param totalSteps the total steps
+         * @param outputs the outputs
+         */
         public SimulationResult {
             outputs = outputs == null ? List.of() : List.copyOf(outputs);
         }
     }
 
-    /** Request to boost, reduce, fit, or reset physics output scale factors. */
+    /**
+     * Request to boost, reduce, fit, or reset physics output scale factors.
+     *
+     * @param action the action
+     * @param groupIds the group IDs
+     * @param simulateBeforeAdjust the simulate before adjust
+     * @param targetPercent the target percent
+     * @param maxScale the max scale
+     * @param autoUpdateMaxOutput the auto update max output
+     */
     record OutputAdjustmentRequest(
             OutputAdjustmentAction action,
             List<String> groupIds,
@@ -369,7 +663,16 @@ public interface PhysicsSimulatorService {
             float maxScale,
             Boolean autoUpdateMaxOutput) {
 
-        /** Validates action and positive target/cap values. */
+        /**
+         * Validates action and positive target/cap values.
+         *
+         * @param action the action
+         * @param groupIds the group IDs
+         * @param simulateBeforeAdjust the simulate before adjust
+         * @param targetPercent the target percent
+         * @param maxScale the max scale
+         * @param autoUpdateMaxOutput the auto update max output
+         */
         public OutputAdjustmentRequest {
             Objects.requireNonNull(action, "action");
             groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
@@ -382,7 +685,18 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Before-and-after scale record for one physics output binding. */
+    /**
+     * Before-and-after scale record for one physics output binding.
+     *
+     * @param groupId the group ID
+     * @param parameterId the parameter ID
+     * @param vertexIndex the vertex index
+     * @param type the type
+     * @param previousScale the previous scale
+     * @param newScale the new scale
+     * @param measuredMaxOutputPercent the measured max output percent
+     * @param adjusted the adjusted
+     */
     record AdjustedOutputScale(
             String groupId,
             String parameterId,
@@ -393,7 +707,18 @@ public interface PhysicsSimulatorService {
             float measuredMaxOutputPercent,
             boolean adjusted) {
 
-        /** Validates required identifiers. */
+        /**
+         * Validates required identifiers.
+         *
+         * @param groupId the group ID
+         * @param parameterId the parameter ID
+         * @param vertexIndex the vertex index
+         * @param type the type
+         * @param previousScale the previous scale
+         * @param newScale the new scale
+         * @param measuredMaxOutputPercent the measured max output percent
+         * @param adjusted the adjusted
+         */
         public AdjustedOutputScale {
             Objects.requireNonNull(groupId, "groupId");
             Objects.requireNonNull(parameterId, "parameterId");
@@ -401,17 +726,37 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Outcome of an output scale adjustment or reset operation. */
+    /**
+     * Outcome of an output scale adjustment or reset operation.
+     *
+     * @param available the available
+     * @param action the action
+     * @param outputs the outputs
+     */
     record OutputAdjustmentResult(boolean available, OutputAdjustmentAction action, List<AdjustedOutputScale> outputs) {
 
-        /** Copies adjusted output records defensively. */
+        /**
+         * Copies adjusted output records defensively.
+         *
+         * @param available the available
+         * @param action the action
+         * @param outputs the outputs
+         */
         public OutputAdjustmentResult {
             Objects.requireNonNull(action, "action");
             outputs = outputs == null ? List.of() : List.copyOf(outputs);
         }
     }
 
-    /** Outcome of importing a {@code .physics3.json} payload into the active model. */
+    /**
+     * Outcome of importing a {@code .physics3.json} payload into the active model.
+     *
+     * @param available the available
+     * @param imported the imported
+     * @param errors the errors
+     * @param warnings the warnings
+     * @param settingFps the setting FPS
+     */
     record PhysicsJsonImportResult(
             boolean available,
             boolean imported,
@@ -419,27 +764,59 @@ public interface PhysicsSimulatorService {
             Map<String, List<String>> warnings,
             Integer settingFps) {
 
-        /** Copies error and warning collections defensively. */
+        /**
+         * Copies error and warning collections defensively.
+         *
+         * @param available the available
+         * @param imported the imported
+         * @param errors the errors
+         * @param warnings the warnings
+         * @param settingFps the setting FPS
+         */
         public PhysicsJsonImportResult {
             errors = errors == null ? List.of() : List.copyOf(errors);
             warnings = warnings == null ? Map.of() : Map.copyOf(warnings);
         }
     }
 
-    /** Outcome of exporting the active model's {@code .physics3.json} document. */
+    /**
+     * Outcome of exporting the active model's {@code .physics3.json} document.
+     *
+     * @param available the available
+     * @param jsonContent the JSON content
+     * @param warnings the warnings
+     */
     record PhysicsJsonExportResult(boolean available, String jsonContent, List<String> warnings) {
 
-        /** Normalizes content and copies warnings defensively. */
+        /**
+         * Normalizes content and copies warnings defensively.
+         *
+         * @param available the available
+         * @param jsonContent the JSON content
+         * @param warnings the warnings
+         */
         public PhysicsJsonExportResult {
             jsonContent = jsonContent == null ? "" : jsonContent;
             warnings = warnings == null ? List.of() : List.copyOf(warnings);
         }
     }
 
-    /** Persisted cursor-tracking binding for one model parameter. */
+    /**
+     * Persisted cursor-tracking binding for one model parameter.
+     *
+     * @param parameterId the parameter ID
+     * @param axis the axis
+     * @param weight the weight
+     */
     record CursorTrackingBinding(String parameterId, CursorAxis axis, float weight) {
 
-        /** Validates parameter identifier, axis, and finite weight. */
+        /**
+         * Validates parameter identifier, axis, and finite weight.
+         *
+         * @param parameterId the parameter ID
+         * @param axis the axis
+         * @param weight the weight
+         */
         public CursorTrackingBinding {
             Objects.requireNonNull(parameterId, "parameterId");
             Objects.requireNonNull(axis, "axis");
@@ -449,10 +826,24 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Entry inside a simulator playlist or scene group. */
+    /**
+     * Entry inside a simulator playlist or scene group.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param kind the kind
+     * @param durationSeconds the duration seconds
+     */
     record PlaylistItemEntry(String id, String name, String kind, float durationSeconds) {
 
-        /** Normalizes optional labels. */
+        /**
+         * Normalizes optional labels.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param kind the kind
+         * @param durationSeconds the duration seconds
+         */
         public PlaylistItemEntry {
             id = id == null ? "" : id;
             name = name == null ? "" : name;
@@ -460,10 +851,22 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Snapshot of one simulator playlist. */
+    /**
+     * Snapshot of one simulator playlist.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param items the items
+     */
     record PlaylistEntry(String id, String name, List<PlaylistItemEntry> items) {
 
-        /** Copies items defensively. */
+        /**
+         * Copies items defensively.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param items the items
+         */
         public PlaylistEntry {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
@@ -471,10 +874,22 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Snapshot of one simulator scene group. */
+    /**
+     * Snapshot of one simulator scene group.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param items the items
+     */
     record SceneGroupEntry(String id, String name, List<PlaylistItemEntry> items) {
 
-        /** Copies items defensively. */
+        /**
+         * Copies items defensively.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param items the items
+         */
         public SceneGroupEntry {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
@@ -482,7 +897,16 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Snapshot of playlists and scene groups visible to the Physics Simulator. */
+    /**
+     * Snapshot of playlists and scene groups visible to the Physics Simulator.
+     *
+     * @param available the available
+     * @param animationLinked the animation linked
+     * @param selectedPlaylistId the selected playlist ID
+     * @param selectedSceneGroupId the selected scene group ID
+     * @param playlists the playlists
+     * @param sceneGroups the scene groups
+     */
     record PlaylistCatalog(
             boolean available,
             boolean animationLinked,
@@ -491,7 +915,16 @@ public interface PhysicsSimulatorService {
             List<PlaylistEntry> playlists,
             List<SceneGroupEntry> sceneGroups) {
 
-        /** Copies playlist and scene-group lists defensively. */
+        /**
+         * Copies playlist and scene-group lists defensively.
+         *
+         * @param available the available
+         * @param animationLinked the animation linked
+         * @param selectedPlaylistId the selected playlist ID
+         * @param selectedSceneGroupId the selected scene group ID
+         * @param playlists the playlists
+         * @param sceneGroups the scene groups
+         */
         public PlaylistCatalog {
             selectedPlaylistId = selectedPlaylistId == null ? "" : selectedPlaylistId;
             selectedSceneGroupId = selectedSceneGroupId == null ? "" : selectedSceneGroupId;
@@ -500,11 +933,29 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Request to mutate playlists or scene groups. */
+    /**
+     * Request to mutate playlists or scene groups.
+     *
+     * @param action the action
+     * @param targetId the target ID
+     * @param name the name
+     * @param newName the new name
+     * @param itemId the item ID
+     * @param itemIndex the item index
+     */
     record PlaylistMutationRequest(
             PlaylistMutationAction action, String targetId, String name, String newName, String itemId, int itemIndex) {
 
-        /** Validates required mutation action and normalizes optional strings. */
+        /**
+         * Validates required mutation action and normalizes optional strings.
+         *
+         * @param action the action
+         * @param targetId the target ID
+         * @param name the name
+         * @param newName the new name
+         * @param itemId the item ID
+         * @param itemIndex the item index
+         */
         public PlaylistMutationRequest {
             Objects.requireNonNull(action, "action");
             targetId = targetId == null ? "" : targetId;
@@ -514,7 +965,33 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Snapshot of the live Physics Simulator window and its toolbar/menu flags. */
+    /**
+     * Snapshot of the live Physics Simulator window and its toolbar/menu flags.
+     *
+     * @param available the available
+     * @param open the open
+     * @param activeTab the active tab
+     * @param selectedGroupId the selected group ID
+     * @param physicsEnabled the physics enabled
+     * @param cursorTrackingEnabled the cursor tracking enabled
+     * @param autoBlinkEnabled the auto blink enabled
+     * @param breathEnabled the breath enabled
+     * @param hitAreaVisible the hit area visible
+     * @param physicsLogEnabled the physics log enabled
+     * @param angleInterpolationEnabled the angle interpolation enabled
+     * @param autoUpdateMaxOutput the auto update max output
+     * @param calculationFps the calculation FPS
+     * @param previewZoom the preview zoom
+     * @param previewMode the preview mode
+     * @param playing the playing
+     * @param loopEnabled the loop enabled
+     * @param shuffleEnabled the shuffle enabled
+     * @param fadeType the fade type
+     * @param fadeDurationMs the fade duration ms
+     * @param intervalMs the interval ms
+     * @param selectedPlaylistId the selected playlist ID
+     * @param selectedSceneItem the selected scene item
+     */
     record SimulatorWindowState(
             boolean available,
             boolean open,
@@ -540,7 +1017,33 @@ public interface PhysicsSimulatorService {
             String selectedPlaylistId,
             String selectedSceneItem) {
 
-        /** Normalizes nullable enums and strings. */
+        /**
+         * Normalizes nullable enums and strings.
+         *
+         * @param available the available
+         * @param open the open
+         * @param activeTab the active tab
+         * @param selectedGroupId the selected group ID
+         * @param physicsEnabled the physics enabled
+         * @param cursorTrackingEnabled the cursor tracking enabled
+         * @param autoBlinkEnabled the auto blink enabled
+         * @param breathEnabled the breath enabled
+         * @param hitAreaVisible the hit area visible
+         * @param physicsLogEnabled the physics log enabled
+         * @param angleInterpolationEnabled the angle interpolation enabled
+         * @param autoUpdateMaxOutput the auto update max output
+         * @param calculationFps the calculation FPS
+         * @param previewZoom the preview zoom
+         * @param previewMode the preview mode
+         * @param playing the playing
+         * @param loopEnabled the loop enabled
+         * @param shuffleEnabled the shuffle enabled
+         * @param fadeType the fade type
+         * @param fadeDurationMs the fade duration ms
+         * @param intervalMs the interval ms
+         * @param selectedPlaylistId the selected playlist ID
+         * @param selectedSceneItem the selected scene item
+         */
         public SimulatorWindowState {
             activeTab = activeTab == null ? SimulatorTab.PHYSICS : activeTab;
             selectedGroupId = selectedGroupId == null ? "" : selectedGroupId;
@@ -550,7 +1053,12 @@ public interface PhysicsSimulatorService {
             selectedSceneItem = selectedSceneItem == null ? "" : selectedSceneItem;
         }
 
-        /** Returns an unavailable closed window state snapshot. */
+        /**
+         * Returns an unavailable closed window state snapshot.
+         *
+         * @param available the available
+         * @return the closed
+         */
         public static SimulatorWindowState closed(final boolean available) {
             return new SimulatorWindowState(
                     available,
@@ -579,7 +1087,36 @@ public interface PhysicsSimulatorService {
         }
     }
 
-    /** Request to update live Physics Simulator window flags, playback, or menu actions. */
+    /**
+     * Request to update live Physics Simulator window flags, playback, or menu actions.
+     *
+     * @param physicsEnabled the physics enabled
+     * @param cursorTrackingEnabled the cursor tracking enabled
+     * @param autoBlinkEnabled the auto blink enabled
+     * @param breathEnabled the breath enabled
+     * @param hitAreaVisible the hit area visible
+     * @param physicsLogEnabled the physics log enabled
+     * @param angleInterpolationEnabled the angle interpolation enabled
+     * @param autoUpdateMaxOutput the auto update max output
+     * @param activeTab the active tab
+     * @param selectedGroupId the selected group ID
+     * @param calculationFps the calculation FPS
+     * @param previewMode the preview mode
+     * @param playbackAction the playback action
+     * @param loopEnabled the loop enabled
+     * @param shuffleEnabled the shuffle enabled
+     * @param fadeType the fade type
+     * @param fadeDurationMs the fade duration ms
+     * @param intervalMs the interval ms
+     * @param selectedPlaylistId the selected playlist ID
+     * @param selectedSceneItem the selected scene item
+     * @param triggerRandomPose the trigger random pose
+     * @param resetParametersToDefault the reset parameters to default
+     * @param undo the undo
+     * @param redo the redo
+     * @param copyOutputRows the copy output rows
+     * @param pasteOutputRows the paste output rows
+     */
     record WindowControlRequest(
             Boolean physicsEnabled,
             Boolean cursorTrackingEnabled,
@@ -608,7 +1145,36 @@ public interface PhysicsSimulatorService {
             boolean copyOutputRows,
             boolean pasteOutputRows) {
 
-        /** Normalizes optional playback action. */
+        /**
+         * Normalizes optional playback action.
+         *
+         * @param physicsEnabled the physics enabled
+         * @param cursorTrackingEnabled the cursor tracking enabled
+         * @param autoBlinkEnabled the auto blink enabled
+         * @param breathEnabled the breath enabled
+         * @param hitAreaVisible the hit area visible
+         * @param physicsLogEnabled the physics log enabled
+         * @param angleInterpolationEnabled the angle interpolation enabled
+         * @param autoUpdateMaxOutput the auto update max output
+         * @param activeTab the active tab
+         * @param selectedGroupId the selected group ID
+         * @param calculationFps the calculation FPS
+         * @param previewMode the preview mode
+         * @param playbackAction the playback action
+         * @param loopEnabled the loop enabled
+         * @param shuffleEnabled the shuffle enabled
+         * @param fadeType the fade type
+         * @param fadeDurationMs the fade duration ms
+         * @param intervalMs the interval ms
+         * @param selectedPlaylistId the selected playlist ID
+         * @param selectedSceneItem the selected scene item
+         * @param triggerRandomPose the trigger random pose
+         * @param resetParametersToDefault the reset parameters to default
+         * @param undo the undo
+         * @param redo the redo
+         * @param copyOutputRows the copy output rows
+         * @param pasteOutputRows the paste output rows
+         */
         public WindowControlRequest {
             playbackAction = playbackAction == null ? PlaybackAction.NONE : playbackAction;
         }

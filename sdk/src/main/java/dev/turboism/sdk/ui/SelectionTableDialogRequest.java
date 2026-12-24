@@ -4,7 +4,17 @@ import dev.turboism.sdk.ui.resource.UiIconRef;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable preview table: native type icon, original text, proposed text and selection. */
+/**
+ * Immutable preview table: native type icon, original text, proposed text and selection.
+ *
+ * @param id the ID
+ * @param title the title
+ * @param hint the hint
+ * @param columns the columns
+ * @param rows the rows
+ * @param acceptLabel the accept label
+ * @param cancelLabel the cancel label
+ */
 public record SelectionTableDialogRequest(
         String id,
         String title,
@@ -13,6 +23,17 @@ public record SelectionTableDialogRequest(
         List<Row> rows,
         String acceptLabel,
         String cancelLabel) {
+    /**
+     * Creates a new {@code SelectionTableDialogRequest} instance.
+     *
+     * @param id the ID
+     * @param title the title
+     * @param hint the hint
+     * @param columns the columns
+     * @param rows the rows
+     * @param acceptLabel the accept label
+     * @param cancelLabel the cancel label
+     */
     public SelectionTableDialogRequest {
         id = text(id, "id", 128);
         title = text(title, "title", 256);
@@ -26,7 +47,17 @@ public record SelectionTableDialogRequest(
         acceptLabel = text(acceptLabel, "acceptLabel", 64);
         cancelLabel = text(cancelLabel, "cancelLabel", 64);
     }
-    /** One stable row with a typed native icon and a mandatory localized fallback. */
+    /**
+     * One stable row with a typed native icon and a mandatory localized fallback.
+     *
+     * @param id the ID
+     * @param icon the icon
+     * @param iconFallback the icon fallback
+     * @param original the original
+     * @param target the target
+     * @param selectable the selectable
+     * @param selected the selected
+     */
     public record Row(
             String id,
             UiIconRef icon,
@@ -35,6 +66,17 @@ public record SelectionTableDialogRequest(
             String target,
             boolean selectable,
             boolean selected) {
+        /**
+         * Creates a new {@code Row} instance.
+         *
+         * @param id the ID
+         * @param icon the icon
+         * @param iconFallback the icon fallback
+         * @param original the original
+         * @param target the target
+         * @param selectable the selectable
+         * @param selected the selected
+         */
         public Row {
             id = text(id, "row id", 256);
             icon = Objects.requireNonNull(icon, "icon");

@@ -19,6 +19,13 @@ import java.util.Objects;
 @CubismEditor
 public record BackupRunResult(
         long completedAtMillis, List<BackupArtifactHandle> artifacts, List<EditorAutoBackupStatus> statuses) {
+    /**
+     * Creates a new {@code BackupRunResult} instance.
+     *
+     * @param completedAtMillis the completed at millis
+     * @param artifacts the artifacts
+     * @param statuses the statuses
+     */
     public BackupRunResult {
         if (completedAtMillis < 0L) {
             throw new IllegalArgumentException("completedAtMillis must not be negative");

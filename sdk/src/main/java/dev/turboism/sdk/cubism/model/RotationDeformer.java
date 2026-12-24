@@ -6,7 +6,11 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public interface RotationDeformer extends Deformer {
 
-    /** Returns the deformer pivot's base angle, in degrees. */
+    /**
+     * Returns the deformer pivot's base angle, in degrees.
+     *
+     * @return the base angle
+     */
     float baseAngle();
 
     /**
@@ -16,35 +20,65 @@ public interface RotationDeformer extends Deformer {
      */
     void setBaseAngle(float angle);
 
-    /** Returns the deformer's current pivot form (position and radii). */
+    /**
+     * Returns the deformer's current pivot form (position and radii).
+     *
+     * @return the form
+     */
     RotationDeformerForm form();
 
-    /** Replaces the deformer's pivot form through the Editor authoring path. */
+    /**
+     * Replaces the deformer's pivot form through the Editor authoring path.
+     *
+     * @param form the form
+     */
     void replaceForm(RotationDeformerForm form);
-    /** Returns independently stored ordinary forms and exact grid coordinates on verified hosts. */
+    /**
+     * Returns independently stored ordinary forms and exact grid coordinates on verified hosts.
+     *
+     * @return the authoring snapshot
+     */
     default RotationAuthoringSnapshot authoringSnapshot() {
         throw new UnsupportedOperationException("Stored Rotation authoring is unavailable.");
     }
 
-    /** Compare-and-set existing ordinary forms, preserving grid and source identities. */
+    /**
+     * Compare-and-set existing ordinary forms, preserving grid and source identities.
+     *
+     * @param expected the expected
+     * @param edits the edits
+     */
     default void setOrdinaryKeyformForms(
             RotationAuthoringSnapshot expected, java.util.List<RotationKeyformForm> edits) {
         throw new UnsupportedOperationException("Stored Rotation form editing is unavailable.");
     }
 
-    /** Compare-and-set sparse rotation values and/or opacity in existing ordinary forms, preserving grid and source identities. */
+    /**
+     * Compare-and-set sparse rotation values and/or opacity in existing ordinary forms, preserving grid and source identities.
+     *
+     * @param expected the expected
+     * @param edits the edits
+     */
     default void setOrdinaryKeyformValues(
             RotationAuthoringSnapshot expected, java.util.List<RotationKeyformValues> edits) {
         throw new UnsupportedOperationException("Stored Rotation value editing is unavailable.");
     }
 
-    /** Detached evaluated Rotation Deformer transforms at the current pose. */
+    /**
+     * Detached evaluated Rotation Deformer transforms at the current pose.
+     *
+     * @return the evaluation snapshot
+     */
     @CubismEditor(from = "5.0.00")
     default RotationEvaluationSnapshot evaluationSnapshot() {
         throw new UnsupportedOperationException("evaluated Rotation reads are unavailable");
     }
 
-    /** Detached Rotation Deformer geometry and opacity blend shapes. */
+    /**
+     * Detached Rotation Deformer geometry and opacity blend shapes.
+     *
+     * @return the morph snapshot
+     */
     @CubismEditor(from = "5.0.00")
     default RotationMorphSnapshot morphSnapshot() {
         throw new UnsupportedOperationException("Rotation morph reads are unavailable");
@@ -53,6 +87,10 @@ public interface RotationDeformer extends Deformer {
     /**
      * Creates one absolute opacity key for a BlendShape parameter on this Rotation Deformer.
      * The operation participates in the active authoring transaction and its Undo group.
+     *
+     * @param parameterId the parameter ID
+     * @param keyValue the key value
+     * @param absoluteOpacity the absolute opacity
      */
     @CubismEditor(from = "5.0.00")
     default void createOpacityMorphKeyform(
@@ -63,6 +101,10 @@ public interface RotationDeformer extends Deformer {
     /**
      * Creates an absolute Rotation Deformer transform blend key for a BlendShape parameter.
      * The operation participates in the active authoring transaction and its Undo group.
+     *
+     * @param parameterId the parameter ID
+     * @param keyValue the key value
+     * @param absoluteForm the absolute form
      */
     @CubismEditor(from = "5.0.00")
     default void createMorphKeyform(

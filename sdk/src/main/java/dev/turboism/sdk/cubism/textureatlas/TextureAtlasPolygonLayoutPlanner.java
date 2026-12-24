@@ -12,6 +12,12 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public interface TextureAtlasPolygonLayoutPlanner extends TextureAtlasLayoutPlanner {
-    /** Computes a plan without writing host state; the runtime owns its application. */
+    /**
+     * Computes a plan without writing host state; the runtime owns its application.
+     *
+     * @param snapshot the snapshot
+     * @param parallel the parallel
+     * @return the plan polygon
+     */
     TextureAtlasPolygonPlan planPolygon(TextureAtlasPolygonLayoutSnapshot snapshot, boolean parallel);
 }

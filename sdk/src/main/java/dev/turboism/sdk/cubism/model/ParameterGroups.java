@@ -9,13 +9,26 @@ import java.util.NoSuchElementException;
 @CubismEditor
 public interface ParameterGroups {
 
-    /** Returns all groups in stable pre-order, starting with the root group. */
+    /**
+     * Returns all groups in stable pre-order, starting with the root group.
+     *
+     * @return the all
+     */
     List<ParameterGroup> all();
 
-    /** Returns the root parameter folder. */
+    /**
+     * Returns the root parameter folder.
+     *
+     * @return the root
+     */
     ParameterGroup root();
 
-    /** @throws NoSuchElementException when the ID is absent */
+    /**
+     * @throws NoSuchElementException when the ID is absent
+     *
+     * @param id the ID
+     * @return the find
+     */
     ParameterGroup find(ParameterGroupId id);
 
     /**
@@ -26,6 +39,8 @@ public interface ParameterGroups {
      *
      * @throws IllegalArgumentException when the name is blank
      * @throws UnsupportedOperationException when the backend does not support parameter-group editing
+     * @param name the name
+     * @return the add group
      */
     default ParameterGroup addGroup(final String name) {
         java.util.Objects.requireNonNull(name, "name");
@@ -37,6 +52,7 @@ public interface ParameterGroups {
      *
      * @throws NoSuchElementException when the folder is absent
      * @throws UnsupportedOperationException when the backend does not support parameter-group editing
+     * @param id the ID
      */
     default void removeGroup(final dev.turboism.sdk.cubism.id.ParameterGroupId id) {
         java.util.Objects.requireNonNull(id, "id");
@@ -48,6 +64,8 @@ public interface ParameterGroups {
      *
      * @throws NoSuchElementException when the parameter or the folder is absent
      * @throws UnsupportedOperationException when the backend does not support parameter-group editing
+     * @param parameterId the parameter ID
+     * @param targetGroupId the target group ID
      */
     default void moveParameter(
             final dev.turboism.sdk.cubism.id.ParameterId parameterId,
@@ -64,6 +82,9 @@ public interface ParameterGroups {
      * @throws IllegalArgumentException when the index is outside the resulting target list
      * @throws NoSuchElementException when the parameter or folder is absent
      * @throws UnsupportedOperationException when indexed moves are unavailable
+     * @param parameterId the parameter ID
+     * @param targetGroupId the target group ID
+     * @param insertIndex the insert index
      */
     default void moveParameter(
             final dev.turboism.sdk.cubism.id.ParameterId parameterId,

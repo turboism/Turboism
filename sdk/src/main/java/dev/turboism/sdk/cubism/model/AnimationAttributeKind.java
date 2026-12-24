@@ -10,8 +10,12 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum AnimationAttributeKind {
+    /** Float option. */
     FLOAT,
+    /** Integer option. */
     INTEGER,
+    /** Point option. */
     POINT,
+    /** Other option. */
     OTHER
 }

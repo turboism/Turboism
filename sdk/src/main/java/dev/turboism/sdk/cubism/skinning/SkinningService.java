@@ -13,10 +13,20 @@ import java.util.Objects;
  */
 @CubismEditor
 public interface SkinningService {
-    /** Reports native availability and connected rotation chains on the active model. */
+    /**
+     * Reports native availability and connected rotation chains on the active model.
+     *
+     * @return the inspect
+     */
     Inspection inspect();
 
-    /** Applies existing mesh geometry to a parent-first rotation chain without dialogs using default options. */
+    /**
+     * Applies existing mesh geometry to a parent-first rotation chain without dialogs using default options.
+     *
+     * @param artMeshId the art mesh ID
+     * @param rotationDeformerIds the rotation deformer IDs
+     * @return the apply
+     */
     List<String> apply(String artMeshId, List<String> rotationDeformerIds);
 
     /**
@@ -33,7 +43,11 @@ public interface SkinningService {
         return apply(request.artMeshId(), request.rotationDeformerIds());
     }
 
-    /** Keeps hosts without a native provider compatible with this optional service. */
+    /**
+     * Keeps hosts without a native provider compatible with this optional service.
+     *
+     * @return the unavailable
+     */
     static SkinningService unavailable() {
         return new SkinningService() {
             @Override
@@ -123,9 +137,24 @@ public interface SkinningService {
         }
     }
 
-    /** Carries detached identities; Glue identities do not prove Skinning provenance. */
+    /**
+     * Carries detached identities; Glue identities do not prove Skinning provenance.
+     *
+     * @param available the available
+     * @param artMeshIds the art mesh IDs
+     * @param rotationChains the rotation chains
+     * @param glueIds the glue IDs
+     */
     record Inspection(
             boolean available, List<String> artMeshIds, List<List<String>> rotationChains, List<String> glueIds) {
+        /**
+         * Creates a new {@code Inspection} instance.
+         *
+         * @param available the available
+         * @param artMeshIds the art mesh IDs
+         * @param rotationChains the rotation chains
+         * @param glueIds the glue IDs
+         */
         public Inspection {
             artMeshIds = List.copyOf(artMeshIds);
             rotationChains = rotationChains.stream().map(List::copyOf).toList();

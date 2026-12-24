@@ -9,9 +9,14 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum AnimationCurveType {
+    /** Linear option. */
     LINEAR,
+    /** Bezier option. */
     BEZIER,
+    /** Smooth option. */
     SMOOTH,
+    /** Step option. */
     STEP,
+    /** Inverse step option. */
     INVERSE_STEP
 }

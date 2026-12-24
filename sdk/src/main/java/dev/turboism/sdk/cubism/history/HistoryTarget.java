@@ -5,7 +5,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Stable Turboism-owned projection of one object affected by a history entry. */
+/**
+ * Stable Turboism-owned projection of one object affected by a history entry.
+ *
+ * @param type the type
+ * @param id the ID
+ * @param displayName the display name
+ */
 @CubismEditor
 public record HistoryTarget(String type, Optional<String> id, Optional<String> displayName) {
 
@@ -14,6 +20,13 @@ public record HistoryTarget(String type, Optional<String> id, Optional<String> d
     private static final int MAX_DISPLAY_NAME_LENGTH = 256;
     private static final Pattern TARGET_PATTERN = Pattern.compile("[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)*");
 
+    /**
+     * Creates a new {@code HistoryTarget} instance.
+     *
+     * @param type the type
+     * @param id the ID
+     * @param displayName the display name
+     */
     public HistoryTarget {
         type = normalizedToken(type, "type", MAX_TYPE_LENGTH);
         id = Objects.requireNonNull(id, "id").map(value -> normalizedText(value, "id", MAX_ID_LENGTH));

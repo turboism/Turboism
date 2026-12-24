@@ -13,7 +13,14 @@ import java.util.Objects;
  */
 @CubismEditor
 public record MirrorRelationTarget(MirrorObjectKind kind, String objectGuid, String objectId, String displayName) {
-    /** Validates required target fields. */
+    /**
+     * Validates required target fields.
+     *
+     * @param kind the kind
+     * @param objectGuid the object guid
+     * @param objectId the object ID
+     * @param displayName the display name
+     */
     public MirrorRelationTarget {
         kind = Objects.requireNonNull(kind, "kind");
         objectGuid = MirrorContracts.requireText(objectGuid, "objectGuid");

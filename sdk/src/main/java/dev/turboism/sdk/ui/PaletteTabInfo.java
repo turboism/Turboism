@@ -14,23 +14,46 @@ public record PaletteTabInfo(String paletteId, String title, boolean custom, Kin
 
     /** Semantic palette kinds classified by the runtime without exposing host class prefixes. */
     public enum Kind {
+        /** Project option. */
         PROJECT,
+        /** Parts option. */
         PARTS,
+        /** Deformer option. */
         DEFORMER,
+        /** Parameter option. */
         PARAMETER,
+        /** Parameter inspector option. */
         PARAMETER_INSPECTOR,
+        /** Inspector option. */
         INSPECTOR,
+        /** Tool details option. */
         TOOL_DETAILS,
+        /** Log option. */
         LOG,
+        /** Scene option. */
         SCENE,
+        /** Timeline option. */
         TIMELINE,
+        /** Outliner option. */
         OUTLINER,
+        /** Resource option. */
         RESOURCE,
+        /** Library option. */
         LIBRARY,
+        /** Custom option. */
         CUSTOM,
+        /** Other option. */
         OTHER
     }
 
+    /**
+     * Creates a new {@code PaletteTabInfo} instance.
+     *
+     * @param paletteId the palette ID
+     * @param title the title
+     * @param custom the custom
+     * @param kind the kind
+     */
     public PaletteTabInfo {
         if (paletteId == null || paletteId.isBlank()) {
             throw new IllegalArgumentException("paletteId must not be null or blank");
@@ -41,6 +64,13 @@ public record PaletteTabInfo(String paletteId, String title, boolean custom, Kin
         kind = Objects.requireNonNull(kind, "kind");
     }
 
+    /**
+     * Creates a new {@code PaletteTabInfo} instance.
+     *
+     * @param paletteId the palette ID
+     * @param title the title
+     * @param custom the custom
+     */
     public PaletteTabInfo(final String paletteId, final String title, final boolean custom) {
         this(paletteId, title, custom, custom ? Kind.CUSTOM : Kind.OTHER);
     }

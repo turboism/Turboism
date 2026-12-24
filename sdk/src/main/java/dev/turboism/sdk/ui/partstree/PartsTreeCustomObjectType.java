@@ -23,6 +23,12 @@ public record PartsTreeCustomObjectType(
 
     /**
      * Validates identifiers and makes defensive copies of action lists.
+     *
+     * @param typeId the type ID
+     * @param displayName the display name
+     * @param defaultIcon the default icon
+     * @param actions the actions
+     * @param handler the handler
      */
     public PartsTreeCustomObjectType {
         typeId = PartsTreeContracts.requireText(typeId, "typeId");

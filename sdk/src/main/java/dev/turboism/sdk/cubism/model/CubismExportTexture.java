@@ -4,12 +4,27 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Arrays;
 import java.util.Objects;
 
-/** Owned, unscaled official export texture. Pixels are ARGB with a top-left origin. */
+/**
+ * Owned, unscaled official export texture. Pixels are ARGB with a top-left origin.
+ *
+ * @param width the width
+ * @param height the height
+ * @param argb the argb
+ */
 @CubismEditor
 public record CubismExportTexture(int width, int height, int[] argb) {
+    /** Constant for max dimension. */
     public static final int MAX_DIMENSION = 8192;
+    /** Constant for max pixels. */
     public static final int MAX_PIXELS = 16_777_216;
 
+    /**
+     * Creates a new {@code CubismExportTexture} instance.
+     *
+     * @param width the width
+     * @param height the height
+     * @param argb the argb
+     */
     public CubismExportTexture {
         if (width < 1
                 || height < 1
@@ -25,6 +40,11 @@ public record CubismExportTexture(int width, int height, int[] argb) {
         argb = argb.clone();
     }
 
+    /**
+     * Returns a defensive copy of the ARGB pixel array.
+     *
+     * @return the ARGB pixel array
+     */
     @Override
     public int[] argb() {
         return argb.clone();

@@ -16,14 +16,25 @@ public class TextureAtlasPackingException extends IllegalArgumentException {
      * supported integer geometry.</p>
      */
     public enum Reason {
+        /** Page budget exhausted option. */
         PAGE_BUDGET_EXHAUSTED,
+        /** Item does not fit option. */
         ITEM_DOES_NOT_FIT,
+        /** Invalid reserved size option. */
         INVALID_RESERVED_SIZE
     }
 
+    /** Serialized texture identifier that failed packing. */
     private final String textureId;
+    /** Serialized packing failure reason. */
     private final Reason reason;
 
+    /**
+     * Creates a new {@code TextureAtlasPackingException} instance.
+     *
+     * @param textureId the texture ID
+     * @param reason the reason
+     */
     public TextureAtlasPackingException(final String textureId, final Reason reason) {
         super(message(textureId, reason));
         this.textureId = Objects.requireNonNull(textureId, "textureId");

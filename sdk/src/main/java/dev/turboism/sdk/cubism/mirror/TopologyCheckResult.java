@@ -34,14 +34,43 @@ public record TopologyCheckResult(
         int unmatchedVertexCount,
         int unmatchedEdgeCount,
         List<Integer> vertexMapAtoB) {
-    /** Validates non-null text and defensively copies the vertex mapping list. */
+    /**
+     * Validates non-null text and defensively copies the vertex mapping list.
+     *
+     * @param compatible the compatible
+     * @param summary the summary
+     * @param details the details
+     * @param leftVertexCount the left vertex count
+     * @param rightVertexCount the right vertex count
+     * @param leftEdgeCount the left edge count
+     * @param rightEdgeCount the right edge count
+     * @param leftTriangleCount the left triangle count
+     * @param rightTriangleCount the right triangle count
+     * @param unmatchedVertexCount the unmatched vertex count
+     * @param unmatchedEdgeCount the unmatched edge count
+     * @param vertexMapAtoB the vertex map ato b
+     */
     public TopologyCheckResult {
         summary = summary == null ? "" : summary;
         details = details == null ? "" : details;
         vertexMapAtoB = List.copyOf(Objects.requireNonNull(vertexMapAtoB, "vertexMapAtoB"));
     }
 
-    /** Creates an incompatible diagnostic outcome with empty vertex mapping. */
+    /**
+     * Creates an incompatible diagnostic outcome with empty vertex mapping.
+     *
+     * @param summary the summary
+     * @param details the details
+     * @param leftVertexCount the left vertex count
+     * @param rightVertexCount the right vertex count
+     * @param leftEdgeCount the left edge count
+     * @param rightEdgeCount the right edge count
+     * @param leftTriangleCount the left triangle count
+     * @param rightTriangleCount the right triangle count
+     * @param unmatchedVertexCount the unmatched vertex count
+     * @param unmatchedEdgeCount the unmatched edge count
+     * @return the incompatible
+     */
     public static TopologyCheckResult incompatible(
             final String summary,
             final String details,

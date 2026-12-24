@@ -39,6 +39,7 @@ public interface PaletteToolbarRegistry {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements PaletteToolbarRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -75,7 +76,17 @@ public interface PaletteToolbarRegistry {
             String anchor,
             int order,
             dev.turboism.sdk.ui.resource.UiIconRef nativeIcon) {
-        /** Creates a contribution using a plugin-owned icon resource. */
+        /**
+         * Creates a contribution using a plugin-owned icon resource.
+         *
+         * @param contributionId the contribution ID
+         * @param actionId the action ID
+         * @param labelKey the label key
+         * @param iconResourcePath the icon resource path
+         * @param paletteId the palette ID
+         * @param anchor the anchor
+         * @param order the order
+         */
         public PaletteToolbarContribution(
                 String contributionId,
                 String actionId,

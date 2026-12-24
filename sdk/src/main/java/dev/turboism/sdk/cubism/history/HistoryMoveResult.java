@@ -4,10 +4,23 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Result of attempting to move the active document's native history cursor. */
+/**
+ * Result of attempting to move the active document's native history cursor.
+ *
+ * @param outcome the outcome
+ * @param snapshot the snapshot
+ * @param diagnosticId the diagnostic ID
+ */
 @CubismEditor
 public record HistoryMoveResult(Outcome outcome, HistorySnapshot snapshot, Optional<String> diagnosticId) {
 
+    /**
+     * Creates a new {@code HistoryMoveResult} instance.
+     *
+     * @param outcome the outcome
+     * @param snapshot the snapshot
+     * @param diagnosticId the diagnostic ID
+     */
     public HistoryMoveResult {
         outcome = Objects.requireNonNull(outcome, "outcome");
         snapshot = Objects.requireNonNull(snapshot, "snapshot");
@@ -26,12 +39,19 @@ public record HistoryMoveResult(Outcome outcome, HistorySnapshot snapshot, Optio
      */
     @CubismEditor
     public enum Outcome {
+        /** Moved option. */
         MOVED,
+        /** No change option. */
         NO_CHANGE,
+        /** Rejected stale option. */
         REJECTED_STALE,
+        /** Invalid position option. */
         INVALID_POSITION,
+        /** Partial move option. */
         PARTIAL_MOVE,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Failed unknown position option. */
         FAILED_UNKNOWN_POSITION
     }
 }

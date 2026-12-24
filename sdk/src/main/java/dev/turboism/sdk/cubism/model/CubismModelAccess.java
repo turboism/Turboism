@@ -18,6 +18,7 @@ public interface CubismModelAccess {
      * Returns the active model.
      *
      * @throws IllegalStateException when no model is active
+     * @return the active
      */
     CubismModel active();
 
@@ -45,6 +46,7 @@ public interface CubismModelAccess {
      * documented {@link IllegalStateException} for a missing active model.
      */
     enum Unavailable implements CubismModelAccess {
+        /** Instance option. */
         INSTANCE;
 
         @Override

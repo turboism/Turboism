@@ -14,9 +14,19 @@ import dev.turboism.sdk.CubismEditor;
 public record TextureAtlasAutoLayoutOptions(
         int margin, boolean allowRotation, boolean useModelImageBounds, double scale) {
 
+    /** Constant for default margin. */
     public static final int DEFAULT_MARGIN = 4;
+    /** Constant for auto scale. */
     public static final double AUTO_SCALE = 0.0;
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutOptions} instance.
+     *
+     * @param margin the margin
+     * @param allowRotation the allow rotation
+     * @param useModelImageBounds the use model image bounds
+     * @param scale the scale
+     */
     public TextureAtlasAutoLayoutOptions {
         if (margin < 0) {
             throw new IllegalArgumentException("margin must not be negative");
@@ -26,7 +36,11 @@ public record TextureAtlasAutoLayoutOptions(
         }
     }
 
-    /** Returns default automatic-layout options matching Cubism's auto-scale behavior. */
+    /**
+     * Returns default automatic-layout options matching Cubism's auto-scale behavior.
+     *
+     * @return the defaults
+     */
     public static TextureAtlasAutoLayoutOptions defaults() {
         return new TextureAtlasAutoLayoutOptions(DEFAULT_MARGIN, true, false, AUTO_SCALE);
     }

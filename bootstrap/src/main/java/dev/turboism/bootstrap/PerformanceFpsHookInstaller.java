@@ -59,6 +59,14 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
     private Thread deferredRetransformThread;
     private final long lafReadyTimeoutMillis;
 
+    /**
+     * Creates a new {@code PerformanceFpsHookInstaller} instance.
+     *
+     * @param instrumentation the instrumentation
+     * @param hostArtifact the host artifact
+     * @param hostClassLoader the host class loader
+     * @throws Exception if the operation fails with {@code Exception}
+     */
     public PerformanceFpsHookInstaller(
             final Instrumentation instrumentation, final Path hostArtifact, final ClassLoader hostClassLoader)
             throws Exception {

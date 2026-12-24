@@ -17,25 +17,58 @@ import java.util.Objects;
 @CubismEditor
 public interface ModelTemplateService {
 
-    /** Lists local and official model templates available to the host. */
+    /**
+     * Lists local and official model templates available to the host.
+     *
+     * @return the list
+     */
     TemplateCatalog list();
 
-    /** Exports the active modeling document into the local model template library. */
+    /**
+     * Exports the active modeling document into the local model template library.
+     *
+     * @param request the request
+     * @return the resulting {@code TemplateEntry}
+     */
     TemplateEntry create(CreateRequest request);
 
-    /** Imports a validated {@code .cmo3} model payload into the local model template library. */
+    /**
+     * Imports a validated {@code .cmo3} model payload into the local model template library.
+     *
+     * @param request the request
+     * @return the import template
+     */
     TemplateEntry importTemplate(ImportRequest request);
 
-    /** Deletes a local model template by identifier; returns {@code false} if absent. */
+    /**
+     * Deletes a local model template by identifier; returns {@code false} if absent.
+     *
+     * @param templateId the template ID
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean delete(String templateId);
 
-    /** Loads a template and computes native ArtMesh auto-pairings against the active model. */
+    /**
+     * Loads a template and computes native ArtMesh auto-pairings against the active model.
+     *
+     * @param request the request
+     * @return the preview
+     */
     TemplatePreview preview(PreviewRequest request);
 
-    /** Applies a template to the active modeling document inside the active or standalone Undo group. */
+    /**
+     * Applies a template to the active modeling document inside the active or standalone Undo group.
+     *
+     * @param request the request
+     * @return the apply
+     */
     ApplyResult apply(ApplyRequest request);
 
-    /** Returns a fail-closed sentinel when no native template provider is installed. */
+    /**
+     * Returns a fail-closed sentinel when no native template provider is installed.
+     *
+     * @return the unavailable
+     */
     static ModelTemplateService unavailable() {
         return Unavailable.INSTANCE;
     }
@@ -124,7 +157,17 @@ public interface ModelTemplateService {
         }
     }
 
-    /** Metadata describing one model template in the Cubism library. */
+    /**
+     * Metadata describing one model template in the Cubism library.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param scope the scope
+     * @param author the author
+     * @param description the description
+     * @param hasThumbnail the has thumbnail
+     * @param attachmentCount the attachment count
+     */
     record TemplateEntry(
             String id,
             String name,
@@ -133,6 +176,17 @@ public interface ModelTemplateService {
             String description,
             boolean hasThumbnail,
             int attachmentCount) {
+        /**
+         * Creates a new {@code TemplateEntry} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param scope the scope
+         * @param author the author
+         * @param description the description
+         * @param hasThumbnail the has thumbnail
+         * @param attachmentCount the attachment count
+         */
         public TemplateEntry {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
@@ -145,15 +199,41 @@ public interface ModelTemplateService {
         }
     }
 
-    /** Snapshot of available templates and host availability. */
+    /**
+     * Snapshot of available templates and host availability.
+     *
+     * @param available the available
+     * @param templates the templates
+     */
     record TemplateCatalog(boolean available, List<TemplateEntry> templates) {
+        /**
+         * Creates a new {@code TemplateCatalog} instance.
+         *
+         * @param available the available
+         * @param templates the templates
+         */
         public TemplateCatalog {
             templates = templates == null ? List.of() : List.copyOf(templates);
         }
     }
 
-    /** Request to export the active modeling document as a local model template. */
+    /**
+     * Request to export the active modeling document as a local model template.
+     *
+     * @param name the name
+     * @param author the author
+     * @param description the description
+     * @param overwrite the overwrite
+     */
     record CreateRequest(String name, String author, String description, boolean overwrite) {
+        /**
+         * Creates a new {@code CreateRequest} instance.
+         *
+         * @param name the name
+         * @param author the author
+         * @param description the description
+         * @param overwrite the overwrite
+         */
         public CreateRequest {
             Objects.requireNonNull(name, "name");
             author = author == null ? "" : author;
@@ -161,7 +241,16 @@ public interface ModelTemplateService {
         }
     }
 
-    /** Request to import a {@code .cmo3} payload into the local model template library. */
+    /**
+     * Request to import a {@code .cmo3} payload into the local model template library.
+     *
+     * @param name the name
+     * @param author the author
+     * @param description the description
+     * @param cmo3Bytes the cmo 3 bytes
+     * @param thumbnailPngBytes the thumbnail PNG bytes
+     * @param overwrite the overwrite
+     */
     record ImportRequest(
             String name,
             String author,
@@ -169,6 +258,16 @@ public interface ModelTemplateService {
             byte[] cmo3Bytes,
             byte[] thumbnailPngBytes,
             boolean overwrite) {
+        /**
+         * Creates a new {@code ImportRequest} instance.
+         *
+         * @param name the name
+         * @param author the author
+         * @param description the description
+         * @param cmo3Bytes the cmo 3 bytes
+         * @param thumbnailPngBytes the thumbnail PNG bytes
+         * @param overwrite the overwrite
+         */
         public ImportRequest {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(cmo3Bytes, "cmo3Bytes");
@@ -178,34 +277,76 @@ public interface ModelTemplateService {
             thumbnailPngBytes = thumbnailPngBytes == null ? null : thumbnailPngBytes.clone();
         }
 
+        /**
+         * Returns a defensive copy of the CMO3 bytes.
+         *
+         * @return the CMO3 byte array
+         */
         @Override
         public byte[] cmo3Bytes() {
             return cmo3Bytes.clone();
         }
 
+        /**
+         * Returns a defensive copy of the thumbnail PNG bytes.
+         *
+         * @return the thumbnail PNG byte array
+         */
         @Override
         public byte[] thumbnailPngBytes() {
             return thumbnailPngBytes == null ? null : thumbnailPngBytes.clone();
         }
     }
 
-    /** Pairing between one template ArtMesh ID and one target model ArtMesh ID. */
+    /**
+     * Pairing between one template ArtMesh ID and one target model ArtMesh ID.
+     *
+     * @param templateArtMeshId the template art mesh ID
+     * @param targetArtMeshId the target art mesh ID
+     */
     record ArtMeshMapping(String templateArtMeshId, String targetArtMeshId) {
+        /**
+         * Creates a new {@code ArtMeshMapping} instance.
+         *
+         * @param templateArtMeshId the template art mesh ID
+         * @param targetArtMeshId the target art mesh ID
+         */
         public ArtMeshMapping {
             Objects.requireNonNull(templateArtMeshId, "templateArtMeshId");
             Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
         }
     }
 
-    /** Request to inspect a template and preview native ArtMesh auto-pairings. */
+    /**
+     * Request to inspect a template and preview native ArtMesh auto-pairings.
+     *
+     * @param templateId the template ID
+     * @param targetArtMeshIds the target art mesh IDs
+     */
     record PreviewRequest(String templateId, List<String> targetArtMeshIds) {
+        /**
+         * Creates a new {@code PreviewRequest} instance.
+         *
+         * @param templateId the template ID
+         * @param targetArtMeshIds the target art mesh IDs
+         */
         public PreviewRequest {
             Objects.requireNonNull(templateId, "templateId");
             targetArtMeshIds = targetArtMeshIds == null ? List.of() : List.copyOf(targetArtMeshIds);
         }
     }
 
-    /** Read-only template structure and native auto-pairing preview against the active model. */
+    /**
+     * Read-only template structure and native auto-pairing preview against the active model.
+     *
+     * @param available the available
+     * @param templateId the template ID
+     * @param templateArtMeshIds the template art mesh IDs
+     * @param targetArtMeshIds the target art mesh IDs
+     * @param autoMappings the auto mappings
+     * @param templateDeformerIds the template deformer IDs
+     * @param templateParameterIds the template parameter IDs
+     */
     record TemplatePreview(
             boolean available,
             String templateId,
@@ -214,6 +355,17 @@ public interface ModelTemplateService {
             List<ArtMeshMapping> autoMappings,
             List<String> templateDeformerIds,
             List<String> templateParameterIds) {
+        /**
+         * Creates a new {@code TemplatePreview} instance.
+         *
+         * @param available the available
+         * @param templateId the template ID
+         * @param templateArtMeshIds the template art mesh IDs
+         * @param targetArtMeshIds the target art mesh IDs
+         * @param autoMappings the auto mappings
+         * @param templateDeformerIds the template deformer IDs
+         * @param templateParameterIds the template parameter IDs
+         */
         public TemplatePreview {
             templateId = templateId == null ? "" : templateId;
             templateArtMeshIds = templateArtMeshIds == null ? List.of() : List.copyOf(templateArtMeshIds);
@@ -224,7 +376,16 @@ public interface ModelTemplateService {
         }
     }
 
-    /** Request to apply a model template to the active modeling document. */
+    /**
+     * Request to apply a model template to the active modeling document.
+     *
+     * @param templateId the template ID
+     * @param targetArtMeshIds the target art mesh IDs
+     * @param artMeshMappings the art mesh mappings
+     * @param replaceAutoMappings the replace auto mappings
+     * @param idMergeMode the ID merge mode
+     * @param mergeOptions the merge options
+     */
     record ApplyRequest(
             String templateId,
             List<String> targetArtMeshIds,
@@ -275,7 +436,17 @@ public interface ModelTemplateService {
         }
     }
 
-    /** Outcome of applying a model template to the active modeling document. */
+    /**
+     * Outcome of applying a model template to the active modeling document.
+     *
+     * @param templateId the template ID
+     * @param idMergeMode the ID merge mode
+     * @param appliedMappings the applied mappings
+     * @param addedDeformerIds the added deformer IDs
+     * @param addedParameterIds the added parameter IDs
+     * @param totalDeformerCount the total deformer count
+     * @param totalParameterCount the total parameter count
+     */
     record ApplyResult(
             String templateId,
             IdMergeMode idMergeMode,
@@ -284,6 +455,17 @@ public interface ModelTemplateService {
             List<String> addedParameterIds,
             int totalDeformerCount,
             int totalParameterCount) {
+        /**
+         * Creates a new {@code ApplyResult} instance.
+         *
+         * @param templateId the template ID
+         * @param idMergeMode the ID merge mode
+         * @param appliedMappings the applied mappings
+         * @param addedDeformerIds the added deformer IDs
+         * @param addedParameterIds the added parameter IDs
+         * @param totalDeformerCount the total deformer count
+         * @param totalParameterCount the total parameter count
+         */
         public ApplyResult {
             Objects.requireNonNull(templateId, "templateId");
             Objects.requireNonNull(idMergeMode, "idMergeMode");
@@ -295,6 +477,7 @@ public interface ModelTemplateService {
 
     /** Fail-closed sentinel returned when no native template provider is available. */
     enum Unavailable implements ModelTemplateService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

@@ -25,7 +25,11 @@ import java.util.Optional;
 @CubismEditor
 public interface Parameter {
 
-    /** Returns this parameter's user-editable Cubism display ID, not its native authoring GUID. */
+    /**
+     * Returns this parameter's user-editable Cubism display ID, not its native authoring GUID.
+     *
+     * @return the ID
+     */
     ParameterId id();
 
     /**
@@ -38,12 +42,17 @@ public interface Parameter {
      *
      * @throws UnsupportedOperationException when native Editor identity is unavailable,
      * including Core-only or detached implementations without authoring GUID evidence
+     * @return the guid
      */
     default String guid() {
         throw new UnsupportedOperationException("Native parameter authoring GUID is unavailable.");
     }
 
-    /** Returns this Parameter's Cubism parameter-palette UI projection. */
+    /**
+     * Returns this Parameter's Cubism parameter-palette UI projection.
+     *
+     * @return the UI
+     */
     default ParameterAppearance ui() {
         return ParameterAppearance.unavailable();
     }
@@ -51,6 +60,7 @@ public interface Parameter {
     /**
      * Returns this parameter's position within the model's parameter list.
      * @throws UnsupportedOperationException when the backend does not expose the parameter index
+     * @return the index
      */
     default int index() {
         throw new UnsupportedOperationException("Cubism parameter index is unavailable.");
@@ -59,6 +69,7 @@ public interface Parameter {
     /**
      * Returns the parameter's key values in declaration order.
      * @throws UnsupportedOperationException when the backend does not expose key values
+     * @return the key values
      */
     default FloatSequence keyValues() {
         throw new UnsupportedOperationException("Cubism parameter key values are unavailable.");
@@ -68,17 +79,27 @@ public interface Parameter {
      * Returns the user-facing parameter name when the active backend exposes it.
      *
      * <p>The ID is not substituted when a distinct display name is unavailable.</p>
+     *
+     * @return an optional name
      */
     default Optional<String> name() {
         return Optional.empty();
     }
 
-    /** Returns the version-neutral semantic parameter type. */
+    /**
+     * Returns the version-neutral semantic parameter type.
+     *
+     * @return the type
+     */
     default ParameterType type() {
         return ParameterType.UNKNOWN;
     }
 
-    /** Returns whether the parameter wraps around, or empty when unknown. */
+    /**
+     * Returns whether the parameter wraps around, or empty when unknown.
+     *
+     * @return an optional repeat
+     */
     default Optional<Boolean> repeat() {
         return Optional.empty();
     }
@@ -86,6 +107,8 @@ public interface Parameter {
     /**
      * Returns the Editor four-corner combined flag, or empty when the backend
      * does not expose an equivalent property.
+     *
+     * @return an optional combined
      */
     default Optional<Boolean> combined() {
         return Optional.empty();
@@ -97,6 +120,8 @@ public interface Parameter {
      * <p>The pair is structural: the first parameter carries the host Combined marker and
      * the immediately following parameter is its partner. Empty means this parameter is
      * not currently part of a verified pair or the backend cannot expose pair identity.</p>
+     *
+     * @return an optional combined with
      */
     default Optional<ParameterId> combinedWith() {
         return Optional.empty();
@@ -105,6 +130,7 @@ public interface Parameter {
     /**
      * Returns this parameter's generation-bound Editor authoring bindings.
      * @throws UnsupportedOperationException when the backend does not expose parameter bindings
+     * @return the get parameter bindings
      */
     default List<ParameterBinding> getParameterBindings() {
         throw new UnsupportedOperationException("Parameter binding projection is unavailable for this backend.");
@@ -116,6 +142,7 @@ public interface Parameter {
      * <p>The parameter and partner must be unpaired members of the same Editor parameter
      * group. Existing pairs are not silently replaced.</p>
      * @throws UnsupportedOperationException when the backend does not support parameter combining
+     * @param partnerId the partner ID
      */
     default void combineWith(final ParameterId partnerId) {
         Objects.requireNonNull(partnerId, "partnerId");
@@ -130,21 +157,41 @@ public interface Parameter {
         throw new UnsupportedOperationException("Parameter Combined editing is unavailable for this backend.");
     }
 
-    /** Returns whether this parameter is a Blend Shape (morph) parameter. */
+    /**
+     * Returns whether this parameter is a Blend Shape (morph) parameter.
+     *
+     * @return {@code true} if is blend shape, otherwise {@code false}
+     */
     default boolean isBlendShape() {
         return type() == ParameterType.BLEND_SHAPE;
     }
 
-    /** Returns the parameter's current value. */
+    /**
+     * Returns the parameter's current value.
+     *
+     * @return the value
+     */
     float getValue();
 
-    /** Returns the parameter's minimum value. */
+    /**
+     * Returns the parameter's minimum value.
+     *
+     * @return the minimum value
+     */
     float getMinimumValue();
 
-    /** Returns the parameter's maximum value. */
+    /**
+     * Returns the parameter's maximum value.
+     *
+     * @return the maximum value
+     */
     float getMaximumValue();
 
-    /** Returns the parameter's default value. */
+    /**
+     * Returns the parameter's default value.
+     *
+     * @return the default value
+     */
     float getDefaultValue();
 
     /** Resets this parameter to its current default value through the normal write path. */
@@ -160,6 +207,8 @@ public interface Parameter {
      * queue. When several writes must land as one Undo unit, wrap them in {@link
      * dev.turboism.sdk.cubism.CubismFacade#authoringTransactions()} instead of calling this method
      * in a loop.
+     *
+     * @param value the value
      */
     void setValue(float value);
 
@@ -169,6 +218,7 @@ public interface Parameter {
      * <p>Backends that do not expose an Editor-native definition transaction fail
      * explicitly rather than mutating detached runtime metadata.</p>
      * @throws UnsupportedOperationException when the backend does not support parameter definition editing
+     * @param definition the definition
      */
     default void updateDefinition(final ParameterDefinition definition) {
         throw new UnsupportedOperationException("Parameter definition editing is unavailable for this backend.");

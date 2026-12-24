@@ -20,16 +20,32 @@ import java.util.List;
  */
 @CubismEditor(from = "5.0.00")
 public interface ArtMeshMorphKeyform {
-    /** Returns the native parameter GUID, not its user-facing parameter ID. */
+    /**
+     * Returns the native parameter GUID, not its user-facing parameter ID.
+     *
+     * @return the parameter guid
+     */
     String parameterGuid();
 
-    /** Returns this exact positive non-basic key in (0, 1]. */
+    /**
+     * Returns this exact positive non-basic key in (0, 1].
+     *
+     * @return the key value
+     */
     float keyValue();
 
-    /** Returns a detached copy of this target's absolute stored form. */
+    /**
+     * Returns a detached copy of this target's absolute stored form.
+     *
+     * @return the snapshot
+     */
     ArtMeshAuthoringSnapshot.Form snapshot();
 
-    /** Returns a detached copy of the exact ordinary default form; never a writable base. */
+    /**
+     * Returns a detached copy of the exact ordinary default form; never a writable base.
+     *
+     * @return the base snapshot
+     */
     ArtMeshAuthoringSnapshot.Form baseSnapshot();
 
     /**

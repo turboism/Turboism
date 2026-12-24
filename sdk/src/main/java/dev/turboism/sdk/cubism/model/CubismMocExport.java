@@ -142,7 +142,18 @@ public record CubismMocExport(
         this(moc3, textures, settings, displayInfoJson, modelJson, physicsJson, motionSyncJson, Optional.empty());
     }
 
-    /** Validates payload bounds, MOC3 header, texture budgets, and settings consistency. */
+    /**
+     * Validates payload bounds, MOC3 header, texture budgets, and settings consistency.
+     *
+     * @param moc3 the MOC 3
+     * @param textures the textures
+     * @param settings the settings
+     * @param displayInfoJson the display info JSON
+     * @param modelJson the model JSON
+     * @param physicsJson the physics JSON
+     * @param motionSyncJson the motion sync JSON
+     * @param userDataJson the user data JSON
+     */
     public CubismMocExport {
         Objects.requireNonNull(moc3, "moc3");
         Objects.requireNonNull(settings, "settings");
@@ -205,6 +216,11 @@ public record CubismMocExport(
         });
     }
 
+    /**
+     * Returns a defensive copy of the exported MOC3 bytes.
+     *
+     * @return the MOC3 byte array
+     */
     @Override
     public byte[] moc3() {
         return moc3.clone();

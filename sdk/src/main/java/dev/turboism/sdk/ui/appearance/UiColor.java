@@ -1,8 +1,23 @@
 package dev.turboism.sdk.ui.appearance;
 
-/** UI color value. It is deliberately separate from Cubism model colors. */
+/**
+ * UI color value. It is deliberately separate from Cubism model colors.
+ *
+ * @param red the red
+ * @param green the green
+ * @param blue the blue
+ * @param alpha the alpha
+ */
 public record UiColor(float red, float green, float blue, float alpha) {
 
+    /**
+     * Creates a new {@code UiColor} instance.
+     *
+     * @param red the red
+     * @param green the green
+     * @param blue the blue
+     * @param alpha the alpha
+     */
     public UiColor {
         requireUnit(red, "red");
         requireUnit(green, "green");

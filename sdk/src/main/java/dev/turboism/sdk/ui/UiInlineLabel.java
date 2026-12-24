@@ -56,42 +56,82 @@ public final class UiInlineLabel {
         this.fallbackText = fallback.toString();
     }
 
-    /** Creates an immutable label from the supplied runs. */
+    /**
+     * Creates an immutable label from the supplied runs.
+     *
+     * @param runs the runs
+     */
     public UiInlineLabel(final Run... runs) {
         this(Arrays.asList(Objects.requireNonNull(runs, "runs")));
     }
 
-    /** Creates an immutable label from the supplied runs. */
+    /**
+     * Creates an immutable label from the supplied runs.
+     *
+     * @param runs the runs
+     * @return the resulting {@code UiInlineLabel}
+     */
     public static UiInlineLabel of(final Run... runs) {
         return new UiInlineLabel(runs);
     }
 
-    /** Creates an immutable label from the supplied runs. */
+    /**
+     * Creates an immutable label from the supplied runs.
+     *
+     * @param runs the runs
+     * @return the resulting {@code UiInlineLabel}
+     */
     public static UiInlineLabel of(final List<? extends Run> runs) {
         return new UiInlineLabel(runs);
     }
 
-    /** Creates a literal-text-only inline label. */
+    /**
+     * Creates a literal-text-only inline label.
+     *
+     * @param value the value
+     * @return the text
+     */
     public static UiInlineLabel text(final String value) {
         return new UiInlineLabel(new TextRun(value));
     }
 
-    /** Creates an icon-only inline label with its mandatory localized fallback text. */
+    /**
+     * Creates an icon-only inline label with its mandatory localized fallback text.
+     *
+     * @param icon the icon
+     * @param fallbackText the fallback text
+     * @return the icon
+     */
     public static UiInlineLabel icon(final UiIconRef icon, final String fallbackText) {
         return new UiInlineLabel(new IconRun(icon, fallbackText));
     }
 
-    /** Creates a literal text run. */
+    /**
+     * Creates a literal text run.
+     *
+     * @param value the value
+     * @return the text run
+     */
     public static TextRun textRun(final String value) {
         return new TextRun(value);
     }
 
-    /** Creates an icon run with its mandatory localized fallback text. */
+    /**
+     * Creates an icon run with its mandatory localized fallback text.
+     *
+     * @param icon the icon
+     * @param fallbackText the fallback text
+     * @return the icon run
+     */
     public static IconRun iconRun(final UiIconRef icon, final String fallbackText) {
         return new IconRun(icon, fallbackText);
     }
 
-    /** Returns the immutable run sequence in display order. */
+    /**
+     * Returns the immutable run sequence in display order.
+     *
+     * @return the runs
+     */
     public List<Run> runs() {
         return runs;
     }
@@ -102,17 +142,27 @@ public final class UiInlineLabel {
      * <p>This is the safe accessible-name/fallback representation. It does not indicate that an
      * icon is unavailable; Runtime may still display the icon while retaining this text for
      * accessibility.</p>
+     *
+     * @return the fallback text
      */
     public String fallbackText() {
         return fallbackText;
     }
 
-    /** Alias for {@link #fallbackText()} used when constructing accessible names. */
+    /**
+     * Alias for {@link #fallbackText()} used when constructing accessible names.
+     *
+     * @return the accessible text
+     */
     public String accessibleText() {
         return fallbackText;
     }
 
-    /** Returns whether this label contains no icon runs. */
+    /**
+     * Returns whether this label contains no icon runs.
+     *
+     * @return {@code true} if is text only, otherwise {@code false}
+     */
     public boolean isTextOnly() {
         return runs.stream().noneMatch(IconRun.class::isInstance);
     }
@@ -135,8 +185,17 @@ public final class UiInlineLabel {
     /** One literal text or typed icon run. */
     public sealed interface Run permits TextRun, IconRun {}
 
-    /** A literal text run; its contents are never treated as markup. */
+    /**
+     * A literal text run; its contents are never treated as markup.
+     *
+     * @param text the text
+     */
     public record TextRun(String text) implements Run {
+        /**
+         * Creates a new {@code TextRun} instance.
+         *
+         * @param text the text
+         */
         public TextRun {
             Objects.requireNonNull(text, "text");
             if (text.length() > MAX_RUN_TEXT_LENGTH) {
@@ -145,8 +204,19 @@ public final class UiInlineLabel {
         }
     }
 
-    /** A typed icon run with mandatory localized text for fallback and accessibility. */
+    /**
+     * A typed icon run with mandatory localized text for fallback and accessibility.
+     *
+     * @param icon the icon
+     * @param fallbackText the fallback text
+     */
     public record IconRun(UiIconRef icon, String fallbackText) implements Run {
+        /**
+         * Creates a new {@code IconRun} instance.
+         *
+         * @param icon the icon
+         * @param fallbackText the fallback text
+         */
         public IconRun {
             Objects.requireNonNull(icon, "icon");
             Objects.requireNonNull(fallbackText, "fallbackText");

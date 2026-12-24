@@ -16,12 +16,24 @@ import java.util.Optional;
  *     {@code false} on failure
  */
 public record StorageReadResult<T>(Optional<T> value, Optional<StorageError> error, boolean truncated) {
+    /**
+     * Creates a new {@code StorageReadResult} instance.
+     *
+     * @param value the value
+     * @param error the error
+     * @param truncated the truncated
+     */
     public StorageReadResult {
         value = defensiveValue(StorageContracts.requireOptional(value, "value"));
         error = StorageContracts.requireOptional(error, "error");
         StorageContracts.validateRead(value.isPresent(), error, truncated);
     }
 
+    /**
+     * Returns the stored value if present.
+     *
+     * @return an optional containing the stored value
+     */
     @Override
     public Optional<T> value() {
         return defensiveValue(value);

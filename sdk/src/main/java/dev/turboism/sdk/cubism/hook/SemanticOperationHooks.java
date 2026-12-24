@@ -15,12 +15,24 @@ import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 @CubismEditor
 public interface SemanticOperationHooks {
 
-    /** Runs synchronously before the semantic operation is invoked. */
+    /**
+     * Runs synchronously before the semantic operation is invoked.
+     *
+     * @param event the event
+     */
     default void beforeCubismOperation(final CubismOperationEvent event) {}
 
-    /** Runs after normal completion when the runtime confirms the semantic fact. */
+    /**
+     * Runs after normal completion when the runtime confirms the semantic fact.
+     *
+     * @param event the event
+     */
     default void onCubismOperationConfirmed(final CubismOperationEvent event) {}
 
-    /** Runs after every normal completion, after {@code on} when confirmation occurred. */
+    /**
+     * Runs after every normal completion, after {@code on} when confirmation occurred.
+     *
+     * @param event the event
+     */
     default void afterCubismOperation(final CubismOperationEvent event) {}
 }
