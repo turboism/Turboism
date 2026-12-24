@@ -123,6 +123,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final Map<ClassLoader, SoftReference<LoaderHandles>> HANDLES_CACHE = new WeakHashMap<>();
 
     private final ClassLoader hostLoader;
+    private final String cubismVersion;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private volatile LoaderHandles cachedHandles;
@@ -139,7 +140,25 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             final ClassLoader hostLoader,
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator) {
+        this(hostLoader, null, authoringWriter, authoringCoordinator);
+    }
+
+    /**
+     * Creates a session-bound Model Template bridge backed by the verified host classloader,
+     * admitted Cubism version, and the session's authoring writer and transaction coordinator.
+     *
+     * @param hostLoader verified host classloader
+     * @param cubismVersion admitted Cubism host version, or {@code null} when unspecified
+     * @param authoringWriter session authoring writer
+     * @param authoringCoordinator session authoring transaction coordinator
+     */
+    public NativeModelTemplateBridge(
+            final ClassLoader hostLoader,
+            final String cubismVersion,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator) {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+        this.cubismVersion = cubismVersion;
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
     }
@@ -149,7 +168,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     public ModelTemplateService.TemplateCatalog list() {
         try {
             final NativeModelTemplateResolver.ResolvedDirectories dirs =
-                    NativeModelTemplateResolver.resolveDirectories(this.hostLoader);
+                    NativeModelTemplateResolver.resolveDirectories(this.hostLoader, this.cubismVersion);
             final Path localRoot = toPath(invoke(dirs.localDirMethod(), dirs.singleton()));
             final Path officialRoot = dirs.officialDirMethod() == null
                     ? null
@@ -849,7 +868,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private HostContext hostContext() throws ReflectiveOperationException {
         final ClassLoader loader = this.hostLoader;
         final LoaderHandles handles = handles();
-        final NativeModelTemplateResolver.ResolvedTemplateApi api = NativeModelTemplateResolver.resolve(loader);
+        final NativeModelTemplateResolver.ResolvedTemplateApi api =
+                NativeModelTemplateResolver.resolve(loader, this.cubismVersion);
         final HostTypes hostTypes = handles.hostTypes();
         final Object companion = hostTypes.companionField().get(null);
         final Object app = call(companion, INSTANCE_GETTER);
