@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -82,7 +83,7 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
         shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, OWNER, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException(REJECT_ABSENT_MESSAGE);
         int[] inspection = {-1, 0};
-        new ClassReader(reference)
+        AdapterBytecode.newClassReader(reference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -136,7 +137,7 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
                 failure = REJECT_CHANGED_MESSAGE;
                 return null;
             }
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {

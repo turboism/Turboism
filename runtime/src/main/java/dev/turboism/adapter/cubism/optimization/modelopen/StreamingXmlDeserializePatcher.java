@@ -12,6 +12,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.SWAP;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -62,7 +63,7 @@ final class StreamingXmlDeserializePatcher {
         if (!TARGET_INTERNAL_NAME.equals(internalName) || classfileBuffer == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_INTERNAL_NAME)) {
             return null;
         }

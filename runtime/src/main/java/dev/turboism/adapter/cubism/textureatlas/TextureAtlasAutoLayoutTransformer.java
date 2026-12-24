@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
@@ -75,12 +75,12 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
-        final byte[] transformedBytes = HostClassWriters.rewriteMethod(
+        final byte[] transformedBytes = AdapterBytecode.rewriteMethod(
                 classfileBuffer,
                 loader,
                 methodName,

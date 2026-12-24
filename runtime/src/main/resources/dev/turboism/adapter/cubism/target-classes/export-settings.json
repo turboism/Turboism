@@ -2,11 +2,7 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.1.00",
-  "default": [ "com/live2d/cubism/doc/model/exporter/e", "com/live2d/ui/window/V", "com/live2d/ui/window/y" ],
-  "overrides": {
-    "5.0.00..5.0.02": [ "com/live2d/cubism/doc/model/exporter/e", "com/live2d/ui/window/Y", "com/live2d/ui/window/y" ],
-    "5.0.03..5.2.03": [ "com/live2d/cubism/doc/model/exporter/e", "com/live2d/ui/window/X", "com/live2d/ui/window/y" ]
-  },
+  "default": [ "@cubism.doc.model.exporter.e", "@ui.window.exportDialog", "@ui.window.y" ],
   "values": {
     "default": {
       "windowPanel": "com/live2d/ui/window/V"

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.extinterpsibling;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -131,7 +132,7 @@ public final class ExtendedInterpolationSiblingTransformer implements ClassFileT
         final int[] totalForcedCalls = {0};
         final int[] anchoredForcedCalls = {0};
 
-        new ClassReader(classFile)
+        AdapterBytecode.newClassReader(classFile)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -299,7 +300,7 @@ public final class ExtendedInterpolationSiblingTransformer implements ClassFileT
             return null;
         }
         try {
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] localSites = {0};
             reader.accept(

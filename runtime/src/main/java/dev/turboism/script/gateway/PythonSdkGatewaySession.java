@@ -124,6 +124,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final Duration callbackTimeout;
     private final Duration edtCallbackTimeout;
     private final long rootContextHandleId;
+    private final int[] methodIdRemap;
+    private final String[] remappedMemberKeys;
     private final ThreadLocal<Boolean> activeUiTurn = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
@@ -295,6 +297,48 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final CallbackSender callbackSender,
             final Duration uiTimeout,
             final Duration callbackTimeout) {
+        this(
+                ownerId,
+                callerContext,
+                allowedPermissions,
+                handles,
+                dispatcher,
+                sharedMemory,
+                callbackSender,
+                uiTimeout,
+                callbackTimeout,
+                null,
+                null);
+    }
+
+    /**
+     * Creates a gateway session with an explicit synchronous callback timeout and an optional
+     * startup-negotiated method-ID remap table for version-skewed Python SDK wheels.
+     *
+     * @param ownerId handle registry bucket owner identifier
+     * @param callerContext calling plugin's context
+     * @param allowedPermissions narrowed script permissions, or {@code null} to inherit full caller permissions
+     * @param handles shared handle registry (bucket must already be opened for {@code ownerId})
+     * @param dispatcher compile-time generated SDK dispatch table
+     * @param sharedMemory optional session shared-memory arena for zero-copy numerical buffers
+     * @param callbackSender sink for reverse callbacks
+     * @param uiTimeout bounded UI-thread wait timeout
+     * @param callbackTimeout strict per-call timeout for synchronous non-void Python callbacks
+     * @param methodIdRemap optional flat array mapping worker method IDs to host method IDs ({@code -1} if absent), or {@code null} when matched
+     * @param remappedMemberKeys optional worker canonical member keys aligned with {@code methodIdRemap} for diagnostics, or {@code null}
+     */
+    public PythonSdkGatewaySession(
+            final String ownerId,
+            final PluginContext callerContext,
+            final Set<String> allowedPermissions,
+            final ObjectHandleRegistry handles,
+            final SdkDispatchTable dispatcher,
+            final SharedMemoryArena sharedMemory,
+            final CallbackSender callbackSender,
+            final Duration uiTimeout,
+            final Duration callbackTimeout,
+            final int[] methodIdRemap,
+            final String[] remappedMemberKeys) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(callerContext, "callerContext");
         this.handles = Objects.requireNonNull(handles, "handles");
@@ -303,6 +347,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         this.callbackSender = Objects.requireNonNull(callbackSender, "callbackSender");
         this.uiTimeout = Objects.requireNonNull(uiTimeout, "uiTimeout");
         this.callbackTimeout = Objects.requireNonNull(callbackTimeout, "callbackTimeout");
+        this.methodIdRemap = methodIdRemap == null ? null : methodIdRemap.clone();
+        this.remappedMemberKeys = remappedMemberKeys == null ? null : remappedMemberKeys.clone();
         if (uiTimeout.isZero() || uiTimeout.isNegative()) {
             throw new IllegalArgumentException("uiTimeout must be positive");
         }
@@ -355,6 +401,37 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     /**
+     * Reports whether this session translates incoming worker method IDs through a startup remap
+     * table.
+     *
+     * @return {@code true} when a non-null remap table is active, {@code false} on matched versions
+     */
+    public boolean hasMethodIdRemap() {
+        return methodIdRemap != null;
+    }
+
+    private int translateMethodId(final int incomingMethodId) {
+        if (methodIdRemap == null) {
+            return incomingMethodId;
+        }
+        if (incomingMethodId < 0 || incomingMethodId >= methodIdRemap.length) {
+            throw new IllegalArgumentException(
+                    "Unmapped SDK methodId " + incomingMethodId + " (remap table size: " + methodIdRemap.length + ")");
+        }
+        final int hostMethodId = methodIdRemap[incomingMethodId];
+        if (hostMethodId < 0) {
+            final String missingKey = (remappedMemberKeys != null
+                            && incomingMethodId < remappedMemberKeys.length
+                            && remappedMemberKeys[incomingMethodId] != null
+                            && !remappedMemberKeys[incomingMethodId].isEmpty())
+                    ? remappedMemberKeys[incomingMethodId]
+                    : ("#" + incomingMethodId);
+            throw new IllegalArgumentException("SDK member is not available in this host runtime: " + missingKey);
+        }
+        return hostMethodId;
+    }
+
+    /**
      * Handles a direct {@code methodId} invocation frame ({@code INV}).
      *
      * @param methodId build-time method identifier
@@ -364,6 +441,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @throws Exception if permission checks, UI dispatch, or the target method fail
      */
     public Object handleInvoke(final int methodId, final Long handleId, final List<?> wireArgs) throws Exception {
+        final int hostMethodId = translateMethodId(methodId);
+        return invokeResolved(hostMethodId, handleId, wireArgs);
+    }
+
+    private Object invokeResolved(final int methodId, final Long handleId, final List<?> wireArgs) throws Exception {
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
         final HandleCapabilityScope receiverScope =
                 handleId == null ? null : handles.capabilityScopeOf(ownerId, handleId);
@@ -444,7 +526,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
         checkReceiverPermissions(receiver, receiverScope, memberName, args.length, readOnly);
         if (methodId >= 0) {
-            return handleInvoke(methodId, handleId, wireArgs);
+            return invokeResolved(methodId, handleId, wireArgs);
         }
         if (CLOSE_MEMBER_NAME.equals(memberName) && args.length == 0 && receiver instanceof AutoCloseable closeable) {
             final Callable<Object> closeCall = () -> {
@@ -534,7 +616,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final List<?> args = op.get("a") instanceof List<?> l ? l : List.of();
             final Object[] arr = resolveBatchArgs(args, results, resultScopes);
             if ("id".equals(kind)) {
-                final int methodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
+                final int rawMethodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
+                final int methodId = translateMethodId(rawMethodId);
                 final HandleCapabilityScope callScope = checkReceiverPermissions(
                         receiver,
                         receiverScope,

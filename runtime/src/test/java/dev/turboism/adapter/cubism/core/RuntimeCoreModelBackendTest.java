@@ -53,14 +53,15 @@ class RuntimeCoreModelBackendTest {
                         TestCoreApiFixture.resolver("5.3.02"), CoreVersionExpectation.exact(11, 12, 13))
                 .value()
                 .orElseThrow()) {
-            final CubismFacadeImpl facade = new CubismFacadeImpl(
-                    emptyHostSource(),
-                    new CubismPermissionGate(
-                            "plugin.demo",
-                            List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                            ignored -> {},
-                            Clock.systemUTC()),
-                    backend);
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                            emptyHostSource(),
+                            new CubismPermissionGate(
+                                    "plugin.demo",
+                                    List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                    ignored -> {},
+                                    Clock.systemUTC()))
+                    .coreBackend(backend)
+                    .build();
             try (var moc = facade.coreRuntime()
                             .mocLoader()
                             .load(dev.turboism.sdk.cubism.core.MocData.copyOf(new byte[] {6, 1}));
@@ -83,14 +84,15 @@ class RuntimeCoreModelBackendTest {
         final BorrowedModel model = new BorrowedModel(coreModel(new float[] {10.0F}), hostCloseCalls);
 
         backend.publishBorrowedModel(model.coreModel, "model-a");
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                emptyHostSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        Clock.systemUTC()),
-                backend);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptyHostSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                Clock.systemUTC()))
+                .coreBackend(backend)
+                .build();
         final var runtimeInfo = facade.coreRuntime();
         assertEquals(new dev.turboism.sdk.cubism.core.CoreVersion(11, 12, 13), runtimeInfo.version());
         final Parameter parameter = facade.model().active().parameters().find(new ParameterId("ParamAngleX"));

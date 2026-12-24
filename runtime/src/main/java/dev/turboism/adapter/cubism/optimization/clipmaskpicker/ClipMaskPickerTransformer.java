@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -108,7 +109,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
     }
 
     byte[] rewrite(final String className, final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final AtomicInteger classSites = new AtomicInteger();
 

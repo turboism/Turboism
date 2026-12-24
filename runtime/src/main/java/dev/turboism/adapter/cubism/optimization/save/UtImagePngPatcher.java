@@ -11,6 +11,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.POP;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
@@ -49,7 +50,7 @@ public final class UtImagePngPatcher {
         if (!TARGET.equals(internalName) || classfileBuffer == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)
                 || !HostClassWriters.hasDeclaredMethod(reader, SAVE_IMAGE_EXE_NAME, SAVE_IMAGE_EXE_DESC)) {
             return null;

@@ -65,6 +65,10 @@
     "scope": "application",
     "reason": "Reads the active Cubism project and document name to display the target project at the top of the Agent window."
   }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Observes confirmed model-settings operation completion events so the ACP Target SDK selector refreshes without polling."
+  }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
     "reason": "Reads the active Cubism model's Target SDK version and host-supported target versions to keep the ACP Target SDK selector synced with Cubism Editor in real time."

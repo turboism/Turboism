@@ -1118,19 +1118,20 @@ class PermissionCheckedModelForwardingTest {
                 new Class<?>[] {CubismModel.class},
                 (p, m, a) -> "parameterBindings".equals(m.getName()) ? bindingOps : null);
 
-        final var model = new CubismFacadeImpl(
+        final var model = CubismFacadeImpl.builder(
                         emptySource(),
                         new dev.turboism.permissions.CubismPermissionGate(
                                 "plugin.demo",
                                 List.of(readPermission(read), writePermission(write)),
                                 ignored -> {},
-                                FIXED_CLOCK),
-                        () -> delegateModel,
-                        new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator(),
-                        new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                        new dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator(),
-                        new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                        () -> active[0])
+                                FIXED_CLOCK))
+                .modelAccess(() -> delegateModel)
+                .parameterLifecycle(new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .textureAtlasLayouts(new dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator())
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                .activeScope(() -> active[0])
+                .build()
                 .model()
                 .active();
         final var target = ParameterBindingTarget.artMesh(new ArtMeshId("ArtMeshA"));

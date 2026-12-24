@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.security.ProtectionDomain;
@@ -47,14 +48,14 @@ public final class TextureAtlasEdgeFillTransformer implements ModuleClassFileTra
     /** Patches {@code jp/noids/graphics/h} bytecode if it matches the reviewed structure. */
     public static byte[] patch(final byte[] bytes) {
         if (bytes == null) return null;
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!TARGET.equals(reader.getClassName())) return null;
         final ShapeScan scan = new ShapeScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new PatchVisitor(writer), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }

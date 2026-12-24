@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.lineupload;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -94,7 +95,7 @@ public final class LineRendererUploadSplitTransformer implements ClassFileTransf
                 failure = "GLineRenderer.updateMeshData shape changed";
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean[] applied = {false};
             reader.accept(

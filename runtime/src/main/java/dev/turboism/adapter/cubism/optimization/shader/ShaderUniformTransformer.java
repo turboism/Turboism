@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -304,7 +305,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
     }
 
     static byte[] patch(byte[] bytes) {
-        ClassReader reader = new ClassReader(bytes);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("shader owner");
         final int drawMaxLocals = readDrawMaxLocals(reader);
         // Derive uniform frames identically for both transform() and composedShape() without host classloading.

@@ -1,0 +1,172 @@
+package dev.turboism.mapping.schema;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+class HostTableValidatorTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Path RESOURCES_ROOT = Path.of("src/main/resources");
+    private static final Path TARGET_CLASSES_DIR = RESOURCES_ROOT.resolve("dev/turboism/adapter/cubism/target-classes");
+    private static final Path HOST_SYMBOLS_PATH = RESOURCES_ROOT.resolve("dev/turboism/mapping/host-symbols.json");
+    private static final Path HOST_CATALOG_PATH =
+            RESOURCES_ROOT.resolve("dev/turboism/mapping/host-class-catalog.json");
+
+    private static List<String> reviewedVersions() {
+        return ReviewedHostArtifacts.all().stream()
+                .map(artifact -> ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow())
+                .toList();
+    }
+
+    @Test
+    void validatesAll57HostTablesAndCanonicalCatalog() throws Exception {
+        final Set<String> symbolIds = HostTableValidator.loadBundledCatalogSymbolIds();
+        assertFalse(symbolIds.isEmpty(), "Expected canonical host-class catalog symbols");
+
+        final HostTableValidator validator = new HostTableValidator(reviewedVersions(), symbolIds);
+
+        final JsonNode catalogNode = MAPPER.readTree(Files.readString(HOST_CATALOG_PATH));
+        final List<SchemaValidationError> catalogErrors =
+                validator.validateCatalog(catalogNode, HOST_CATALOG_PATH.toString());
+        assertTrue(catalogErrors.isEmpty(), "Catalog validation errors: " + catalogErrors);
+
+        final Map<String, JsonNode> allTables = new LinkedHashMap<>();
+        try (Stream<Path> files = Files.list(TARGET_CLASSES_DIR)) {
+            for (final Path file :
+                    files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+                allTables.put(file.getFileName().toString(), MAPPER.readTree(Files.readString(file)));
+            }
+        }
+        allTables.put("host-symbols.json", MAPPER.readTree(Files.readString(HOST_SYMBOLS_PATH)));
+        assertEquals(57, allTables.size(), "Expected 56 target-classes tables + host-symbols.json");
+
+        final List<SchemaValidationError> errors = validator.validateAll(allTables);
+        assertTrue(errors.isEmpty(), "Host table validation errors: " + errors);
+    }
+
+    @Test
+    void everyRuntimeJsonResourceDeclaresFormatAndSchemaVersion() throws Exception {
+        final List<Path> jsonFiles;
+        try (Stream<Path> walk = Files.walk(RESOURCES_ROOT)) {
+            jsonFiles = walk.filter(Files::isRegularFile)
+                    .filter(p -> p.toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+        assertTrue(jsonFiles.size() >= 107, "Expected at least 107 runtime JSON resources, got " + jsonFiles.size());
+        for (final Path file : jsonFiles) {
+            final JsonNode root = MAPPER.readTree(Files.readString(file));
+            assertTrue(root.isObject(), "Expected JSON object in " + file);
+            assertTrue(
+                    root.has("format")
+                            && root.get("format").isTextual()
+                            && !root.get("format").asText().isBlank(),
+                    "Missing format header in " + file);
+            assertTrue(
+                    root.has("schemaVersion") && root.get("schemaVersion").isIntegralNumber(),
+                    "Missing schemaVersion header in " + file);
+        }
+    }
+
+    @Test
+    void rejectsUnknownSymbolId() throws Exception {
+        final HostTableValidator validator = new HostTableValidator(reviewedVersions(), Set.of("known.symbol"));
+        final JsonNode node = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@unknown.symbol"]
+                }
+                """);
+        final List<SchemaValidationError> errors = validator.validate(node, "bad-symbol.json");
+        assertTrue(errors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_UNKNOWN_SYMBOL")), "Errors: " + errors);
+    }
+
+    @Test
+    void rejectsMalformedAndOverlappingVersionRanges() throws Exception {
+        final List<String> versions = reviewedVersions();
+        final String oldest = versions.get(0);
+        final String mid = versions.get(2);
+        final String newer = versions.get(4);
+        final HostTableValidator validator = new HostTableValidator(versions, Set.of());
+
+        final JsonNode malformed = MAPPER.readTree(String.format("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/example/A"],
+                  "overrides": {
+                    "%s..%s": ["com/example/B"],
+                    "9.9.99": ["com/example/C"]
+                  }
+                }
+                """, newer, oldest));
+        final List<SchemaValidationError> malformedErrors = validator.validate(malformed, "malformed.json");
+        assertTrue(
+                malformedErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_BAD_VERSION_RANGE")),
+                "Errors: " + malformedErrors);
+
+        final JsonNode overlapping = MAPPER.readTree(String.format("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/example/A"],
+                  "overrides": {
+                    "%s..%s": ["com/example/B"],
+                    "%s..%s": ["com/example/C"]
+                  }
+                }
+                """, oldest, mid, mid, newer));
+        final List<SchemaValidationError> overlapErrors = validator.validate(overlapping, "overlap.json");
+        assertTrue(
+                overlapErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_OVERLAPPING_OVERRIDE")),
+                "Errors: " + overlapErrors);
+    }
+
+    @Test
+    void rejectsDuplicateRawObfuscatedClassWithConflictingOverrides() throws Exception {
+        final List<String> versions = reviewedVersions();
+        final String oldest = versions.get(0);
+        final HostTableValidator validator = new HostTableValidator(versions, Set.of());
+
+        final JsonNode tableA = MAPPER.readTree(String.format("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/graphics3d/shader/w"],
+                  "overrides": {
+                    "%s": ["com/live2d/graphics3d/shader/y"]
+                  }
+                }
+                """, oldest));
+        final JsonNode tableB = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/graphics3d/shader/w"]
+                }
+                """);
+
+        final Map<String, JsonNode> tables = new LinkedHashMap<>();
+        tables.put("table-a.json", tableA);
+        tables.put("table-b.json", tableB);
+
+        final List<SchemaValidationError> errors = validator.validateAll(tables);
+        assertTrue(
+                errors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_CONFLICTING_OVERRIDE")), "Errors: " + errors);
+    }
+}

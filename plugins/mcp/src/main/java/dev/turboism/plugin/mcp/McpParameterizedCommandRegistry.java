@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
@@ -40,8 +41,10 @@ final class McpParameterizedCommandRegistry {
      * Parameterized request types requiring a {@code UserFileHandle} write grant and therefore
      * intentionally excluded from {@code turboism.editor_commands.execute}.
      */
-    static final Set<Class<? extends EditorParameterizedRequest>> EXCLUDED_FILE_GRANT_REQUESTS =
-            Set.of(EditorExportModelAsPngRequest.class, EditorExportModelAsPsdRequest.class);
+    static final Set<Class<? extends EditorParameterizedRequest>> EXCLUDED_FILE_GRANT_REQUESTS = Set.of(
+            EditorCreateSceneFromSoundsRequest.class,
+            EditorExportModelAsPngRequest.class,
+            EditorExportModelAsPsdRequest.class);
 
     @FunctionalInterface
     interface RequestFactory {

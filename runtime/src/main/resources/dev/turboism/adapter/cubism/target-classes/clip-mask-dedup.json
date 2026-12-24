@@ -1,10 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/graphics3d/rendering/a", "com/live2d/graphics3d/rendering/d", "com/live2d/graphics3d/component/AGRenderer", "com/live2d/graphics3d/component/GClipping", "com/live2d/graphics3d/entity/GEntity", "com/live2d/graphics3d/material/GMaterial", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GRenderTexture", "com/live2d/graphics3d/type/GVector2" ],
-  "overrides": {
-    "5.3.00..5.3.05": [ "com/live2d/graphics3d/rendering/b", "com/live2d/graphics3d/rendering/e", "com/live2d/graphics3d/component/AGRenderer", "com/live2d/graphics3d/component/GClipping", "com/live2d/graphics3d/entity/GEntity", "com/live2d/graphics3d/material/GMaterial", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GRenderTexture", "com/live2d/graphics3d/type/GVector2" ]
-  },
+  "default": [ "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.renderSystem", "com/live2d/graphics3d/component/AGRenderer", "com/live2d/graphics3d/component/GClipping", "com/live2d/graphics3d/entity/GEntity", "com/live2d/graphics3d/material/GMaterial", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GRenderTexture", "com/live2d/graphics3d/type/GVector2" ],
   "values": {
     "default": {
       "renderSystemOwner": "com/live2d/graphics3d/rendering/d",

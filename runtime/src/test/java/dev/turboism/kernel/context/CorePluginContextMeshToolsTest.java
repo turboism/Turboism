@@ -87,17 +87,12 @@ class CorePluginContextMeshToolsTest {
     }
 
     private CorePluginContext.Dependencies dependencies(RuntimeScheduler scheduler) {
-        return new CorePluginContext.Dependencies(
-                descriptor(),
-                logger(),
-                paths(),
-                uiScheduler(),
-                scheduler,
-                diagnostics(),
-                new DisposableScope(),
-                emptyHostSnapshotSource(),
-                ignored -> {},
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor(), logger(), paths(), uiScheduler(), scheduler, diagnostics(), new DisposableScope())
+                .hostSnapshotSource(emptyHostSnapshotSource())
+                .cubismAuditSink(ignored -> {})
+                .clock(CLOCK)
+                .build();
     }
 
     @Test

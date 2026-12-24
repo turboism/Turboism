@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -51,7 +52,7 @@ final class MeshEditAsmSupport {
      * @return reader instance
      */
     static ClassReader newClassReader(final byte[] classBytes) {
-        return new ClassReader(classBytes);
+        return AdapterBytecode.newClassReader(classBytes);
     }
 
     /**

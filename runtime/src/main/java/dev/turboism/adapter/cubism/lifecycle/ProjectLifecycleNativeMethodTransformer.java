@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.ProjectContentKind;
@@ -68,7 +68,7 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final boolean[] transformed = {false};
-        final byte[] result = HostClassWriters.rewriteClass(
+        final byte[] result = AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 expectedClassLoader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {

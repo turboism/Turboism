@@ -1,0 +1,620 @@
+package dev.turboism.mapping.schema;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.core.schema.AbstractJsonValidator;
+import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.runtime.json.RuntimeJson;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Schema and cross-table consistency validator for {@code turboism.host-table/v2} tables
+ * and the canonical {@code turboism.host-class-catalog/v1} catalog.
+ *
+ * <p>Intended for build-time tooling and automated tests; it never executes on the
+ * boot-classpath agent startup path.</p>
+ */
+public final class HostTableValidator extends AbstractJsonValidator {
+
+    /** Expected format identifier for host tables. */
+    public static final String HOST_TABLE_FORMAT = "turboism.host-table/v2";
+
+    /** Expected schema version for host tables. */
+    public static final int HOST_TABLE_SCHEMA_VERSION = 2;
+
+    /** Expected format identifier for the canonical host-class catalog. */
+    public static final String HOST_CLASS_CATALOG_FORMAT = "turboism.host-class-catalog/v1";
+
+    /** Expected schema version for the canonical host-class catalog. */
+    public static final int HOST_CLASS_CATALOG_SCHEMA_VERSION = 1;
+
+    /** Classpath resource path of the canonical host-class catalog. */
+    public static final String DEFAULT_CATALOG_RESOURCE = "dev/turboism/mapping/host-class-catalog.json";
+
+    private static final Set<String> ALLOWED_FIELDS = Set.of("supportedSince", "default", "overrides", "values");
+    private static final Set<String> ALLOWED_VALUES_FIELDS = Set.of("default", "overrides");
+    private static final Set<String> ALLOWED_CATALOG_FIELDS = Set.of("format", "schemaVersion", "symbols");
+    private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
+    private static final Set<String> NON_OBFUSCATED_SHORT_PACKAGES = Set.of("ui", "gl", "id");
+    private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
+    private static final String RANGE_SEPARATOR = "..";
+    private static final char SYMBOL_REF_PREFIX = '@';
+
+    private final List<String> reviewedVersions;
+    private final Set<String> catalogSymbolIds;
+
+    /**
+     * Creates a validator backed by the bundled canonical host-class catalog without
+     * restricting version selectors to a fixed release list.
+     */
+    public HostTableValidator() {
+        this(List.of(), loadBundledCatalogSymbolIds());
+    }
+
+    /**
+     * Creates a validator with an explicit reviewed-version universe and canonical catalog symbol set.
+     *
+     * @param reviewedVersions ordered list of reviewed Cubism version strings; if empty, any
+     *     syntactically valid {@code MAJOR.MINOR.PATCH} version is accepted
+     * @param catalogSymbolIds set of valid canonical symbol IDs (without leading {@code '@'})
+     */
+    public HostTableValidator(final List<String> reviewedVersions, final Set<String> catalogSymbolIds) {
+        super(HOST_TABLE_FORMAT, "HOST_TABLE", HOST_TABLE_SCHEMA_VERSION, ALLOWED_FIELDS);
+        this.reviewedVersions = List.copyOf(Objects.requireNonNull(reviewedVersions, "reviewedVersions"));
+        this.catalogSymbolIds = Set.copyOf(Objects.requireNonNull(catalogSymbolIds, "catalogSymbolIds"));
+    }
+
+    /**
+     * Loads the bundled canonical catalog symbol IDs from the classpath.
+     *
+     * @return immutable set of canonical symbol IDs declared in {@link #DEFAULT_CATALOG_RESOURCE}
+     */
+    public static Set<String> loadBundledCatalogSymbolIds() {
+        final ClassLoader loader = HostTableValidator.class.getClassLoader();
+        try (InputStream input = loader != null
+                ? loader.getResourceAsStream(DEFAULT_CATALOG_RESOURCE)
+                : ClassLoader.getSystemResourceAsStream(DEFAULT_CATALOG_RESOURCE)) {
+            if (input == null) {
+                return Set.of();
+            }
+            final JsonNode root = RuntimeJson.strict().readTree(input);
+            final JsonNode symbols = root.get("symbols");
+            if (symbols == null || !symbols.isObject()) {
+                return Set.of();
+            }
+            final Set<String> ids = new LinkedHashSet<>();
+            final Iterator<String> names = symbols.fieldNames();
+            while (names.hasNext()) {
+                ids.add(names.next());
+            }
+            return Collections.unmodifiableSet(ids);
+        } catch (IOException failure) {
+            throw new IllegalStateException("unable to read bundled host class catalog", failure);
+        }
+    }
+
+    @Override
+    public List<SchemaValidationError> validate(final JsonNode node) {
+        return validate(node, "");
+    }
+
+    @Override
+    public List<SchemaValidationError> validate(final JsonNode node, final String source) {
+        final List<SchemaValidationError> errors = new ArrayList<>(validateRoot(node, source));
+        if (node == null || !node.isObject()) {
+            return errors;
+        }
+
+        if (node.has("supportedSince") && !node.get("supportedSince").isNull()) {
+            final JsonNode sinceNode = node.get("supportedSince");
+            if (!sinceNode.isTextual() || !isValidVersion(sinceNode.asText())) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_SUPPORTED_SINCE",
+                        "supportedSince must name a valid reviewed version",
+                        "supportedSince",
+                        source));
+            }
+        }
+
+        requireArrayField(node, "default", "HOST_TABLE_MISSING", errors, source);
+        List<String> defaultClasses = List.of();
+        if (node.has("default") && node.get("default").isArray()) {
+            defaultClasses = validateClassArray(node.get("default"), "default", errors, source);
+        }
+
+        if (node.has("overrides") && !node.get("overrides").isNull()) {
+            validateClassOverrides(node.get("overrides"), defaultClasses, errors, source);
+        }
+
+        if (node.has("values") && !node.get("values").isNull()) {
+            validateValuesBlock(node.get("values"), errors, source);
+        }
+
+        return errors;
+    }
+
+    /**
+     * Validates a set of host tables individually and checks cross-table consistency to reject
+     * duplicate raw obfuscated class entries with conflicting version overrides.
+     *
+     * @param tables map of table source label to parsed JSON document
+     * @return all schema and cross-table consistency errors discovered across {@code tables}
+     */
+    public List<SchemaValidationError> validateAll(final Map<String, JsonNode> tables) {
+        Objects.requireNonNull(tables, "tables");
+        final List<SchemaValidationError> errors = new ArrayList<>();
+        // Track raw obfuscated class name -> (source -> set of override selectors where it is absent or altered)
+        final Map<String, Map<String, Set<String>>> rawObfuscatedProfiles = new LinkedHashMap<>();
+
+        for (final Map.Entry<String, JsonNode> entry : tables.entrySet()) {
+            final String source = entry.getKey();
+            final JsonNode doc = entry.getValue();
+            errors.addAll(validate(doc, source));
+            if (doc == null
+                    || !doc.isObject()
+                    || !doc.has("default")
+                    || !doc.get("default").isArray()) {
+                continue;
+            }
+            final Set<String> defaultRaw = new LinkedHashSet<>();
+            for (final JsonNode item : doc.get("default")) {
+                if (item.isTextual()) {
+                    final String text = item.asText();
+                    if (!isSymbolRef(text) && isObfuscatedClassName(text)) {
+                        defaultRaw.add(text);
+                    }
+                }
+            }
+            final Map<String, Set<String>> overridesBySelector = new LinkedHashMap<>();
+            if (doc.has("overrides") && doc.get("overrides").isObject()) {
+                final Iterator<Map.Entry<String, JsonNode>> ovr =
+                        doc.get("overrides").fields();
+                while (ovr.hasNext()) {
+                    final Map.Entry<String, JsonNode> ovrEntry = ovr.next();
+                    if (ovrEntry.getValue().isArray()) {
+                        final Set<String> present = new HashSet<>();
+                        for (final JsonNode item : ovrEntry.getValue()) {
+                            if (item.isTextual()) {
+                                present.add(item.asText());
+                            }
+                        }
+                        overridesBySelector.put(ovrEntry.getKey(), present);
+                    }
+                }
+            }
+            for (final String rawClass : defaultRaw) {
+                final Set<String> absentSelectors = new LinkedHashSet<>();
+                for (final Map.Entry<String, Set<String>> ovrEntry : overridesBySelector.entrySet()) {
+                    if (!ovrEntry.getValue().contains(rawClass)) {
+                        absentSelectors.add(ovrEntry.getKey());
+                    }
+                }
+                rawObfuscatedProfiles
+                        .computeIfAbsent(rawClass, ignored -> new LinkedHashMap<>())
+                        .put(source, absentSelectors);
+            }
+        }
+
+        for (final Map.Entry<String, Map<String, Set<String>>> entry : rawObfuscatedProfiles.entrySet()) {
+            final Map<String, Set<String>> perTable = entry.getValue();
+            if (perTable.size() < 2) {
+                continue;
+            }
+            final Set<Set<String>> distinctOverrideSets = new HashSet<>(perTable.values());
+            if (distinctOverrideSets.size() > 1) {
+                errors.add(error(
+                        "HOST_TABLE_CONFLICTING_OVERRIDE",
+                        "Raw obfuscated class '" + entry.getKey() + "' has conflicting version overrides across tables "
+                                + perTable.keySet() + "; reference a canonical @symbolId instead",
+                        "default",
+                        String.join(", ", perTable.keySet())));
+            }
+        }
+        return errors;
+    }
+
+    /**
+     * Validates a canonical {@code turboism.host-class-catalog/v1} JSON document.
+     *
+     * @param catalogNode parsed JSON node of the canonical host-class catalog
+     * @param source label identifying the catalog resource or file path
+     * @return list of validation errors; empty when valid
+     */
+    public List<SchemaValidationError> validateCatalog(final JsonNode catalogNode, final String source) {
+        final List<SchemaValidationError> errors = new ArrayList<>();
+        if (catalogNode == null || !catalogNode.isObject()) {
+            errors.add(error("HOST_CATALOG_INVALID_JSON", "Expected a JSON object", "", source));
+            return errors;
+        }
+        final Iterator<String> fields = catalogNode.fieldNames();
+        while (fields.hasNext()) {
+            final String field = fields.next();
+            if (!ALLOWED_CATALOG_FIELDS.contains(field)) {
+                errors.add(error(
+                        "HOST_CATALOG_UNKNOWN_FIELD", "Unknown top-level catalog field: " + field, field, source));
+            }
+        }
+        if (!catalogNode.has("format")
+                || !catalogNode.get("format").isTextual()
+                || !HOST_CLASS_CATALOG_FORMAT.equals(catalogNode.get("format").asText())) {
+            errors.add(
+                    error("HOST_CATALOG_BAD_FORMAT", "format must be " + HOST_CLASS_CATALOG_FORMAT, "format", source));
+        }
+        if (!catalogNode.has("schemaVersion")
+                || !catalogNode.get("schemaVersion").isIntegralNumber()
+                || catalogNode.get("schemaVersion").asInt(-1) != HOST_CLASS_CATALOG_SCHEMA_VERSION) {
+            errors.add(error(
+                    "HOST_CATALOG_BAD_SCHEMA_VERSION",
+                    "schemaVersion must be " + HOST_CLASS_CATALOG_SCHEMA_VERSION,
+                    "schemaVersion",
+                    source));
+        }
+        if (!catalogNode.has("symbols") || !catalogNode.get("symbols").isObject()) {
+            errors.add(error("HOST_CATALOG_MISSING", "Missing required object field: symbols", "symbols", source));
+            return errors;
+        }
+        final Iterator<Map.Entry<String, JsonNode>> symEntries =
+                catalogNode.get("symbols").fields();
+        while (symEntries.hasNext()) {
+            final Map.Entry<String, JsonNode> entry = symEntries.next();
+            final String symId = entry.getKey();
+            final String path = "symbols." + symId;
+            if (symId.isBlank()) {
+                errors.add(error("HOST_CATALOG_BAD_SYMBOL", "Symbol id must not be blank", path, source));
+                continue;
+            }
+            final JsonNode defNode = entry.getValue();
+            if (defNode == null || !defNode.isObject()) {
+                errors.add(error("HOST_CATALOG_BAD_SYMBOL", "Symbol entry must be a JSON object", path, source));
+                continue;
+            }
+            final Iterator<String> symFields = defNode.fieldNames();
+            while (symFields.hasNext()) {
+                final String sf = symFields.next();
+                if (!ALLOWED_SYMBOL_FIELDS.contains(sf)) {
+                    errors.add(error(
+                            "HOST_CATALOG_UNKNOWN_FIELD", "Unknown symbol field: " + sf, path + "." + sf, source));
+                }
+            }
+            String defaultClass = null;
+            if (!defNode.has("default")
+                    || !defNode.get("default").isTextual()
+                    || defNode.get("default").asText().isBlank()) {
+                errors.add(error(
+                        "HOST_CATALOG_BAD_SYMBOL",
+                        "Symbol requires non-blank default class name",
+                        path + ".default",
+                        source));
+            } else {
+                defaultClass = defNode.get("default").asText();
+            }
+            if (defNode.has("overrides") && !defNode.get("overrides").isNull()) {
+                final JsonNode overrides = defNode.get("overrides");
+                if (!overrides.isObject()) {
+                    errors.add(error(
+                            "HOST_CATALOG_BAD_OVERRIDES",
+                            "Symbol overrides must be a JSON object",
+                            path + ".overrides",
+                            source));
+                } else {
+                    final List<VersionSpan> spans = new ArrayList<>();
+                    final Iterator<Map.Entry<String, JsonNode>> ovr = overrides.fields();
+                    while (ovr.hasNext()) {
+                        final Map.Entry<String, JsonNode> ovrEntry = ovr.next();
+                        final String selector = ovrEntry.getKey();
+                        final String ovrPath = path + ".overrides." + selector;
+                        validateSelector(selector, spans, ovrPath, errors, source);
+                        final JsonNode val = ovrEntry.getValue();
+                        if (!val.isNull()) {
+                            if (!val.isTextual() || val.asText().isBlank()) {
+                                errors.add(error(
+                                        "HOST_CATALOG_BAD_OVERRIDES",
+                                        "Symbol override value must be a non-blank string or null",
+                                        ovrPath,
+                                        source));
+                            } else if (defaultClass != null && defaultClass.equals(val.asText())) {
+                                errors.add(error(
+                                        "HOST_CATALOG_REDUNDANT_OVERRIDE",
+                                        "Symbol override repeats default value",
+                                        ovrPath,
+                                        source));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return errors;
+    }
+
+    private List<String> validateClassArray(
+            final JsonNode arrayNode,
+            final String path,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (arrayNode.isEmpty()) {
+            errors.add(error("HOST_TABLE_EMPTY_CLASSES", path + " must contain at least one entry", path, source));
+            return List.of();
+        }
+        final List<String> values = new ArrayList<>(arrayNode.size());
+        final Set<String> seen = new HashSet<>();
+        for (int i = 0; i < arrayNode.size(); i++) {
+            final JsonNode item = arrayNode.get(i);
+            final String itemPath = path + "[" + i + "]";
+            if (item == null || !item.isTextual() || item.asText().isBlank()) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_ENTRY", "Target class entry must be a non-blank string", itemPath, source));
+                continue;
+            }
+            final String text = item.asText();
+            if (!seen.add(text)) {
+                errors.add(
+                        error("HOST_TABLE_DUPLICATE_ENTRY", "Duplicate target class entry: " + text, itemPath, source));
+                continue;
+            }
+            if (isSymbolRef(text)) {
+                final String symId = text.substring(1);
+                if (symId.isBlank() || !catalogSymbolIds.contains(symId)) {
+                    errors.add(error(
+                            "HOST_TABLE_UNKNOWN_SYMBOL",
+                            "Unknown canonical host-class symbol reference: " + text,
+                            itemPath,
+                            source));
+                }
+            }
+            values.add(text);
+        }
+        return values;
+    }
+
+    private void validateClassOverrides(
+            final JsonNode overridesNode,
+            final List<String> defaultClasses,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (!overridesNode.isObject()) {
+            errors.add(error("HOST_TABLE_BAD_OVERRIDES", "overrides must be a JSON object", "overrides", source));
+            return;
+        }
+        final List<VersionSpan> spans = new ArrayList<>();
+        final Iterator<Map.Entry<String, JsonNode>> entries = overridesNode.fields();
+        while (entries.hasNext()) {
+            final Map.Entry<String, JsonNode> entry = entries.next();
+            final String selector = entry.getKey();
+            final String path = "overrides." + selector;
+            validateSelector(selector, spans, path, errors, source);
+            if (!entry.getValue().isArray()) {
+                errors.add(error("HOST_TABLE_BAD_OVERRIDES", "override entry must be an array", path, source));
+                continue;
+            }
+            final List<String> classes = validateClassArray(entry.getValue(), path, errors, source);
+            if (!defaultClasses.isEmpty() && classes.equals(defaultClasses)) {
+                errors.add(error(
+                        "HOST_TABLE_REDUNDANT_OVERRIDE",
+                        "override '" + selector + "' repeats default class list",
+                        path,
+                        source));
+            }
+        }
+    }
+
+    private void validateValuesBlock(
+            final JsonNode valuesNode, final List<SchemaValidationError> errors, final String source) {
+        if (!valuesNode.isObject()) {
+            errors.add(error("HOST_TABLE_BAD_VALUES", "values must be a JSON object", "values", source));
+            return;
+        }
+        final Iterator<String> fields = valuesNode.fieldNames();
+        while (fields.hasNext()) {
+            final String field = fields.next();
+            if (!ALLOWED_VALUES_FIELDS.contains(field)) {
+                errors.add(error(
+                        "HOST_TABLE_UNKNOWN_FIELD", "Unknown field in values: " + field, "values." + field, source));
+            }
+        }
+        if (!valuesNode.has("default") || !valuesNode.get("default").isObject()) {
+            errors.add(error("HOST_TABLE_MISSING", "values requires a default object", "values.default", source));
+            return;
+        }
+        final Map<String, String> defaultValues =
+                validateValueMap(valuesNode.get("default"), "values.default", false, errors, source);
+        if (valuesNode.has("overrides") && !valuesNode.get("overrides").isNull()) {
+            final JsonNode overridesNode = valuesNode.get("overrides");
+            if (!overridesNode.isObject()) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_VALUES", "values.overrides must be a JSON object", "values.overrides", source));
+                return;
+            }
+            final List<VersionSpan> spans = new ArrayList<>();
+            final Iterator<Map.Entry<String, JsonNode>> entries = overridesNode.fields();
+            while (entries.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = entries.next();
+                final String selector = entry.getKey();
+                final String path = "values.overrides." + selector;
+                validateSelector(selector, spans, path, errors, source);
+                if (!entry.getValue().isObject()) {
+                    errors.add(error("HOST_TABLE_BAD_VALUES", "values override must be a JSON object", path, source));
+                    continue;
+                }
+                final Map<String, String> patch = validateValueMap(entry.getValue(), path, true, errors, source);
+                final Map<String, String> merged = new HashMap<>(defaultValues);
+                for (final Map.Entry<String, String> kv : patch.entrySet()) {
+                    if (kv.getValue() == null) {
+                        merged.remove(kv.getKey());
+                    } else {
+                        merged.put(kv.getKey(), kv.getValue());
+                    }
+                }
+                if (!defaultValues.isEmpty() && merged.equals(defaultValues)) {
+                    errors.add(error(
+                            "HOST_TABLE_REDUNDANT_OVERRIDE",
+                            "values override '" + selector + "' repeats values.default",
+                            path,
+                            source));
+                }
+            }
+        }
+    }
+
+    private Map<String, String> validateValueMap(
+            final JsonNode mapNode,
+            final String path,
+            final boolean allowNull,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (mapNode.isEmpty()) {
+            errors.add(error("HOST_TABLE_BAD_VALUES", path + " must not be empty", path, source));
+            return Map.of();
+        }
+        final Map<String, String> result = new LinkedHashMap<>();
+        final Iterator<Map.Entry<String, JsonNode>> entries = mapNode.fields();
+        while (entries.hasNext()) {
+            final Map.Entry<String, JsonNode> entry = entries.next();
+            final String key = entry.getKey();
+            final String entryPath = path + "." + key;
+            if (key.isBlank()) {
+                errors.add(error("HOST_TABLE_BAD_VALUES", "value key must not be blank", entryPath, source));
+                continue;
+            }
+            final JsonNode val = entry.getValue();
+            if (val.isNull()) {
+                if (!allowNull) {
+                    errors.add(error("HOST_TABLE_BAD_VALUES", "value must not be null", entryPath, source));
+                } else {
+                    result.put(key, null);
+                }
+            } else if (!val.isTextual() || val.asText().isBlank()) {
+                errors.add(error("HOST_TABLE_BAD_VALUES", "value must be a non-blank string", entryPath, source));
+            } else {
+                result.put(key, val.asText());
+            }
+        }
+        return result;
+    }
+
+    private void validateSelector(
+            final String selector,
+            final List<VersionSpan> seenSpans,
+            final String path,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        final VersionSpan span;
+        final int rangeIdx = selector.indexOf(RANGE_SEPARATOR);
+        if (rangeIdx >= 0) {
+            final String start = selector.substring(0, rangeIdx);
+            final String end = selector.substring(rangeIdx + RANGE_SEPARATOR.length());
+            if (end.contains(RANGE_SEPARATOR) || !isValidVersion(start) || !isValidVersion(end)) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_VERSION_RANGE",
+                        "Malformed or unreviewed version range: '" + selector + "'",
+                        path,
+                        source));
+                return;
+            }
+            if (compareVersion(start, end) > 0) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_VERSION_RANGE", "Inverted version range: '" + selector + "'", path, source));
+                return;
+            }
+            span = new VersionSpan(selector, start, end);
+        } else {
+            if (!isValidVersion(selector)) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_VERSION_RANGE",
+                        "Malformed or unreviewed version selector: '" + selector + "'",
+                        path,
+                        source));
+                return;
+            }
+            span = new VersionSpan(selector, selector, selector);
+        }
+        for (final VersionSpan existing : seenSpans) {
+            if (overlaps(existing, span)) {
+                errors.add(error(
+                        "HOST_TABLE_OVERLAPPING_OVERRIDE",
+                        "Override selector '" + selector + "' overlaps with '" + existing.raw() + "'",
+                        path,
+                        source));
+                break;
+            }
+        }
+        seenSpans.add(span);
+    }
+
+    private boolean isValidVersion(final String version) {
+        if (version == null || !VERSION_PATTERN.matcher(version).matches()) {
+            return false;
+        }
+        return reviewedVersions.isEmpty() || reviewedVersions.contains(version);
+    }
+
+    private int compareVersion(final String left, final String right) {
+        if (!reviewedVersions.isEmpty()) {
+            return Integer.compare(reviewedVersions.indexOf(left), reviewedVersions.indexOf(right));
+        }
+        final String[] a = left.split("\\.");
+        final String[] b = right.split("\\.");
+        for (int i = 0; i < 3; i++) {
+            final int cmp = Integer.compare(Integer.parseInt(a[i]), Integer.parseInt(b[i]));
+            if (cmp != 0) {
+                return cmp;
+            }
+        }
+        return 0;
+    }
+
+    private boolean overlaps(final VersionSpan first, final VersionSpan second) {
+        return compareVersion(first.start(), second.end()) <= 0 && compareVersion(second.start(), first.end()) <= 0;
+    }
+
+    private static boolean isSymbolRef(final String entry) {
+        return !entry.isEmpty() && entry.charAt(0) == SYMBOL_REF_PREFIX;
+    }
+
+    private static boolean isObfuscatedClassName(final String internalName) {
+        final String[] parts = internalName.split("/");
+        if (parts.length == 0) {
+            return false;
+        }
+        final String last = parts[parts.length - 1];
+        for (final String seg : last.split("\\$")) {
+            if (seg.length() <= 2 && isAllAsciiLetters(seg)) {
+                return true;
+            }
+        }
+        for (int i = 0; i < parts.length - 1; i++) {
+            final String pkg = parts[i];
+            if (pkg.length() <= 2 && isAllAsciiLetters(pkg) && !NON_OBFUSCATED_SHORT_PACKAGES.contains(pkg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAllAsciiLetters(final String value) {
+        if (value.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            final char c = value.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record VersionSpan(String raw, String start, String end) {}
+}
