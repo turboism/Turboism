@@ -59,6 +59,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         this(resolver, generation, Optional::empty);
     }
 
+    /**
+     * Creates a snapshot provider backed by both the main-mode native editor-model resolver and an
+     * optional sub-editor Swing history resolver.
+     *
+     * @param resolver supplier for the active editor-model verified member resolver
+     * @param generation supplier for the current host connection generation
+     * @param swingResolver supplier for the optional sub-editor Swing history verified member resolver
+     */
     public EditorHistorySnapshotProvider(
             final Supplier<Optional<VerifiedMemberResolver>> resolver,
             final LongSupplier generation,

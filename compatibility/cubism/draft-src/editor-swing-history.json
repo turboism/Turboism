@@ -386,19 +386,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -410,37 +410,37 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.field-5": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.slot-5": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -452,19 +452,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -476,7 +476,7 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-c.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-c.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -488,25 +488,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -518,31 +518,31 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -554,19 +554,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -578,19 +578,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -602,19 +602,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -626,19 +626,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -650,19 +650,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -674,25 +674,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -704,25 +704,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -734,25 +734,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -764,31 +764,31 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -800,25 +800,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -830,49 +830,49 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-5": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-5": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-6": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-6": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.field-7": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-7": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -884,37 +884,37 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.field-5": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-5": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -926,19 +926,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -950,19 +950,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -974,19 +974,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -998,19 +998,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1022,37 +1022,37 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.field-5": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.slot-5": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1064,19 +1064,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1088,19 +1088,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1112,19 +1112,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1136,25 +1136,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1166,25 +1166,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1196,25 +1196,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1226,25 +1226,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1256,19 +1256,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1280,19 +1280,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1304,25 +1304,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1334,13 +1334,13 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-x.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-x.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-x.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-x.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1352,25 +1352,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1382,19 +1382,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1406,25 +1406,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1436,19 +1436,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1460,43 +1460,43 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-5": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-5": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.field-6": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-6": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1508,31 +1508,31 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1544,49 +1544,49 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-0": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-0": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-1": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-2": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-3": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-4": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-4": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-5": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-5": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-6": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.field-7": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-7": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -37,9 +38,9 @@ import java.util.WeakHashMap;
  */
 final class SwingLegacyUiUndoDecoder {
 
-    private static final String LEGACY_UI_PREFIX = "cubism.editor-swing-history.domain.legacy-ui.";
+    private static final String LEGACY_UI_PREFIX = EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX + "legacy-ui.";
     private static final String CLASS_SUFFIX = ".class";
-    private static final String FIELD_MARKER = ".field-";
+    private static final String FIELD_MARKER = ".slot-";
 
     private static final Map<VerifiedMemberResolver, Map<String, LegacyEditDescriptor>> CACHE = new WeakHashMap<>();
 

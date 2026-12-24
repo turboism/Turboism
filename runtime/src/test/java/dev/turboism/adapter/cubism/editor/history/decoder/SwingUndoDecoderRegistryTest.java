@@ -695,8 +695,7 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(41, legacyClassSelectors.size(), "must have all 41 legacy-ui edit classes");
         for (final StaticSelector legacyClassSel : legacyClassSelectors) {
             final String prefix =
-                    legacyClassSel.alias().substring(0, legacyClassSel.alias().length() - ".class".length())
-                            + ".field-";
+                    legacyClassSel.alias().substring(0, legacyClassSel.alias().length() - ".class".length()) + ".slot-";
             final List<StaticSelector> fieldSels = resolver.verifiedSelectors().stream()
                     .filter(s ->
                             s.kind() == StaticSelector.Kind.FIELD && s.alias().startsWith(prefix))
