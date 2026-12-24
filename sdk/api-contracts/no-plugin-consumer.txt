@@ -87,6 +87,7 @@ dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
 dev.turboism.sdk.cubism.export.ExportSettingsContribution
 dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback
+dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService
 dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService
 dev.turboism.sdk.cubism.history.HistoryEntryId
 dev.turboism.sdk.cubism.hook.DeformerHooks
