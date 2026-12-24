@@ -1,0 +1,34 @@
+id: no-self-rescheduling-timer
+language: Java
+severity: error
+message: >-
+  Self-rescheduling schedule(...) timer callbacks are disallowed in production code.
+  Drive updates from AWT/runtime/host events or filesystem WatchService notifications instead.
+files:
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+  - plugins/**/src/main/java/**/*.java
+  - sdk/src/main/java/**/*.java
+# Pre-existing scheduler infrastructure, bounded retry backoffs, deadline timers, and telemetry samplers outside migration scope.
+ignores:
+  - bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java
+  - plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/SelectionObservationPublisher.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java
+  - runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java
+  - runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java
+  - runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java
+  - runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java
+  - runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java
+  - runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java
+  - runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java
+  - runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java
+  - runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java
+  - runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java
+  - runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java
+rule:
+  any:
+    - pattern: $RECEIVER.schedule($DELAY, this::$CALLBACK)
+    - pattern: $RECEIVER.schedule(this::$CALLBACK, $DELAY, $UNIT)
+    - pattern: $RECEIVER.schedule($DELAY, () -> $$$)
+    - pattern: $RECEIVER.schedule(() -> $$$, $DELAY, $UNIT)

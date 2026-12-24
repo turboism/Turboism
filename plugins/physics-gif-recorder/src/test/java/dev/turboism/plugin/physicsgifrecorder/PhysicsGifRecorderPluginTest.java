@@ -218,6 +218,93 @@ class PhysicsGifRecorderPluginTest {
         }
     }
 
+    @Test
+    void discardExitsBlockedExportDialogWaitImmediately() throws Exception {
+        final byte[] png = previewPng();
+        final RecordingSource source = new RecordingSource(png);
+        final java.util.concurrent.CountDownLatch dialogEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseDialog = new java.util.concurrent.CountDownLatch(1);
+        final UiScheduler blockingUi = blockingUiScheduler(dialogEntered, releaseDialog, "fake-modal-dialog-ui");
+        final GifRecordingController controller =
+                new GifRecordingController(TestLocalization.ENGLISH, NoopPluginLogger.INSTANCE, blockingUi);
+        try {
+            controller.bind(source);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            await(() -> statusValue(source.content.get()).startsWith("Recording"), "recording must start");
+            controller.command(GifRecordingController.Command.STOP);
+            assertTrue(
+                    dialogEntered.await(3, java.util.concurrent.TimeUnit.SECONDS),
+                    "export dialog must start on the UI thread");
+
+            controller.command(GifRecordingController.Command.DISCARD);
+            await(
+                    () -> controller.state() == GifRecordingController.State.IDLE,
+                    "Command.DISCARD must immediately interrupt and exit showDialog()");
+        } finally {
+            releaseDialog.countDown();
+            controller.close();
+        }
+    }
+
+    @Test
+    void closeExitsBlockedExportDialogWaitImmediately() throws Exception {
+        final byte[] png = previewPng();
+        final RecordingSource source = new RecordingSource(png);
+        final java.util.concurrent.CountDownLatch dialogEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseDialog = new java.util.concurrent.CountDownLatch(1);
+        final UiScheduler blockingUi = blockingUiScheduler(dialogEntered, releaseDialog, "fake-modal-dialog-close-ui");
+        final GifRecordingController controller =
+                new GifRecordingController(TestLocalization.ENGLISH, NoopPluginLogger.INSTANCE, blockingUi);
+        try {
+            controller.bind(source);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            await(() -> statusValue(source.content.get()).startsWith("Recording"), "recording must start");
+            controller.command(GifRecordingController.Command.STOP);
+            assertTrue(
+                    dialogEntered.await(3, java.util.concurrent.TimeUnit.SECONDS),
+                    "export dialog must start on the UI thread");
+
+            controller.close();
+            await(
+                    () -> Thread.getAllStackTraces().keySet().stream()
+                            .noneMatch(thread ->
+                                    "turboism-physics-gif-recorder".equals(thread.getName()) && thread.isAlive()),
+                    "close() must immediately interrupt and terminate the worker blocked in showDialog()");
+        } finally {
+            releaseDialog.countDown();
+            controller.close();
+        }
+    }
+
+    private static UiScheduler blockingUiScheduler(
+            final java.util.concurrent.CountDownLatch dialogEntered,
+            final java.util.concurrent.CountDownLatch releaseDialog,
+            final String threadName) {
+        return new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(final Runnable work) {
+                final Thread ui = new Thread(
+                        () -> {
+                            dialogEntered.countDown();
+                            try {
+                                releaseDialog.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                        },
+                        threadName);
+                ui.setDaemon(true);
+                ui.start();
+                return () -> {};
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                return () -> {};
+            }
+        };
+    }
+
     private static PanelView.Centered statusCell(final PanelView row) {
         final PanelView.Row cells = assertInstanceOf(PanelView.Row.class, row);
         for (PanelView child : cells.children()) {

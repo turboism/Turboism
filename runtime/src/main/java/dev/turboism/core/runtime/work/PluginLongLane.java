@@ -235,6 +235,7 @@ public final class PluginLongLane {
             startedNanos = System.nanoTime();
             ScheduledFuture<?> report = null;
             try {
+                // ast-grep-ignore: no-fixed-delay-polling (long-running plugin lane stall watchdog monitor)
                 report = monitor.scheduleWithFixedDelay(
                         this::reportLongRunning,
                         longRunningThreshold.toMillis(),

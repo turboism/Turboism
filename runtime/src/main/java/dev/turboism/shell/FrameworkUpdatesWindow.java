@@ -142,6 +142,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private String persistentDetailMessage = "";
     private DownloadJob activeJob;
     private final LongSupplier nanoTime;
+    // ast-grep-ignore: no-repeating-swing-timer (download dialog elapsed duration display timer)
     private final Timer elapsedTimer = new Timer(250, event -> renderElapsed());
     private long downloadStartedNanos;
     private long elapsedNanos;

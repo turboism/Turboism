@@ -1492,6 +1492,144 @@ def case_host_mapping_allows_json_backed_non_obfuscated_and_comments(root: Path)
     assert result.returncode == 0, f"clean non-obfuscated code and comments must pass, got:\n{result.stdout}"
 
 
+def case_host_mapping_rejects_constants_jp_live2d_and_short_classes(root: Path) -> None:
+    samples = [
+        (
+            "runtime/src/main/java/dev/turboism/sample/ConstReflectBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ConstReflectBad {\n"
+            '    private static final String METHOD = "V";\n'
+            "    Object read(Class<?> c) throws Exception { return c.getDeclaredMethod(METHOD); }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ConstHostHandlesBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ConstHostHandlesBad {\n"
+            '    private static final String METHOD = "F";\n'
+            '    Object resolve(Class<?> c, Object s) { return HostHandles.virtual(c, METHOD, "()V", s); }\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ConstAsmEmitBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ConstAsmEmitBad {\n"
+            '    private static final String FIELD = "aP";\n'
+            "    void emit() {\n"
+            '        visitFieldInsn(180, "com/live2d/cubism/CEAppCtrl", FIELD, "I");\n'
+            "    }\n"
+            "    void visitFieldInsn(int op, String o, String n, String d) {}\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ConstAsmCompareBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ConstAsmCompareBad {\n"
+            '    private static final String ACTION_PACK_DEFORMERS_METHOD = "V";\n'
+            "    boolean matched;\n"
+            "    public void visitMethodInsn(int op, String owner, String mName, String mDesc, boolean itf) {\n"
+            "        if (ACTION_PACK_DEFORMERS_METHOD.equals(mName)) { matched = true; }\n"
+            "    }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/JpLive2dInternalBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class JpLive2dInternalBad {\n"
+            '    static final String OWNER = "jp/live2d/cubism/aE";\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/JpLive2dBinaryBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class JpLive2dBinaryBad {\n"
+            '    static final String OWNER = "jp.live2d.type_editor.f";\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ShortClassForNameBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ShortClassForNameBad {\n"
+            '    Class<?> load() throws Exception { return Class.forName("b.c"); }\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ShortClassHostHandlesLoadBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ShortClassHostHandlesLoadBad {\n"
+            '    Class<?> load(ClassLoader cl) { return HostHandles.load(cl, "b/c"); }\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ShortClassAsmOwnerBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ShortClassAsmOwnerBad {\n"
+            "    void emit() {\n"
+            '        visitMethodInsn(182, "b/c", "getInstance", "()V", false);\n'
+            "    }\n"
+            "    void visitMethodInsn(int op, String o, String n, String d, boolean i) {}\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ShortClassDescriptorBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ShortClassDescriptorBad {\n"
+            '    static final String DESC = "()Lb/c;";\n'
+            "}\n",
+        ),
+    ]
+    for rel_path, content in samples:
+        write(root, rel_path, content)
+    result = run(root, "host-mapping-externalization")
+    assert result.returncode == 1, f"expanded hardcoded host mappings must fail, got:\n{result.stdout}"
+    for rel_path, _ in samples:
+        assert rel_path in result.stdout, f"expected {rel_path} in output:\n{result.stdout}"
+
+
+def case_host_mapping_allows_descriptors_gc_anchors_and_display_strings(root: Path) -> None:
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/sample/NonObfuscatedExclusionsOk.java",
+        "package dev.turboism.sample;\n"
+        "import java.util.Map;\n"
+        "public final class NonObfuscatedExclusionsOk {\n"
+        '    private static final String INT_DESC = "I";\n'
+        '    private static final String BOOL_DESC = "Z";\n'
+        '    private static final String FLOAT_DESC = "F";\n'
+        '    private static final String SYSTEM_GC = "gc";\n'
+        '    private static final String AXIS_X = "X";\n'
+        '    private static final String AXIS_Y = "Y";\n'
+        '    private static final String LOCALE_EN = "en";\n'
+        '    private static final String LOCALE_JA = "ja";\n'
+        '    private static final String CLEAN_JP_LIVE2D = "jp/live2d/cubism/CEAppCtrl";\n'
+        "    boolean gcMatched;\n"
+        "    String fallback() {\n"
+        '        return "n/a";\n'
+        "    }\n"
+        "    void anchors(Map<String, Integer> a) {\n"
+        '        a.merge("i.a", 1, Integer::sum);\n'
+        '        a.merge("f.c", 1, Integer::sum);\n'
+        "    }\n"
+        "    Object descriptors(Class<?> cls, Object shape) {\n"
+        '        return HostHandles.getter(cls, "getCount", "I", shape);\n'
+        "    }\n"
+        "    public void visitFieldInsn(int op, String owner, String name, String desc) {\n"
+        '        visitFieldInsn(180, "com/live2d/cubism/CEAppCtrl", "enabled", BOOL_DESC);\n'
+        '        visitFieldInsn(180, "com/live2d/cubism/CEAppCtrl", "count", INT_DESC);\n'
+        '        visitFieldInsn(180, "com/live2d/cubism/CEAppCtrl", "weight", FLOAT_DESC);\n'
+        "    }\n"
+        "    public void visitMethodInsn(int op, String owner, String mName, String mDesc, boolean itf) {\n"
+        '        if ("java/lang/System".equals(owner) && SYSTEM_GC.equals(mName)) {\n'
+        "            gcMatched = true;\n"
+        "        }\n"
+        '        visitMethodInsn(184, "java/lang/System", SYSTEM_GC, "()V", false);\n'
+        "    }\n"
+        "}\n",
+    )
+    result = run(root, "host-mapping-externalization")
+    assert result.returncode == 0, f"non-obfuscated exclusions must pass, got:\n{result.stdout}"
+
+
 def case_host_mapping_allowlist_ceilings_and_stale_rejection(root: Path) -> None:
     rel_path = "runtime/src/main/java/dev/turboism/sample/LegacyHostProfile.java"
     write(
@@ -1609,6 +1747,8 @@ CASES = (
     case_no_timers_allowlist_and_stale_entry_rejection,
     case_host_mapping_rejects_hardcoded_obfuscated_mappings,
     case_host_mapping_allows_json_backed_non_obfuscated_and_comments,
+    case_host_mapping_rejects_constants_jp_live2d_and_short_classes,
+    case_host_mapping_allows_descriptors_gc_anchors_and_display_strings,
     case_host_mapping_allowlist_ceilings_and_stale_rejection,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )

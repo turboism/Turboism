@@ -43,7 +43,6 @@ final class WarpDeformEditTargetClassTableTest {
             "morphCOwner",
             "morphYOwner",
             "morphXOwner",
-            "conflictPolyOwner",
             "rotHelperOwner",
             "sortingLayerOwner",
             "sortingLayerValueOwner",
@@ -65,6 +64,16 @@ final class WarpDeformEditTargetClassTableTest {
             assertTrue(values.keySet().containsAll(SHARED_OWNER_IDS), version + " lacks a shared owner value");
             for (final String id : SHARED_OWNER_IDS) {
                 assertFalse(values.get(id).isBlank(), version + " declares a blank " + id);
+            }
+            if (version.startsWith("5.3.")) {
+                assertFalse(
+                        values.getOrDefault(WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE, "")
+                                .isBlank(),
+                        version + " lacks conflictPolyOwner");
+            } else {
+                assertFalse(
+                        values.containsKey(WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE),
+                        version + " should omit conflictPolyOwner");
             }
             assertEquals(
                     TargetClassTable.value(TABLE, version, WarpDeformEditTarget.OVERLAY_OWNER_VALUE),

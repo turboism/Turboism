@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -71,10 +72,33 @@ public final class BytecodePatchRouter {
 
     private final Map<String, List<PatchStep>> exactRoutes;
     private final List<Route> predicateRoutes;
+    private final Set<String> prefixes;
 
-    private BytecodePatchRouter(final Map<String, List<PatchStep>> exactRoutes, final List<Route> predicateRoutes) {
+    private BytecodePatchRouter(
+            final Map<String, List<PatchStep>> exactRoutes,
+            final List<Route> predicateRoutes,
+            final Set<String> prefixes) {
         this.exactRoutes = exactRoutes;
         this.predicateRoutes = predicateRoutes;
+        this.prefixes = prefixes;
+    }
+
+    /**
+     * Returns all JVM internal class names declared via {@link Builder#exact(String, PatchStep...)}.
+     *
+     * @return immutable set of exact route internal names
+     */
+    public Set<String> exactInternalNames() {
+        return exactRoutes.keySet();
+    }
+
+    /**
+     * Returns all JVM internal name prefixes declared via {@link Builder#prefix(String, PatchStep...)}.
+     *
+     * @return immutable set of prefix route prefixes
+     */
+    public Set<String> prefixInternalNames() {
+        return prefixes;
     }
 
     /**
@@ -252,7 +276,9 @@ public final class BytecodePatchRouter {
                 }
             }
             return new BytecodePatchRouter(
-                    Collections.unmodifiableMap(new LinkedHashMap<>(exactRoutes)), List.copyOf(predicateRoutes));
+                    Collections.unmodifiableMap(new LinkedHashMap<>(exactRoutes)),
+                    List.copyOf(predicateRoutes),
+                    Set.copyOf(prefixes));
         }
 
         private static List<PatchStep> chainOf(final PatchStep... steps) {

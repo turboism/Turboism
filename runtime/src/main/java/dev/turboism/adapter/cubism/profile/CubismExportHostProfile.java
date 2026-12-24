@@ -44,7 +44,7 @@ public final class CubismExportHostProfile {
             value("standardEditableMeshExtension"),
             value("standardMeshGeneratorExtension"),
             value("standardWarpBezierExtension"),
-            value("standardDeformerOriginalShapeExtension"));
+            latestValue("standardDeformerOriginalShapeExtension"));
     public static final List<Map.Entry<String, String>> FAMILY_PREFIXES = List.of(
             Map.entry(value("familyDeformPathPrefix"), value("familyDeformPathLabel")),
             Map.entry(value("familyGluePrefix"), value("familyGlueLabel")),
@@ -62,5 +62,20 @@ public final class CubismExportHostProfile {
      */
     private static String value(final String id) {
         return TargetClassTable.baselineValue(TABLE, id);
+    }
+
+    /** Reads one version-scoped fact from the newest reviewed row that declares it. */
+    private static String latestValue(final String id) {
+        String resolved = null;
+        for (final String version : TargetClassTable.load(TABLE).keySet()) {
+            final String candidate = TargetClassTable.values(TABLE, version).get(id);
+            if (candidate != null) {
+                resolved = candidate;
+            }
+        }
+        if (resolved == null) {
+            throw new IllegalStateException("target class table '" + TABLE + "' has no value for '" + id + "'");
+        }
+        return resolved;
     }
 }

@@ -8,6 +8,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -90,7 +91,8 @@ final class BoundingBoxOverlayButtonHookInstaller {
                 };
         final Class<?> target = exactClass(hostClassLoader, updateSelector.ownerInternalName());
         final Registration stableSlots = NativeBoundingBoxOverlayButtonBridge.installStableSlots();
-        instrumentation.addTransformer(transformer, true);
+        HookInstrumentation.addTargetedTransformer(
+                instrumentation, transformer, true, Set.of(updateSelector.ownerInternalName()));
         try {
             if (target != null) {
                 instrumentation.retransformClasses(target);

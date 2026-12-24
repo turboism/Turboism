@@ -21,6 +21,7 @@ dev.turboism.sdk.ui.window.TurboismProgressDialogTest.centersOnEditorAndSupports
 dev.turboism.bootstrap.RepackedHostHookAdmissionTest.* # exact reference artifact not supplied (assumption in the test)
 dev.turboism.bootstrap.ObjectContextMenuHostProfileTest.transformsRealHostBytecodeForEveryReviewedArtifact() # requires a reviewed Cubism reference root (turboism.cubismRefRoot / TURBOISM_CUBISM_REF_ROOT or the default local path); offline runs skip by design.
 dev.turboism.bootstrap.ParameterPointContextMenuHostProfileTest.transformsRealHostBytecodeForEveryReviewedArtifact() # requires a reviewed Cubism reference root (turboism.cubismRefRoot / TURBOISM_CUBISM_REF_ROOT or the default local path); offline runs skip by design.
+dev.turboism.bootstrap.VerifiedHostDefaultsReadyHookInstallerTest.staticVerificationConfirmsSetupSignatureAndWeavingAcrossAllReviewedReleases() # requires a reviewed Cubism reference root (turboism.cubismRefRoot / TURBOISM_CUBISM_REF_ROOT or the default local path); offline runs skip by design.
 dev.turboism.bootstrap.VerifiedElisionInstallerRollbackTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedFloatArrayParseCacheInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedImageArchiveReuseInstallerTest.* # exact reference artifact not supplied
@@ -39,6 +40,7 @@ dev.turboism.bootstrap.VerifiedWarpPositionProjectionInstallerTest.* # exact ref
 dev.turboism.bootstrap.VerifiedMemoryLeakMitigationInstallerTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design
 dev.turboism.bootstrap.VerifiedPsdPassThroughBlendInstallerTest.admitsAvailableReviewedCubismArtifacts() # requires local reviewed Cubism reference JARs; offline runs skip by design
 dev.turboism.bootstrap.VerifiedCondyRollbackTest.deferredCameraAndMeshSetupInstallersPublishBeforeRetransformAndRestoreAcrossCycles() # requires local Cubism 5.3.05 reference JAR or -Dturboism.test.cubism5305Jar; offline CI runs skip by design
+dev.turboism.bootstrap.HookRoutingArchitectureTest.staticMultiVersionVerificationProvesZeroMissedTargetsAcrossAllCubismJars() # requires TURBOISM_CUBISM_REF with local reviewed Cubism reference JARs; offline CI runs skip by design
 # Registered per the lane-C contract (commit 16809b349): the Robot screen tier needs
 # a visible X11 desktop. Under Wayland the capture blocks on the screen-share portal
 # and hangs the suite, so the case skips there instead of failing. The real-host
@@ -68,6 +70,7 @@ dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckArtifactTe
 dev.turboism.adapter.cubism.optimization.readback.AsyncReadbackArtifactTest.* # requires TURBOISM_UNIFORM_HOST_JAR (bundled JOGL) exact-host evidence.
 dev.turboism.adapter.cubism.optimization.psd.PsdPassThroughBlendTransformerTest.transformsRealReviewedCubismArtifactsCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.bytecode.ui.SlidableIntDragTransformerTest.transformsEveryReviewedCubismArtifactCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
+dev.turboism.adapter.cubism.bytecode.ui.HostDefaultsReadyMethodTransformerTest.confirmsStaticSetupSignatureAndWeavingAcrossAllReviewedCubismJars() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinatorTest.hostHandlesResolveAndRestoreCParameterSetUpdateVersionAcrossReviewedCubismJars() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.weavesAllReviewedCubismReleasesCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.realCubism5305AppLibVerifiesMembersWovenBytecodeAndBridge() # requires local Cubism 5.3.05 app/lib installation; offline runs skip by design.
@@ -181,3 +184,4 @@ dev.turboism.adapter.cubism.optimization.save.SaveOptimizationRealHostVerificati
 dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingHostVerificationTest.* # requires TURBOISM_CUBISM_REF / local Cubism reference jars (all 21 reviewed versions); the licensed archive is never committed.
 dev.turboism.adapter.cubism.editor.NativeSkinningBridgeTest.reviewedArtifactsLinkTheNonInteractiveEntryWithoutHostInitialization() # requires TURBOISM_CUBISM_REF_ROOT / local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.adapter.cubism.editor.NativeModelTemplateBridgeTest.reviewedArtifactsBuildMergeConfigWithAllOptionsAcross6ArgAnd7ArgVersions() # requires TURBOISM_CUBISM_REF_ROOT / local reviewed Cubism Editor JARs (5.1.00-5.3.05); offline CI runs skip by design.
+dev.turboism.bootstrap.AnimationBakingHookContributorTest.reviewedArtifactsAdmitAndWeaveAllEightOwnersAcrossAllTwentyOneReleases() # requires local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.

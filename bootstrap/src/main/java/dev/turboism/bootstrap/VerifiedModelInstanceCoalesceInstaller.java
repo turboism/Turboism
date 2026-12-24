@@ -150,7 +150,14 @@ final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseable {
         }
         bridge.install();
         try {
-            instrumentation.addTransformer(transformer, true);
+            HookInstrumentation.addTargetedTransformer(
+                    instrumentation,
+                    transformer,
+                    true,
+                    Set.of(
+                            ModelInstanceCoalesceTarget.SOURCE_OWNER,
+                            ModelInstanceCoalesceTarget.EDIT_MODE_OWNER,
+                            ModelInstanceCoalesceTarget.UNDO_MANAGER_OWNER));
             installed = true;
             instrumentation.retransformClasses(source, editMode, undoManager);
             if (transformer.matches() != 4 || transformer.failure() != null) {

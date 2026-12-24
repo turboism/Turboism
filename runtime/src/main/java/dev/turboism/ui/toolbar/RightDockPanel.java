@@ -1021,6 +1021,7 @@ public final class RightDockPanel extends JPanel {
         }
         final long startNanos = System.nanoTime();
         final long durationNanos = ANIMATION_DURATION_MS * 1_000_000L;
+        // ast-grep-ignore: no-repeating-swing-timer (smooth panel width collapse/expand animation timer)
         widthTimer = new Timer(ANIMATION_FRAME_MS, ignored -> {
             final double raw = Math.min(1.0, (double) (System.nanoTime() - startNanos) / durationNanos);
             final double eased = 1.0 - Math.pow(1.0 - raw, 3.0);

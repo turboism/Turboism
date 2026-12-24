@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,12 +12,13 @@ import java.nio.file.StandardOpenOption;
 import java.security.ProtectionDomain;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Routes one exact native automatic-layout entry through a loader-neutral Predicate receiver ingress. */
-public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransformer {
+public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFileTransformer {
     static final String SCALE_LOCK_VETO_KEY = "dev.turboism.texture-atlas.scale-lock.veto";
 
     private final String ownerInternalName;
@@ -65,6 +66,11 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
         this.handledReturnKey = Objects.requireNonNull(handledReturnKey, "handledReturnKey");
         this.nativeBodyEntryKey = Objects.requireNonNull(nativeBodyEntryKey, "nativeBodyEntryKey");
         this.nativeCompletionKey = Objects.requireNonNull(nativeCompletionKey, "nativeCompletionKey");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override
