@@ -269,7 +269,7 @@ if ($ProbeAgent) {
         "-Dturboism.home=$previewRoot",
         "-javaagent:$agent=hostClass=dev.turboism.kernel.DoesNotExist;timeoutSeconds=1",
         "-classpath", $agent,
-        "dev.turboism.bootstrap.PreviewAgentProbeMain"
+        "dev.turboism.bootstrap.KernelAgentProbeMain"
     )
     & $java @probeArgs
     exit $LASTEXITCODE
