@@ -143,7 +143,8 @@ final class NativeAutoFaceBridge {
                     .apply(EditorAuthoringWrite.of(DEFORMER_OPERATION_ID, DEFORMER_ACTION_NAME)
                             .subject(subjectId)
                             .refusalLabel(DEFORMER_REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> {})
+                            .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
+                                    edit, transactionLabel, modelSource, () -> refreshModel(resolver, modelSource)))
                             .mutate(() -> {
                                 resolver.invoke(ALIAS_DEFORMER_CREATOR_RUN, creator);
                                 refreshModel(resolver, modelSource);

@@ -21,6 +21,7 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Window;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 import javax.imageio.ImageIO;
@@ -86,6 +88,8 @@ public final class FrameAnimationDialog extends JDialog {
     private final JComboBox<ScanOrder> scanOrder = new JComboBox<>(ScanOrder.values());
     private final SpriteSheetPreviewPanel previewPanel;
     private BufferedImage currentSpriteSheet;
+    private long sheetLoadGeneration;
+    private SwingWorker<BufferedImage, Void> activeSheetLoader;
 
     // Image sequence tab controls
     private ImageSequenceListPanel imageListPanel;
@@ -105,12 +109,25 @@ public final class FrameAnimationDialog extends JDialog {
     private BiConsumer<FrameAnimationImportPlan, FrameProgress> importer;
 
     public FrameAnimationDialog(final Frame owner, final PluginLocalization localization) {
-        this(owner, localization, null);
+        this((Window) owner, localization, null);
     }
 
     public FrameAnimationDialog(
             final Frame owner, final PluginLocalization localization, FramePreferences preferences) {
-        super(owner, localization.text("dialog.title"), true);
+        this((Window) owner, localization, preferences);
+    }
+
+    /**
+     * Creates the frame animation import dialog owned by {@code owner} (or the resolved editor
+     * owner when {@code owner} is {@code null}).
+     *
+     * @param owner optional owner window for modal stacking
+     * @param localization plugin localization bundle
+     * @param preferences optional persisted user preferences
+     */
+    public FrameAnimationDialog(
+            final Window owner, final PluginLocalization localization, FramePreferences preferences) {
+        super(resolveOwner(owner), localization.text("dialog.title"), ModalityType.APPLICATION_MODAL);
         TurboismWindowFactory.style(this);
         this.loc = Objects.requireNonNull(localization, "localization");
         this.previewPanel = new SpriteSheetPreviewPanel(localization);
@@ -119,7 +136,21 @@ public final class FrameAnimationDialog extends JDialog {
         if (preferences != null) bindPreferences(preferences);
         pack();
         setMinimumSize(new Dimension(680, 560));
-        setLocationRelativeTo(owner);
+        setLocationRelativeTo(getOwner());
+    }
+
+    private static Window resolveOwner(final Window owner) {
+        return owner != null ? owner : TurboismWindowFactory.editorOwner();
+    }
+
+    @Override
+    public void dispose() {
+        sheetLoadGeneration++;
+        if (activeSheetLoader != null) {
+            activeSheetLoader.cancel(true);
+            activeSheetLoader = null;
+        }
+        super.dispose();
     }
 
     private void bindPreferences(FramePreferences preferences) {
@@ -322,19 +353,88 @@ public final class FrameAnimationDialog extends JDialog {
         if (defaultDocs.exists()) {
             chooser.setCurrentDirectory(defaultDocs);
         }
-        chooser.setFileFilter(new FileNameExtensionFilter("PNG Images (*.png)", "png"));
+        chooser.setFileFilter(new FileNameExtensionFilter(loc.text("dialog.file.filter.spriteSheet"), "png"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             final File f = chooser.getSelectedFile();
             if (f != null && f.exists()) {
-                try {
-                    currentSpriteSheet = ImageIO.read(f);
-                    txtSheetPath.setText(f.getAbsolutePath());
-                    refreshPreview();
-                } catch (IOException e) {
-                    JOptionPane.showMessageDialog(this, "Failed to load sprite sheet: " + e.getMessage());
-                }
+                loadSpriteSheet(f);
             }
         }
+    }
+
+    private void loadSpriteSheet(final File file) {
+        final long generation = ++sheetLoadGeneration;
+        if (activeSheetLoader != null) {
+            activeSheetLoader.cancel(true);
+        }
+        activeSheetLoader = loadSpriteSheetAsync(
+                file,
+                loc,
+                decoded -> {
+                    if (generation != sheetLoadGeneration || !isDisplayable()) {
+                        return;
+                    }
+                    activeSheetLoader = null;
+                    currentSpriteSheet = decoded;
+                    txtSheetPath.setText(file.getAbsolutePath());
+                    refreshPreview();
+                },
+                errorMessage -> {
+                    if (generation != sheetLoadGeneration || !isDisplayable()) {
+                        return;
+                    }
+                    activeSheetLoader = null;
+                    showError(errorMessage);
+                });
+    }
+
+    /**
+     * Decodes a sprite sheet image off the Swing EDT and delivers the decoded image or a
+     * localized error message back on the EDT. Rejects {@code null} decode results.
+     */
+    static SwingWorker<BufferedImage, Void> loadSpriteSheetAsync(
+            final File file,
+            final PluginLocalization localization,
+            final Consumer<BufferedImage> onSuccess,
+            final Consumer<String> onError) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(localization, "localization");
+        Objects.requireNonNull(onSuccess, "onSuccess");
+        Objects.requireNonNull(onError, "onError");
+        final SwingWorker<BufferedImage, Void> worker = new SwingWorker<>() {
+            @Override
+            protected BufferedImage doInBackground() throws IOException {
+                return ImageIO.read(file);
+            }
+
+            @Override
+            protected void done() {
+                if (isCancelled()) {
+                    return;
+                }
+                try {
+                    final BufferedImage decoded = get();
+                    if (decoded == null) {
+                        onError.accept(localization.format(
+                                "status.loadSpriteSheetFailed", localization.text("status.invalidImage")));
+                        return;
+                    }
+                    onSuccess.accept(decoded);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException failure) {
+                    final Throwable cause = failure.getCause();
+                    final String detail = cause != null
+                                    && cause.getMessage() != null
+                                    && !cause.getMessage().isBlank()
+                            ? cause.getMessage()
+                            : localization.text("status.invalidImage");
+                    onError.accept(localization.format("status.loadSpriteSheetFailed", detail));
+                }
+            }
+        };
+        worker.execute();
+        return worker;
     }
 
     private void refreshPreview() {
@@ -352,7 +452,7 @@ public final class FrameAnimationDialog extends JDialog {
         if (tabbedPane.getSelectedIndex() == 0) {
             // Sprite Sheet Mode
             if (currentSpriteSheet == null) {
-                JOptionPane.showMessageDialog(this, loc.text("status.noFrames"));
+                showWarning(loc.text("status.noFrames"));
                 return;
             }
             final int rows = ((Number) spinRows.getValue()).intValue();
@@ -367,7 +467,7 @@ public final class FrameAnimationDialog extends JDialog {
             // Image Sequence Mode
             final List<File> files = imageListPanel.getFiles();
             if (files.isEmpty()) {
-                JOptionPane.showMessageDialog(this, loc.text("status.noFrames"));
+                showWarning(loc.text("status.noFrames"));
                 return;
             }
             prepare(files.size(), (cancelled, count) -> FrameSequence.prepare(files, cancelled, count));
@@ -430,7 +530,15 @@ public final class FrameAnimationDialog extends JDialog {
     }
 
     private void showFailure(Throwable failure) {
-        JOptionPane.showMessageDialog(this, loc.format(FAILED, failure.getMessage()));
+        showError(loc.format(FAILED, failure.getMessage()));
+    }
+
+    private void showWarning(final String message) {
+        JOptionPane.showMessageDialog(this, message, loc.text("dialog.title"), JOptionPane.WARNING_MESSAGE);
+    }
+
+    private void showError(final String message) {
+        JOptionPane.showMessageDialog(this, message, loc.text("dialog.title"), JOptionPane.ERROR_MESSAGE);
     }
 
     private FrameAnimationImportPlan plan(final List<? extends FrameSource> frames) {

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.awt.GraphicsEnvironment;
@@ -16,6 +17,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import javax.imageio.ImageIO;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -135,7 +139,96 @@ class TurboismWindowFactoryTest {
     void headlessFactoryFailsClosedWithoutConstructingWindows() {
         assumeTrue(GraphicsEnvironment.isHeadless(), "requires a headless JVM");
 
+        assertNull(TurboismWindowFactory.editorOwner());
         assertNull(TurboismWindowFactory.dialog(null, "title", false));
+        assertNull(TurboismWindowFactory.dialog(null, "title", true));
         assertNull(TurboismWindowFactory.frame("title"));
+    }
+
+    private record FakeWindow(String title, boolean showing, boolean active, boolean frame, FakeWindow owner) {}
+
+    @Test
+    void selectEditorOwnerPrefersShowingCubismEditorFrameThenActiveRootThenFallbacks() {
+        final FakeWindow hiddenEditor = new FakeWindow("Live2D Cubism Editor 5.0", false, false, true, null);
+        final FakeWindow showingEditor = new FakeWindow("Live2D Cubism Editor 5.0", true, false, true, null);
+        final FakeWindow otherFrame = new FakeWindow("Other Tool", true, true, true, null);
+        final FakeWindow childDialog = new FakeWindow("Child", true, true, false, otherFrame);
+        final FakeWindow hiddenOwner = new FakeWindow("SharedHidden", false, false, true, null);
+        final FakeWindow orphanedDialog = new FakeWindow("Orphan", true, true, false, hiddenOwner);
+        final FakeWindow floatingWindow = new FakeWindow("Floating", true, false, false, null);
+
+        // 1. Showing Cubism Editor frame wins over active window and other frames.
+        assertSame(
+                showingEditor,
+                select(new FakeWindow[] {hiddenEditor, otherFrame, showingEditor}, childDialog, new FakeWindow[] {
+                    otherFrame, childDialog, showingEditor
+                }));
+
+        // 2. Active showing window walks up to its root showing owner.
+        assertSame(otherFrame, select(new FakeWindow[] {hiddenEditor, otherFrame}, childDialog, new FakeWindow[] {
+            otherFrame, childDialog
+        }));
+
+        // 3. Active showing window stops before a non-showing owner (e.g. Swing SharedOwnerFrame).
+        assertSame(orphanedDialog, select(new FakeWindow[] {hiddenEditor}, orphanedDialog, new FakeWindow[] {
+            hiddenOwner, orphanedDialog
+        }));
+
+        // 4. Showing active window from windows array when KeyboardFocusManager active is null.
+        assertSame(
+                otherFrame,
+                select(new FakeWindow[] {hiddenEditor}, null, new FakeWindow[] {floatingWindow, childDialog}));
+
+        // 5. Any showing frame when nothing is active.
+        final FakeWindow inactiveFrame = new FakeWindow("Main Frame", true, false, true, null);
+        assertSame(
+                inactiveFrame,
+                select(new FakeWindow[] {hiddenEditor}, null, new FakeWindow[] {floatingWindow, inactiveFrame}));
+
+        // 6. Last showing window when no frames are showing.
+        final FakeWindow olderWindow = new FakeWindow("Older", true, false, false, null);
+        assertSame(floatingWindow, select(new FakeWindow[0], null, new FakeWindow[] {olderWindow, floatingWindow}));
+
+        // 7. Null when no showing windows exist.
+        assertNull(select(new FakeWindow[] {hiddenEditor}, hiddenEditor, new FakeWindow[] {hiddenEditor}));
+    }
+
+    private static FakeWindow select(
+            final FakeWindow[] frames, final FakeWindow activeWindow, final FakeWindow[] windows) {
+        return TurboismWindowFactory.selectEditorOwner(
+                frames,
+                activeWindow,
+                windows,
+                FakeWindow::showing,
+                FakeWindow::active,
+                FakeWindow::frame,
+                FakeWindow::title,
+                FakeWindow::owner);
+    }
+
+    @Test
+    void modalDialogWithNullOwnerResolvesShowingEditorFrame() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "requires a non-headless display");
+        final JFrame[] editor = new JFrame[1];
+        final JDialog[] modal = new JDialog[1];
+        final JDialog[] modeless = new JDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                editor[0] = new JFrame("Live2D Cubism Editor - owner resolution test");
+                editor[0].setSize(200, 120);
+                editor[0].setVisible(true);
+                assertSame(editor[0], TurboismWindowFactory.editorOwner());
+                modal[0] = TurboismWindowFactory.dialog(null, "Modal Child", true);
+                modeless[0] = TurboismWindowFactory.dialog(null, "Modeless Top", false);
+                assertSame(editor[0], modal[0].getOwner());
+                assertNotSame(editor[0], modeless[0].getOwner());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (modal[0] != null) modal[0].dispose();
+                if (modeless[0] != null) modeless[0].dispose();
+                if (editor[0] != null) editor[0].dispose();
+            });
+        }
     }
 }

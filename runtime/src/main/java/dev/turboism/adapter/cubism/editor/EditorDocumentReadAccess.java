@@ -331,6 +331,81 @@ final class EditorDocumentReadAccess {
                 NativeParameterControllerBridge.importJson(
                         resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, json);
             }
+
+            @Override
+            public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller line conversion");
+                return NativeParameterControllerBridge.convertToLineController(
+                        resolver,
+                        modelGuard,
+                        physicsAuthoringRuntime,
+                        identity,
+                        source,
+                        model,
+                        startControllerGuid,
+                        endControllerGuid);
+            }
+
+            @Override
+            public List<String> splitLineController(final String lineControllerGuid) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller line splitting");
+                return NativeParameterControllerBridge.splitLineController(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, lineControllerGuid);
+            }
+
+            @Override
+            public String reverseLineControllerDirection(final String lineControllerGuid) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller line direction reversal");
+                return NativeParameterControllerBridge.reverseLineControllerDirection(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, lineControllerGuid);
+            }
+
+            @Override
+            public List<CalculationOrderEntry> calculationOrder() {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller calculation order read");
+                modelGuard.requireCurrent(identity, model);
+                final List<CalculationOrderEntry> entries =
+                        NativeParameterControllerBridge.calculationOrder(resolver, source);
+                modelGuard.requireCurrent(identity, model);
+                return entries;
+            }
+
+            @Override
+            public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller calculation order authoring");
+                NativeParameterControllerBridge.setCalculationOrder(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, order);
+            }
+
+            @Override
+            public PreviewBakeResult previewBake() {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller preview bake");
+                return NativeParameterControllerBridge.previewBake(resolver, modelGuard, identity, source, model);
+            }
         };
     }
 

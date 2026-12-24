@@ -34,6 +34,7 @@ class EditorParameterizedStaticEvidenceTest {
                 java.util.Set.of("EXTERNAL_APP_SETTING", "GRID_SETTING", "MODEL_SETTING", "RESIZE_MODEL_DOCUMENT");
         java.util.Set<String> wave1Enabled =
                 java.util.Set.of("EXPORT_MODEL_AS_PNG", "EXPORT_MODEL_AS_PSD", "MODELING_REFLECTION", "NEW_ANIMATION");
+        java.util.Set<String> wave3Cubism52Enabled = java.util.Set.of("PARAM_CTRL_CALC_ORDER_SETTING_DIALOG");
 
         assertEquals(EditorParameterizedCommand.values().length, rows.size());
         for (EditorParameterizedCommand command : EditorParameterizedCommand.values()) {
@@ -47,6 +48,9 @@ class EditorParameterizedStaticEvidenceTest {
             } else if (wave1Enabled.contains(command.name())) {
                 assertEquals("WAVE_1", row[deliveryWave], command.name());
                 assertEquals("ENABLED_5.0.00_5.3.05", row[productionStatus], command.name());
+            } else if (wave3Cubism52Enabled.contains(command.name())) {
+                assertEquals("WAVE_3", row[deliveryWave], command.name());
+                assertEquals("ENABLED_5.2.00_5.3.05", row[productionStatus], command.name());
             } else {
                 assertEquals("UNAVAILABLE", row[productionStatus], command.name());
             }
@@ -62,6 +66,7 @@ class EditorParameterizedStaticEvidenceTest {
                 "MODEL_SETTING",
                 "MODELING_STATISTICS",
                 "NEW_ANIMATION",
+                "PARAM_CTRL_CALC_ORDER_SETTING_DIALOG",
                 "RESIZE_MODEL_DOCUMENT")) {
             assertEquals("TYPED_CONTRACT_VERIFIED", rows.get(id)[contractStatus]);
         }

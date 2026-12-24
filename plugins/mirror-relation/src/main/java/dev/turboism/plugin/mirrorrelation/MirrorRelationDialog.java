@@ -19,7 +19,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -141,7 +140,10 @@ final class MirrorRelationDialog extends JDialog {
             final MirrorAxisSpec defaultAxis,
             final MirrorRelationDefinition existing,
             final Function<MirrorAxisSpec, TopologyCheckResult> topologyChecker) {
-        super((Frame) null, dialogTitle(mode, i18n, kind, leftTarget, rightTarget), true);
+        super(
+                TurboismWindowFactory.editorOwner(),
+                dialogTitle(mode, i18n, kind, leftTarget, rightTarget),
+                ModalityType.APPLICATION_MODAL);
         TurboismWindowFactory.style(this);
         this.mode = Objects.requireNonNull(mode, "mode");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
@@ -170,7 +172,7 @@ final class MirrorRelationDialog extends JDialog {
 
         setPreferredSize(new Dimension(DIALOG_WIDTH, DIALOG_HEIGHT));
         pack();
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(getOwner());
     }
 
     /** Displays the modal dialog and returns the confirmed configuration, or empty if cancelled. */

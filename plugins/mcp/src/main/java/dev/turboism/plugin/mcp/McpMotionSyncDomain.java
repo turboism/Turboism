@@ -29,8 +29,14 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Exposes Cubism 5.1+ MotionSync settings inspection, standalone native-Undo replacement, and
- * non-dialog programmatic baking through cohesive MCP tools.
+ * Exposes Cubism 5.1+ MotionSync settings inspection, transaction-eligible modeling settings
+ * replacement, and non-dialog programmatic animation timeline baking through cohesive MCP tools.
+ *
+ * <p>Modeling-versus-animation Undo boundary: {@link #OP_REPLACE} mutates the active model's
+ * {@code CMotionSyncSettings} on the modeling {@code EditMode} and joins ambient modeling
+ * transactions, whereas {@link #OP_BAKE} mutates an animation scene timeline on the animation
+ * document's {@code ACEditMode} / {@code AnimationBakingBridge} and therefore remains a standalone
+ * Undo operation ({@code transactionEligible = false}).
  */
 final class McpMotionSyncDomain {
 
@@ -118,7 +124,9 @@ final class McpMotionSyncDomain {
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Analyzes an authorized WAV audio grant with Cubism's MotionSync engine and "
-                                                        + "optionally bakes curves into an animation scene without opening UI dialogs."))),
+                                                        + "optionally bakes curves into an animation scene without opening UI dialogs. "
+                                                        + "Standalone animation-timeline Undo write (not modeling-transaction eligible: "
+                                                        + "targets the animation scene ACEditMode rather than the modeling EditMode)."))),
                         execution,
                         this::apply)));
     }
