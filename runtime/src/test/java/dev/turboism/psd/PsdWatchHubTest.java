@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PsdWatchHubTest {
     private static final long QUIET_NANOS = PsdWatchHub.DEFAULT_QUIET_WINDOW.toNanos();
+    private static final long MTIME_ADVANCE_MILLIS = 2_000L;
 
     @TempDir
     Path root;
@@ -137,7 +138,7 @@ class PsdWatchHubTest {
 
             // Burst event 2 at t = 400ms (before 750ms quiet window) extends deadline to 1150ms.
             clock.set(Duration.ofMillis(400).toNanos());
-            Files.writeString(allocation.validatedPath(), "second-final");
+            Files.writeString(allocation.validatedPath(), "second-final-settled");
             watchService.resetTimedPollLatch();
             watchService.emit(key, event(StandardWatchEventKinds.ENTRY_MODIFY, target));
             watchService.awaitTimedPoll();
@@ -395,8 +396,11 @@ class PsdWatchHubTest {
     void preRegistrationSaveIsCaughtByImmediateMetadataCheck() throws Exception {
         final PsdTemporaryFile allocation = allocation("before-registration-v1");
         final PsdStableSnapshot.Snapshot baseline = PsdStableSnapshot.capture(allocation);
-        // Save lands before beginWatching/register is called!
-        Files.writeString(allocation.validatedPath(), "before-registration-v2");
+        // Advance size and mtime past coarse ext4/NTFS ticks so metadata check observes the pre-registration write.
+        Files.writeString(allocation.validatedPath(), "before-registration-v2-updated");
+        Files.setLastModifiedTime(
+                allocation.validatedPath(),
+                FileTime.fromMillis(baseline.sourceMetadata().lastModifiedTime().toMillis() + MTIME_ADVANCE_MILLIS));
 
         final FakeWatchService watchService = new FakeWatchService();
         final CountDownLatch publishedLatch = new CountDownLatch(1);

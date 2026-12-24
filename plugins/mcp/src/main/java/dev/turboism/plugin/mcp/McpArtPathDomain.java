@@ -17,7 +17,10 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Color;
@@ -101,7 +104,21 @@ final class McpArtPathDomain {
                                 true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 SUPPORTED_VERSIONS,
-                                "Exact-version Cubism 5.1+ Editor ArtPath lookup and inspection projection.")));
+                                "Exact-version Cubism 5.1+ Editor ArtPath lookup and inspection projection."),
+                        McpVersionSupport.OperationSupport.available(
+                                "brushes",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Exact-version Cubism 5.1+ Editor ArtPath brush preset catalog read-only projection."),
+                        McpVersionSupport.OperationSupport.available(
+                                "keyform",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Exact-version Cubism 5.1+ Editor ArtPath single stored ordinary keyform lookup.")));
     }
 
     private static McpVersionSupport writeVersionSupport() {
@@ -127,12 +144,14 @@ final class McpArtPathDomain {
                     switch (operation) {
                         case "list" -> list(checked);
                         case "get" -> get(checked);
+                        case "brushes" -> brushes(checked);
+                        case "keyform" -> keyform(checked);
                         default ->
                             readFailure(
                                     operation,
                                     "AVAILABLE",
                                     "INVALID_ARGUMENT",
-                                    "operation must be list or get",
+                                    "operation must be list, get, brushes, or keyform",
                                     safeStateToken());
                     });
         } catch (NoActiveModel failure) {
@@ -201,6 +220,90 @@ final class McpArtPathDomain {
         final Context context = context();
         final ArtPath value = context.artPaths().find(new ArtPathId(requiredString(arguments, "id")));
         return success("get", context, artPath(value));
+    }
+
+    private Map<String, Object> brushes(final Map<String, Object> arguments) {
+        only(arguments, "operation", "offset", "limit");
+        final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
+        final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
+        final Context context = context();
+        final List<ArtPathBrushPreset> all = context.artPaths().brushes();
+        final int from = Math.min(offset, all.size());
+        final int to = Math.min(all.size(), from + limit);
+        final ArrayList<Map<String, Object>> items = new ArrayList<>(to - from);
+        for (int index = from; index < to; index++) {
+            items.add(brushPreset(all.get(index)));
+        }
+        final Integer nextOffset = to < all.size() ? to : null;
+        return success(
+                "brushes",
+                context,
+                linked(
+                        entry("items", List.copyOf(items)),
+                        entry("offset", offset),
+                        entry("limit", limit),
+                        entry("total", all.size()),
+                        entry("nextOffset", nextOffset)));
+    }
+
+    private Map<String, Object> keyform(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "coordinates");
+        final Context context = context();
+        final ArtPath value = context.artPaths().find(new ArtPathId(requiredString(arguments, "id")));
+        final List<ArtPathAuthoringSnapshot.Coordinate> coordinates = parseCoordinates(arguments.get("coordinates"));
+        final ArtPathKeyform keyform = value.ordinaryKeyform(coordinates);
+        final ArtPathAuthoringSnapshot.Form form = keyform.snapshot();
+        return success(
+                "keyform",
+                context,
+                linked(
+                        entry(
+                                "coordinates",
+                                keyform.coordinates().stream()
+                                        .map(c -> linked(
+                                                entry("parameterGuid", c.parameterGuid()), entry("value", c.value())))
+                                        .toList()),
+                        entry("defaultKeyform", keyform.defaultKeyform()),
+                        entry("formGuid", form.formGuid()),
+                        entry("drawOrder", form.drawOrder()),
+                        entry("opacity", form.opacity()),
+                        entry(
+                                "controlPoints",
+                                form.controlPoints().stream()
+                                        .map(McpArtPathDomain::controlPoint)
+                                        .toList())));
+    }
+
+    private static List<ArtPathAuthoringSnapshot.Coordinate> parseCoordinates(final Object raw) {
+        if (!(raw instanceof List<?> items) || items.isEmpty()) {
+            throw new IllegalArgumentException("coordinates must be a non-empty array");
+        }
+        final List<ArtPathAuthoringSnapshot.Coordinate> out = new ArrayList<>(items.size());
+        for (int index = 0; index < items.size(); index++) {
+            final Object item = items.get(index);
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("coordinates[" + index + "] must be an object");
+            }
+            final Object rawGuid = map.get("parameterGuid");
+            if (!(rawGuid instanceof String guid) || guid.isBlank()) {
+                throw new IllegalArgumentException("coordinates[" + index + "].parameterGuid must be non-blank");
+            }
+            final Object rawValue = map.get("value");
+            if (!(rawValue instanceof Number n) || !Float.isFinite(n.floatValue())) {
+                throw new IllegalArgumentException("coordinates[" + index + "].value must be a finite number");
+            }
+            out.add(new ArtPathAuthoringSnapshot.Coordinate(guid, n.floatValue()));
+        }
+        return List.copyOf(out);
+    }
+
+    private static Map<String, Object> brushPreset(final ArtPathBrushPreset preset) {
+        return linked(
+                entry("guid", preset.guid()),
+                entry("name", preset.name()),
+                entry("id", preset.id().orElse(null)),
+                entry("curveType", preset.drawingCurveType().orElse(null)),
+                entry("widthCoefficient", preset.widthCoefficient()));
     }
 
     private Map<String, Object> write(final Map<String, Object> arguments) {
@@ -777,23 +880,53 @@ final class McpArtPathDomain {
                 entry("title", "Read Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Reads Cubism 5.1+ ArtPath objects from the active modeling document (operation: list or get). "
-                                + "Exposes ID, name, parent part/deformer, visibility/lock flags, opacity, draw order, "
-                                + "brush GUID, curve type, control points, closed flag, and clipping mask metadata."),
+                        "Reads Cubism 5.1+ ArtPath objects and brush presets from the active modeling document "
+                                + "(operation: list, get, or brushes). Exposes ID, name, parent part/deformer, "
+                                + "visibility/lock flags, opacity, draw order, brush GUID, curve type, control points, "
+                                + "closed flag, clipping mask metadata, and read-only brush catalog presets."),
                 entry(
                         "inputSchema",
                         object(
                                 properties(
-                                        entry("operation", enumSchema("Read operation.", List.of("list", "get"))),
-                                        entry("id", stringSchema("ArtPath ID (required for get).", 1, 256)),
+                                        entry(
+                                                "operation",
+                                                enumSchema(
+                                                        "Read operation.",
+                                                        List.of("list", "get", "brushes", "keyform"))),
+                                        entry("id", stringSchema("ArtPath ID (required for get and keyform).", 1, 256)),
+                                        entry(
+                                                "coordinates",
+                                                linked(
+                                                        entry("type", "array"),
+                                                        entry(
+                                                                "description",
+                                                                "Complete parameter-GUID coordinate tuple (required for keyform)."),
+                                                        entry("minItems", 1),
+                                                        entry("maxItems", 32),
+                                                        entry(
+                                                                "items",
+                                                                object(
+                                                                        properties(
+                                                                                entry(
+                                                                                        "parameterGuid",
+                                                                                        stringSchema(
+                                                                                                "Parameter GUID.",
+                                                                                                1,
+                                                                                                256)),
+                                                                                entry(
+                                                                                        "value",
+                                                                                        Map.of("type", "number"))),
+                                                                        List.of("parameterGuid", "value"))))),
                                         entry(
                                                 "offset",
                                                 integerSchema(
-                                                        "Zero-based list offset (list only).", 0, Integer.MAX_VALUE)),
+                                                        "Zero-based list offset (list or brushes).",
+                                                        0,
+                                                        Integer.MAX_VALUE)),
                                         entry(
                                                 "limit",
                                                 integerSchema(
-                                                        "Maximum ArtPaths to return (list only, 1..200).",
+                                                        "Maximum items to return (list or brushes, 1..200).",
                                                         1,
                                                         MAX_LIMIT))),
                                 List.of("operation"))),
@@ -958,7 +1091,47 @@ final class McpArtPathDomain {
                                                 entry("stateToken", stateTokenSchema()),
                                                 entry("result", artPathSchema())),
                                         List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
+                                object(
+                                        linked(
+                                                entry("ok", constant(true)),
+                                                entry("operation", constant("brushes")),
+                                                entry("availability", constant("AVAILABLE")),
+                                                entry("provider", providerSchema()),
+                                                entry("stateToken", stateTokenSchema()),
+                                                entry("result", brushPageSchema())),
+                                        List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
+                                object(
+                                        linked(
+                                                entry("ok", constant(true)),
+                                                entry("operation", constant("keyform")),
+                                                entry("availability", constant("AVAILABLE")),
+                                                entry("provider", providerSchema()),
+                                                entry("stateToken", stateTokenSchema()),
+                                                entry("result", keyformResultSchema())),
+                                        List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
                                 failureSchema())));
+    }
+
+    private static Map<String, Object> keyformResultSchema() {
+        return object(
+                linked(
+                        entry(
+                                "coordinates",
+                                linked(
+                                        entry("type", "array"),
+                                        entry(
+                                                "items",
+                                                object(
+                                                        linked(
+                                                                entry("parameterGuid", Map.of("type", "string")),
+                                                                entry("value", Map.of("type", "number"))),
+                                                        List.of("parameterGuid", "value"))))),
+                        entry("defaultKeyform", Map.of("type", "boolean")),
+                        entry("formGuid", Map.of("type", "string")),
+                        entry("drawOrder", Map.of("type", "integer")),
+                        entry("opacity", Map.of("type", "number")),
+                        entry("controlPoints", linked(entry("type", "array"), entry("items", controlPointSchema())))),
+                List.of("coordinates", "defaultKeyform", "formGuid", "drawOrder", "opacity", "controlPoints"));
     }
 
     private static Map<String, Object> writeOutputSchema() {
@@ -1030,6 +1203,28 @@ final class McpArtPathDomain {
 
     private static Map<String, Object> targetSchema() {
         return object(linked(entry("kind", constant("art_path")), entry("id", stringSchema())), List.of("kind", "id"));
+    }
+
+    private static Map<String, Object> brushPageSchema() {
+        return object(
+                linked(
+                        entry("items", arraySchema(brushPresetSchema())),
+                        entry("offset", integerSchema(0, null)),
+                        entry("limit", integerSchema(1, MAX_LIMIT)),
+                        entry("total", integerSchema(0, null)),
+                        entry("nextOffset", nullableIntegerSchema(0))),
+                List.of("items", "offset", "limit", "total", "nextOffset"));
+    }
+
+    private static Map<String, Object> brushPresetSchema() {
+        return object(
+                linked(
+                        entry("guid", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("id", nullableStringSchema()),
+                        entry("curveType", nullableStringSchema()),
+                        entry("widthCoefficient", numberSchema())),
+                List.of("guid", "name", "id", "curveType", "widthCoefficient"));
     }
 
     private static Map<String, Object> pageSchema() {
