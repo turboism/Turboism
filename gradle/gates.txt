@@ -85,6 +85,11 @@ member devCheck :persistence-core:test
 member devCheck :compatibility-policy:test
 member devCheck :sdk:test
 member devCheck :sdk:javadoc
+member devCheck :core-contract:javadoc
+member devCheck :persistence-core:javadoc
+member devCheck :compatibility-policy:javadoc
+member devCheck :event-processor:javadoc
+member devCheck :bootstrap:javadoc
 member devCheck :bootstrap:test
 member devCheck :testing:integration-tests:admissionUnitTests
 
@@ -117,6 +122,11 @@ aggregate checkCompletedCommit group="verification" owner=".github/workflows/ci.
 member checkCompletedCommit checkIntegration
 member checkCompletedCommit @all-module-tests
 member checkCompletedCommit :sdk:javadoc
+member checkCompletedCommit :core-contract:javadoc
+member checkCompletedCommit :persistence-core:javadoc
+member checkCompletedCommit :compatibility-policy:javadoc
+member checkCompletedCommit :event-processor:javadoc
+member checkCompletedCommit :bootstrap:javadoc
 member checkCompletedCommit checkOfficialPluginI18nCompleteness
 member checkCompletedCommit checkOfficialPluginReadmes
 member checkCompletedCommit checkPluginApiRanges

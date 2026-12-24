@@ -10,6 +10,10 @@ package dev.turboism.sdk.config;
  */
 public interface ConfigCodec<T> {
 
-    /** Returns the stable type identifier this codec is registered under. */
+    /**
+     * Returns the stable type identifier this codec is registered under.
+     *
+     * @return the type ID
+     */
     String typeId();
 }

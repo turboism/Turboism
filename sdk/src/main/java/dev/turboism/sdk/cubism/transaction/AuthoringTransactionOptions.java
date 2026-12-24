@@ -14,7 +14,11 @@ public record AuthoringTransactionOptions(String label) {
     /** Maximum number of Java characters accepted in a transaction label. */
     public static final int MAX_LABEL_LENGTH = 128;
 
-    /** Validates and normalizes the transaction label. */
+    /**
+     * Validates and normalizes the transaction label.
+     *
+     * @param label the label
+     */
     public AuthoringTransactionOptions {
         label = Objects.requireNonNull(label, "label").strip();
         if (label.isEmpty()) {

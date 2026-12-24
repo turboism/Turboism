@@ -130,6 +130,7 @@ public interface PluginStorage {
 
     /** Sentinel returned by {@link #unavailable()}: calls that report outcomes complete with the structured unavailability result; and queries report empty results. */
     enum Unavailable implements PluginStorage {
+        /** Instance option. */
         INSTANCE;
 
         @Override

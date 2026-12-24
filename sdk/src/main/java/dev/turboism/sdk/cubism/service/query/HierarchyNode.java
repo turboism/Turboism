@@ -23,6 +23,15 @@ import java.util.Optional;
 @CubismEditor
 public record HierarchyNode(
         ModelObjectId id, String name, Kind kind, Optional<ModelObjectId> parentId, List<ModelObjectId> childIds) {
+    /**
+     * Creates a new {@code HierarchyNode} instance.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param kind the kind
+     * @param parentId the parent ID
+     * @param childIds the child IDs
+     */
     public HierarchyNode {
         id = Objects.requireNonNull(id, "id");
         name = Objects.requireNonNull(name, "name");
@@ -34,12 +43,19 @@ public record HierarchyNode(
     /** The category of model object a hierarchy node stands for. */
     @CubismEditor
     public enum Kind {
+        /** Model option. */
         MODEL,
+        /** Parameter option. */
         PARAMETER,
+        /** Art mesh option. */
         ART_MESH,
+        /** Deformer option. */
         DEFORMER,
+        /** Group option. */
         GROUP,
+        /** Part option. */
         PART,
+        /** Unknown option. */
         UNKNOWN
     }
 }

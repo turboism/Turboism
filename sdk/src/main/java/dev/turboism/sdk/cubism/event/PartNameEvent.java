@@ -10,7 +10,11 @@ import java.util.Objects;
 public sealed interface PartNameEvent extends TurboismEvent
         permits PartNameEvent.Before, PartNameEvent.On, PartNameEvent.After {
 
-    /** Returns the detached Part projection participating in the operation. */
+    /**
+     * Returns the detached Part projection participating in the operation.
+     *
+     * @return the part
+     */
     Part part();
 
     /** Synchronous state published before the host rename. */
@@ -20,6 +24,13 @@ public sealed interface PartNameEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private String name;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param part the part
+         * @param requestedName the requested name
+         * @param name the name
+         */
         public Before(final Part part, final String requestedName, final String name) {
             this(part, requestedName, name, null);
         }
@@ -32,7 +43,14 @@ public sealed interface PartNameEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted name edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted name edit.
+         *
+         * @param part the part
+         * @param requestedName the requested name
+         * @param name the name
+         * @return the open callback
+         */
         public static Callback openCallback(final Part part, final String requestedName, final String name) {
             return new Callback(part, requestedName, name);
         }
@@ -41,16 +59,28 @@ public sealed interface PartNameEvent extends TurboismEvent
         public Part part() {
             return part;
         }
-        /** Returns the name value originally requested by the write call. */
+        /**
+         * Returns the name value originally requested by the write call.
+         *
+         * @return the requested name
+         */
         public String requestedName() {
             return requestedName;
         }
-        /** Returns the candidate name value that will be applied. */
+        /**
+         * Returns the candidate name value that will be applied.
+         *
+         * @return the name
+         */
         public String name() {
             return name;
         }
 
-        /** Replaces the candidate name value for the current callback. */
+        /**
+         * Replaces the candidate name value for the current callback.
+         *
+         * @param name the name
+         */
         public void setName(final String name) {
             if (callbackScope != null) {
                 callbackScope.requireOpen();
@@ -68,7 +98,11 @@ public sealed interface PartNameEvent extends TurboismEvent
                 event = new Before(part, requestedName, name, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -101,8 +135,21 @@ public sealed interface PartNameEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful rename that changed the name. */
+    /**
+     * State published after a successful rename that changed the name.
+     *
+     * @param part the part
+     * @param oldName the old name
+     * @param newName the new name
+     */
     record On(Part part, String oldName, String newName) implements PartNameEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param part the part
+         * @param oldName the old name
+         * @param newName the new name
+         */
         public On {
             part = Objects.requireNonNull(part, "part");
             oldName = Objects.requireNonNull(oldName, "oldName");
@@ -110,8 +157,19 @@ public sealed interface PartNameEvent extends TurboismEvent
         }
     }
 
-    /** State published after every successful rename. */
+    /**
+     * State published after every successful rename.
+     *
+     * @param part the part
+     * @param finalName the final name
+     */
     record After(Part part, String finalName) implements PartNameEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param part the part
+         * @param finalName the final name
+         */
         public After {
             part = Objects.requireNonNull(part, "part");
             finalName = Objects.requireNonNull(finalName, "finalName");

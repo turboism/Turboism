@@ -9,6 +9,7 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public final class ScreenshotCaptureTargetUnavailableException extends IllegalStateException {
 
+    /** Creates a new {@code ScreenshotCaptureTargetUnavailableException} instance. */
     public ScreenshotCaptureTargetUnavailableException() {
         super("screenshot target is unavailable");
     }

@@ -15,17 +15,40 @@ public sealed interface ModelObjectCreateRequest
                 ModelObjectCreateRequest.RotationDeformer,
                 ModelObjectCreateRequest.Glue {
 
-    /** Returns the kind of model object this request creates. */
+    /**
+     * Returns the kind of model object this request creates.
+     *
+     * @return the kind
+     */
     ModelObjectKind kind();
 
-    /** Returns the new object's display name. */
+    /**
+     * Returns the new object's display name.
+     *
+     * @return the name
+     */
     String name();
 
-    /** Returns the intended parent, or empty to attach at the model root. */
+    /**
+     * Returns the intended parent, or empty to attach at the model root.
+     *
+     * @return an optional parent
+     */
     Optional<ModelObjectReference> parent();
 
-    /** Creates a Part; a {@code parent}, when present, must itself be a Part. */
+    /**
+     * Creates a Part; a {@code parent}, when present, must itself be a Part.
+     *
+     * @param name the name
+     * @param parent the parent
+     */
     record Part(String name, Optional<ModelObjectReference> parent) implements ModelObjectCreateRequest {
+        /**
+         * Creates a new {@code Part} instance.
+         *
+         * @param name the name
+         * @param parent the parent
+         */
         public Part {
             name = ModelObjectDescriptor.normalizeName(name);
             parent = checkedParent(parent, true);
@@ -37,9 +60,22 @@ public sealed interface ModelObjectCreateRequest
         }
     }
 
-    /** Creates an ArtMesh with explicit geometry under a Part or Deformer parent. */
+    /**
+     * Creates an ArtMesh with explicit geometry under a Part or Deformer parent.
+     *
+     * @param name the name
+     * @param parent the parent
+     * @param geometry the geometry
+     */
     record ArtMesh(String name, Optional<ModelObjectReference> parent, ArtMeshGeometry geometry)
             implements ModelObjectCreateRequest {
+        /**
+         * Creates a new {@code ArtMesh} instance.
+         *
+         * @param name the name
+         * @param parent the parent
+         * @param geometry the geometry
+         */
         public ArtMesh {
             name = ModelObjectDescriptor.normalizeName(name);
             parent = checkedParent(parent, false);
@@ -81,9 +117,22 @@ public sealed interface ModelObjectCreateRequest
         }
     }
 
-    /** Creates a Warp Deformer with the given grid under a Part or Deformer parent. */
+    /**
+     * Creates a Warp Deformer with the given grid under a Part or Deformer parent.
+     *
+     * @param name the name
+     * @param parent the parent
+     * @param grid the grid
+     */
     record WarpDeformer(String name, Optional<ModelObjectReference> parent, WarpGrid grid)
             implements ModelObjectCreateRequest {
+        /**
+         * Creates a new {@code WarpDeformer} instance.
+         *
+         * @param name the name
+         * @param parent the parent
+         * @param grid the grid
+         */
         public WarpDeformer {
             name = ModelObjectDescriptor.normalizeName(name);
             parent = checkedParent(parent, false);
@@ -96,9 +145,22 @@ public sealed interface ModelObjectCreateRequest
         }
     }
 
-    /** Creates a Rotation Deformer with the given keyform under a Part or Deformer parent. */
+    /**
+     * Creates a Rotation Deformer with the given keyform under a Part or Deformer parent.
+     *
+     * @param name the name
+     * @param parent the parent
+     * @param form the form
+     */
     record RotationDeformer(String name, Optional<ModelObjectReference> parent, RotationDeformerForm form)
             implements ModelObjectCreateRequest {
+        /**
+         * Creates a new {@code RotationDeformer} instance.
+         *
+         * @param name the name
+         * @param parent the parent
+         * @param form the form
+         */
         public RotationDeformer {
             name = ModelObjectDescriptor.normalizeName(name);
             parent = checkedParent(parent, false);
@@ -111,7 +173,13 @@ public sealed interface ModelObjectCreateRequest
         }
     }
 
-    /** Creates a Glue relation binding two distinct ArtMesh targets. */
+    /**
+     * Creates a Glue relation binding two distinct ArtMesh targets.
+     *
+     * @param name the name
+     * @param drawableA the drawable a
+     * @param drawableB the drawable b
+     */
     record Glue(String name, ArtMeshId drawableA, ArtMeshId drawableB) implements ModelObjectCreateRequest {
         /**
          * Validates the Glue display name and ensures the two ArtMesh targets are non-null and distinct.

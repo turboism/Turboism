@@ -19,6 +19,7 @@ import java.util.Optional;
  * @param message message text shown by the native host
  * @param durationSeconds timeout in seconds, or {@link #UNTIL_DISMISSED}
  * @param onClick action run when the user clicks the hint, empty for a passive hint
+ * @param position the position
  */
 public record CanvasHintNotification(
         String id,
@@ -42,22 +43,49 @@ public record CanvasHintNotification(
      */
     public static final float UNTIL_DISMISSED = Float.POSITIVE_INFINITY;
 
-    /** Creates a hint using the native warning timeout. */
+    /**
+     * Creates a hint using the native warning timeout.
+     *
+     * @param id the ID
+     * @param message the detail message
+     */
     public CanvasHintNotification(final String id, final String message) {
         this(id, message, DEFAULT_DURATION_SECONDS);
     }
 
-    /** Creates a passive hint that the user cannot click. */
+    /**
+     * Creates a passive hint that the user cannot click.
+     *
+     * @param id the ID
+     * @param message the detail message
+     * @param durationSeconds the duration seconds
+     */
     public CanvasHintNotification(final String id, final String message, final float durationSeconds) {
         this(id, message, durationSeconds, Optional.empty(), Optional.empty());
     }
 
-    /** Creates a hint that the user cannot click, placed by the native host. */
+    /**
+     * Creates a hint that the user cannot click, placed by the native host.
+     *
+     * @param id the ID
+     * @param message the detail message
+     * @param durationSeconds the duration seconds
+     * @param onClick the on click
+     */
     public CanvasHintNotification(
             final String id, final String message, final float durationSeconds, final Optional<Runnable> onClick) {
         this(id, message, durationSeconds, onClick, Optional.empty());
     }
 
+    /**
+     * Creates a new {@code CanvasHintNotification} instance.
+     *
+     * @param id the ID
+     * @param message the detail message
+     * @param durationSeconds the duration seconds
+     * @param onClick the on click
+     * @param position the position
+     */
     public CanvasHintNotification {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("id must not be null or blank");

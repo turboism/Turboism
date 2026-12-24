@@ -7,7 +7,10 @@ package dev.turboism.sdk.config;
  * themselves rather than rejected by the host.
  */
 public enum ConfigRegistrationError {
+    /** Permission denied option. */
     PERMISSION_DENIED,
+    /** Runtime unavailable option. */
     RUNTIME_UNAVAILABLE,
+    /** Registration failed option. */
     REGISTRATION_FAILED
 }

@@ -30,6 +30,18 @@ public record ParameterSnapshot(
         boolean visible,
         boolean editable)
         implements ModelObjectSnapshot {
+    /**
+     * Creates a new {@code ParameterSnapshot} instance.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param value the value
+     * @param defaultValue the default value
+     * @param minValue the min value
+     * @param maxValue the max value
+     * @param visible the visible
+     * @param editable the editable
+     */
     public ParameterSnapshot {
         id = Objects.requireNonNull(id, "id");
         name = Objects.requireNonNull(name, "name");

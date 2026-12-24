@@ -19,6 +19,12 @@ import java.util.Optional;
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditParameterKeyCondition(Optional<ParameterId> parameter, Optional<Double> value) {
 
+    /**
+     * Creates a new {@code EditParameterKeyCondition} instance.
+     *
+     * @param parameter the parameter
+     * @param value the value
+     */
     public EditParameterKeyCondition {
         Objects.requireNonNull(parameter, "parameter");
         Objects.requireNonNull(value, "value");
@@ -29,7 +35,13 @@ public record EditParameterKeyCondition(Optional<ParameterId> parameter, Optiona
         });
     }
 
-    /** Returns a condition pinning one parameter to one key value. */
+    /**
+     * Returns a condition pinning one parameter to one key value.
+     *
+     * @param parameter the parameter
+     * @param value the value
+     * @return the resulting {@code EditParameterKeyCondition}
+     */
     public static EditParameterKeyCondition of(final ParameterId parameter, final double value) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("value must be finite");

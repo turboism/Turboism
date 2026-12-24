@@ -18,6 +18,16 @@ import java.util.Objects;
 public record TextureAtlasItemTransform(
         String textureId, Integer targetPageIndex, Double x, Double y, Double rotationDegrees, Double scale) {
 
+    /**
+     * Creates a new {@code TextureAtlasItemTransform} instance.
+     *
+     * @param textureId the texture ID
+     * @param targetPageIndex the target page index
+     * @param x the x
+     * @param y the y
+     * @param rotationDegrees the rotation degrees
+     * @param scale the scale
+     */
     public TextureAtlasItemTransform {
         textureId = Objects.requireNonNull(textureId, "textureId").strip();
         if (textureId.isEmpty()) {

@@ -7,13 +7,26 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** Trusted semantic location at which one history change applies. */
+/**
+ * Trusted semantic location at which one history change applies.
+ *
+ * @param kind the kind
+ * @param formId the form ID
+ * @param coordinates the coordinates
+ */
 @CubismEditor
 public record HistoryEditContext(Kind kind, Optional<String> formId, List<HistoryParameterCoordinate> coordinates) {
 
     private static final int MAX_FORM_ID_LENGTH = 256;
     private static final int MAX_COORDINATES = 64;
 
+    /**
+     * Creates a new {@code HistoryEditContext} instance.
+     *
+     * @param kind the kind
+     * @param formId the form ID
+     * @param coordinates the coordinates
+     */
     public HistoryEditContext {
         kind = Objects.requireNonNull(kind, "kind");
         formId = Objects.requireNonNull(formId, "formId").map(HistoryEditContext::normalizedFormId);
@@ -75,10 +88,15 @@ public record HistoryEditContext(Kind kind, Optional<String> formId, List<Histor
     /** Scope of a semantic history change. */
     @CubismEditor
     public enum Kind {
+        /** Object option. */
         OBJECT,
+        /** Default form option. */
         DEFAULT_FORM,
+        /** Keyform option. */
         KEYFORM,
+        /** Document option. */
         DOCUMENT,
+        /** Unknown option. */
         UNKNOWN
     }
 }

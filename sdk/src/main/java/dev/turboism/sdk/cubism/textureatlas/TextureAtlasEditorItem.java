@@ -36,6 +36,23 @@ public record TextureAtlasEditorItem(
         double boundsWidth,
         double boundsHeight) {
 
+    /**
+     * Creates a new {@code TextureAtlasEditorItem} instance.
+     *
+     * @param textureId the texture ID
+     * @param name the name
+     * @param pageIndex the page index
+     * @param sourceWidth the source width
+     * @param sourceHeight the source height
+     * @param x the x
+     * @param y the y
+     * @param rotationDegrees the rotation degrees
+     * @param scale the scale
+     * @param boundsMinX the bounds min x
+     * @param boundsMinY the bounds min y
+     * @param boundsWidth the bounds width
+     * @param boundsHeight the bounds height
+     */
     public TextureAtlasEditorItem {
         textureId = Objects.requireNonNull(textureId, "textureId");
         name = name == null ? textureId : name;
@@ -50,12 +67,20 @@ public record TextureAtlasEditorItem(
         }
     }
 
-    /** Returns the unscaled pixel area of this model image. */
+    /**
+     * Returns the unscaled pixel area of this model image.
+     *
+     * @return the source area
+     */
     public long sourceArea() {
         return (long) sourceWidth * (long) sourceHeight;
     }
 
-    /** Returns the scaled pixel area of this model image on its texture page. */
+    /**
+     * Returns the scaled pixel area of this model image on its texture page.
+     *
+     * @return the scaled area
+     */
     public double scaledArea() {
         return (double) sourceArea() * scale * scale;
     }

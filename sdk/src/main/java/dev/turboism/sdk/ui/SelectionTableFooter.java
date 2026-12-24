@@ -35,7 +35,11 @@ public interface SelectionTableFooter {
      */
     List<SelectionTableDialogRequest.Row> rows(String choiceId);
 
-    /** Validates the footer contract before a host renders it. */
+    /**
+     * Validates the footer contract before a host renders it.
+     *
+     * @param footer the footer
+     */
     static void requireValid(final SelectionTableFooter footer) {
         Objects.requireNonNull(footer, "footer");
         Objects.requireNonNull(footer.id(), "footer.id");
@@ -50,8 +54,19 @@ public interface SelectionTableFooter {
         }
     }
 
-    /** One labeled choice of the footer control. */
+    /**
+     * One labeled choice of the footer control.
+     *
+     * @param id the ID
+     * @param label the label
+     */
     record Choice(String id, String label) {
+        /**
+         * Creates a new {@code Choice} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         */
         public Choice {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(label, "label");

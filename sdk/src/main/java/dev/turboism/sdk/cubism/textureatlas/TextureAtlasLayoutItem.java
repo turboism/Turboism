@@ -13,11 +13,25 @@ import java.util.Objects;
 @CubismEditor
 public record TextureAtlasLayoutItem(String textureId, int width, int height, TextureAtlasOutline outline) {
 
-    /** Retains rectangle-only inputs for existing SDK clients. */
+    /**
+     * Retains rectangle-only inputs for existing SDK clients.
+     *
+     * @param textureId the texture ID
+     * @param width the width
+     * @param height the height
+     */
     public TextureAtlasLayoutItem(String textureId, int width, int height) {
         this(textureId, width, height, null);
     }
 
+    /**
+     * Creates a new {@code TextureAtlasLayoutItem} instance.
+     *
+     * @param textureId the texture ID
+     * @param width the width
+     * @param height the height
+     * @param outline the outline
+     */
     public TextureAtlasLayoutItem {
         textureId = requireId(textureId);
         if (width < 1 || height < 1) {

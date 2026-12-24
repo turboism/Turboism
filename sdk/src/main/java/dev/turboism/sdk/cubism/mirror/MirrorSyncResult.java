@@ -15,13 +15,25 @@ import java.util.Objects;
 @CubismEditor
 public record MirrorSyncResult(
         boolean succeeded, String message, int syncedKeyforms, List<MirrorParameterRule> updatedRules) {
-    /** Normalizes text and defensively copies parameter rules. */
+    /**
+     * Normalizes text and defensively copies parameter rules.
+     *
+     * @param succeeded the succeeded
+     * @param message the detail message
+     * @param syncedKeyforms the synced keyforms
+     * @param updatedRules the updated rules
+     */
     public MirrorSyncResult {
         message = message == null ? "" : message;
         updatedRules = List.copyOf(Objects.requireNonNull(updatedRules, "updatedRules"));
     }
 
-    /** Creates a failed sync outcome with diagnostic message. */
+    /**
+     * Creates a failed sync outcome with diagnostic message.
+     *
+     * @param message the detail message
+     * @return the failed
+     */
     public static MirrorSyncResult failed(final String message) {
         return new MirrorSyncResult(false, message, 0, List.of());
     }

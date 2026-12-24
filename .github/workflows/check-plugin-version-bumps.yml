@@ -19,7 +19,9 @@ on:
       - ".github/workflows/check-plugin-version-bumps.yml"
       - "build.gradle.kts"
       - "settings.gradle.kts"
+      - "gradle.properties"
       - "gradle/**"
+      - "sdk/**"
 
 concurrency:
   group: plugin-version-bump-check-${{ github.ref }}

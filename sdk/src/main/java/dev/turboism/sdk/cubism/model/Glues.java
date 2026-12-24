@@ -10,10 +10,19 @@ import java.util.Optional;
 @CubismEditor(from = "5.0.00")
 public interface Glues {
 
-    /** Returns every glue relation in the model, in host order. */
+    /**
+     * Returns every glue relation in the model, in host order.
+     *
+     * @return the all
+     */
     List<Glue> all();
 
-    /** @throws NoSuchElementException when the ID is absent */
+    /**
+     * @throws NoSuchElementException when the ID is absent
+     *
+     * @param id the ID
+     * @return the find
+     */
     Glue find(GlueId id);
 
     /**
@@ -60,6 +69,7 @@ public interface Glues {
      * Deletes {@code glue} from the model inside the native Undo envelope.
      *
      * @throws UnsupportedOperationException when Glue deletion is unavailable on this host
+     * @param glue the glue
      */
     default void remove(final Glue glue) {
         throw new UnsupportedOperationException("Glue deletion is unavailable.");
@@ -70,6 +80,7 @@ public interface Glues {
      *
      * @throws NoSuchElementException when the ID is absent
      * @throws UnsupportedOperationException when Glue deletion is unavailable on this host
+     * @param id the ID
      */
     default void remove(final GlueId id) {
         throw new UnsupportedOperationException("Glue deletion is unavailable.");

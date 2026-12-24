@@ -20,7 +20,11 @@ import java.util.Optional;
 public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
         permits TextureAtlasLifecycleEvent.Before, TextureAtlasLifecycleEvent.On, TextureAtlasLifecycleEvent.After {
 
-    /** Returns the texture-atlas operation this state describes. */
+    /**
+     * Returns the texture-atlas operation this state describes.
+     *
+     * @return the operation
+     */
     Operation operation();
 
     /** The texture-atlas operation identity. */
@@ -42,6 +46,12 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      * @param algorithmId the selected layout algorithm, empty when the operation selects none
      */
     record Before(Operation operation, Optional<String> algorithmId) implements TextureAtlasLifecycleEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param operation the operation
+         * @param algorithmId the algorithm ID
+         */
         public Before {
             operation = Objects.requireNonNull(operation, "operation");
             algorithmId = Objects.requireNonNull(algorithmId, "algorithmId");
@@ -54,6 +64,11 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      * @param operation the operation that ran
      */
     record On(Operation operation) implements TextureAtlasLifecycleEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param operation the operation
+         */
         public On {
             operation = Objects.requireNonNull(operation, "operation");
         }
@@ -68,6 +83,13 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      */
     record After(Operation operation, boolean succeeded, Optional<String> algorithmId)
             implements TextureAtlasLifecycleEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param operation the operation
+         * @param succeeded the succeeded
+         * @param algorithmId the algorithm ID
+         */
         public After {
             operation = Objects.requireNonNull(operation, "operation");
             algorithmId = Objects.requireNonNull(algorithmId, "algorithmId");

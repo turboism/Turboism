@@ -14,6 +14,11 @@ import java.util.Objects;
  */
 @CubismEditor
 public record DeformerId(String value) {
+    /**
+     * Creates a new {@code DeformerId} instance.
+     *
+     * @param value the value
+     */
     public DeformerId {
         value = Objects.requireNonNull(value, "value");
     }

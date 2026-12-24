@@ -9,6 +9,13 @@ package dev.turboism.sdk.ui;
  */
 public record PaletteFlyoutRequest(String paletteId, String toolbarId, String buttonId) {
 
+    /**
+     * Creates a new {@code PaletteFlyoutRequest} instance.
+     *
+     * @param paletteId the palette ID
+     * @param toolbarId the toolbar ID
+     * @param buttonId the button ID
+     */
     public PaletteFlyoutRequest {
         if (paletteId == null || paletteId.isBlank()) {
             throw new IllegalArgumentException("paletteId must not be null or blank");

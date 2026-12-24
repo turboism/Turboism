@@ -15,6 +15,12 @@ import java.util.Map;
  * @param encodedValues encoded value per key name, unmodifiable and insertion-ordered when non-null
  */
 public record ConfigDocument(int schemaVersion, Map<String, String> encodedValues) {
+    /**
+     * Creates a new {@code ConfigDocument} instance.
+     *
+     * @param schemaVersion the schema version
+     * @param encodedValues the encoded values
+     */
     public ConfigDocument {
         if (encodedValues != null) {
             encodedValues = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(encodedValues));

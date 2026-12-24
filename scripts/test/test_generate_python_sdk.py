@@ -25,6 +25,7 @@ from sdk_api_baseline_common import (  # noqa: E402
     ACC_BRIDGE,
     ACC_ENUM,
     ACC_FINAL,
+    ACC_INTERFACE,
     ACC_PUBLIC,
     ACC_STATIC,
     ACC_SYNTHETIC,
@@ -806,6 +807,76 @@ class GeneratePythonSdkTest(unittest.TestCase):
             "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Enum.class))",
         )
 
+        # Parameterized JDK functional interfaces and nested generics
+        _, cb_params, _, _ = gen.parse_strict_method_signature(
+            "(Ljava/util/function/Supplier<Ljava/util/Optional<Ljava/lang/String;>;>;"
+            "Ljava/util/function/Function<Ljava/lang/String;Ljava/util/List<Ljava/lang/Integer;>;>;"
+            "Ljava/util/function/Function<Ljava/lang/String;Ljava/util/Map<Ljava/lang/String;Ljava/lang/Float;>;>;"
+            "Ljava/util/function/Supplier<Ljava/util/Optional<Ljava/util/List<Ljava/lang/Integer;>;>;>;"
+            "Ljava/util/function/UnaryOperator<+Ljava/lang/Number;>;"
+            "Ljava/util/function/Supplier<*>;"
+            "Ljava/util/function/Consumer<-Ljava/lang/String;>;)V"
+        )
+        cb_resolved = [gen.resolve_sig_type(p, {}) for p in cb_params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[0]),
+            "SdkTypeDescriptor.of(java.util.function.Supplier.class, "
+            "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.String.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[1]),
+            "SdkTypeDescriptor.of(java.util.function.Function.class, "
+            "SdkTypeDescriptor.of(java.lang.String.class), "
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Integer.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[2]),
+            "SdkTypeDescriptor.of(java.util.function.Function.class, "
+            "SdkTypeDescriptor.of(java.lang.String.class), "
+            "SdkTypeDescriptor.of(java.util.Map.class, SdkTypeDescriptor.of(java.lang.String.class), SdkTypeDescriptor.of(java.lang.Float.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[3]),
+            "SdkTypeDescriptor.of(java.util.function.Supplier.class, "
+            "SdkTypeDescriptor.of(java.util.Optional.class, "
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Integer.class))))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[4]),
+            "SdkTypeDescriptor.of(java.util.function.UnaryOperator.class, SdkTypeDescriptor.of(java.lang.Number.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[5]),
+            "SdkTypeDescriptor.of(java.util.function.Supplier.class, SdkTypeDescriptor.of(java.lang.Object.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[6]),
+            "SdkTypeDescriptor.of(java.util.function.Consumer.class, SdkTypeDescriptor.of(java.lang.Object.class))",
+        )
+
+        # Admitted generic SDK interface (e.g., SettingsBinding<T>)
+        binding_cls = _make_class(
+            "dev/turboism/sdk/ui/settings/SettingsBinding",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        binding_cls.attributes.signature = "<T:Ljava/lang/Object;>Ljava/lang/Object;"
+        _, sdk_cb_params, _, _ = gen.parse_strict_method_signature(
+            "(Ldev/turboism/sdk/ui/settings/SettingsBinding<Ljava/lang/Boolean;>;"
+            "Ldev/turboism/sdk/ui/settings/SettingsBinding<Ljava/lang/String;>;)V"
+        )
+        by_name = {binding_cls.name: binding_cls}
+        sdk_cb_resolved = [gen.resolve_sig_type(p, {}, by_name=by_name) for p in sdk_cb_params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(sdk_cb_resolved[0]),
+            "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, "
+            "SdkTypeDescriptor.of(java.lang.Boolean.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(sdk_cb_resolved[1]),
+            "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, "
+            "SdkTypeDescriptor.of(java.lang.String.class))",
+        )
+
     def test_malformed_signatures_and_unknown_type_vars_fail_closed(self) -> None:
         for bad_method_sig in (
             "",
@@ -905,6 +976,18 @@ class GeneratePythonSdkTest(unittest.TestCase):
             )
             self.assertIn(
                 "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.Runnable.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.function.Supplier.class, SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.String.class)))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, SdkTypeDescriptor.of(java.lang.String.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, SdkTypeDescriptor.of(java.lang.Boolean.class))",
                 java_src,
             )
 
@@ -1385,6 +1468,106 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 r"def subscribe\(self, \w+: type\[EventBus\.TurboismEvent\] \| str, "
                 r"\w+: Callable\[\[EventBus\.TurboismEvent\], None\]\) -> _sdk_plugin\.Registration: \.\.\.",
             )
+
+    def test_format_docstring_escaping_and_sections(self) -> None:
+        tricky_texts = [
+            'Simple summary with "quotes".',
+            'Contains triple """ quotes inside.',
+            'Ends with quote"',
+            r'Contains backslash \n and trailing \\',
+            'Multi-line summary.\n\nSecond paragraph with """ and \\.',
+        ]
+        for text in tricky_texts:
+            lines = gen._format_docstring_lines(text, "    ")
+            snippet = "def f():\n" + "\n".join(lines) + "\n    pass\n"
+            tree = ast.parse(snippet)
+            fn = tree.body[0]
+            self.assertIsInstance(fn, ast.FunctionDef)
+            doc = ast.get_docstring(fn)
+            self.assertIsNotNone(doc)
+            assert doc is not None
+            self.assertGreater(len(doc.strip()), 0)
+
+        cls = _make_class(
+            "dev/turboism/sdk/demo/SampleRecord",
+            is_record=True,
+            record_components=[("modelId", "Ljava/lang/String;"), ("maxDepth", "I")],
+        )
+        catalog = {
+            "packages": {"dev.turboism.sdk.demo": {"summary": "Demo package overview."}},
+            "types": {
+                "dev/turboism/sdk/demo/SampleRecord": {
+                    "summary": "A sample record.",
+                    "params": {"modelId": "the target model ID", "maxDepth": "maximum traversal depth"},
+                    "deprecated": "Use `NewSampleRecord` instead.",
+                }
+            },
+            "methods": {},
+            "fields": {},
+        }
+        cls_doc = gen._format_class_docstring(cls, catalog, is_rec=True)
+        self.assertIsNotNone(cls_doc)
+        assert cls_doc is not None
+        self.assertIn("A sample record.", cls_doc)
+        self.assertIn("Attributes:", cls_doc)
+        self.assertIn("model_id: the target model ID", cls_doc)
+        self.assertIn("max_depth: maximum traversal depth", cls_doc)
+        self.assertIn("Deprecated:", cls_doc)
+
+    def test_javadoc_extractor_and_python_docstring_emission_determinism(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        sdk_src_dir = ROOT / "sdk" / "src" / "main" / "java"
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+        if not sdk_src_dir.is_dir():
+            self.skipTest("SDK source directory not found")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cat_path_1 = tmp_path / "catalog1.json"
+            cat_path_2 = tmp_path / "catalog2.json"
+            catalog_1 = gen.extract_javadoc_catalog(sdk_src_dir, cat_path_1)
+            catalog_2 = gen.extract_javadoc_catalog(sdk_src_dir, cat_path_2)
+            self.assertEqual(cat_path_1.read_bytes(), cat_path_2.read_bytes())
+            self.assertEqual(catalog_1, catalog_2)
+            self.assertGreaterEqual(len(catalog_1["packages"]), 70)
+            self.assertGreaterEqual(len(catalog_1["types"]), 1000)
+            self.assertGreaterEqual(len(catalog_1["methods"]), 800)
+
+            admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+            pkg_1 = tmp_path / "pkg1"
+            pkg_2 = tmp_path / "pkg2"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_1, javadoc_catalog=catalog_1)
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_2, javadoc_catalog=catalog_2)
+
+            files_1 = sorted(p.relative_to(pkg_1) for p in pkg_1.rglob("*") if p.is_file())
+            files_2 = sorted(p.relative_to(pkg_2) for p in pkg_2.rglob("*") if p.is_file())
+            self.assertEqual(files_1, files_2)
+
+            mod_total = mod_doc = cls_total = cls_doc = fn_total = fn_doc = 0
+            for rel in files_1:
+                b1 = (pkg_1 / rel).read_bytes()
+                b2 = (pkg_2 / rel).read_bytes()
+                self.assertEqual(b1, b2, f"Non-deterministic output for {rel}")
+                if rel.suffix not in (".py", ".pyi") or rel.name == "_runtime.py":
+                    continue
+                tree = ast.parse(b1.decode("utf-8"), filename=str(rel))
+                mod_total += 1
+                if ast.get_docstring(tree):
+                    mod_doc += 1
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ClassDef):
+                        cls_total += 1
+                        if ast.get_docstring(node):
+                            cls_doc += 1
+                    elif isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+                        fn_total += 1
+                        if ast.get_docstring(node):
+                            fn_doc += 1
+
+            self.assertEqual(mod_doc, mod_total, "Every generated Python module/.pyi should have a docstring")
+            self.assertEqual(cls_doc, cls_total, "Every generated Python class/.pyi should have a docstring")
+            self.assertGreater(fn_doc / max(fn_total, 1), 0.95)
 
     def test_dispatch_table_hash_and_canonical_keys_emitted_in_java_and_python(self) -> None:
         m_ctor = _make_member(0, "dev/turboism/sdk/Sample", "<init>", "()V", is_constructor=True)

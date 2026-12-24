@@ -8,6 +8,8 @@ package dev.turboism.sdk.ui;
  * closed or revoked.</p>
  */
 public enum UserFileLifetime {
+    /** One operation option. */
     ONE_OPERATION,
+    /** Until disable option. */
     UNTIL_DISABLE
 }

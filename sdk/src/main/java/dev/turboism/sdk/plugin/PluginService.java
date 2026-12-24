@@ -195,7 +195,11 @@ public enum PluginService {
         this.type = type;
     }
 
-    /** The service interface this member names, usable with {@link PluginServiceDirectory#find}. */
+    /**
+     * The service interface this member names, usable with {@link PluginServiceDirectory#find}.
+     *
+     * @return the type
+     */
     public Class<?> type() {
         return type;
     }

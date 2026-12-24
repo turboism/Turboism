@@ -5,7 +5,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Bounded recursive projection of one grouped native or Turboism history operation. */
+/**
+ * Bounded recursive projection of one grouped native or Turboism history operation.
+ *
+ * @param groupId the group ID
+ * @param observedChildCount the observed child count
+ * @param children the children
+ * @param truncated the truncated
+ */
 @CubismEditor
 public record HistoryGroup(
         Optional<String> groupId, int observedChildCount, List<HistoryEntryDetail> children, boolean truncated) {
@@ -13,6 +20,14 @@ public record HistoryGroup(
     private static final int MAX_CHILDREN = 64;
     private static final int MAX_GROUP_ID_LENGTH = 128;
 
+    /**
+     * Creates a new {@code HistoryGroup} instance.
+     *
+     * @param groupId the group ID
+     * @param observedChildCount the observed child count
+     * @param children the children
+     * @param truncated the truncated
+     */
     public HistoryGroup {
         groupId = Objects.requireNonNull(groupId, "groupId").map(HistoryGroup::normalizedGroupId);
         children = List.copyOf(Objects.requireNonNull(children, "children"));

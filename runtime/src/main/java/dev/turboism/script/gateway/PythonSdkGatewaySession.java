@@ -964,6 +964,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             throw new IllegalArgumentException(
                     "Cannot coerce wire value " + wireValue.getClass().getName() + " to " + targetType);
         }
+        if (wireValue instanceof Map<?, ?> map && rawType.isInterface()) {
+            if (map.get("$cbm") instanceof Map<?, ?> rawMethodMap) {
+                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                return createMultiMethodCallbackProxy(targetType, parseCallbackMethodMap(rawMethodMap), syncMarked);
+            }
+            if (map.get("$cb") instanceof Number cbId) {
+                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                return createCallbackProxy(targetType, cbId.intValue(), syncMarked);
+            }
+        }
         return fromWire(wireValue, rawType);
     }
 
@@ -1131,18 +1141,13 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return targetType.cast(rec);
             }
             if (map.get("$cbm") instanceof Map<?, ?> rawMethodMap && targetType.isInterface()) {
-                final Map<String, Integer> methodMap = new LinkedHashMap<>();
-                for (Map.Entry<?, ?> entry : rawMethodMap.entrySet()) {
-                    if (entry.getKey() != null && entry.getValue() instanceof Number cid) {
-                        methodMap.put(String.valueOf(entry.getKey()), cid.intValue());
-                    }
-                }
                 final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
-                return (T) createMultiMethodCallbackProxy(targetType, Map.copyOf(methodMap), syncMarked);
+                return (T) createMultiMethodCallbackProxy(
+                        SdkTypeDescriptor.of(targetType), parseCallbackMethodMap(rawMethodMap), syncMarked);
             }
             if (map.get("$cb") instanceof Number cbId && targetType.isInterface()) {
                 final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
-                return (T) createCallbackProxy(targetType, cbId.intValue(), syncMarked);
+                return (T) createCallbackProxy(SdkTypeDescriptor.of(targetType), cbId.intValue(), syncMarked);
             }
             if (targetType.isRecord()) {
                 return targetType.cast(dispatcher.decodeValueType(targetType.getName(), map, this));
@@ -1682,7 +1687,17 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         final Object wireResult = dispatchSyncCallback(
                 method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
-        return isVoid ? null : fromWire(wireResult, returnType);
+        return isVoid ? null : fromWire(wireResult, CallbackReturnTypeResolver.resolve(method));
+    }
+
+    private static Map<String, Integer> parseCallbackMethodMap(final Map<?, ?> rawMethodMap) {
+        final Map<String, Integer> methodMap = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : rawMethodMap.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() instanceof Number cid) {
+                methodMap.put(String.valueOf(entry.getKey()), cid.intValue());
+            }
+        }
+        return Map.copyOf(methodMap);
     }
 
     private static boolean isWireTagMap(final Map<?, ?> map) {
@@ -1694,7 +1709,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return false;
     }
 
-    private Object createCallbackProxy(final Class<?> interfaceType, final int callbackId, final boolean syncMarked) {
+    private Object createCallbackProxy(
+            final SdkTypeDescriptor interfaceDescriptor, final int callbackId, final boolean syncMarked) {
+        final Class<?> interfaceType = interfaceDescriptor.rawType();
         final HandleCapabilityScope callbackScope = activeCapabilityScope.get();
         return Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (proxy, method, methodArgs) -> {
@@ -1706,12 +1723,21 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                                 "PythonCallbackProxy[" + interfaceType.getSimpleName() + "#" + callbackId + "]");
                     }
                     return invokeProxyMethod(
-                            interfaceType, method, callbackId, method.getName(), methodArgs, syncMarked, callbackScope);
+                            interfaceDescriptor,
+                            method,
+                            callbackId,
+                            method.getName(),
+                            methodArgs,
+                            syncMarked,
+                            callbackScope);
                 });
     }
 
     private Object createMultiMethodCallbackProxy(
-            final Class<?> interfaceType, final Map<String, Integer> methodMap, final boolean syncMarked) {
+            final SdkTypeDescriptor interfaceDescriptor,
+            final Map<String, Integer> methodMap,
+            final boolean syncMarked) {
+        final Class<?> interfaceType = interfaceDescriptor.rawType();
         final HandleCapabilityScope callbackScope = activeCapabilityScope.get();
         return Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (proxy, method, methodArgs) -> {
@@ -1736,12 +1762,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                                 + method.getName());
                     }
                     return invokeProxyMethod(
-                            interfaceType, method, cbId, method.getName(), methodArgs, syncMarked, callbackScope);
+                            interfaceDescriptor, method, cbId, method.getName(), methodArgs, syncMarked, callbackScope);
                 });
     }
 
     private Object invokeProxyMethod(
-            final Class<?> interfaceType,
+            final SdkTypeDescriptor interfaceDescriptor,
             final Method method,
             final int callbackId,
             final String methodName,
@@ -1756,9 +1782,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
             return null;
         }
-        final Object wireResult =
-                dispatchSyncCallback(interfaceType, method, callbackId, methodName, methodArgs, encodedArgs);
-        return isVoid ? null : fromWire(wireResult, returnType);
+        final Object wireResult = dispatchSyncCallback(
+                interfaceDescriptor.rawType(), method, callbackId, methodName, methodArgs, encodedArgs);
+        return isVoid ? null : fromWire(wireResult, CallbackReturnTypeResolver.resolve(interfaceDescriptor, method));
     }
 
     private Object dispatchSyncCallback(

@@ -11,9 +11,14 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum InstanceRenderType {
+    /** Normal option. */
     NORMAL,
+    /** PSD export option. */
     PSD_EXPORT,
+    /** Art path option. */
     ART_PATH,
+    /** Art path illegal option. */
     ART_PATH_ILLEGAL,
+    /** Onion skin for modeling option. */
     ONION_SKIN_FOR_MODELING
 }

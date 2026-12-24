@@ -16,22 +16,42 @@ import java.util.concurrent.CompletionStage;
  */
 public interface CubismJvmSettingsService {
 
-    /** One page field's persisted selection, startup request, and separately observed current result. */
+    /**
+     * One page field's persisted selection, startup request, and separately observed current result.
+     *
+     * @param key the key
+     * @param saved the saved
+     * @param requested the requested
+     * @param source the source
+     * @param actual the actual
+     * @param pendingRestart the pending restart
+     */
     record PerformanceStatus(
             String key, String saved, String requested, String source, String actual, boolean pendingRestart) {}
 
-    /** All fifteen performance fields, with no inferred success for unobserved application. */
+    /**
+     * All fifteen performance fields, with no inferred success for unobserved application.
+     *
+     * @return the performance statuses
+     */
     default java.util.List<PerformanceStatus> performanceStatuses() {
         return java.util.List.of();
     }
 
-    /** The canonical global file edited by the settings page, when available. */
+    /**
+     * The canonical global file edited by the settings page, when available.
+     *
+     * @return the global config path
+     */
     default String globalConfigPath() {
         return "";
     }
 
+    /** Constant for graalvm download URI. */
     URI GRAALVM_DOWNLOAD_URI = URI.create("https://www.graalvm.org/downloads/");
+    /** Constant for managed graal version. */
     String MANAGED_GRAAL_VERSION = "25.2.4";
+    /** Constant for managed java version. */
     String MANAGED_JAVA_VERSION = "25.0.4";
 
     /**
@@ -52,17 +72,31 @@ public interface CubismJvmSettingsService {
         return "";
     }
 
-    /** Persists an optional user-configured GraalVM home or Java executable path. */
+    /**
+     * Persists an optional user-configured GraalVM home or Java executable path.
+     *
+     * @param value the value
+     * @return the save graal vm path
+     */
     default String saveGraalVmPath(final String value) {
         throw new IllegalStateException("Cubism JVM settings are unavailable");
     }
 
-    /** True when the proposed custom path resolves to a GraalVM executable. */
+    /**
+     * True when the proposed custom path resolves to a GraalVM executable.
+     *
+     * @param value the value
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean graalVmPathCompatible(final String value) {
         return value == null || value.isBlank();
     }
 
-    /** Detects the GraalVM executable the managed launcher can use. */
+    /**
+     * Detects the GraalVM executable the managed launcher can use.
+     *
+     * @return an optional graal vm java
+     */
     default Optional<Path> graalVmJava() {
         return Optional.empty();
     }
@@ -71,17 +105,28 @@ public interface CubismJvmSettingsService {
      * Opt-in session preference: when true the session start disables the
      * host's periodic auto-backup via the verified updateSettings path
      * (crash-recovery trades for no mid-edit backup stalls). Off by default.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     default boolean reduceAutoBackup() {
         return false;
     }
 
-    /** The immutable auto-backup request captured for this session, before any edits in Settings. */
+    /**
+     * The immutable auto-backup request captured for this session, before any edits in Settings.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean startupReduceAutoBackup() {
         return reduceAutoBackup();
     }
 
-    /** Persists the next session auto-backup reduction preference. */
+    /**
+     * Persists the next session auto-backup reduction preference.
+     *
+     * @param value the value
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean saveReduceAutoBackup(final boolean value) {
         throw new IllegalStateException("Cubism JVM settings are unavailable");
     }
@@ -96,12 +141,19 @@ public interface CubismJvmSettingsService {
      * appends {@code -XX:+UseShenandoahGC} and the same soft heap bound under
      * {@link MemoryProfile#SYSTEM}. Launch-time setting — takes effect on the
      * next launch only.
+     *
+     * @return the GC mode
      */
     default GcMode gcMode() {
         return zgc() ? GcMode.ZGC : GcMode.G1;
     }
 
-    /** Persists the garbage collector launcher preference. */
+    /**
+     * Persists the garbage collector launcher preference.
+     *
+     * @param value the value
+     * @return the save GC mode
+     */
     default GcMode saveGcMode(final GcMode value) {
         throw new IllegalStateException("Cubism JVM settings are unavailable");
     }
@@ -109,12 +161,19 @@ public interface CubismJvmSettingsService {
     /**
      * Legacy compatibility accessor: returns {@code true} when {@link #gcMode()}
      * is {@link GcMode#ZGC}.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     default boolean zgc() {
         return false;
     }
 
-    /** Legacy compatibility mutator: persists {@link GcMode#ZGC} when true or {@link GcMode#G1} when false. */
+    /**
+     * Legacy compatibility mutator: persists {@link GcMode#ZGC} when true or {@link GcMode#G1} when false.
+     *
+     * @param value the value
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean saveZgc(final boolean value) {
         return saveGcMode(value ? GcMode.ZGC : GcMode.G1) == GcMode.ZGC;
     }
@@ -129,12 +188,19 @@ public interface CubismJvmSettingsService {
      * over the profile. A persisted value the runtime does not recognize reads
      * back as {@link MemoryProfile#SYSTEM}. Launch-time setting — takes effect
      * on the next launch only.
+     *
+     * @return the memory profile
      */
     default MemoryProfile memoryProfile() {
         return MemoryProfile.SYSTEM;
     }
 
-    /** Persists the memory-profile launcher preference. */
+    /**
+     * Persists the memory-profile launcher preference.
+     *
+     * @param value the value
+     * @return the save memory profile
+     */
     default MemoryProfile saveMemoryProfile(final MemoryProfile value) {
         throw new IllegalStateException("Cubism JVM settings are unavailable");
     }
@@ -151,17 +217,29 @@ public interface CubismJvmSettingsService {
         return ManagedRuntimeStatus.unavailable();
     }
 
-    /** Starts one explicit managed-runtime installation. */
+    /**
+     * Starts one explicit managed-runtime installation.
+     *
+     * @return the install managed runtime
+     */
     default ManagedRuntimeOperation installManagedRuntime() {
         throw new IllegalStateException("managed GraalVM installation is unavailable");
     }
 
-    /** Revalidates the installed managed runtime and its isolated host. */
+    /**
+     * Revalidates the installed managed runtime and its isolated host.
+     *
+     * @return the verify managed runtime
+     */
     default ManagedRuntimeStatus verifyManagedRuntime() {
         return managedRuntimeStatus();
     }
 
-    /** Removes only the Turboism-managed runtime. */
+    /**
+     * Removes only the Turboism-managed runtime.
+     *
+     * @return the remove managed runtime
+     */
     default ManagedRuntimeStatus removeManagedRuntime() {
         throw new IllegalStateException("managed GraalVM removal is unavailable");
     }
@@ -205,6 +283,15 @@ public interface CubismJvmSettingsService {
      * executable, transfer progress in bytes, and a stable diagnostic {@code code} with a
      * human-readable {@code message}. Progress must satisfy
      * {@code 0 <= completedBytes <= totalBytes}.
+     *
+     * @param state the state
+     * @param version the version
+     * @param javaVersion the java version
+     * @param javaExecutable the java executable
+     * @param completedBytes the completed bytes
+     * @param totalBytes the total bytes
+     * @param code the code
+     * @param message the detail message
      */
     record ManagedRuntimeStatus(
             ManagedRuntimeState state,
@@ -215,6 +302,18 @@ public interface CubismJvmSettingsService {
             long totalBytes,
             String code,
             String message) {
+        /**
+         * Creates a new {@code ManagedRuntimeStatus} instance.
+         *
+         * @param state the state
+         * @param version the version
+         * @param javaVersion the java version
+         * @param javaExecutable the java executable
+         * @param completedBytes the completed bytes
+         * @param totalBytes the total bytes
+         * @param code the code
+         * @param message the detail message
+         */
         public ManagedRuntimeStatus {
             state = java.util.Objects.requireNonNull(state, "state");
             version = java.util.Objects.requireNonNullElse(version, "");
@@ -248,6 +347,20 @@ public interface CubismJvmSettingsService {
         ManagedRuntimeStatus status();
 
         /**
+         * Registers a listener notified when the managed-runtime status changes.
+         *
+         * <p>The default implementation is a no-op so existing implementations remain binary- and
+         * source-compatible.</p>
+         *
+         * @param listener status consumer notified on updates
+         * @return a runnable that detaches {@code listener}
+         */
+        default Runnable onStatus(final java.util.function.Consumer<ManagedRuntimeStatus> listener) {
+            java.util.Objects.requireNonNull(listener, "listener");
+            return () -> {};
+        }
+
+        /**
          * @return a stage completing with the terminal status
          */
         CompletionStage<ManagedRuntimeStatus> completion();
@@ -260,7 +373,9 @@ public interface CubismJvmSettingsService {
 
     /** Which JVM the managed launcher should start Cubism on. */
     enum CubismJvm {
+        /** Graalvm option. */
         GRAALVM("graalvm"),
+        /** Bundled option. */
         BUNDLED("bundled");
 
         private final String configValue;
@@ -298,8 +413,11 @@ public interface CubismJvmSettingsService {
      * heap bound under {@link MemoryProfile#SYSTEM}.
      */
     enum GcMode {
+        /** G 1 option. */
         G1("g1"),
+        /** Zgc option. */
         ZGC("zgc"),
+        /** Shenandoah option. */
         SHENANDOAH("shenandoah");
 
         private final String configValue;
@@ -331,6 +449,9 @@ public interface CubismJvmSettingsService {
         /**
          * Fail-closed resolution for reads: an absent, blank, or unrecognized
          * persisted value yields {@link #G1}.
+         *
+         * @param value the value
+         * @return the resulting {@code GcMode}
          */
         public static GcMode fromConfigOrG1(final String value) {
             try {
@@ -353,8 +474,11 @@ public interface CubismJvmSettingsService {
      * {@code -Xmx} already present in the launch command.
      */
     enum MemoryProfile {
+        /** System option. */
         SYSTEM("system"),
+        /** Balanced 4g option. */
         BALANCED_4G("balanced4g"),
+        /** Balanced 4g fast soft option. */
         BALANCED_4G_FAST_SOFT("balanced4gFastSoft");
 
         private final String configValue;
@@ -387,6 +511,9 @@ public interface CubismJvmSettingsService {
          * Fail-closed resolution for reads: an absent, blank, or unrecognized
          * persisted value yields {@link #SYSTEM} rather than an exception, so a
          * corrupt preference can never widen the heap policy beyond stock.
+         *
+         * @param value the value
+         * @return the resulting {@code MemoryProfile}
          */
         public static MemoryProfile fromConfigOrSystem(final String value) {
             try {

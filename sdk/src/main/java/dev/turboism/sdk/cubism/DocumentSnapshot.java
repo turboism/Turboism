@@ -11,6 +11,15 @@ import java.util.Optional;
  * <p>A document is an editor view, not necessarily a file. In particular, an animation file owns
  * scene documents; a model file is also its model document; layered image/PSD resources may open
  * as IMAGE documents even though their generic {@code getFileContent()} path is not implemented.</p>
+ *
+ * @param documentId the document ID
+ * @param name the name
+ * @param relativePath the relative path
+ * @param filePath the file path
+ * @param model the model
+ * @param kind the kind
+ * @param contentId the content ID
+ * @param animation the animation
  */
 @CubismEditor
 public record DocumentSnapshot(
@@ -22,6 +31,18 @@ public record DocumentSnapshot(
         DocumentKind kind,
         Optional<String> contentId,
         Optional<AnimationSnapshot> animation) {
+    /**
+     * Creates a new {@code DocumentSnapshot} instance.
+     *
+     * @param documentId the document ID
+     * @param name the name
+     * @param relativePath the relative path
+     * @param filePath the file path
+     * @param model the model
+     * @param kind the kind
+     * @param contentId the content ID
+     * @param animation the animation
+     */
     public DocumentSnapshot {
         documentId = ProjectContracts.requireText(documentId, "documentId");
         name = ProjectContracts.requireText(name, "name");
@@ -45,7 +66,15 @@ public record DocumentSnapshot(
         }
     }
 
-    /** Legacy constructor; model presence determines MODEL versus OTHER. */
+    /**
+     * Legacy constructor; model presence determines MODEL versus OTHER.
+     *
+     * @param documentId the document ID
+     * @param name the name
+     * @param relativePath the relative path
+     * @param filePath the file path
+     * @param model the model
+     */
     public DocumentSnapshot(
             final String documentId,
             final String name,

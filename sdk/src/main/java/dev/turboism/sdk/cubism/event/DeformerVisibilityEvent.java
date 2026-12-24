@@ -10,7 +10,11 @@ import java.util.Objects;
 public sealed interface DeformerVisibilityEvent extends TurboismEvent
         permits DeformerVisibilityEvent.Before, DeformerVisibilityEvent.On, DeformerVisibilityEvent.After {
 
-    /** Returns the detached Deformer projection participating in the operation. */
+    /**
+     * Returns the detached Deformer projection participating in the operation.
+     *
+     * @return the deformer
+     */
     Deformer deformer();
 
     /** Synchronous state published before the host visibility write. */
@@ -20,6 +24,13 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private boolean visible;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param deformer the deformer
+         * @param requestedVisible the requested visible
+         * @param visible the visible
+         */
         public Before(final Deformer deformer, final boolean requestedVisible, final boolean visible) {
             this(deformer, requestedVisible, visible, null);
         }
@@ -35,7 +46,14 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted visibility edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted visibility edit.
+         *
+         * @param deformer the deformer
+         * @param requestedVisible the requested visible
+         * @param visible the visible
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final Deformer deformer, final boolean requestedVisible, final boolean visible) {
             return new Callback(deformer, requestedVisible, visible);
@@ -45,16 +63,28 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
         public Deformer deformer() {
             return deformer;
         }
-        /** Returns the visibility value originally requested by the write call. */
+        /**
+         * Returns the visibility value originally requested by the write call.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean requestedVisible() {
             return requestedVisible;
         }
-        /** Returns the candidate visibility value that will be applied. */
+        /**
+         * Returns the candidate visibility value that will be applied.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean visible() {
             return visible;
         }
 
-        /** Replaces the candidate visibility value for the current callback. */
+        /**
+         * Replaces the candidate visibility value for the current callback.
+         *
+         * @param visible the visible
+         */
         public void setVisible(final boolean visible) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.visible = visible;
@@ -70,7 +100,11 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
                 event = new Before(deformer, requestedVisible, visible, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -104,15 +138,39 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful visibility write that changed the value. */
+    /**
+     * State published after a successful visibility write that changed the value.
+     *
+     * @param deformer the deformer
+     * @param oldVisible the old visible
+     * @param newVisible the new visible
+     */
     record On(Deformer deformer, boolean oldVisible, boolean newVisible) implements DeformerVisibilityEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param deformer the deformer
+         * @param oldVisible the old visible
+         * @param newVisible the new visible
+         */
         public On {
             deformer = Objects.requireNonNull(deformer, "deformer");
         }
     }
 
-    /** State published after every successful visibility write. */
+    /**
+     * State published after every successful visibility write.
+     *
+     * @param deformer the deformer
+     * @param finalVisible the final visible
+     */
     record After(Deformer deformer, boolean finalVisible) implements DeformerVisibilityEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param deformer the deformer
+         * @param finalVisible the final visible
+         */
         public After {
             deformer = Objects.requireNonNull(deformer, "deformer");
         }

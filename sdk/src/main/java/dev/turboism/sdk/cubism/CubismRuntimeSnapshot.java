@@ -31,6 +31,18 @@ public record CubismRuntimeSnapshot(
         List<ParameterSnapshot> parameters,
         List<ArtMeshSnapshot> artMeshes,
         List<DeformerSnapshot> deformers) {
+    /**
+     * Creates a new {@code CubismRuntimeSnapshot} instance.
+     *
+     * @param project the project
+     * @param document the document
+     * @param model the model
+     * @param selection the selection
+     * @param modelObjects the model objects
+     * @param parameters the parameters
+     * @param artMeshes the art meshes
+     * @param deformers the deformers
+     */
     public CubismRuntimeSnapshot {
         project = Objects.requireNonNull(project, "project");
         document = Objects.requireNonNull(document, "document");
@@ -42,7 +54,11 @@ public record CubismRuntimeSnapshot(
         deformers = List.copyOf(Objects.requireNonNull(deformers, "deformers"));
     }
 
-    /** Animation file owning the active scene document, when applicable. */
+    /**
+     * Animation file owning the active scene document, when applicable.
+     *
+     * @return an optional animation
+     */
     public Optional<AnimationSnapshot> animation() {
         return document.flatMap(DocumentSnapshot::animation);
     }

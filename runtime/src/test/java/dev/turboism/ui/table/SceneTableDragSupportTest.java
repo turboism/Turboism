@@ -3,8 +3,13 @@ package dev.turboism.ui.table;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.image.BufferedImage;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 import org.junit.jupiter.api.Test;
@@ -30,6 +35,40 @@ final class SceneTableDragSupportTest {
         overlay.updateDrag(new Point(5, table.getRowHeight() * 2 + 5));
         assertEquals(2, overlay.targetRow());
         assertFalse(overlay.contains(5, 5));
+        overlay.finish();
+    }
+
+    @Test
+    void resolvesLightAndDarkDragOverlayColorsFromActiveTablePolarity() {
+        final SceneTableDragSupport.DragOverlay.OverlayColors light =
+                SceneTableDragSupport.DragOverlay.resolveColors(false);
+        final SceneTableDragSupport.DragOverlay.OverlayColors dark =
+                SceneTableDragSupport.DragOverlay.resolveColors(true);
+
+        assertFalse(TurboismThemeTokens.isDark(light.sourceFill()));
+        assertFalse(TurboismThemeTokens.isDark(light.ghostFill()));
+        assertTrue(TurboismThemeTokens.isDark(dark.sourceFill()));
+        assertTrue(TurboismThemeTokens.isDark(dark.ghostFill()));
+
+        final JTable table = table();
+        final SceneTableDragSupport.DragOverlay overlay = new SceneTableDragSupport.DragOverlay(table);
+        overlay.setSize(240, table.getHeight());
+
+        table.setBackground(new Color(0xFFFFFF));
+        assertEquals(light, overlay.resolveColors());
+
+        table.setBackground(new Color(0x202020));
+        assertEquals(dark, overlay.resolveColors());
+
+        overlay.startDrag(0, new Point(5, 5));
+        overlay.updateDrag(new Point(5, table.getRowHeight() * 2 + 5));
+        final BufferedImage buffer = new BufferedImage(240, table.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = buffer.createGraphics();
+        try {
+            overlay.paint(g);
+        } finally {
+            g.dispose();
+        }
         overlay.finish();
     }
 

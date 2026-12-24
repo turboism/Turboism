@@ -120,6 +120,14 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 
+tasks.withType<Javadoc>().configureEach {
+    options.encoding = "UTF-8"
+    (options as StandardJavadocDocletOptions).apply {
+        charSet("UTF-8")
+        docEncoding("UTF-8")
+    }
+}
+
 tasks.named<Test>("test") {
     useJUnitPlatform()
     testLogging {

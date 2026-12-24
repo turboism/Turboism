@@ -17,6 +17,14 @@ import java.util.List;
  * @param keys the declared keys, unmodifiable when non-null
  */
 public record ConfigSchema(String configId, String relativePath, int version, List<ConfigKey<?>> keys) {
+    /**
+     * Creates a new {@code ConfigSchema} instance.
+     *
+     * @param configId the config ID
+     * @param relativePath the relative path
+     * @param version the version
+     * @param keys the keys
+     */
     public ConfigSchema {
         if (keys != null) {
             keys = Collections.unmodifiableList(new ArrayList<>(keys));

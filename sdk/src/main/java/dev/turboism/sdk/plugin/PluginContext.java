@@ -33,7 +33,8 @@ import java.util.List;
 public interface PluginContext {
 
     /**
-     * Returns the current plugin's descriptor as read from plugin meta. */
+     * @return the descriptor
+     */
     PluginDescriptor descriptor();
 
     /**
@@ -46,7 +47,11 @@ public interface PluginContext {
      */
     PluginLogger logger();
 
-    /** Returns the persistent and runtime paths available to the plugin. */
+    /**
+     * Returns the persistent and runtime paths available to the plugin.
+     *
+     * @return the paths
+     */
     PluginPaths paths();
 
     /**
@@ -59,57 +64,95 @@ public interface PluginContext {
         return PluginLocalization.unavailable();
     }
 
-    /** Returns the plugin's task scheduler. */
+    /**
+     * Returns the plugin's task scheduler.
+     *
+     * @return the tasks
+     */
     default PluginTaskScheduler tasks() {
         return PluginTaskScheduler.unavailable();
     }
 
-    /** Returns the asynchronous host read service. */
+    /**
+     * Returns the asynchronous host read service.
+     *
+     * @return the host reads
+     */
     default AsyncHostReadService hostReads() {
         return AsyncHostReadService.unavailable();
     }
 
-    /** Returns the plugin's bounded storage service. */
+    /**
+     * Returns the plugin's bounded storage service.
+     *
+     * @return the storage
+     */
     default PluginStorage storage() {
         return PluginStorage.unavailable();
     }
 
-    /** Returns the script discovery and execution service. */
+    /**
+     * Returns the script discovery and execution service.
+     *
+     * @return the scripts
+     */
     default ScriptService scripts() {
         return ScriptService.unavailable();
     }
 
-    /** Returns the mediated user file access service. */
+    /**
+     * Returns the mediated user file access service.
+     *
+     * @return the user files
+     */
     default UserFileAccessService userFiles() {
         return UserFileAccessService.unavailable();
     }
 
     /**
-     * Returns the Cubism-facing facade for the current plugin. */
+     * @return the cubism
+     */
     CubismFacade cubism();
 
-    /** Returns the selection query service. */
+    /**
+     * Returns the selection query service.
+     *
+     * @return the selection query
+     */
     default SelectionQueryService selectionQuery() {
         return SelectionQueryService.unavailable();
     }
 
-    /** Returns the model hierarchy query service. */
+    /**
+     * Returns the model hierarchy query service.
+     *
+     * @return the model hierarchy query
+     */
     default ModelHierarchyQueryService modelHierarchyQuery() {
         return ModelHierarchyQueryService.unavailable();
     }
 
-    /** Returns the grouped Cubism read service. */
+    /**
+     * Returns the grouped Cubism read service.
+     *
+     * @return the cubism read
+     */
     default CubismReadCapabilityService cubismRead() {
         return CubismReadCapabilityService.unavailable();
     }
 
-    /** Returns the model-object authoring service. */
+    /**
+     * Returns the model-object authoring service.
+     *
+     * @return the model objects
+     */
     default ModelObjectService modelObjects() {
         return ModelObjectService.unavailable();
     }
 
     /**
-     * Returns the permissions the plugin declared in its meta. */
+     * @return the permissions
+     */
     List<PluginPermission> permissions();
 
     /**
@@ -130,31 +173,51 @@ public interface PluginContext {
         return PluginServices.of(this);
     }
 
-    /** Returns the typed event bus. */
+    /**
+     * Returns the typed event bus.
+     *
+     * @return the event bus
+     */
     EventBus eventBus();
 
-    /** Returns the action registry. */
+    /**
+     * Returns the action registry.
+     *
+     * @return the actions
+     */
     ActionRegistry actions();
 
-    /** Returns the menu contribution registry. */
+    /**
+     * Returns the menu contribution registry.
+     *
+     * @return the menus
+     */
     MenuRegistry menus();
 
     /**
-     * Returns the plugin configuration registry. */
+     * @return the config
+     */
     default PluginConfigRegistry config() {
         return PluginConfigRegistry.unavailable();
     }
 
     /**
-     * Returns the scheduler for UI-thread work. */
+     * @return the UI scheduler
+     */
     UiScheduler uiScheduler();
 
-    /** Returns the plugin's diagnostic report view. */
+    /**
+     * Returns the plugin's diagnostic report view.
+     *
+     * @return the diagnostics
+     */
     DiagnosticReport diagnostics();
 
     /**
      * Returns the plugin's disposable scope; resources registered into it close in reverse
      * order when the scope closes.
+     *
+     * @return the disposable scope
      */
     DisposableScope disposableScope();
 }

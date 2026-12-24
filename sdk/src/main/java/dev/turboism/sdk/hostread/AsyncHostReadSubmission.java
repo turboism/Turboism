@@ -19,6 +19,13 @@ public record AsyncHostReadSubmission(
         AsyncHostReadSubmissionStatus status,
         Optional<AsyncHostReadHandle> handle,
         Optional<AsyncHostReadError> error) {
+    /**
+     * Creates a new {@code AsyncHostReadSubmission} instance.
+     *
+     * @param status the status
+     * @param handle the handle
+     * @param error the error
+     */
     public AsyncHostReadSubmission {
         status = Objects.requireNonNull(status, "status");
         handle = Objects.requireNonNull(handle, "handle");

@@ -33,7 +33,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -68,6 +67,19 @@ final class PluginSettingsWindow {
     @FunctionalInterface
     interface ControlRenderer {
         BooleanSupplier render(JDialog owner, JPanel panel, int row, SettingsControl control);
+
+        default SettingsControlRenderer.ControlSaver renderWithFocus(
+                final JDialog owner, final JPanel panel, final int row, final SettingsControl control) {
+            final BooleanSupplier saver = render(owner, panel, row, control);
+            return () -> saver.getAsBoolean()
+                    ? SettingsControlRenderer.ControlSaveStatus.SAVED
+                    : SettingsControlRenderer.ControlSaveStatus.REJECTED;
+        }
+    }
+
+    @FunctionalInterface
+    private interface FailureFocus {
+        void focus(String pluginId, int tabIndex, JComponent focusTarget);
     }
 
     static final String SINGLE_PLUGIN_DIALOG_NAME = "turboism.plugin-settings.single-plugin";
@@ -84,11 +96,6 @@ final class PluginSettingsWindow {
     private static final int MODAL_DIALOG_HEIGHT = 620;
     private static final int LAYOUT_GAP = 8;
     private static final int SCROLL_BORDER_PADDING = 4;
-    private static final String DEFAULT_BUTTON_BG_KEY = "Button.default.background";
-    private static final String DEFAULT_BUTTON_FG_KEY = "Button.default.foreground";
-    private static final String BUTTON_TYPE_PROPERTY = "JButton.buttonType";
-    private static final String BUTTON_TYPE_DEFAULT = "default";
-    private static final java.awt.Color FALLBACK_PRIMARY_BG = new java.awt.Color(22, 119, 232);
 
     private final PluginLocalization i18n;
     private final SettingsContributionStore settingsStore;
@@ -224,11 +231,12 @@ final class PluginSettingsWindow {
         pluginPanel.setBorder(BorderFactory.createEmptyBorder(LAYOUT_GAP, LAYOUT_GAP, 0, LAYOUT_GAP));
 
         final ActionFeedback feedback = createSettingsFeedback();
-        final BiConsumer<String, Integer> focusFailure = (failingPluginId, failingTabIndex) -> {
+        final FailureFocus focusFailure = (failingPluginId, failingTabIndex, focusTarget) -> {
             final JTabbedPane tabbed = tabbedPanes.get(failingPluginId);
             if (tabbed != null && failingTabIndex >= 0 && failingTabIndex < tabbed.getTabCount()) {
                 tabbed.setSelectedIndex(failingTabIndex);
             }
+            SettingsControlRenderer.focusControl(focusTarget);
         };
         final JPanel footer = createFooterPanel(modal, allSaves, feedback, focusFailure, true);
         modal.getRootPane()
@@ -317,24 +325,24 @@ final class PluginSettingsWindow {
             final JDialog target,
             final List<SaveBinding> saves,
             final ActionFeedback feedback,
-            final BiConsumer<String, Integer> focusFailure,
+            final FailureFocus focusFailure,
             final boolean disposeOnClose) {
-        final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        final JButton applyButton = new JButton(i18n.text("common.apply"));
-        final JButton okButton = new JButton(i18n.text("common.ok"));
-        final JButton cancelButton = new JButton(i18n.text("common.cancel"));
-        stylePrimaryConfirmButton(target, okButton);
-
         final BooleanSupplier saveAction = () -> {
             for (SaveBinding binding : saves) {
                 try {
-                    if (!binding.save().getAsBoolean()) {
-                        focusFailure.accept(binding.pluginId(), binding.tabIndex());
+                    if (binding.saver().save() == SettingsControlRenderer.ControlSaveStatus.REJECTED) {
+                        focusFailure.focus(
+                                binding.pluginId(),
+                                binding.tabIndex(),
+                                binding.saver().focusTarget());
                         feedback.showError(i18n.text("plugin-settings.validation-failed"), null);
                         return false;
                     }
                 } catch (RuntimeException failure) {
-                    focusFailure.accept(binding.pluginId(), binding.tabIndex());
+                    focusFailure.focus(
+                            binding.pluginId(),
+                            binding.tabIndex(),
+                            binding.saver().focusTarget());
                     final String message = failure.getMessage() != null
                                     && !failure.getMessage().isBlank()
                             ? failure.getMessage()
@@ -353,41 +361,7 @@ final class PluginSettingsWindow {
                 target.setVisible(false);
             }
         };
-
-        applyButton.addActionListener(e -> {
-            final boolean unused = saveAction.getAsBoolean();
-        });
-        okButton.addActionListener(e -> {
-            if (saveAction.getAsBoolean()) {
-                dismiss.run();
-            }
-        });
-        cancelButton.addActionListener(e -> dismiss.run());
-
-        buttonPanel.add(applyButton);
-        buttonPanel.add(okButton);
-        buttonPanel.add(cancelButton);
-
-        final JPanel footer = new JPanel(new BorderLayout(0, 4));
-        footer.add(feedback, BorderLayout.NORTH);
-        footer.add(buttonPanel, BorderLayout.SOUTH);
-        return footer;
-    }
-
-    private static void stylePrimaryConfirmButton(final JDialog target, final JButton button) {
-        button.putClientProperty(BUTTON_TYPE_PROPERTY, BUTTON_TYPE_DEFAULT);
-        if (target.getRootPane() != null) {
-            target.getRootPane().setDefaultButton(button);
-        }
-        final java.awt.Color defaultBg = javax.swing.UIManager.getColor(DEFAULT_BUTTON_BG_KEY);
-        final java.awt.Color defaultFg = javax.swing.UIManager.getColor(DEFAULT_BUTTON_FG_KEY);
-        if (defaultBg != null) {
-            button.setBackground(defaultBg);
-            button.setForeground(defaultFg != null ? defaultFg : java.awt.Color.WHITE);
-        } else {
-            button.setBackground(FALLBACK_PRIMARY_BG);
-            button.setForeground(java.awt.Color.WHITE);
-        }
+        return new SettingsFooterPanel(target, i18n, feedback, saveAction, saveAction, dismiss);
     }
 
     void close() {
@@ -543,7 +517,7 @@ final class PluginSettingsWindow {
         splitPane.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
 
         final ActionFeedback feedback = createSettingsFeedback();
-        final BiConsumer<String, Integer> focusFailure = (failingPluginId, failingTabIndex) -> {
+        final FailureFocus focusFailure = (failingPluginId, failingTabIndex, focusTarget) -> {
             int matchIndex = findIndexByPluginId(listModel, failingPluginId);
             if (matchIndex < 0 && !searchField.getText().isEmpty()) {
                 searchField.setText("");
@@ -558,6 +532,7 @@ final class PluginSettingsWindow {
             if (tabbed != null && failingTabIndex >= 0 && failingTabIndex < tabbed.getTabCount()) {
                 tabbed.setSelectedIndex(failingTabIndex);
             }
+            SettingsControlRenderer.focusControl(focusTarget);
         };
         final JPanel footer = createFooterPanel(win, allSaves, feedback, focusFailure, false);
 
@@ -709,7 +684,7 @@ final class PluginSettingsWindow {
         final List<SaveBinding> bindings = new ArrayList<>();
         final JPanel panel = renderPluginTabs(owner, "", tabs, bindings, new HashMap<>());
         for (SaveBinding binding : bindings) {
-            saves.add(binding.save());
+            saves.add(() -> binding.saver().save() != SettingsControlRenderer.ControlSaveStatus.REJECTED);
         }
         return panel;
     }
@@ -765,7 +740,8 @@ final class PluginSettingsWindow {
                 content = activeSection.content();
                 row = 0;
             } else {
-                saves.add(new SaveBinding(pluginId, tabIndex, controlRenderer.render(owner, content, row++, control)));
+                saves.add(new SaveBinding(
+                        pluginId, tabIndex, controlRenderer.renderWithFocus(owner, content, row++, control)));
             }
         }
         flushSection(outer, activeSection);
@@ -824,7 +800,7 @@ final class PluginSettingsWindow {
 
     private record PluginEntry(String id, String name, List<String> tabTitles) {}
 
-    private record SaveBinding(String pluginId, int tabIndex, BooleanSupplier save) {}
+    private record SaveBinding(String pluginId, int tabIndex, SettingsControlRenderer.ControlSaver saver) {}
 
     private record PendingSection(String title, JPanel content) {}
 }
