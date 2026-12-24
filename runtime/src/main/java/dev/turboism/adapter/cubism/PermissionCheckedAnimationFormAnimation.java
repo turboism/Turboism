@@ -1,0 +1,74 @@
+package dev.turboism.adapter.cubism;
+
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
+import dev.turboism.sdk.cubism.model.AnimationFormPoint;
+import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/** Permission-checked {@link AnimationFormAnimation} view bound to one facade's animation graph. */
+final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnimation {
+    private final CubismFacadeImpl facade;
+    final Object owner;
+    private final AnimationFormAnimation delegate;
+
+    PermissionCheckedAnimationFormAnimation(final CubismFacadeImpl facade, final AnimationFormAnimation delegate) {
+        this.facade = Objects.requireNonNull(facade, "facade");
+        this.owner = facade.animationGraphOwner;
+        this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public List<AnimationFormObjectTrack> tracks() {
+        facade.requireModelRead("model.animationForm.tracks");
+        return delegate.tracks();
+    }
+
+    @Override
+    public List<AnimationFormObjectTrack> tracks(final AnimationFormScope scope) {
+        facade.requireModelRead("model.animationForm.tracks");
+        return delegate.tracks(scope);
+    }
+
+    @Override
+    public Optional<AnimationFormObjectTrack> track(final String objectGuid, final AnimationFormScope scope) {
+        facade.requireModelRead("model.animationForm.track");
+        return delegate.track(objectGuid, scope);
+    }
+
+    @Override
+    public AnimationFormKeyframe createKeyframe(
+            final String objectGuid, final AnimationFormScope scope, final int frame, final boolean copyPreviousForm) {
+        facade.requireModelWrite("model.animationForm.createKeyframe");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                objectGuid,
+                () -> delegate.createKeyframe(objectGuid, scope, frame, copyPreviousForm));
+    }
+
+    @Override
+    public void updateKeyframePoints(
+            final String objectGuid,
+            final AnimationFormScope scope,
+            final int frame,
+            final List<AnimationFormPoint> points) {
+        facade.requireModelWrite("model.animationForm.updateKeyframePoints");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                objectGuid,
+                () -> delegate.updateKeyframePoints(objectGuid, scope, frame, points));
+    }
+
+    @Override
+    public void removeKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
+        facade.requireModelWrite("model.animationForm.removeKeyframe");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                objectGuid,
+                () -> delegate.removeKeyframe(objectGuid, scope, frame));
+    }
+}

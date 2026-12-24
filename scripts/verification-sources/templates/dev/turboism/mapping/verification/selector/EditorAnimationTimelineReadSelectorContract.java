@@ -107,7 +107,18 @@ public final class EditorAnimationTimelineReadSelectorContract {
         "cubism.editor-model.curve-type.bezier",
         "cubism.editor-model.curve-type.smooth",
         "cubism.editor-model.curve-type.step",
-        "cubism.editor-model.curve-type.inverse-step"
+        "cubism.editor-model.curve-type.inverse-step",
+        "cubism.editor-model.track-model.form-animation-set",
+        "cubism.editor-model.form-animation-set.form-map",
+        "cubism.editor-model.form-key-forms.guid",
+        "cubism.editor-model.form-key-forms.name",
+        "cubism.editor-model.form-key-forms.keyframes",
+        "cubism.editor-model.form-frame.pos",
+        "cubism.editor-model.form-frame.target-form",
+        "cubism.editor-model.form.all-point-ref",
+        "cubism.editor-model.point-ref.pos",
+        "cubism.editor-model.track-text.text-layer",
+        "cubism.editor-model.text-layer.text"
     );
 
     /** Aliases already carried by earlier Editor-model read contracts. */

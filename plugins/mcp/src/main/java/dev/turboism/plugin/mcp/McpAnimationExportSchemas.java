@@ -177,4 +177,118 @@ final class McpAnimationExportSchemas {
                                 List.of("target", "id", "value"))));
         return object(props, List.of("baseName", "kinds"));
     }
+
+    static Map<String, Object> mediaDefinition(final String name) {
+        final boolean plan = name.equals(McpAnimationExportDomain.MEDIA_PLAN);
+        final boolean execute = name.equals(McpAnimationExportDomain.MEDIA_EXECUTE);
+        final boolean cancel = name.equals(McpAnimationExportDomain.MEDIA_CANCEL);
+        final var input = new LinkedHashMap<String, Object>();
+        final var requiredInput = new ArrayList<String>();
+        input.put("operationId", text(128));
+        requiredInput.add("operationId");
+        if (plan || execute) {
+            input.put("grantId", text(128));
+            input.put("overwritePolicy", Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING")));
+            requiredInput.add("grantId");
+            requiredInput.add("overwritePolicy");
+        }
+        if (plan) {
+            input.put("sceneGuid", text(256));
+            input.put("mediaKind", Map.of("enum", List.of("VIDEO", "ANIMATED_GIF", "PNG_SEQUENCE")));
+            input.put("options", mediaOptionsSchema());
+            requiredInput.add("mediaKind");
+        }
+        if (execute) {
+            input.put("snapshotId", text(128));
+            requiredInput.add("snapshotId");
+        }
+        final Map<String, Object> success;
+        if (plan) {
+            success = object(Map.of(
+                    "ok",
+                    Map.of("const", true),
+                    "snapshotId",
+                    text(128),
+                    "mediaKind",
+                    Map.of("enum", List.of("VIDEO", "ANIMATED_GIF", "PNG_SEQUENCE")),
+                    "source",
+                    Map.of("type", "object"),
+                    "sourceHash",
+                    text(64),
+                    "executeRequest",
+                    object(Map.of(
+                            "operationId",
+                            text(128),
+                            "snapshotId",
+                            text(128),
+                            "grantId",
+                            text(128),
+                            "overwritePolicy",
+                            Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING")))),
+                    "writeAdmission",
+                    Map.of("const", "NOT_CHECKED")));
+        } else {
+            final var output = new LinkedHashMap<String, Object>();
+            output.put("ok", Map.of("type", "boolean"));
+            output.put("operationId", text(128));
+            output.put("phase", Map.of("enum", List.of("QUEUED", "WRITE_PENDING", "WRITING", "TERMINAL")));
+            output.put(
+                    "outcome",
+                    Map.of("enum", List.of("RUNNING", "CANCELLED", "NOT_WRITTEN", "WRITTEN", "OUTCOME_UNKNOWN")));
+            output.put("code", text(128));
+            output.put("nativeStatus", nullable(text(64)));
+            output.put("startedAt", text(64));
+            output.put("completedAt", nullable(text(64)));
+            for (String key : List.of(
+                    "exportAdmitted",
+                    "writeAdmitted",
+                    "cancelRequested",
+                    "sourceStateVerified",
+                    "fileWriteConfirmed")) {
+                output.put(key, Map.of("type", "boolean"));
+            }
+            success = object(output);
+        }
+        return Map.of(
+                "name",
+                name,
+                "title",
+                plan
+                        ? "Plan authorized scene media export"
+                        : execute
+                                ? "Export active scene as video, animated GIF, or PNG sequence"
+                                : cancel ? "Request scene media export cancellation" : "Read scene media export result",
+                "description",
+                "Plans, executes, polls, or cancels native Cubism animation scene media exports (video, animated GIF, or PNG sequence) using a same-session WRITE grant.",
+                "inputSchema",
+                object(input, requiredInput),
+                "outputSchema",
+                Map.of("oneOf", List.of(success, object(Map.of("ok", Map.of("const", false), "error", text(128))))),
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        plan || name.equals(McpAnimationExportDomain.MEDIA_RESULT),
+                        "destructiveHint",
+                        execute,
+                        "idempotentHint",
+                        !plan,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> mediaOptionsSchema() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("width", integer(0, Integer.MAX_VALUE));
+        props.put("height", integer(0, Integer.MAX_VALUE));
+        props.put("fps", Map.of("type", "number", "minimum", 0));
+        props.put("startFrame", integer(0, Integer.MAX_VALUE));
+        props.put("endFrame", integer(0, Integer.MAX_VALUE));
+        props.put("transparentBackground", Map.of("type", "boolean"));
+        props.put("quality", integer(1, 100));
+        props.put("includeAudio", Map.of("type", "boolean"));
+        props.put("format", Map.of("enum", List.of("MP4", "MOV", "WEBM")));
+        props.put("loop", Map.of("type", "boolean"));
+        props.put("zeroPadDigits", integer(1, 8));
+        return object(props, List.of());
+    }
 }

@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.List;
 import java.util.Map;
@@ -236,6 +237,22 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
         facade.requireModelWrite("model.animationScene.addTrack");
         final AnimationTrack added = facade.runSemanticWithOutcome(
                 CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.addTrack(kind, name));
+        return new PermissionCheckedAnimationTrack(facade, added);
+    }
+
+    @Override
+    public AnimationTrack addTrack(
+            final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
+        facade.requireModelWrite("model.animationScene.addTrack");
+        Objects.requireNonNull(assetBinding, "assetBinding");
+        if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
+            facade.requireFileRead("model.animationScene.addTrack");
+        }
+        final AnimationTrack added = facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                        facade.pluginId(), () -> delegate.addTrack(kind, name, assetBinding)));
         return new PermissionCheckedAnimationTrack(facade, added);
     }
 
