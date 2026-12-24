@@ -6282,6 +6282,26 @@
     "supportedVersions": [ ],
     "reason": "Path-free UserFileHandle MotionSync bake overload for sandboxed Python and plugin callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest overload."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Event-driven asynchronous MotionSync bake overload for Swing EDT plugin callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest entry off-EDT."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Event-driven asynchronous path-free UserFileHandle MotionSync bake overload for sandboxed Python and plugin EDT callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest entry."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakePhysics(Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeRequest;)Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeResult;",
     "classification": "MCP_WRITE_STANDALONE_UNDO",
     "endpoint": "turboism.animation.bake",

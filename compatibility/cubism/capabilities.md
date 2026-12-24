@@ -129,6 +129,8 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
@@ -357,6 +359,7 @@ Proven host boundaries where Cubism Editor itself lacks the feature, verified ag
 | `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.bake` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync processor and analysis classes were introduced in Cubism Editor 5.1.00. |

@@ -1278,6 +1278,26 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult>
+                bakeMotionSyncAsync(final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+            if (!resolver.authorizesFeature(
+                    EditorMotionSyncBakeSelectorContract.ADAPTER_SLICE_ID,
+                    EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+                    EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "MotionSync baking is unavailable on Cubism " + resolver.cubismVersion() + ".");
+            }
+            return NativeMotionSyncBridge.bakeAsync(
+                    resolver,
+                    EditorBackedCubismModelAccess.this::requireCurrent,
+                    identity,
+                    source,
+                    model,
+                    this,
+                    request);
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult bakePhysics(
                 final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
             return NativePhysicsBakeBridge.bake(
