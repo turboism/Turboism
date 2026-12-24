@@ -73,6 +73,7 @@ public interface PreviewFrameService {
      * other unavailable query surfaces; probe with {@link #isAvailable()} first.
      */
     enum Unavailable implements PreviewFrameService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

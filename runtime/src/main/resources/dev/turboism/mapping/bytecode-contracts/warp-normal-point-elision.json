@@ -6,9 +6,9 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+      "method": "drawNormalPoint",
+      "descriptor": "(ZZ[FLcom/live2d/type/CColor;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

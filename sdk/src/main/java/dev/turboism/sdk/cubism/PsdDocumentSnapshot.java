@@ -23,6 +23,9 @@ public record PsdDocumentSnapshot(String documentId, String relativePath, List<P
      * @throws IllegalArgumentException if {@code documentId} is null or blank, or {@code relativePath}
      *     is null, blank, absolute, or contains {@code ..}
      * @throws NullPointerException if {@code layers} is null
+     * @param documentId the document ID
+     * @param relativePath the relative path
+     * @param layers the layers
      */
     public PsdDocumentSnapshot {
         if (documentId == null || documentId.isBlank()) {
@@ -50,6 +53,9 @@ public record PsdDocumentSnapshot(String documentId, String relativePath, List<P
          * Validates the record components.
          *
          * @throws IllegalArgumentException if {@code layerId} or {@code name} is null or blank
+         * @param layerId the layer ID
+         * @param name the name
+         * @param visible the visible
          */
         public PsdLayerSnapshot {
             if (layerId == null || layerId.isBlank()) {

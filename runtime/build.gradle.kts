@@ -1,3 +1,4 @@
+import dev.turboism.gradle.internal.JavaToolchainHomes
 import org.gradle.language.jvm.tasks.ProcessResources
 
 plugins {
@@ -168,6 +169,9 @@ val generatedPythonSdkPackageDir = generatedPythonSdkResourceRoot.map {
     it.dir("META-INF/turboism/python")
 }
 val generatedPythonSdkPypiDistDir = rootProject.layout.buildDirectory.dir("python-sdk-dist")
+val generatedPythonSdkJavadocCatalogFile =
+    layout.buildDirectory.file("generated/python-sdk-javadoc-catalog.json")
+val pythonSdkJavadocJavaHome = JavaToolchainHomes.compilerHome(project, 17)
 
 val generatePythonSdkBindings by
     tasks.registering(Exec::class) {
@@ -178,16 +182,23 @@ val generatePythonSdkBindings by
             project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map {
                 it.output.classesDirs
             }
+        val sdkSourceDir = project(":sdk").file("src/main/java")
+        val javadocExtractorSource =
+            rootProject.file("scripts/sdk-api/java/SdkJavadocExtractor.java")
         val sdkVersion = rootProject.extra["turboismFrameworkVersion"] as String
         dependsOn(":sdk:classes")
         inputs.files(
             rootProject.file("scripts/generate_python_sdk.py"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
+            javadocExtractorSource,
+            fileTree(sdkSourceDir) { include("**/*.java") },
             rootProject.file("scripts/python_sdk_template/_runtime.py"),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)
+        inputs.property("javadocJavaHome", pythonSdkJavadocJavaHome)
         outputs.file(generatedPythonSdkJavaFile)
+        outputs.file(generatedPythonSdkJavadocCatalogFile)
         outputs.dir(generatedPythonSdkResourceRoot)
         outputs.dir(generatedPythonSdkPypiDistDir)
         outputs.cacheIf { true }
@@ -195,11 +206,17 @@ val generatePythonSdkBindings by
             generatedPythonSdkJavaFile.get().asFile.parentFile.mkdirs()
             generatedPythonSdkPackageDir.get().asFile.mkdirs()
             generatedPythonSdkPypiDistDir.get().asFile.mkdirs()
+            generatedPythonSdkJavadocCatalogFile.get().asFile.parentFile.mkdirs()
+            environment("TURBOISM_SDK_JAVADOC_JAVA_HOME", pythonSdkJavadocJavaHome.get())
             commandLine(
                 "python3",
                 rootProject.file("scripts/generate_python_sdk.py").absolutePath,
                 "--sdk-input",
                 sdkClasses.get().singleFile.absolutePath,
+                "--sdk-source-dir",
+                sdkSourceDir.absolutePath,
+                "--javadoc-catalog-output",
+                generatedPythonSdkJavadocCatalogFile.get().asFile.absolutePath,
                 "--java-output",
                 generatedPythonSdkJavaFile.get().asFile.absolutePath,
                 "--python-output-dir",

@@ -13,6 +13,10 @@
       "category": "animation",
       "rationale": "Visual loading spinner repaint loop on the heavyweight AWT splash canvas (covered by StartupLoadingWindowTest)."
     },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java": {
+      "category": "telemetry-sampling",
+      "rationale": "Explicit user-enabled performance probe periodic reporter scheduling."
+    },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin UI activity spinner and task status refresh timers; tracked separately."
@@ -37,10 +41,6 @@
       "category": "ui-debounce",
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
-    "plugins/history-panel/src/main/java/dev/turboism/plugin/historypanel/service/HistoryPanelService.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin history sync scheduler; tracked separately to avoid unrelated plugin version-bump churn."
-    },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpConnectionWindow.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin connection window refresh timer; tracked separately."
@@ -52,10 +52,6 @@
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/TurboismMcpBridge.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin bridge retry backoff; tracked separately."
-    },
-    "plugins/palette-flyout/src/main/java/dev/turboism/plugin/paletteflyout/PaletteFlyoutPlugin.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin flyout sync scheduler; tracked separately."
     },
     "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsWindow.java": {
       "category": "plugin-legacy",
@@ -69,17 +65,9 @@
       "category": "ui-debounce",
       "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
     },
-    "plugins/recent-preview/src/main/java/dev/turboism/plugin/recentpreview/RecentPreviewPlugin.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin preview capture and cache replay timers; tracked separately."
-    },
     "plugins/recent-project-board/src/main/java/dev/turboism/plugin/recentprojectboard/RecentProjectBoardPlugin.java": {
       "category": "ui-debounce",
       "rationale": "One-shot deferred UI refresh timer in recent project board plugin."
-    },
-    "plugins/texture-atlas-stats/src/main/java/dev/turboism/plugin/textureatlasstats/TextureAtlasStatisticsPlugin.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin atlas statistics scheduler; tracked separately."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
       "category": "plugin-legacy",
@@ -89,6 +77,10 @@
       "category": "host-boundary",
       "rationale": "HTTP retry backoff delay for transient WebDAV network errors."
     },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/SelectionObservationPublisher.java": {
+      "category": "host-boundary",
+      "rationale": "Fallback reconciliation schedule for Cubism selection observation when host events omit updates."
+    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java": {
       "category": "host-boundary",
       "rationale": "Bounded wait for Cubism's asynchronous native save completion where host provides no completion callback."
@@ -97,9 +89,21 @@
       "category": "host-boundary",
       "rationale": "One-shot Swing timer to interact with Cubism's blocking modal JDialog on the EDT."
     },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java": {
+      "category": "ui-debounce",
+      "rationale": "Coalesced batch-flush delay for Cubism log event bursts."
+    },
+    "runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Shared runtime timer infrastructure backing bounded single-shot deadlines and plugin task schedules."
+    },
     "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java": {
       "category": "telemetry-sampling",
       "rationale": "Long-running plugin lane watchdog monitor that emits stall diagnostics when a plugin task overruns."
+    },
+    "runtime/src/main/java/dev/turboism/core/runtime/work/PluginWorkExecutor.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Shared per-plugin deadline timer owned by the runtime work executor."
     },
     "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportOrchestrator.java": {
       "category": "host-boundary",
@@ -113,9 +117,21 @@
       "category": "host-boundary",
       "rationale": "Bounded retry/backoff while waiting for managed Graal runtime process startup."
     },
+    "runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Single-shot deadline timer bounding asynchronous host-read operations."
+    },
+    "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java": {
+      "category": "telemetry-sampling",
+      "rationale": "Rate-limited publication schedule for runtime performance telemetry snapshots."
+    },
     "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java": {
       "category": "telemetry-sampling",
       "rationale": "Explicit user-enabled performance probe frame-rate sampling window."
+    },
+    "runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Periodic background plugin update check schedule."
     },
     "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java": {
       "category": "host-boundary",
@@ -132,6 +148,18 @@
     "runtime/src/main/java/dev/turboism/shell/SettingsControlRenderer.java": {
       "category": "ui-debounce",
       "rationale": "Single-shot UI feedback/debounce timer for interactive settings controls."
+    },
+    "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Runtime implementation of SDK plugin fixed-delay task scheduling."
+    },
+    "runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Bounded retry schedule for task completion dispatch backpressure."
+    },
+    "runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Runtime implementation of SDK UI deferred-execution scheduler."
     },
     "runtime/src/main/java/dev/turboism/ui/appearance/SwingFlatLafHostOperations.java": {
       "category": "host-boundary",
@@ -161,6 +189,10 @@
       "category": "animation",
       "rationale": "Smooth panel width collapse/expand animation frame timer."
     },
+    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java": {
+      "category": "host-boundary",
+      "rationale": "Single-shot request timeout and retry backoff timer for framework update downloads."
+    },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java": {
       "category": "host-boundary",
       "rationale": "Bounded retry wait while probing local update health lock/file handoff."
@@ -168,6 +200,22 @@
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java": {
       "category": "host-boundary",
       "rationale": "Bounded wait for parent process exit and Windows file-lock release during self-update replacement."
+    },
+    "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java": {
+      "category": "host-boundary",
+      "rationale": "Shared single-shot HTTP request deadline timer for update transport."
+    },
+    "runtime/src/main/java/dev/turboism/update/RuntimeFrameworkUpdates.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Owns the update downloader deadline timer lifecycle."
+    },
+    "runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java": {
+      "category": "runtime-infrastructure",
+      "rationale": "Periodic background framework update check schedule."
+    },
+    "runtime/src/main/java/dev/turboism/worktime/RuntimeProjectWorkTimeService.java": {
+      "category": "telemetry-sampling",
+      "rationale": "Coalesced work-time tick schedule for project session tracking."
     }
   }
 }

@@ -35,7 +35,16 @@ public record ModelImageBinding(
         ModelImageId modelImageId,
         Optional<ArtMeshId> artMeshId) {
 
-    /** Validates one detached result handle. */
+    /**
+     * Validates one detached result handle.
+     *
+     * @param scope the scope
+     * @param modelId the model ID
+     * @param modelGeneration the model generation
+     * @param rawImageId the raw image ID
+     * @param modelImageId the model image ID
+     * @param artMeshId the art mesh ID
+     */
     public ModelImageBinding {
         scope = ModelContracts.requireStrippedText(scope, "scope", ModelContracts.MAX_IDENTIFIER_LENGTH);
         modelId = Objects.requireNonNull(modelId, "modelId");
@@ -47,7 +56,11 @@ public record ModelImageBinding(
         artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
     }
 
-    /** Whether this handle carries a bound ArtMesh. */
+    /**
+     * Whether this handle carries a bound ArtMesh.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     public boolean bound() {
         return artMeshId.isPresent();
     }

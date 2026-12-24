@@ -12,6 +12,9 @@ public record OverlayContribution(String id, String anchor, int priority) {
      * Validates the record components.
      *
      * @throws IllegalArgumentException when {@code id} or {@code anchor} is null or blank
+     * @param id the ID
+     * @param anchor the anchor
+     * @param priority the priority
      */
     public OverlayContribution {
         if (id == null || id.isBlank()) {

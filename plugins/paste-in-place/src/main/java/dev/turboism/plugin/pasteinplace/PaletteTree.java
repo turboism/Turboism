@@ -81,89 +81,91 @@ final class PaletteTree {
      */
     static PaletteTree fromModel(final CubismModel model) {
         Objects.requireNonNull(model, "model");
-        final Map<String, Node> nodes = new LinkedHashMap<>();
-        final Map<String, List<String>> children = new LinkedHashMap<>();
-        final Map<String, EditObjectKind> transientDeformers = new LinkedHashMap<>();
-        final Node root = new Node(SYNTHETIC_ROOT_ID, "", EditObjectKind.PART, "", 0);
-        nodes.put(SYNTHETIC_ROOT_ID, root);
-        children.put(SYNTHETIC_ROOT_ID, new ArrayList<>());
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final Map<String, Node> nodes = new LinkedHashMap<>();
+            final Map<String, List<String>> children = new LinkedHashMap<>();
+            final Map<String, EditObjectKind> transientDeformers = new LinkedHashMap<>();
+            final Node root = new Node(SYNTHETIC_ROOT_ID, "", EditObjectKind.PART, "", 0);
+            nodes.put(SYNTHETIC_ROOT_ID, root);
+            children.put(SYNTHETIC_ROOT_ID, new ArrayList<>());
 
-        final List<Part> parts = model.parts().all();
-        for (final Part part : parts) {
-            final String id = part.id().value();
-            children.putIfAbsent(id, new ArrayList<>());
-        }
-        for (final Part part : parts) {
-            final String id = part.id().value();
-            final String parentId = part.parentId()
-                    .map(PartId::value)
-                    .filter(children::containsKey)
-                    .orElse(SYNTHETIC_ROOT_ID);
-            final List<String> siblings = children.get(parentId);
-            final int index = siblings.size();
-            siblings.add(id);
-            nodes.put(id, new Node(id, part.name(), EditObjectKind.PART, parentId, index));
-        }
-        for (final Deformer deformer : model.warpDeformers().all()) {
-            if (isTransientHostDeformer(deformer)) {
-                transientDeformers.put(deformer.id().value(), EditObjectKind.WARP_DEFORMER);
-                continue;
+            final List<Part> parts = model.parts().all();
+            for (final Part part : parts) {
+                final String id = part.id().value();
+                children.putIfAbsent(id, new ArrayList<>());
             }
-            addLeafNode(
-                    deformer.id().value(),
-                    deformer.name(),
-                    EditObjectKind.WARP_DEFORMER,
-                    deformer.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
-                    nodes,
-                    children);
-        }
-        for (final Deformer deformer : model.rotationDeformers().all()) {
-            if (isTransientHostDeformer(deformer)) {
-                transientDeformers.put(deformer.id().value(), EditObjectKind.ROTATION_DEFORMER);
-                continue;
+            for (final Part part : parts) {
+                final String id = part.id().value();
+                final String parentId = part.parentId()
+                        .map(PartId::value)
+                        .filter(children::containsKey)
+                        .orElse(SYNTHETIC_ROOT_ID);
+                final List<String> siblings = children.get(parentId);
+                final int index = siblings.size();
+                siblings.add(id);
+                nodes.put(id, new Node(id, part.name(), EditObjectKind.PART, parentId, index));
             }
-            addLeafNode(
-                    deformer.id().value(),
-                    deformer.name(),
-                    EditObjectKind.ROTATION_DEFORMER,
-                    deformer.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
-                    nodes,
-                    children);
-        }
-        for (final Drawable drawable : model.drawables().all()) {
-            addLeafNode(
-                    drawable.id().value(),
-                    drawable.name(),
-                    EditObjectKind.ART_MESH,
-                    drawable.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
-                    nodes,
-                    children);
-        }
-        for (final Part part : parts) {
-            final String partId = part.id().value();
-            final List<String> paletteOrder = part.paletteChildIds();
-            final List<String> currentChildren = children.get(partId);
-            if (paletteOrder.isEmpty() || currentChildren == null || currentChildren.size() <= 1) {
-                continue;
+            for (final Deformer deformer : model.warpDeformers().all()) {
+                if (isTransientHostDeformer(deformer)) {
+                    transientDeformers.put(deformer.id().value(), EditObjectKind.WARP_DEFORMER);
+                    continue;
+                }
+                addLeafNode(
+                        deformer.id().value(),
+                        deformer.name(),
+                        EditObjectKind.WARP_DEFORMER,
+                        deformer.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
+                        nodes,
+                        children);
             }
-            final Set<String> remaining = new LinkedHashSet<>(currentChildren);
-            final List<String> reordered = new ArrayList<>(currentChildren.size());
-            for (final String childId : paletteOrder) {
-                if (remaining.remove(childId)) {
-                    reordered.add(childId);
+            for (final Deformer deformer : model.rotationDeformers().all()) {
+                if (isTransientHostDeformer(deformer)) {
+                    transientDeformers.put(deformer.id().value(), EditObjectKind.ROTATION_DEFORMER);
+                    continue;
+                }
+                addLeafNode(
+                        deformer.id().value(),
+                        deformer.name(),
+                        EditObjectKind.ROTATION_DEFORMER,
+                        deformer.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
+                        nodes,
+                        children);
+            }
+            for (final Drawable drawable : model.drawables().all()) {
+                addLeafNode(
+                        drawable.id().value(),
+                        drawable.name(),
+                        EditObjectKind.ART_MESH,
+                        drawable.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
+                        nodes,
+                        children);
+            }
+            for (final Part part : parts) {
+                final String partId = part.id().value();
+                final List<String> paletteOrder = part.paletteChildIds();
+                final List<String> currentChildren = children.get(partId);
+                if (paletteOrder.isEmpty() || currentChildren == null || currentChildren.size() <= 1) {
+                    continue;
+                }
+                final Set<String> remaining = new LinkedHashSet<>(currentChildren);
+                final List<String> reordered = new ArrayList<>(currentChildren.size());
+                for (final String childId : paletteOrder) {
+                    if (remaining.remove(childId)) {
+                        reordered.add(childId);
+                    }
+                }
+                reordered.addAll(remaining);
+                children.put(partId, reordered);
+                for (int index = 0; index < reordered.size(); index++) {
+                    final String childId = reordered.get(index);
+                    final Node existing = nodes.get(childId);
+                    if (existing != null) {
+                        nodes.put(childId, new Node(existing.id(), existing.name(), existing.kind(), partId, index));
+                    }
                 }
             }
-            reordered.addAll(remaining);
-            children.put(partId, reordered);
-            for (int index = 0; index < reordered.size(); index++) {
-                final String childId = reordered.get(index);
-                final Node existing = nodes.get(childId);
-                if (existing != null) {
-                    nodes.put(childId, new Node(existing.id(), existing.name(), existing.kind(), partId, index));
-                }
-            }
+            return new PaletteTree(root, nodes, children, transientDeformers);
         }
-        return new PaletteTree(root, nodes, children, transientDeformers);
     }
 
     private static void addLeafNode(

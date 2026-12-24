@@ -7,9 +7,14 @@ package dev.turboism.sdk.event;
  * owned by different plugins.
  */
 public enum EventPriority {
+    /** Highest option. */
     HIGHEST,
+    /** High option. */
     HIGH,
+    /** Normal option. */
     NORMAL,
+    /** Low option. */
     LOW,
+    /** Lowest option. */
     LOWEST
 }

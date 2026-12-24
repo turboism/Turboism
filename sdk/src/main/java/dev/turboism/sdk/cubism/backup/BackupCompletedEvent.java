@@ -12,12 +12,23 @@ import java.util.Objects;
  * document statuses omit host paths, and no mutable {@code File} handles cross the
  * global event bus. Code that initiated the command receives a {@link BackupRunResult}
  * with the exact artifacts it owns.</p>
+ *
+ * @param completedAtMillis the completed at millis
+ * @param artifacts the artifacts
+ * @param statuses the statuses
  */
 @CubismEditor
 public record BackupCompletedEvent(
         long completedAtMillis, List<BackupArtifact> artifacts, List<BackupDocumentStatus> statuses)
         implements TurboismEvent {
 
+    /**
+     * Creates a new {@code BackupCompletedEvent} instance.
+     *
+     * @param completedAtMillis the completed at millis
+     * @param artifacts the artifacts
+     * @param statuses the statuses
+     */
     public BackupCompletedEvent {
         if (completedAtMillis < 0L) {
             throw new IllegalArgumentException("completedAtMillis must not be negative");

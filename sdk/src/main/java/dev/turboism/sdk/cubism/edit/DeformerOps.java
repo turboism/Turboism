@@ -19,34 +19,60 @@ public interface DeformerOps {
      * Reads the deformer structure tree ({@code GetDeformerStructure}).
      *
      * @return the deformer root; children are deformers in palette order
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     EditObjectNode deformerStructure() throws EditSessionException;
 
     /**
      * Creates a rotation deformer around {@code targetObjectIds}
      * ({@code AddRotationDeformer}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     boolean addRotationDeformer(AddRotationDeformer request) throws EditSessionException;
 
     /**
      * Creates a warp deformer around {@code targetObjectIds} ({@code AddWarpDeformer}); returns
      * {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     boolean addWarpDeformer(AddWarpDeformer request) throws EditSessionException;
 
-    /** Edits one rotation deformer ({@code EditRotationDeformer}); returns {@code true} on success. */
+    /**
+     * Edits one rotation deformer ({@code EditRotationDeformer}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
+     */
     boolean editRotationDeformer(EditRotationDeformer request) throws EditSessionException;
 
-    /** Edits one warp deformer ({@code EditWarpDeformer}); returns {@code true} on success. */
+    /**
+     * Edits one warp deformer ({@code EditWarpDeformer}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
+     */
     boolean editWarpDeformer(EditWarpDeformer request) throws EditSessionException;
 
-    /** Returns a fail-closed implementation in which every operation is unavailable. */
+    /**
+     * Returns a fail-closed implementation in which every operation is unavailable.
+     *
+     * @return the unavailable
+     */
     static DeformerOps unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements DeformerOps {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -82,6 +108,12 @@ public interface DeformerOps {
     /**
      * {@code AddRotationDeformer} request: creates a rotation deformer for
      * {@code targetObjectIds}, attached per {@code mode}.
+     *
+     * @param name the name
+     * @param id the ID
+     * @param parentId the parent ID
+     * @param targetObjectIds the target object IDs
+     * @param mode the mode
      */
     record AddRotationDeformer(
             Optional<String> name,
@@ -90,6 +122,15 @@ public interface DeformerOps {
             List<ModelObjectId> targetObjectIds,
             EditDeformerAttachMode mode) {
 
+        /**
+         * Creates a new {@code AddRotationDeformer} instance.
+         *
+         * @param name the name
+         * @param id the ID
+         * @param parentId the parent ID
+         * @param targetObjectIds the target object IDs
+         * @param mode the mode
+         */
         public AddRotationDeformer {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(id, "id");
@@ -98,7 +139,14 @@ public interface DeformerOps {
             Objects.requireNonNull(mode, "mode");
         }
 
-        /** Returns a request that attaches the new deformer as parent of the targets. */
+        /**
+         * Returns a request that attaches the new deformer as parent of the targets.
+         *
+         * @param name the name
+         * @param id the ID
+         * @param parentId the parent ID
+         * @param targetObjectIds the target object IDs
+         */
         public AddRotationDeformer(
                 final Optional<String> name,
                 final Optional<DeformerId> id,
@@ -114,6 +162,18 @@ public interface DeformerOps {
      * and {@code bezierDiv*} (bezier subdivisions); {@code considerChildKeyforms} and
      * {@code snapCenter} mirror the official creation flags. All lattice fields are optional and
      * fall back to editor defaults.
+     *
+     * @param name the name
+     * @param id the ID
+     * @param parentId the parent ID
+     * @param targetObjectIds the target object IDs
+     * @param mode the mode
+     * @param warpDivH the warp div h
+     * @param warpDivV the warp div v
+     * @param bezierDivH the bezier div h
+     * @param bezierDivV the bezier div v
+     * @param considerChildKeyforms the consider child keyforms
+     * @param snapCenter the snap center
      */
     record AddWarpDeformer(
             Optional<String> name,
@@ -128,6 +188,21 @@ public interface DeformerOps {
             Optional<Boolean> considerChildKeyforms,
             Optional<Boolean> snapCenter) {
 
+        /**
+         * Creates a new {@code AddWarpDeformer} instance.
+         *
+         * @param name the name
+         * @param id the ID
+         * @param parentId the parent ID
+         * @param targetObjectIds the target object IDs
+         * @param mode the mode
+         * @param warpDivH the warp div h
+         * @param warpDivV the warp div v
+         * @param bezierDivH the bezier div h
+         * @param bezierDivV the bezier div v
+         * @param considerChildKeyforms the consider child keyforms
+         * @param snapCenter the snap center
+         */
         public AddWarpDeformer {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(id, "id");
@@ -142,7 +217,14 @@ public interface DeformerOps {
             Objects.requireNonNull(snapCenter, "snapCenter");
         }
 
-        /** Returns a request with editor-default lattice settings, attached as parent. */
+        /**
+         * Returns a request with editor-default lattice settings, attached as parent.
+         *
+         * @param name the name
+         * @param id the ID
+         * @param parentId the parent ID
+         * @param targetObjectIds the target object IDs
+         */
         public AddWarpDeformer(
                 final Optional<String> name,
                 final Optional<DeformerId> id,
@@ -166,6 +248,21 @@ public interface DeformerOps {
     /**
      * {@code EditRotationDeformer} request: {@code id} selects the deformer; {@code parameters}
      * selects the keyform state the edit applies to; remaining fields apply when present.
+     *
+     * @param id the ID
+     * @param parameters the parameters
+     * @param exactMatch the exact match
+     * @param newId the new ID
+     * @param name the name
+     * @param parentId the parent ID
+     * @param parentDeformerId the parent deformer ID
+     * @param angle the angle
+     * @param baseAngle the base angle
+     * @param scale the scale
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param labelColor the label color
      */
     record EditRotationDeformer(
             DeformerId id,
@@ -183,6 +280,24 @@ public interface DeformerOps {
             Optional<String> screenColor,
             Optional<EditLabelColor> labelColor) {
 
+        /**
+         * Creates a new {@code EditRotationDeformer} instance.
+         *
+         * @param id the ID
+         * @param parameters the parameters
+         * @param exactMatch the exact match
+         * @param newId the new ID
+         * @param name the name
+         * @param parentId the parent ID
+         * @param parentDeformerId the parent deformer ID
+         * @param angle the angle
+         * @param baseAngle the base angle
+         * @param scale the scale
+         * @param opacity the opacity
+         * @param multiplyColor the multiply color
+         * @param screenColor the screen color
+         * @param labelColor the label color
+         */
         public EditRotationDeformer {
             Objects.requireNonNull(id, "id");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
@@ -210,6 +325,22 @@ public interface DeformerOps {
     /**
      * {@code EditWarpDeformer} request: {@code id} selects the deformer; field semantics match
      * {@link EditRotationDeformer}; lattice fields reshape the grid when present.
+     *
+     * @param id the ID
+     * @param parameters the parameters
+     * @param exactMatch the exact match
+     * @param newId the new ID
+     * @param name the name
+     * @param parentId the parent ID
+     * @param parentDeformerId the parent deformer ID
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param warpDivH the warp div h
+     * @param warpDivV the warp div v
+     * @param bezierDivH the bezier div h
+     * @param bezierDivV the bezier div v
+     * @param labelColor the label color
      */
     record EditWarpDeformer(
             DeformerId id,
@@ -228,6 +359,25 @@ public interface DeformerOps {
             Optional<Integer> bezierDivV,
             Optional<EditLabelColor> labelColor) {
 
+        /**
+         * Creates a new {@code EditWarpDeformer} instance.
+         *
+         * @param id the ID
+         * @param parameters the parameters
+         * @param exactMatch the exact match
+         * @param newId the new ID
+         * @param name the name
+         * @param parentId the parent ID
+         * @param parentDeformerId the parent deformer ID
+         * @param opacity the opacity
+         * @param multiplyColor the multiply color
+         * @param screenColor the screen color
+         * @param warpDivH the warp div h
+         * @param warpDivV the warp div v
+         * @param bezierDivH the bezier div h
+         * @param bezierDivV the bezier div v
+         * @param labelColor the label color
+         */
         public EditWarpDeformer {
             Objects.requireNonNull(id, "id");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));

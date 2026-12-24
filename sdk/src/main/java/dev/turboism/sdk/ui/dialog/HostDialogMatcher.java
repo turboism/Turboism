@@ -8,9 +8,18 @@ import java.util.Optional;
  *
  * <p>The runtime matches against the host JVM's own AWT window tree only; the
  * matcher never carries coordinates, native handles, or Swing types.</p>
+ *
+ * @param windowClassPrefix the window class prefix
+ * @param optionType the option type
  */
 public record HostDialogMatcher(Optional<String> windowClassPrefix, Optional<Integer> optionType) {
 
+    /**
+     * Creates a new {@code HostDialogMatcher} instance.
+     *
+     * @param windowClassPrefix the window class prefix
+     * @param optionType the option type
+     */
     public HostDialogMatcher {
         windowClassPrefix = windowClassPrefix.map(String::strip).filter(prefix -> !prefix.isEmpty());
         Objects.requireNonNull(windowClassPrefix, "windowClassPrefix");
@@ -20,7 +29,11 @@ public record HostDialogMatcher(Optional<String> windowClassPrefix, Optional<Int
         }
     }
 
-    /** Matches any confirmation dialog regardless of window class or option type. */
+    /**
+     * Matches any confirmation dialog regardless of window class or option type.
+     *
+     * @return the any confirmation
+     */
     public static HostDialogMatcher anyConfirmation() {
         return new HostDialogMatcher(Optional.empty(), Optional.empty());
     }

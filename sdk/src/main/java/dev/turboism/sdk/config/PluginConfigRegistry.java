@@ -133,6 +133,7 @@ public interface PluginConfigRegistry {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}; and queries report empty results. */
     enum Unavailable implements PluginConfigRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -165,6 +166,11 @@ public interface PluginConfigRegistry {
         }
     }
 
-    /** A declared config scope: the document path and the permission that authorized it. */
+    /**
+     * A declared config scope: the document path and the permission that authorized it.
+     *
+     * @param relativePath the relative path
+     * @param permissionId the permission ID
+     */
     record ConfigScope(String relativePath, String permissionId) {}
 }

@@ -44,6 +44,7 @@ public interface CubismClipMaskService {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements CubismClipMaskService {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -69,6 +70,15 @@ public interface CubismClipMaskService {
      *        clip masks; immutable, elements non-blank
      */
     record ClipMaskRecord(String guid, String id, String displayName, boolean inverted, List<String> orderedMaskGuids) {
+        /**
+         * Creates a new {@code ClipMaskRecord} instance.
+         *
+         * @param guid the guid
+         * @param id the ID
+         * @param displayName the display name
+         * @param inverted the inverted
+         * @param orderedMaskGuids the ordered mask guids
+         */
         public ClipMaskRecord {
             Objects.requireNonNull(guid, "guid");
             if (guid.isBlank()) {
@@ -85,7 +95,11 @@ public interface CubismClipMaskService {
             }
         }
 
-        /** Returns whether this ArtMesh has any clip-mask references. */
+        /**
+         * Returns whether this ArtMesh has any clip-mask references.
+         *
+         * @return {@code true} if has masks, otherwise {@code false}
+         */
         public boolean hasMasks() {
             return !orderedMaskGuids.isEmpty();
         }

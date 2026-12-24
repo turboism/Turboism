@@ -5,7 +5,10 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -21,6 +24,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,9 +39,8 @@ public class EditorRawImagePsdReimportAccessTest {
     @BeforeEach
     void resetFixture() {
         SyntheticReplaceProcess.reset();
-        SyntheticPsdParser.failNextParse = false;
-        SyntheticPsdParser.lastParsedFile = null;
-        SyntheticPsdParser.lastConstructedName = null;
+        SyntheticMutableReplaceProcess.reset();
+        SyntheticPsdParser.reset();
     }
 
     @Test
@@ -150,6 +157,197 @@ public class EditorRawImagePsdReimportAccessTest {
                 "reimport.psd");
         assertEquals(EditorCommandResult.Status.FAILED, parseResult.status());
         assertEquals(0, SyntheticReplaceProcess.callCount);
+    }
+
+    @Test
+    void stagesParsesAndDeletesOffEdtWhileNativeReplaceRunsOnEdt(@TempDir final Path temp) throws Exception {
+        final Path psd = temp.resolve("thread-affinity.psd");
+        Files.writeString(psd, "8BPS-thread-affinity-payload");
+
+        final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+        final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        final AtomicBoolean edtResponsiveDuringParse = new AtomicBoolean(false);
+        SyntheticPsdParser.onParse = () -> {
+            assertFalse(SwingUtilities.isEventDispatchThread(), "CPsdDocument parsing must execute off the Swing EDT");
+            final CountDownLatch edtProbe = new CountDownLatch(1);
+            SwingUtilities.invokeLater(edtProbe::countDown);
+            try {
+                edtResponsiveDuringParse.set(edtProbe.await(2, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"), app, document, modelSource, List.of(new RawImageId("raw-1")), psd, "reimport.psd");
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertFalse(SyntheticPsdParser.parseCalledOnEdt, "CPsdDocument parse must run off the Swing EDT");
+        assertFalse(SyntheticPsdParser.constructCalledOnEdt, "CLayeredImage construct must run off the Swing EDT");
+        assertTrue(edtResponsiveDuringParse.get(), "Swing EDT must stay responsive while PSD is being parsed");
+        assertTrue(SyntheticReplaceProcess.replaceCalledOnEdt, "native PSD replace must run on the Swing EDT");
+        assertTrue(
+                SyntheticReplaceProcess.stageExistedDuringReplace,
+                "staged file must remain present during EDT native replace and be deleted afterward on worker thread");
+        assertNotNull(SyntheticReplaceProcess.lastStage);
+        assertFalse(
+                SyntheticReplaceProcess.lastStage.exists(),
+                "temporary staged PSD must be deleted on the worker thread after EDT replace returns");
+    }
+
+    @Test
+    void abortsWithInvalidStateAndDeletesStageWhenDocumentSwitchesDuringOffEdtParse(@TempDir final Path temp)
+            throws Exception {
+        final Path psd = temp.resolve("doc-switch.psd");
+        Files.writeString(psd, "8BPS-doc-switch-payload");
+
+        final var editMode = new SyntheticMutableEditMode(false);
+        final var originalDoc = new SyntheticMutableDocument(editMode);
+        final var switchedDoc = new SyntheticMutableDocument(new SyntheticMutableEditMode(false));
+        final var app = new SyntheticMutableAppController(originalDoc);
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        SyntheticPsdParser.onParse = () -> app.currentDocument = switchedDoc;
+
+        final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                mutableResolver("5.3.05"),
+                app,
+                originalDoc,
+                modelSource,
+                List.of(new RawImageId("raw-1")),
+                psd,
+                "reimport.psd");
+
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, result.status());
+        assertEquals(0, SyntheticMutableReplaceProcess.callCount, "native replace must not run for stale document");
+        assertNotNull(SyntheticPsdParser.lastParsedFile, "staged file should have been created before parse");
+        assertFalse(
+                SyntheticPsdParser.lastParsedFile.exists(),
+                "staged file must be deleted on worker thread when document switches mid-parse");
+    }
+
+    @Test
+    void abortsWithInvalidStateAndDeletesStageWhenEditStartsDuringOffEdtParse(@TempDir final Path temp)
+            throws Exception {
+        final Path psd = temp.resolve("edit-starts.psd");
+        Files.writeString(psd, "8BPS-edit-starts-payload");
+
+        final var editMode = new SyntheticMutableEditMode(false);
+        final var document = new SyntheticMutableDocument(editMode);
+        final var app = new SyntheticMutableAppController(document);
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        SyntheticPsdParser.onParse = () -> editMode.editing = true;
+
+        final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                mutableResolver("5.3.05"),
+                app,
+                document,
+                modelSource,
+                List.of(new RawImageId("raw-1")),
+                psd,
+                "reimport.psd");
+
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, result.status());
+        assertEquals(0, SyntheticMutableReplaceProcess.callCount, "native replace must not run when edit starts");
+        assertNotNull(SyntheticPsdParser.lastParsedFile);
+        assertFalse(
+                SyntheticPsdParser.lastParsedFile.exists(),
+                "staged file must be deleted on worker thread when active edit starts mid-parse");
+    }
+
+    @Test
+    void rejectsPsdExceedingMaxStageBytesLimit(@TempDir final Path temp) throws Exception {
+        final Path oversized = temp.resolve("oversized.psd");
+        Files.write(oversized, new byte[4096]);
+
+        final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+        final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"),
+                app,
+                document,
+                modelSource,
+                List.of(new RawImageId("raw-1")),
+                oversized,
+                "reimport.psd",
+                1024L);
+
+        assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+        assertNull(SyntheticPsdParser.lastParsedFile, "oversized PSD must be rejected before parsing");
+        assertEquals(0, SyntheticReplaceProcess.callCount);
+    }
+
+    @Test
+    void edtHoldTimeExcludesLargePsdCopyParseAndCleanup(@TempDir final Path temp) throws Exception {
+        final Path largePsd = temp.resolve("large-model.psd");
+        final byte[] chunk = new byte[1024 * 1024];
+        try (var out = Files.newOutputStream(largePsd)) {
+            for (int i = 0; i < 16; i++) {
+                out.write(chunk);
+            }
+        }
+
+        final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+        final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        final AtomicLong edtProbeLatencyNanos = new AtomicLong(-1L);
+        SyntheticPsdParser.onParse = () -> {
+            // Simulate a heavy off-EDT native parse while measuring Swing EDT responsiveness.
+            final long start = System.nanoTime();
+            final CountDownLatch probe = new CountDownLatch(1);
+            SwingUtilities.invokeLater(() -> {
+                edtProbeLatencyNanos.set(System.nanoTime() - start);
+                probe.countDown();
+            });
+            try {
+                assertTrue(probe.await(2, TimeUnit.SECONDS), "EDT must respond promptly during off-EDT parse");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            // Burn 100 ms off-EDT to represent native PSD decoding work.
+            final long busyUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100);
+            while (System.nanoTime() < busyUntil) {
+                Thread.onSpinWait();
+            }
+        };
+
+        final long wallStart = System.nanoTime();
+        final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"),
+                app,
+                document,
+                modelSource,
+                List.of(new RawImageId("raw-1")),
+                largePsd,
+                "reimport.psd");
+        final long totalWallMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - wallStart);
+        final long edtProbeMs = TimeUnit.NANOSECONDS.toMillis(edtProbeLatencyNanos.get());
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertTrue(totalWallMs >= 90, "total wall time should include the 100 ms off-EDT parse");
+        assertTrue(
+                edtProbeMs >= 0 && edtProbeMs < totalWallMs,
+                "EDT probe latency (" + edtProbeMs + "ms) must remain far below total off-EDT copy+parse wall time ("
+                        + totalWallMs + "ms)");
     }
 
     private static VerifiedMemberResolver resolver(final String version) {
@@ -288,6 +486,201 @@ public class EditorRawImagePsdReimportAccessTest {
                 EditorRawImagePsdReimportAccessTest.class.getClassLoader());
     }
 
+    private static VerifiedMemberResolver mutableResolver(final String version) {
+        final Map<String, StaticSelector> selectors = new LinkedHashMap<>();
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.APP_CONTROLLER_CLASS_ALIAS,
+                StaticSelector.classSelector(
+                        EditorRawImagePsdReplaceSelectorContract.APP_CONTROLLER_CLASS_ALIAS,
+                        internal(SyntheticMutableAppController.class)));
+        selectors.put(
+                "cubism.editor-model.app-controller.current-document",
+                method(
+                        "cubism.editor-model.app-controller.current-document",
+                        SyntheticMutableAppController.class,
+                        "getCurrentDocument",
+                        "()L" + internal(SyntheticMutableDocument.class) + ";"));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.MODELING_DOCUMENT_CLASS_ALIAS,
+                StaticSelector.classSelector(
+                        EditorRawImagePsdReplaceSelectorContract.MODELING_DOCUMENT_CLASS_ALIAS,
+                        internal(SyntheticMutableDocument.class)));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.CURRENT_EDIT_MODE_ALIAS,
+                method(
+                        EditorRawImagePsdReplaceSelectorContract.CURRENT_EDIT_MODE_ALIAS,
+                        SyntheticMutableDocument.class,
+                        "getCurrentEditMode",
+                        "()L" + internal(SyntheticMutableEditMode.class) + ";"));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.EDITING_STATE_ALIAS,
+                method(
+                        EditorRawImagePsdReplaceSelectorContract.EDITING_STATE_ALIAS,
+                        SyntheticMutableEditMode.class,
+                        "isEditing",
+                        "()Z"));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.LAYERED_IMAGE_CLASS_ALIAS,
+                StaticSelector.classSelector(
+                        EditorRawImagePsdReplaceSelectorContract.LAYERED_IMAGE_CLASS_ALIAS,
+                        internal(SyntheticRawLayeredImage.class)));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.PSD_IMPORT_PROCESS_CLASS_ALIAS,
+                StaticSelector.classSelector(
+                        EditorRawImagePsdReplaceSelectorContract.PSD_IMPORT_PROCESS_CLASS_ALIAS,
+                        internal(SyntheticMutableReplaceProcess.class)));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.PSD_IMPORT_PROCESS_INSTANCE_ALIAS,
+                StaticSelector.field(
+                        EditorRawImagePsdReplaceSelectorContract.PSD_IMPORT_PROCESS_INSTANCE_ALIAS,
+                        internal(SyntheticMutableReplaceProcess.class),
+                        "INSTANCE",
+                        "L" + internal(SyntheticMutableReplaceProcess.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        selectors.put(
+                EditorRawImagePsdReplaceSelectorContract.PSD_IMPORT_REPLACE_ALIAS,
+                method(
+                        EditorRawImagePsdReplaceSelectorContract.PSD_IMPORT_REPLACE_ALIAS,
+                        SyntheticMutableReplaceProcess.class,
+                        "a",
+                        "(L" + internal(SyntheticMutableAppController.class) + ";L"
+                                + internal(SyntheticRawLayeredImage.class)
+                                + ";Ljava/io/File;L"
+                                + internal(SyntheticMutableDocument.class)
+                                + ";Ljava/util/List;)V"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.MODEL_SOURCE_TEXTURE_MANAGER_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.MODEL_SOURCE_TEXTURE_MANAGER_ALIAS,
+                        SyntheticModelSource.class,
+                        "getTextureManager",
+                        "()L" + internal(SyntheticTextureManager.class) + ";"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.TEXTURE_MANAGER_RAW_IMAGES_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.TEXTURE_MANAGER_RAW_IMAGES_ALIAS,
+                        SyntheticTextureManager.class,
+                        "getRawImages",
+                        "()Ljava/util/List;"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.LAYERED_IMAGE_WRAPPER_IMAGE_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.LAYERED_IMAGE_WRAPPER_IMAGE_ALIAS,
+                        SyntheticWrapper.class,
+                        "getImage",
+                        "()L" + internal(SyntheticRawLayeredImage.class) + ";"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.LAYERED_IMAGE_GUID_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.LAYERED_IMAGE_GUID_ALIAS,
+                        SyntheticRawLayeredImage.class,
+                        "getGuid",
+                        "()L" + internal(SyntheticGuid.class) + ";"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.LAYERED_IMAGE_NAME_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.LAYERED_IMAGE_NAME_ALIAS,
+                        SyntheticRawLayeredImage.class,
+                        "getName",
+                        "()Ljava/lang/String;"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS,
+                        SyntheticGuid.class,
+                        "getValue",
+                        "()Ljava/lang/String;"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.PSD_DOCUMENT_CLASS_ALIAS,
+                StaticSelector.classSelector(
+                        EditorRawImagePsdSelectorContract.PSD_DOCUMENT_CLASS_ALIAS, internal(SyntheticPsdDoc.class)));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.PSD_DOCUMENT_COMPANION_ALIAS,
+                StaticSelector.field(
+                        EditorRawImagePsdSelectorContract.PSD_DOCUMENT_COMPANION_ALIAS,
+                        internal(SyntheticPsdParser.class),
+                        "INSTANCE",
+                        "L" + internal(SyntheticPsdParser.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.PSD_DOCUMENT_PARSE_FILE_ALIAS,
+                method(
+                        EditorRawImagePsdSelectorContract.PSD_DOCUMENT_PARSE_FILE_ALIAS,
+                        SyntheticPsdParser.class,
+                        "parse",
+                        "(Ljava/io/File;ZZ)L" + internal(SyntheticPsdDoc.class) + ";"));
+        selectors.put(
+                EditorRawImagePsdSelectorContract.LAYERED_IMAGE_FROM_PSD_ALIAS,
+                StaticSelector.constructor(
+                        EditorRawImagePsdSelectorContract.LAYERED_IMAGE_FROM_PSD_ALIAS,
+                        internal(SyntheticRawLayeredImage.class),
+                        "(L" + internal(SyntheticPsdDoc.class) + ";Ljava/io/File;Ljava/lang/String;)V",
+                        StaticSelector.ACCESS_PUBLIC));
+
+        return TestVerifiedResolvers.create(
+                version,
+                EditorRawImagePsdReplaceSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorRawImagePsdReplaceSelectorContract.CAPABILITY_ID,
+                        EditorRawImagePsdSelectorContract.CAPABILITY_ID),
+                List.copyOf(selectors.values()),
+                EditorRawImagePsdReimportAccessTest.class.getClassLoader());
+    }
+
+    public static final class SyntheticMutableAppController {
+        public volatile SyntheticMutableDocument currentDocument;
+
+        public SyntheticMutableAppController(final SyntheticMutableDocument currentDocument) {
+            this.currentDocument = currentDocument;
+        }
+
+        public SyntheticMutableDocument getCurrentDocument() {
+            return currentDocument;
+        }
+    }
+
+    public static final class SyntheticMutableDocument {
+        private final SyntheticMutableEditMode editMode;
+
+        public SyntheticMutableDocument(final SyntheticMutableEditMode editMode) {
+            this.editMode = editMode;
+        }
+
+        public SyntheticMutableEditMode getCurrentEditMode() {
+            return editMode;
+        }
+    }
+
+    public static final class SyntheticMutableEditMode {
+        public volatile boolean editing;
+
+        public SyntheticMutableEditMode(final boolean editing) {
+            this.editing = editing;
+        }
+
+        public boolean isEditing() {
+            return editing;
+        }
+    }
+
+    public static final class SyntheticMutableReplaceProcess {
+        public static final SyntheticMutableReplaceProcess INSTANCE = new SyntheticMutableReplaceProcess();
+        public static int callCount;
+
+        public static void reset() {
+            callCount = 0;
+        }
+
+        public void a(
+                final SyntheticMutableAppController appController,
+                final SyntheticRawLayeredImage incoming,
+                final File stage,
+                final SyntheticMutableDocument document,
+                final List<SyntheticRawLayeredImage> targets) {
+            callCount++;
+        }
+    }
+
     public static final class SyntheticReplaceProcess {
         public static final SyntheticReplaceProcess INSTANCE = new SyntheticReplaceProcess();
         public static EditorRawImagePsdReplaceNativeFixture.SyntheticAppController lastAppController;
@@ -296,6 +689,8 @@ public class EditorRawImagePsdReimportAccessTest {
         public static EditorRawImagePsdReplaceNativeFixture.SyntheticDocument lastDocument;
         public static List<SyntheticRawLayeredImage> lastTargets;
         public static int callCount;
+        public static boolean replaceCalledOnEdt;
+        public static boolean stageExistedDuringReplace;
 
         public static void reset() {
             lastAppController = null;
@@ -304,6 +699,8 @@ public class EditorRawImagePsdReimportAccessTest {
             lastDocument = null;
             lastTargets = null;
             callCount = 0;
+            replaceCalledOnEdt = false;
+            stageExistedDuringReplace = false;
         }
 
         public void a(
@@ -313,6 +710,8 @@ public class EditorRawImagePsdReimportAccessTest {
                 final EditorRawImagePsdReplaceNativeFixture.SyntheticDocument document,
                 final List<SyntheticRawLayeredImage> targets) {
             callCount++;
+            replaceCalledOnEdt = SwingUtilities.isEventDispatchThread();
+            stageExistedDuringReplace = stage != null && stage.exists();
             lastAppController = appController;
             lastIncoming = incoming;
             lastStage = stage;
@@ -384,6 +783,7 @@ public class EditorRawImagePsdReimportAccessTest {
             this.guid = new SyntheticGuid("incoming-" + name);
             this.name = name;
             SyntheticPsdParser.lastConstructedName = name;
+            SyntheticPsdParser.constructCalledOnEdt = SwingUtilities.isEventDispatchThread();
         }
 
         public SyntheticGuid getGuid() {
@@ -400,9 +800,26 @@ public class EditorRawImagePsdReimportAccessTest {
         static boolean failNextParse;
         static File lastParsedFile;
         static String lastConstructedName;
+        static boolean parseCalledOnEdt;
+        static boolean constructCalledOnEdt;
+        static Runnable onParse;
+
+        static void reset() {
+            failNextParse = false;
+            lastParsedFile = null;
+            lastConstructedName = null;
+            parseCalledOnEdt = false;
+            constructCalledOnEdt = false;
+            onParse = null;
+        }
 
         public SyntheticPsdDoc parse(final File file, final boolean a, final boolean b) {
             lastParsedFile = file;
+            parseCalledOnEdt = SwingUtilities.isEventDispatchThread();
+            final Runnable hook = onParse;
+            if (hook != null) {
+                hook.run();
+            }
             if (failNextParse) {
                 throw new IllegalArgumentException("corrupt PSD");
             }

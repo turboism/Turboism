@@ -11,7 +11,11 @@ import java.util.Objects;
 public sealed interface RotationDeformerFormEvent extends TurboismEvent
         permits RotationDeformerFormEvent.Before, RotationDeformerFormEvent.On, RotationDeformerFormEvent.After {
 
-    /** Returns the detached Rotation Deformer projection participating in the operation. */
+    /**
+     * Returns the detached Rotation Deformer projection participating in the operation.
+     *
+     * @return the deformer
+     */
     RotationDeformer deformer();
 
     /** Synchronous state published before the host form replacement. */
@@ -21,6 +25,13 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private RotationDeformerForm form;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param deformer the deformer
+         * @param requestedForm the requested form
+         * @param form the form
+         */
         public Before(
                 final RotationDeformer deformer,
                 final RotationDeformerForm requestedForm,
@@ -39,7 +50,14 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted form edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted form edit.
+         *
+         * @param deformer the deformer
+         * @param requestedForm the requested form
+         * @param form the form
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final RotationDeformer deformer,
                 final RotationDeformerForm requestedForm,
@@ -51,16 +69,28 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
         public RotationDeformer deformer() {
             return deformer;
         }
-        /** Returns the form value originally requested by the write call. */
+        /**
+         * Returns the form value originally requested by the write call.
+         *
+         * @return the requested form
+         */
         public RotationDeformerForm requestedForm() {
             return requestedForm;
         }
-        /** Returns the candidate form value that will be applied. */
+        /**
+         * Returns the candidate form value that will be applied.
+         *
+         * @return the form
+         */
         public RotationDeformerForm form() {
             return form;
         }
 
-        /** Replaces the candidate form value for the current callback. */
+        /**
+         * Replaces the candidate form value for the current callback.
+         *
+         * @param form the form
+         */
         public void setForm(final RotationDeformerForm form) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.form = Objects.requireNonNull(form, "form");
@@ -79,7 +109,11 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
                 event = new Before(deformer, requestedForm, form, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -113,9 +147,22 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful form replacement that changed the value. */
+    /**
+     * State published after a successful form replacement that changed the value.
+     *
+     * @param deformer the deformer
+     * @param oldForm the old form
+     * @param newForm the new form
+     */
     record On(RotationDeformer deformer, RotationDeformerForm oldForm, RotationDeformerForm newForm)
             implements RotationDeformerFormEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param deformer the deformer
+         * @param oldForm the old form
+         * @param newForm the new form
+         */
         public On {
             deformer = Objects.requireNonNull(deformer, "deformer");
             oldForm = Objects.requireNonNull(oldForm, "oldForm");
@@ -123,8 +170,19 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
         }
     }
 
-    /** State published after every successful form replacement. */
+    /**
+     * State published after every successful form replacement.
+     *
+     * @param deformer the deformer
+     * @param finalForm the final form
+     */
     record After(RotationDeformer deformer, RotationDeformerForm finalForm) implements RotationDeformerFormEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param deformer the deformer
+         * @param finalForm the final form
+         */
         public After {
             deformer = Objects.requireNonNull(deformer, "deformer");
             finalForm = Objects.requireNonNull(finalForm, "finalForm");

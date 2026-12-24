@@ -12,19 +12,39 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public interface MeshToolbarSlider {
-    /** Returns the plugin-generation-local control identifier. */
+    /**
+     * Returns the plugin-generation-local control identifier.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the user-visible control label. */
+    /**
+     * Returns the user-visible control label.
+     *
+     * @return the label
+     */
     String label();
 
-    /** Returns the inclusive minimum value. */
+    /**
+     * Returns the inclusive minimum value.
+     *
+     * @return the minimum
+     */
     int minimum();
 
-    /** Returns the inclusive maximum value. */
+    /**
+     * Returns the inclusive maximum value.
+     *
+     * @return the maximum
+     */
     int maximum();
 
-    /** Returns the current value used when materializing or rebuilding the host control. */
+    /**
+     * Returns the current value used when materializing or rebuilding the host control.
+     *
+     * @return the value
+     */
     int value();
 
     /**
@@ -34,7 +54,11 @@ public interface MeshToolbarSlider {
      */
     void setValue(int value);
 
-    /** Returns the deterministic toolbar ordering key. */
+    /**
+     * Returns the deterministic toolbar ordering key.
+     *
+     * @return the order
+     */
     default int order() {
         return 0;
     }

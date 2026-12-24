@@ -16,12 +16,21 @@ public final class EditUnavailableException extends EditSessionException {
     /** Stable diagnostic code carried by every unavailable failure. */
     public static final String CODE = "cubism.edit.unavailable";
 
-    /** Creates an unavailable failure naming the operation that could not run. */
+    /**
+     * Creates an unavailable failure naming the operation that could not run.
+     *
+     * @param operation the operation
+     */
     public EditUnavailableException(final String operation) {
         super(CODE, "Cubism edit operation is unavailable: " + Objects.requireNonNull(operation, "operation"));
     }
 
-    /** Creates an unavailable failure with a more specific diagnostic code. */
+    /**
+     * Creates an unavailable failure with a more specific diagnostic code.
+     *
+     * @param code the code
+     * @param message the detail message
+     */
     public EditUnavailableException(final String code, final String message) {
         super(code, message);
     }

@@ -13,6 +13,21 @@ import java.util.Optional;
  * {@code ArtMesh} data block of {@code GetObject} (external API 1.1.0). The official
  * block reports the mesh's {@code Vertices} as a vertex <em>count</em> — it does not
  * return UVs, triangles, or per-vertex coordinates.
+ *
+ * @param name the name
+ * @param parentId the parent ID
+ * @param parentDeformerId the parent deformer ID
+ * @param clippingIds the clipping IDs
+ * @param reverseMask the reverse mask
+ * @param drawOrder the draw order
+ * @param opacity the opacity
+ * @param multiplyColor the multiply color
+ * @param screenColor the screen color
+ * @param colorBlend the color blend
+ * @param alphaBlend the alpha blend
+ * @param culling the culling
+ * @param labelColor the label color
+ * @param vertexCount the vertex count
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditArtMeshData(
@@ -32,6 +47,24 @@ public record EditArtMeshData(
         int vertexCount)
         implements EditObjectData {
 
+    /**
+     * Creates a new {@code EditArtMeshData} instance.
+     *
+     * @param name the name
+     * @param parentId the parent ID
+     * @param parentDeformerId the parent deformer ID
+     * @param clippingIds the clipping IDs
+     * @param reverseMask the reverse mask
+     * @param drawOrder the draw order
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param colorBlend the color blend
+     * @param alphaBlend the alpha blend
+     * @param culling the culling
+     * @param labelColor the label color
+     * @param vertexCount the vertex count
+     */
     public EditArtMeshData {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");

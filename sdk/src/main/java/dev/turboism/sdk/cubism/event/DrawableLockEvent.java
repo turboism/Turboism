@@ -10,7 +10,11 @@ import java.util.Objects;
 public sealed interface DrawableLockEvent extends TurboismEvent
         permits DrawableLockEvent.Before, DrawableLockEvent.On, DrawableLockEvent.After {
 
-    /** Returns the detached ArtMesh projection participating in the operation. */
+    /**
+     * Returns the detached ArtMesh projection participating in the operation.
+     *
+     * @return the drawable
+     */
     Drawable drawable();
 
     /** Synchronous state published before the host lock-state write. */
@@ -20,6 +24,13 @@ public sealed interface DrawableLockEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private boolean locked;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param drawable the drawable
+         * @param requestedLocked the requested locked
+         * @param locked the locked
+         */
         public Before(final Drawable drawable, final boolean requestedLocked, final boolean locked) {
             this(drawable, requestedLocked, locked, null);
         }
@@ -35,7 +46,14 @@ public sealed interface DrawableLockEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted lock-state edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted lock-state edit.
+         *
+         * @param drawable the drawable
+         * @param requestedLocked the requested locked
+         * @param locked the locked
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final Drawable drawable, final boolean requestedLocked, final boolean locked) {
             return new Callback(drawable, requestedLocked, locked);
@@ -45,16 +63,28 @@ public sealed interface DrawableLockEvent extends TurboismEvent
         public Drawable drawable() {
             return drawable;
         }
-        /** Returns the lock-state value originally requested by the write call. */
+        /**
+         * Returns the lock-state value originally requested by the write call.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean requestedLocked() {
             return requestedLocked;
         }
-        /** Returns the candidate lock-state value that will be applied. */
+        /**
+         * Returns the candidate lock-state value that will be applied.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean locked() {
             return locked;
         }
 
-        /** Replaces the candidate lock-state value for the current callback. */
+        /**
+         * Replaces the candidate lock-state value for the current callback.
+         *
+         * @param locked the locked
+         */
         public void setLocked(final boolean locked) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.locked = locked;
@@ -70,7 +100,11 @@ public sealed interface DrawableLockEvent extends TurboismEvent
                 event = new Before(drawable, requestedLocked, locked, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -104,15 +138,39 @@ public sealed interface DrawableLockEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful lock-state write that changed the value. */
+    /**
+     * State published after a successful lock-state write that changed the value.
+     *
+     * @param drawable the drawable
+     * @param oldLocked the old locked
+     * @param newLocked the new locked
+     */
     record On(Drawable drawable, boolean oldLocked, boolean newLocked) implements DrawableLockEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param drawable the drawable
+         * @param oldLocked the old locked
+         * @param newLocked the new locked
+         */
         public On {
             drawable = Objects.requireNonNull(drawable, "drawable");
         }
     }
 
-    /** State published after every successful lock-state write. */
+    /**
+     * State published after every successful lock-state write.
+     *
+     * @param drawable the drawable
+     * @param finalLocked the final locked
+     */
     record After(Drawable drawable, boolean finalLocked) implements DrawableLockEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param drawable the drawable
+         * @param finalLocked the final locked
+         */
         public After {
             drawable = Objects.requireNonNull(drawable, "drawable");
         }

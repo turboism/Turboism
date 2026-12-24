@@ -11,60 +11,108 @@ import java.util.Optional;
 /** One evaluated Cubism drawable/ArtMesh. */
 @CubismEditor(from = "5.0.00")
 public interface Drawable {
-    /** Read-only ordinary stored writer prerequisites; success does not promise a write will apply. */
+    /**
+     * Read-only ordinary stored writer prerequisites; success does not promise a write will apply.
+     *
+     * @return the ordinary keyform write support
+     */
     default OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
         return OrdinaryKeyformWriteSupport.unknown();
     }
 
-    /** Returns this ArtMesh's stable identity within the model. */
+    /**
+     * Returns this ArtMesh's stable identity within the model.
+     *
+     * @return the ID
+     */
     ArtMeshId id();
 
-    /** Returns this ArtMesh's Cubism palette UI projection. */
+    /**
+     * Returns this ArtMesh's Cubism palette UI projection.
+     *
+     * @return the UI
+     */
     default DrawableAppearance ui() {
         return DrawableAppearance.unavailable();
     }
 
-    /** Returns this ArtMesh's position within its owner's child list. */
+    /**
+     * Returns this ArtMesh's position within its owner's child list.
+     *
+     * @return the index
+     */
     default int index() {
         throw unavailable("ArtMesh index");
     }
 
-    /** Returns whether this ArtMesh renders on both faces (no back-face culling). */
+    /**
+     * Returns whether this ArtMesh renders on both faces (no back-face culling).
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean doubleSided() {
         throw unavailable("ArtMesh double-sided state");
     }
 
-    /** Returns this ArtMesh's current evaluation state. */
+    /**
+     * Returns this ArtMesh's current evaluation state.
+     *
+     * @return the evaluation state
+     */
     default DrawableEvaluationState evaluationState() {
         throw unavailable("ArtMesh evaluation state");
     }
 
-    /** Returns the parent Part identity, or empty when this ArtMesh is not under a Part. */
+    /**
+     * Returns the parent Part identity, or empty when this ArtMesh is not under a Part.
+     *
+     * @return an optional parent part ID
+     */
     default Optional<PartId> parentPartId() {
         throw unavailable("ArtMesh parent Part");
     }
 
-    /** Returns the parent Deformer identity, or empty when this ArtMesh is at the model root. */
+    /**
+     * Returns the parent Deformer identity, or empty when this ArtMesh is at the model root.
+     *
+     * @return an optional parent deformer ID
+     */
     default Optional<DeformerId> parentDeformerId() {
         throw unavailable("ArtMesh parent Deformer");
     }
 
-    /** Returns the identities of the parameters bound to this ArtMesh. */
+    /**
+     * Returns the identities of the parameters bound to this ArtMesh.
+     *
+     * @return the parameter IDs
+     */
     default List<ParameterId> parameterIds() {
         throw unavailable("ArtMesh parameters");
     }
 
-    /** Returns the identities of the ArtMeshes in this ArtMesh's clipping-mask list. */
+    /**
+     * Returns the identities of the ArtMeshes in this ArtMesh's clipping-mask list.
+     *
+     * @return the mask IDs
+     */
     default List<ArtMeshId> maskIds() {
         throw unavailable("ArtMesh masks");
     }
 
-    /** Stable ArtMesh GUID (distinct from {@link #id()}); unavailable until the host access implements it. */
+    /**
+     * Stable ArtMesh GUID (distinct from {@link #id()}); unavailable until the host access implements it.
+     *
+     * @return the guid
+     */
     default String guid() {
         throw unavailable("ArtMesh guid");
     }
 
-    /** Renames this Drawable through the verified Editor authoring seam. */
+    /**
+     * Renames this Drawable through the verified Editor authoring seam.
+     *
+     * @param name the name
+     */
     default void setName(String name) {
         throw unavailable("Drawable renaming");
     }
@@ -75,6 +123,8 @@ public interface Drawable {
      * <p>The native Cubism Part tree owns the detach/attach semantics and Undo/Redo.</p>
      *
      * @throws IllegalArgumentException when {@code parent} is this Drawable or one of its descendants
+     * @param parent the parent
+     * @param index the index
      */
     default void setParent(Part parent, int index) {
         throw unavailable("Drawable reparenting");
@@ -87,56 +137,102 @@ public interface Drawable {
      * Inspector-shaped alias of {@code setParent(deformer, -1)}.</p>
      *
      * @throws IllegalArgumentException when {@code parent} is this Drawable or one of its descendants
+     * @param parent the parent
+     * @param index the index
      */
     default void setParent(Deformer parent, int index) {
         throw unavailable("Drawable reparenting");
     }
 
-    /** Returns this ArtMesh's Editor display name. */
+    /**
+     * Returns this ArtMesh's Editor display name.
+     *
+     * @return the name
+     */
     default String name() {
         throw unavailable("ArtMesh name");
     }
 
-    /** Returns this ArtMesh's own visibility flag. */
+    /**
+     * Returns this ArtMesh's own visibility flag.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean visible() {
         throw unavailable("ArtMesh visibility");
     }
 
-    /** Writes this ArtMesh's visibility flag through the Editor authoring path. */
+    /**
+     * Writes this ArtMesh's visibility flag through the Editor authoring path.
+     *
+     * @param visible the visible
+     */
     default void setVisible(final boolean visible) {
         throw unavailable("ArtMesh visibility editing");
     }
 
-    /** Returns this ArtMesh's own lock flag. */
+    /**
+     * Returns this ArtMesh's own lock flag.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean locked() {
         throw unavailable("ArtMesh lock state");
     }
 
-    /** Writes this ArtMesh's lock flag through the Editor authoring path. */
+    /**
+     * Writes this ArtMesh's lock flag through the Editor authoring path.
+     *
+     * @param locked the locked
+     */
     default void setLocked(final boolean locked) {
         throw unavailable("ArtMesh lock editing");
     }
 
-    /** Returns whether this ArtMesh is effectively visible, including ancestor state. */
+    /**
+     * Returns whether this ArtMesh is effectively visible, including ancestor state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean visibleInHierarchy() {
         throw unavailable("ArtMesh effective visibility");
     }
 
-    /** Returns whether this ArtMesh is effectively locked, including ancestor state. */
+    /**
+     * Returns whether this ArtMesh is effectively locked, including ancestor state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean lockedInHierarchy() {
         throw unavailable("ArtMesh effective lock state");
     }
 
-    /** Returns the Core constant flag bitmask for this ArtMesh. */
+    /**
+     * Returns the Core constant flag bitmask for this ArtMesh.
+     *
+     * @return the constant flag
+     */
     byte constantFlag();
 
-    /** Returns the Core dynamic flag bitmask for this ArtMesh. */
+    /**
+     * Returns the Core dynamic flag bitmask for this ArtMesh.
+     *
+     * @return the dynamic flag
+     */
     byte dynamicFlag();
 
-    /** Returns this ArtMesh's blend mode. */
+    /**
+     * Returns this ArtMesh's blend mode.
+     *
+     * @return the blend mode
+     */
     BlendMode blendMode();
 
-    /** Returns the index of the texture this ArtMesh samples. */
+    /**
+     * Returns the index of the texture this ArtMesh samples.
+     *
+     * @return the texture index
+     */
     int textureIndex();
 
     /**
@@ -146,6 +242,8 @@ public interface Drawable {
      * apply {@link TexturePixels#uvToPixel()} before indexing the raster.
      *
      * <p>Empty when the backend cannot resolve the texture input or decode its pixels.</p>
+     *
+     * @return an optional texture pixels
      */
     default Optional<TexturePixels> texturePixels() {
         return Optional.empty();
@@ -154,21 +252,39 @@ public interface Drawable {
     /**
      * Samples the current ArtMesh texture inside its UV bounds for small list icons.
      * The result preserves aspect ratio and limits both dimensions to 32 pixels.
+     *
+     * @return an optional texture thumbnail
      */
     default Optional<TexturePixels> textureThumbnail() {
         return Optional.empty();
     }
 
-    /** Returns this ArtMesh's keyform draw order. */
+    /**
+     * Returns this ArtMesh's keyform draw order.
+     *
+     * @return the draw order
+     */
     int drawOrder();
 
-    /** Returns this ArtMesh's evaluated render order. */
+    /**
+     * Returns this ArtMesh's evaluated render order.
+     *
+     * @return the render order
+     */
     int renderOrder();
 
-    /** Returns this ArtMesh's opacity in {@code [0,1]}. */
+    /**
+     * Returns this ArtMesh's opacity in {@code [0,1]}.
+     *
+     * @return the opacity
+     */
     float getOpacity();
 
-    /** Writes this ArtMesh's opacity through the Editor authoring path. */
+    /**
+     * Writes this ArtMesh's opacity through the Editor authoring path.
+     *
+     * @param opacity the opacity
+     */
     default void setOpacity(final float opacity) {
         throw unavailable("ArtMesh opacity editing");
     }
@@ -177,6 +293,7 @@ public interface Drawable {
      * Renames this ArtMesh's Editor ID (Inspector {@code setId} envelope).
      *
      * @throws IllegalArgumentException when the ID is blank, malformed, or already used in the model
+     * @param id the ID
      */
     default void setId(final String id) {
         throw unavailable("ArtMesh ID editing");
@@ -189,6 +306,7 @@ public interface Drawable {
      * <p>Alias of {@link #setParent(Deformer, int)} (empty = model root detach).</p>
      *
      * @throws java.util.NoSuchElementException when the Deformer ID is absent
+     * @param targetDeformer the target deformer
      */
     default void setTargetDeformer(final Optional<DeformerId> targetDeformer) {
         throw unavailable("ArtMesh target Deformer editing");
@@ -198,48 +316,81 @@ public interface Drawable {
      * Replaces this ArtMesh's clipping-mask list (Inspector {@code clippingMaskId} list).
      *
      * @throws IllegalArgumentException when any mask ID does not resolve to a Drawable in the model
+     * @param maskIds the mask IDs
      */
     default void setClippingMaskIds(final List<ArtMeshId> maskIds) {
         throw unavailable("ArtMesh clipping mask editing");
     }
 
-    /** Toggles this ArtMesh's inverted clipping mask (Inspector {@code invertClippingMask}). */
+    /**
+     * Toggles this ArtMesh's inverted clipping mask (Inspector {@code invertClippingMask}).
+     *
+     * @param inverted the inverted
+     */
     default void setInvertedMask(final boolean inverted) {
         throw unavailable("ArtMesh inverted-mask editing");
     }
 
-    /** Sets this ArtMesh's keyform draw order, clamped to {@code [0, 1000]} (Inspector {@code drawOrder}). */
+    /**
+     * Sets this ArtMesh's keyform draw order, clamped to {@code [0, 1000]} (Inspector {@code drawOrder}).
+     *
+     * @param drawOrder the draw order
+     */
     default void setDrawOrder(final int drawOrder) {
         throw unavailable("ArtMesh draw order editing");
     }
 
-    /** Sets this ArtMesh's multiply (base) color (Inspector {@code multiplyColor}). */
+    /**
+     * Sets this ArtMesh's multiply (base) color (Inspector {@code multiplyColor}).
+     *
+     * @param color the color
+     */
     default void setMultiplyColor(final Color color) {
         throw unavailable("ArtMesh multiply color editing");
     }
 
-    /** Sets this ArtMesh's screen (effect) color (Inspector {@code screenColor}). */
+    /**
+     * Sets this ArtMesh's screen (effect) color (Inspector {@code screenColor}).
+     *
+     * @param color the color
+     */
     default void setScreenColor(final Color color) {
         throw unavailable("ArtMesh screen color editing");
     }
 
-    /** Sets this ArtMesh's color composition (Inspector {@code colorComposition}). */
+    /**
+     * Sets this ArtMesh's color composition (Inspector {@code colorComposition}).
+     *
+     * @param composition the composition
+     */
     default void setColorComposition(final ColorComposition composition) {
         throw unavailable("ArtMesh color composition editing");
     }
 
-    /** Sets this ArtMesh's alpha composition (Inspector {@code alphaComposition}). */
+    /**
+     * Sets this ArtMesh's alpha composition (Inspector {@code alphaComposition}).
+     *
+     * @param composition the composition
+     */
     @CubismEditor(from = "5.3.00")
     default void setAlphaComposition(final AlphaComposition composition) {
         throw unavailable("ArtMesh alpha composition editing");
     }
 
-    /** Sets this ArtMesh's culling state (Inspector {@code culling}). */
+    /**
+     * Sets this ArtMesh's culling state (Inspector {@code culling}).
+     *
+     * @param culling the culling
+     */
     default void setCulling(final boolean culling) {
         throw unavailable("ArtMesh culling editing");
     }
 
-    /** Sets this ArtMesh's user data (Inspector {@code userData}). */
+    /**
+     * Sets this ArtMesh's user data (Inspector {@code userData}).
+     *
+     * @param userData the user data
+     */
     default void setUserData(final String userData) {
         throw unavailable("ArtMesh user data editing");
     }
@@ -250,6 +401,7 @@ public interface Drawable {
      * The result is historical data, not a writable target or proof of morph-key semantics.
      *
      * @throws UnsupportedOperationException when exact-version stored authoring reads are unavailable
+     * @return the authoring snapshot
      */
     @CubismEditor(from = "5.0.00")
     default ArtMeshAuthoringSnapshot authoringSnapshot() {
@@ -262,6 +414,7 @@ public interface Drawable {
      * Requires the reviewed default Offscreen/EDT rendering configuration (verified 5.3.02+).
      *
      * @throws UnsupportedOperationException when this read or rendering configuration is unsupported
+     * @return the evaluation snapshot
      */
     @CubismEditor(from = "5.0.00")
     default ArtMeshEvaluationSnapshot evaluationSnapshot() {
@@ -309,6 +462,9 @@ public interface Drawable {
     /**
      * Writes only existing non-default ordinary form draw orders in one bounded
      * compare-and-set contribution. Positions, geometry and other forms stay unchanged.
+     *
+     * @param expected the expected
+     * @param edits the edits
      */
     default void setOrdinaryKeyformDrawOrders(
             final ArtMeshAuthoringSnapshot expected, final List<ArtMeshKeyformDrawOrder> edits) {
@@ -343,6 +499,9 @@ public interface Drawable {
      * The complete current snapshot must equal expected. At most 4096 distinct forms and
      * 2000000 target vertices (including retained positions) are admitted before any setter.
      * Native Undo/Redo and transaction rollback cover the whole contribution.
+     *
+     * @param expected the expected
+     * @param edits the edits
      */
     @CubismEditor(from = "5.0.00")
     default void setOrdinaryKeyformValues(ArtMeshAuthoringSnapshot expected, List<ArtMeshKeyformValues> edits) {
@@ -390,6 +549,7 @@ public interface Drawable {
      * Vertex count is {@code geometry().positions().size()}.</p>
      *
      * @throws UnsupportedOperationException when the backend does not expose authoring geometry
+     * @return the geometry
      */
     default ArtMeshGeometry geometry() {
         throw unavailable("ArtMesh authoring geometry");
@@ -416,6 +576,7 @@ public interface Drawable {
      * is unconditional. No-op when the geometry is unchanged.</p>
      *
      * @throws UnsupportedOperationException when the backend does not expose authoring geometry
+     * @param geometry the geometry
      */
     default void replaceGeometry(final ArtMeshGeometry geometry) {
         throw unavailable("ArtMesh geometry editing");
@@ -433,46 +594,94 @@ public interface Drawable {
     default boolean autoGenerateMesh(final String preset) {
         throw unavailable("ArtMesh native auto-mesh generation");
     }
-    /** Returns the Core drawable indexes in this ArtMesh's clipping-mask list. */
+    /**
+     * Returns the Core drawable indexes in this ArtMesh's clipping-mask list.
+     *
+     * @return the masks
+     */
     IntSequence masks();
 
-    /** Returns whether this ArtMesh's clipping mask is inverted. */
+    /**
+     * Returns whether this ArtMesh's clipping mask is inverted.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean invertedMask() {
         throw unavailable("ArtMesh inverted-mask state");
     }
 
-    /** Returns whether this ArtMesh is culled. */
+    /**
+     * Returns whether this ArtMesh is culled.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean culling() {
         throw unavailable("ArtMesh culling state");
     }
 
-    /** Returns this ArtMesh's free-form user data string. */
+    /**
+     * Returns this ArtMesh's free-form user data string.
+     *
+     * @return the user data
+     */
     default String userData() {
         throw unavailable("ArtMesh user data");
     }
 
-    /** Returns the evaluated vertex positions as flat x/y pairs. */
+    /**
+     * Returns the evaluated vertex positions as flat x/y pairs.
+     *
+     * @return the vertex positions
+     */
     FloatSequence vertexPositions();
 
-    /** Returns the vertex UV coordinates as flat u/v pairs. */
+    /**
+     * Returns the vertex UV coordinates as flat u/v pairs.
+     *
+     * @return the vertex uvs
+     */
     FloatSequence vertexUvs();
 
-    /** Returns the triangle index list into the vertex arrays. */
+    /**
+     * Returns the triangle index list into the vertex arrays.
+     *
+     * @return the indices
+     */
     IntSequence indices();
 
-    /** Returns this ArtMesh's multiply (base) color, channels in {@code [0,1]}. */
+    /**
+     * Returns this ArtMesh's multiply (base) color, channels in {@code [0,1]}.
+     *
+     * @return the multiply color
+     */
     Color multiplyColor();
 
-    /** Returns this ArtMesh's screen (effect) color, channels in {@code [0,1]}. */
+    /**
+     * Returns this ArtMesh's screen (effect) color, channels in {@code [0,1]}.
+     *
+     * @return the screen color
+     */
     Color screenColor();
 
-    /** Returns the Core index of the parent Part, or a negative value when there is none. */
+    /**
+     * Returns the Core index of the parent Part, or a negative value when there is none.
+     *
+     * @return the parent part index
+     */
     int parentPartIndex();
 
-    /** Returns the Core index of the parent Deformer, or a negative value when there is none. */
+    /**
+     * Returns the Core index of the parent Deformer, or a negative value when there is none.
+     *
+     * @return the parent deformer index
+     */
     int parentDeformerIndex();
 
-    /** Returns the Core parameter indexes bound to this ArtMesh. */
+    /**
+     * Returns the Core parameter indexes bound to this ArtMesh.
+     *
+     * @return the parameters
+     */
     IntSequence parameters();
 
     /**
@@ -482,12 +691,18 @@ public interface Drawable {
      * stable host order. Use {@link #getNormalParameterBindings()}, {@link
      * #getMorphParameterBindings()} and {@link #getCombinedParameterBindings()}
      * to select one family.
+     *
+     * @return the get parameter bindings
      */
     default List<ParameterBinding> getParameterBindings() {
         throw unavailable("ArtMesh parameter binding projection");
     }
 
-    /** Returns this ArtMesh's morph-target (BLEND_SHAPE) bindings only. */
+    /**
+     * Returns this ArtMesh's morph-target (BLEND_SHAPE) bindings only.
+     *
+     * @return the get morph parameter bindings
+     */
     default List<ParameterBinding> getMorphParameterBindings() {
         return getParameterBindings().stream()
                 .filter(binding -> binding.family() == ParameterBindingFamily.BLEND_SHAPE)
@@ -499,6 +714,8 @@ public interface Drawable {
      * parameter is neither a morph target nor Combined in the Editor. Requires
      * parameter-combined knowledge, so implementations that only project
      * bindings throw {@link UnsupportedOperationException}.
+     *
+     * @return the get normal parameter bindings
      */
     default List<ParameterBinding> getNormalParameterBindings() {
         throw unavailable("Normal ArtMesh parameter binding projection");
@@ -508,6 +725,8 @@ public interface Drawable {
      * Returns this ArtMesh's keyform bindings whose parameter is Combined in the
      * Editor. Requires parameter-combined knowledge, so implementations that
      * only project bindings throw {@link UnsupportedOperationException}.
+     *
+     * @return the get combined parameter bindings
      */
     default List<ParameterBinding> getCombinedParameterBindings() {
         throw unavailable("Combined ArtMesh parameter binding projection");
@@ -517,6 +736,7 @@ public interface Drawable {
      * Returns this ArtMesh's keyform Morph Targets in stable host order.
      *
      * @throws UnsupportedOperationException when the backend does not expose them
+     * @return the morph targets
      */
     default MorphTargets morphTargets() {
         throw unavailable("ArtMesh Morph Targets");

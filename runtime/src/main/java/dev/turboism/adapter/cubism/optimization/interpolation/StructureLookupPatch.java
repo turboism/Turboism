@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.*;
 
 /** Adds one exception-safe lookup scope around the exact pinned native normal rebuild. */
@@ -18,6 +20,9 @@ final class StructureLookupPatch {
     private StructureLookupPatch() {}
 
     static byte[] patch(byte[] bytes) {
+        final BytecodeContractTable.MethodContract setupContract = BytecodeContractTable.load(
+                        MeshInterpolationTransformer.CONTRACT_ID)
+                .method("setupFormStructureNormal");
         ClassReader reader = AdapterBytecode.newClassReader(bytes);
         ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         int[] setups = {0}, finds = {0};
@@ -63,11 +68,18 @@ final class StructureLookupPatch {
 
                     @Override
                     public void visitEnd() {
+                        final int paramSlots = DynamicLocalAllocator.parameterSlots(
+                                Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, SETUP_DESC);
+                        final DynamicLocalAllocator allocator =
+                                DynamicLocalAllocator.above(paramSlots, setupContract.scratchSlots());
+                        final int scopeSlot = allocator.allocateRef();
+                        final int failureSlot = allocator.allocateRef();
+
                         MethodVisitor mv = super.visitMethod(
                                 Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, SETUP, SETUP_DESC, null, null);
                         mv.visitCode();
                         mv.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "enter", "()Ljava/lang/Object;", false);
-                        mv.visitVarInsn(Opcodes.ASTORE, 3);
+                        mv.visitVarInsn(Opcodes.ASTORE, scopeSlot);
                         Label start = new Label(), end = new Label(), failure = new Label();
                         mv.visitTryCatchBlock(start, end, failure, null);
                         mv.visitLabel(start);
@@ -76,7 +88,7 @@ final class StructureLookupPatch {
                         mv.visitVarInsn(Opcodes.ILOAD, 2);
                         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, OWNER, BODY, SETUP_DESC, false);
                         mv.visitLabel(end);
-                        mv.visitVarInsn(Opcodes.ALOAD, 3);
+                        mv.visitVarInsn(Opcodes.ALOAD, scopeSlot);
                         mv.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "exit", "(Ljava/lang/Object;)V", false);
                         mv.visitInsn(Opcodes.RETURN);
                         mv.visitLabel(failure);
@@ -86,10 +98,10 @@ final class StructureLookupPatch {
                                 new Object[] {OWNER, SOURCE, Opcodes.INTEGER, "java/lang/Object"},
                                 1,
                                 new Object[] {"java/lang/Throwable"});
-                        mv.visitVarInsn(Opcodes.ASTORE, 4);
-                        mv.visitVarInsn(Opcodes.ALOAD, 3);
+                        mv.visitVarInsn(Opcodes.ASTORE, failureSlot);
+                        mv.visitVarInsn(Opcodes.ALOAD, scopeSlot);
                         mv.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "exit", "(Ljava/lang/Object;)V", false);
-                        mv.visitVarInsn(Opcodes.ALOAD, 4);
+                        mv.visitVarInsn(Opcodes.ALOAD, failureSlot);
                         mv.visitInsn(Opcodes.ATHROW);
                         mv.visitMaxs(0, 0);
                         mv.visitEnd();

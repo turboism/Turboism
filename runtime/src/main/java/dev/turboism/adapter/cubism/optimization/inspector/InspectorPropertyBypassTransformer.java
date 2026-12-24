@@ -32,9 +32,6 @@ import org.objectweb.asm.Opcodes;
  * thrown callback or shape mismatch leaves the native call in place.</p>
  */
 public final class InspectorPropertyBypassTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "inspector-property-bypass";
-
     private final ClassLoader loader;
     private final Path artifact;
     private final Map<String, ClassSpec> specs;
@@ -63,8 +60,8 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
         final Map<String, ClassSpec> built = new LinkedHashMap<>();
         for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
             final byte[] reference = copied.get(seam.owner());
-            final List<String> shape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", reference, seam.owner(), seam.method(), seam.descriptor());
+            final List<String> shape =
+                    ReviewedMethodShape.read(reference, seam.owner(), seam.method(), seam.descriptor());
             if (shape == null || updateCallCount(reference, seam) != 1) {
                 throw new IllegalArgumentException(
                         "reviewed inspector seam absent or not a single rebuild: " + seam.owner());
@@ -102,9 +99,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
                 return null;
             }
             final var seam = spec.seam();
-            if (!spec.shape()
-                    .equals(ReviewedMethodShape.readObserved(
-                            CONTRACT_ID, "default", bytes, name, seam.method(), seam.descriptor()))) {
+            if (!spec.shape().equals(ReviewedMethodShape.read(bytes, name, seam.method(), seam.descriptor()))) {
                 failure = "inspector seam shape mismatch: " + name + "." + seam.method();
                 return null;
             }

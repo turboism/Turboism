@@ -21,6 +21,8 @@ public interface WorkspaceLayoutService {
      * <p>Host read failures resolve as a typed {@code UNAVAILABLE} snapshot rather than an
      * exceptional completion; permission denial or a scheduling failure may still be thrown
      * synchronously before the stage is returned.</p>
+     *
+     * @return the current
      */
     CompletionStage<WorkspaceLayoutSnapshot> current();
 
@@ -34,13 +36,18 @@ public interface WorkspaceLayoutService {
         return true;
     }
 
-    /** Returns a fail-closed service that always resolves a {@code UNAVAILABLE} snapshot. */
+    /**
+     * Returns a fail-closed service that always resolves a {@code UNAVAILABLE} snapshot.
+     *
+     * @return the unavailable
+     */
     static WorkspaceLayoutService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Sentinel returned by {@link #unavailable()}: calls that report outcomes complete with the structured unavailability result; and queries report empty results. */
     enum Unavailable implements WorkspaceLayoutService {
+        /** Instance option. */
         INSTANCE;
 
         private static final WorkspaceLayoutSnapshot SNAPSHOT = new WorkspaceLayoutSnapshot(

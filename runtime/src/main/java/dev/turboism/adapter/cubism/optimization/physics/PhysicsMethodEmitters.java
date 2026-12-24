@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.physics;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -104,18 +106,19 @@ final class PhysicsMethodEmitters {
         mv.visitInsn(Opcodes.ARETURN);
     }
 
-    static void emitResetVerticesFastPath(final MethodVisitor mv, final Label fallback) {
+    static void emitResetVerticesFastPath(
+            final MethodVisitor mv, final DynamicLocalAllocator allocator, final Label fallback) {
         emitActiveGate(mv, fallback);
         emitNotNull(mv, 1);
         emitNotNull(mv, 2);
 
-        final int lV0 = 3;
-        final int lSize = 4;
-        final int lIndex = 5;
-        final int lCur = 6;
-        final int lPrev = 7;
-        final int lPrevPos = 8;
-        final int lNewPos = 9;
+        final int lV0 = allocator.allocateRef();
+        final int lSize = allocator.allocateInt();
+        final int lIndex = allocator.allocateInt();
+        final int lCur = allocator.allocateRef();
+        final int lPrev = allocator.allocateRef();
+        final int lPrevPos = allocator.allocateRef();
+        final int lNewPos = allocator.allocateRef();
 
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitInsn(Opcodes.ICONST_0);
@@ -225,15 +228,24 @@ final class PhysicsMethodEmitters {
     }
 
     static void emitStepVerticesFastPath(
-            final MethodVisitor mv, final PhysicsAccelerationTarget target, final Label fallback) {
+            final MethodVisitor mv,
+            final PhysicsAccelerationTarget target,
+            final BytecodeContractTable.MethodContract contract,
+            final DynamicLocalAllocator allocator,
+            final Label fallback) {
+        final int pGravity = contract.hostSlot("gravity");
+        final int pWind = contract.hostSlot("wind");
+        final int pDeltaTime = contract.hostSlot("deltaTime");
+        final int pThreshold = contract.hostSlot("threshold");
+
         emitActiveGate(mv, fallback);
         emitNotNull(mv, 1);
         emitNotNull(mv, 2);
-        emitNotNull(mv, 4);
-        emitNotNull(mv, 5);
+        emitNotNull(mv, pGravity);
+        emitNotNull(mv, pWind);
 
         final Label dtNonZero = new Label();
-        mv.visitVarInsn(Opcodes.FLOAD, 6);
+        mv.visitVarInsn(Opcodes.FLOAD, pDeltaTime);
         mv.visitInsn(Opcodes.FCONST_0);
         mv.visitInsn(Opcodes.FCMPG);
         mv.visitJumpInsn(Opcodes.IFNE, dtNonZero);
@@ -244,46 +256,46 @@ final class PhysicsMethodEmitters {
         final String mathOwner = target.mathUtilsOwner();
         final String mathDesc = "L" + mathOwner + ";";
 
-        final int lV0 = 8;
-        final int lThisC = 9;
-        final int lGx = 10;
-        final int lGy = 11;
-        final int lWindX = 12;
-        final int lWindY = 13;
-        final int lSize = 14;
-        final int lIdx = 15;
-        final int lV0Pos = 16;
-        final int lV0Lp = 17;
-        final int lV0Op = 18;
-        final int lV0Grav = 19;
-        final int lPrevV = 20;
-        final int lCurV = 21;
-        final int lPrevLp = 22;
-        final int lPrevLx = 23;
-        final int lPrevLy = 24;
-        final int lOldLp = 25;
-        final int lLpX = 26;
-        final int lLpY = 27;
-        final int lFx = 28;
-        final int lFy = 29;
-        final int lDiffX = 30;
-        final int lDiffY = 31;
-        final int lRot = 32;
-        final int lNewLx = 33;
-        final int lNewLy = 34;
-        final int lDelay = 35;
-        final int lCurPos = 36;
-        final int lPrevOldPos = 37;
-        final int lCurVel = 38;
-        final int lCurForce = 39;
-        final int lCurOldGrav = 40;
-        final int lTempF = 41;
-        final int lDx = 42;
-        final int lDy = 43;
-        final int lVx = 44;
-        final int lVy = 45;
-        final int lSharedGrav = 46;
-        final int lSafeGrav = 47;
+        final int lV0 = allocator.allocateRef();
+        final int lThisC = allocator.allocateRef();
+        final int lGx = allocator.allocateFloat();
+        final int lGy = allocator.allocateFloat();
+        final int lWindX = allocator.allocateFloat();
+        final int lWindY = allocator.allocateFloat();
+        final int lSize = allocator.allocateInt();
+        final int lIdx = allocator.allocateInt();
+        final int lV0Pos = allocator.allocateRef();
+        final int lV0Lp = allocator.allocateRef();
+        final int lV0Op = allocator.allocateRef();
+        final int lV0Grav = allocator.allocateRef();
+        final int lPrevV = allocator.allocateRef();
+        final int lCurV = allocator.allocateRef();
+        final int lPrevLp = allocator.allocateRef();
+        final int lPrevLx = allocator.allocateFloat();
+        final int lPrevLy = allocator.allocateFloat();
+        final int lOldLp = allocator.allocateRef();
+        final int lLpX = allocator.allocateFloat();
+        final int lLpY = allocator.allocateFloat();
+        final int lFx = allocator.allocateFloat();
+        final int lFy = allocator.allocateFloat();
+        final int lDiffX = allocator.allocateFloat();
+        final int lDiffY = allocator.allocateFloat();
+        final int lRot = allocator.allocateFloat();
+        final int lNewLx = allocator.allocateFloat();
+        final int lNewLy = allocator.allocateFloat();
+        final int lDelay = allocator.allocateFloat();
+        final int lCurPos = allocator.allocateRef();
+        final int lPrevOldPos = allocator.allocateRef();
+        final int lCurVel = allocator.allocateRef();
+        final int lCurForce = allocator.allocateRef();
+        final int lCurOldGrav = allocator.allocateRef();
+        final int lTempF = allocator.allocateFloat();
+        final int lDx = allocator.allocateFloat();
+        final int lDy = allocator.allocateFloat();
+        final int lVx = allocator.allocateFloat();
+        final int lVy = allocator.allocateFloat();
+        final int lSharedGrav = allocator.allocateRef();
+        final int lSafeGrav = allocator.allocateRef();
 
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitInsn(Opcodes.ICONST_0);
@@ -302,7 +314,7 @@ final class PhysicsMethodEmitters {
         mv.visitVarInsn(Opcodes.ASTORE, lThisC);
 
         // Compute normalized new gravity direction vector (gx, gy) without GVector2 allocation.
-        emitVectorAngleDiff(mv, mathOwner, mathDesc, 4, lThisC);
+        emitVectorAngleDiff(mv, mathOwner, mathDesc, pGravity, lThisC);
         mv.visitVarInsn(Opcodes.FSTORE, lTempF);
 
         mv.visitFieldInsn(Opcodes.GETSTATIC, mathOwner, SINGLETON_FIELD, mathDesc);
@@ -332,11 +344,11 @@ final class PhysicsMethodEmitters {
 
         emitNormalizePair(mv, lGx, lGy, lTempF);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitVarInsn(Opcodes.ALOAD, pWind);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL, PhysicsAccelerationTarget.VECTOR2_OWNER, VECTOR_X_METHOD, F_VOID_DESC, false);
         mv.visitVarInsn(Opcodes.FSTORE, lWindX);
-        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitVarInsn(Opcodes.ALOAD, pWind);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL, PhysicsAccelerationTarget.VECTOR2_OWNER, VECTOR_Y_METHOD, F_VOID_DESC, false);
         mv.visitVarInsn(Opcodes.FSTORE, lWindY);
@@ -518,7 +530,7 @@ final class PhysicsMethodEmitters {
         mv.visitVarInsn(Opcodes.ALOAD, lCurV);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL, PhysicsAccelerationTarget.VERTEX_OWNER, "getDelay", F_VOID_DESC, false);
-        mv.visitVarInsn(Opcodes.FLOAD, 6);
+        mv.visitVarInsn(Opcodes.FLOAD, pDeltaTime);
         mv.visitInsn(Opcodes.FMUL);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitFieldInsn(Opcodes.GETFIELD, owner, FPS_SCALE_FIELD, F_VOID_DESC.substring(2));
@@ -605,7 +617,7 @@ final class PhysicsMethodEmitters {
         mv.visitLabel(absPos);
         mv.visitVarInsn(Opcodes.FLOAD, lNewLx);
         mv.visitLabel(absDone);
-        mv.visitVarInsn(Opcodes.FLOAD, 7);
+        mv.visitVarInsn(Opcodes.FLOAD, pThreshold);
         mv.visitInsn(Opcodes.FCMPG);
         mv.visitJumpInsn(Opcodes.IFGE, noClamp);
         mv.visitInsn(Opcodes.FCONST_0);
@@ -844,13 +856,25 @@ final class PhysicsMethodEmitters {
     }
 
     static void emitEvaluateSourceFastPath(
-            final MethodVisitor mv, final PhysicsAccelerationTarget target, final Label fallback) {
+            final MethodVisitor mv,
+            final PhysicsAccelerationTarget target,
+            final BytecodeContractTable.MethodContract contract,
+            final DynamicLocalAllocator allocator,
+            final Label fallback) {
+        final int pWind = contract.hostSlot("wind");
+        final int pDeltaTime = contract.hostSlot("deltaTime");
+        final int pOnOutputApplied = contract.hostSlot("onOutputApplied");
+        final int pSkipClamp = contract.hostSlot("skipClamp");
+        final int pOutputMap = contract.hostSlot("outputMap");
+        final int pViewerMask = contract.hostSlot("viewerMask");
+        final int pOutputValues = contract.hostSlot("outputValues");
+
         emitActiveGate(mv, fallback);
         emitNotNull(mv, 1);
         emitNotNull(mv, 2);
         emitNotNull(mv, 3);
-        emitNotNull(mv, 4);
-        emitNotNull(mv, 6);
+        emitNotNull(mv, pWind);
+        emitNotNull(mv, pOnOutputApplied);
 
         final String owner = target.evaluatorOwner();
         final String mathOwner = target.mathUtilsOwner();
@@ -858,31 +882,31 @@ final class PhysicsMethodEmitters {
         final String srcTypeDesc = "L" + PhysicsAccelerationTarget.SOURCE_TYPE_OWNER + ";";
         final String compDesc = "L" + PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER + ";";
 
-        final int lTotalAngle = 11;
-        final int lRx = 12;
-        final int lRy = 13;
-        final int lInputs = 14;
-        final int lSize = 15;
-        final int lIdx = 16;
-        final int lInput = 17;
-        final int lWeight = 18;
-        final int lParam = 19;
-        final int lWeightDiv = 20;
-        final int lRad = 21;
-        final int lVertices = 22;
-        final int lBasePos = 23;
-        final int lThisC = 24;
-        final int lOutputs = 25;
-        final int lOut = 26;
-        final int lVIdx = 27;
-        final int lDirX = 28;
-        final int lDirY = 29;
-        final int lVal = 30;
-        final int lRefX = 31;
-        final int lRefY = 32;
-        final int lTmpVec = 33;
-        final int lTmpVec2 = 34;
-        final int lV0 = 35;
+        final int lTotalAngle = allocator.allocateFloat();
+        final int lRx = allocator.allocateFloat();
+        final int lRy = allocator.allocateFloat();
+        final int lInputs = allocator.allocateRef();
+        final int lSize = allocator.allocateInt();
+        final int lIdx = allocator.allocateInt();
+        final int lInput = allocator.allocateRef();
+        final int lWeight = allocator.allocateFloat();
+        final int lParam = allocator.allocateRef();
+        final int lWeightDiv = allocator.allocateFloat();
+        final int lRad = allocator.allocateFloat();
+        final int lVertices = allocator.allocateRef();
+        final int lBasePos = allocator.allocateRef();
+        final int lThisC = allocator.allocateRef();
+        final int lOutputs = allocator.allocateRef();
+        final int lOut = allocator.allocateRef();
+        final int lVIdx = allocator.allocateInt();
+        final int lDirX = allocator.allocateFloat();
+        final int lDirY = allocator.allocateFloat();
+        final int lVal = allocator.allocateFloat();
+        final int lRefX = allocator.allocateFloat();
+        final int lRefY = allocator.allocateFloat();
+        final int lTmpVec = allocator.allocateRef();
+        final int lTmpVec2 = allocator.allocateRef();
+        final int lV0 = allocator.allocateRef();
 
         mv.visitInsn(Opcodes.FCONST_0);
         mv.visitVarInsn(Opcodes.FSTORE, lTotalAngle);
@@ -1022,7 +1046,7 @@ final class PhysicsMethodEmitters {
         // Reuse vertices[0].localPosition for basePos only when deltaTime != 0 and pointer is unaliased.
         final Label allocBase = new Label();
         final Label baseReady = new Label();
-        mv.visitVarInsn(Opcodes.FLOAD, 5);
+        mv.visitVarInsn(Opcodes.FLOAD, pDeltaTime);
         mv.visitInsn(Opcodes.FCONST_0);
         mv.visitInsn(Opcodes.FCMPG);
         mv.visitJumpInsn(Opcodes.IFEQ, allocBase);
@@ -1049,7 +1073,7 @@ final class PhysicsMethodEmitters {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL, PhysicsAccelerationTarget.VERTEX_OWNER, "getOldPosition", PARAMS_DESC, false);
         mv.visitVarInsn(Opcodes.ASTORE, lTmpVec2);
-        emitRejectIfEqual(mv, lBasePos, allocBase, lTmpVec, lTmpVec2, lThisC, 3, 4, -1, -1);
+        emitRejectIfEqual(mv, lBasePos, allocBase, lTmpVec, lTmpVec2, lThisC, 3, pWind, -1, -1);
 
         mv.visitVarInsn(Opcodes.ALOAD, lV0);
         mv.visitMethodInsn(
@@ -1093,7 +1117,7 @@ final class PhysicsMethodEmitters {
 
         mv.visitLabel(allocBase);
         final Label zeroDtSkipAlloc = new Label();
-        mv.visitVarInsn(Opcodes.FLOAD, 5);
+        mv.visitVarInsn(Opcodes.FLOAD, pDeltaTime);
         mv.visitInsn(Opcodes.FCONST_0);
         mv.visitInsn(Opcodes.FCMPG);
         mv.visitJumpInsn(Opcodes.IFNE, zeroDtSkipAlloc);
@@ -1110,8 +1134,8 @@ final class PhysicsMethodEmitters {
         mv.visitVarInsn(Opcodes.ALOAD, lBasePos);
         mv.visitVarInsn(Opcodes.FLOAD, lTotalAngle);
         mv.visitVarInsn(Opcodes.ALOAD, lThisC);
-        mv.visitVarInsn(Opcodes.ALOAD, 4);
-        mv.visitVarInsn(Opcodes.FLOAD, 5);
+        mv.visitVarInsn(Opcodes.ALOAD, pWind);
+        mv.visitVarInsn(Opcodes.FLOAD, pDeltaTime);
         mv.visitFieldInsn(Opcodes.GETSTATIC, owner, THRESHOLD_SCALE_FIELD, F_VOID_DESC.substring(2));
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitMethodInsn(
@@ -1195,9 +1219,9 @@ final class PhysicsMethodEmitters {
 
         final Label skipMaskE = new Label();
         final Label skipMaskD = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 9);
+        mv.visitVarInsn(Opcodes.ALOAD, pViewerMask);
         mv.visitJumpInsn(Opcodes.IFNULL, skipMaskE);
-        mv.visitVarInsn(Opcodes.ALOAD, 9);
+        mv.visitVarInsn(Opcodes.ALOAD, pViewerMask);
         mv.visitVarInsn(Opcodes.ALOAD, lParam);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -1214,9 +1238,9 @@ final class PhysicsMethodEmitters {
         mv.visitJumpInsn(Opcodes.IFNE, outNext);
         mv.visitLabel(skipMaskE);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 9);
+        mv.visitVarInsn(Opcodes.ALOAD, pViewerMask);
         mv.visitJumpInsn(Opcodes.IFNULL, skipMaskD);
-        mv.visitVarInsn(Opcodes.ALOAD, 9);
+        mv.visitVarInsn(Opcodes.ALOAD, pViewerMask);
         mv.visitVarInsn(Opcodes.ALOAD, lParam);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -1376,9 +1400,9 @@ final class PhysicsMethodEmitters {
 
         mv.visitLabel(outValReady);
         final Label skipOutValues = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 10);
+        mv.visitVarInsn(Opcodes.ALOAD, pOutputValues);
         mv.visitJumpInsn(Opcodes.IFNULL, skipOutValues);
-        mv.visitVarInsn(Opcodes.ALOAD, 10);
+        mv.visitVarInsn(Opcodes.ALOAD, pOutputValues);
         mv.visitVarInsn(Opcodes.ILOAD, lIdx);
         mv.visitVarInsn(Opcodes.FLOAD, lVal);
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, FLOAT_OWNER, "valueOf", FLOAT_VALUE_OF_DESC, false);
@@ -1392,7 +1416,7 @@ final class PhysicsMethodEmitters {
         mv.visitVarInsn(Opcodes.ALOAD, lParam);
         mv.visitVarInsn(Opcodes.FLOAD, lVal);
         mv.visitVarInsn(Opcodes.ALOAD, lOut);
-        mv.visitVarInsn(Opcodes.ILOAD, 7);
+        mv.visitVarInsn(Opcodes.ILOAD, pSkipClamp);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 owner,
@@ -1400,7 +1424,7 @@ final class PhysicsMethodEmitters {
                 PhysicsAccelerationTarget.APPLY_OUTPUT_DESCRIPTOR,
                 false);
         mv.visitJumpInsn(Opcodes.IFEQ, skipNotify);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, pOnOutputApplied);
         mv.visitVarInsn(Opcodes.ALOAD, lOut);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -1414,9 +1438,9 @@ final class PhysicsMethodEmitters {
         mv.visitLabel(skipNotify);
 
         final Label skipOutMap = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 8);
+        mv.visitVarInsn(Opcodes.ALOAD, pOutputMap);
         mv.visitJumpInsn(Opcodes.IFNULL, skipOutMap);
-        mv.visitVarInsn(Opcodes.ALOAD, 8);
+        mv.visitVarInsn(Opcodes.ALOAD, pOutputMap);
         mv.visitVarInsn(Opcodes.ALOAD, lParam);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,

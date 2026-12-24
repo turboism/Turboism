@@ -5,7 +5,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable semantic detail attached to one history entry. */
+/**
+ * Immutable semantic detail attached to one history entry.
+ *
+ * @param summary the summary
+ * @param detailLevel the detail level
+ * @param origin the origin
+ * @param targets the targets
+ * @param changes the changes
+ * @param group the group
+ * @param degradationCode the degradation code
+ */
 @CubismEditor
 public record HistoryEntryDetail(
         String summary,
@@ -21,6 +31,17 @@ public record HistoryEntryDetail(
     private static final int MAX_DEGRADATION_CODE_LENGTH = 128;
     private static final String DEFAULT_LABEL_ONLY_CODE = "history.detail.label-only";
 
+    /**
+     * Creates a new {@code HistoryEntryDetail} instance.
+     *
+     * @param summary the summary
+     * @param detailLevel the detail level
+     * @param origin the origin
+     * @param targets the targets
+     * @param changes the changes
+     * @param group the group
+     * @param degradationCode the degradation code
+     */
     public HistoryEntryDetail {
         summary = normalizedText(summary, "summary", MAX_SUMMARY_LENGTH, false);
         detailLevel = Objects.requireNonNull(detailLevel, "detailLevel");
@@ -37,12 +58,24 @@ public record HistoryEntryDetail(
         validateDetailLevel(detailLevel, targets, changes, group, degradationCode);
     }
 
-    /** Creates host-unattributed label-only detail with the default degradation code. */
+    /**
+     * Creates host-unattributed label-only detail with the default degradation code.
+     *
+     * @param label the label
+     * @return the label only
+     */
     public static HistoryEntryDetail labelOnly(final String label) {
         return labelOnly(label, HistoryOrigin.hostUnattributed(), DEFAULT_LABEL_ONLY_CODE);
     }
 
-    /** Creates label-only detail with an explicit origin and degradation code. */
+    /**
+     * Creates label-only detail with an explicit origin and degradation code.
+     *
+     * @param label the label
+     * @param origin the origin
+     * @param degradationCode the degradation code
+     * @return the label only
+     */
     public static HistoryEntryDetail labelOnly(
             final String label, final HistoryOrigin origin, final String degradationCode) {
         return new HistoryEntryDetail(
@@ -55,7 +88,14 @@ public record HistoryEntryDetail(
                 Optional.of(degradationCode));
     }
 
-    /** Projects a legacy {@link HistoryAction} into the semantic detail model. */
+    /**
+     * Projects a legacy {@link HistoryAction} into the semantic detail model.
+     *
+     * @param label the label
+     * @param action the action
+     * @param origin the origin
+     * @return the resulting {@code HistoryEntryDetail}
+     */
     public static HistoryEntryDetail fromAction(
             final String label, final HistoryAction action, final HistoryOrigin origin) {
         final HistoryAction trustedAction = Objects.requireNonNull(action, "action");
@@ -85,7 +125,12 @@ public record HistoryEntryDetail(
                         : Optional.empty());
     }
 
-    /** Returns whether this detail carries a change equivalent to the legacy action. */
+    /**
+     * Returns whether this detail carries a change equivalent to the legacy action.
+     *
+     * @param action the action
+     * @return {@code true} if is compatible with, otherwise {@code false}
+     */
     public boolean isCompatibleWith(final HistoryAction action) {
         final HistoryAction trustedAction = Objects.requireNonNull(action, "action");
         return changes.stream().anyMatch(change -> {

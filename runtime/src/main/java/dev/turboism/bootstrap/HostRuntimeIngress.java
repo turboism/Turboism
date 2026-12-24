@@ -25,12 +25,15 @@ public final class HostRuntimeIngress implements AutoCloseable {
 
     /** Production path: always uses the pinned verified project/workspace connector. */
     public HostRuntimeIngress() {
-        this(HostSession::new);
+        this(dev.turboism.i18n.CubismHostLocale::resolve, null, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
     }
 
     /** Production composition with the locale fixed for this runtime startup. */
     public HostRuntimeIngress(final Locale effectiveLocale) {
-        this(source -> new HostSession(source, Objects.requireNonNull(effectiveLocale, "effectiveLocale")));
+        this(
+                () -> Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
+                null,
+                dev.turboism.kernel.RecentPreviewDiagnostics::emit);
     }
 
     /**
@@ -38,7 +41,7 @@ public final class HostRuntimeIngress implements AutoCloseable {
      * host-verified re-resolution after the session's creation is honored downstream.
      */
     public HostRuntimeIngress(final java.util.function.Supplier<Locale> effectiveLocale) {
-        this(source -> new HostSession(source, Objects.requireNonNull(effectiveLocale, "effectiveLocale")));
+        this(effectiveLocale, null, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
     }
 
     /**
@@ -49,7 +52,10 @@ public final class HostRuntimeIngress implements AutoCloseable {
             final Locale effectiveLocale,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence) {
-        this(() -> Objects.requireNonNull(effectiveLocale, "effectiveLocale"), textureAtlasSelectionPersistence);
+        this(
+                () -> Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
+                textureAtlasSelectionPersistence,
+                dev.turboism.kernel.RecentPreviewDiagnostics::emit);
     }
 
     /**
@@ -60,8 +66,41 @@ public final class HostRuntimeIngress implements AutoCloseable {
             final java.util.function.Supplier<Locale> effectiveLocale,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence) {
-        this(source -> new HostSession(
-                source, Objects.requireNonNull(effectiveLocale, "effectiveLocale"), textureAtlasSelectionPersistence));
+        this(effectiveLocale, textureAtlasSelectionPersistence, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
+    }
+
+    private HostRuntimeIngress(
+            final java.util.function.Supplier<Locale> effectiveLocale,
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
+                    textureAtlasSelectionPersistence,
+            final java.util.function.Consumer<String> recentPreviewDiagnosticSink) {
+        this(source -> dev.turboism.adapter.host.HostSessionComposition.withWiring(
+                Objects.requireNonNull(recentPreviewDiagnosticSink, "recentPreviewDiagnosticSink"),
+                HostRuntimeIngress::productionMeshToolbarProvider,
+                () -> new HostSession(
+                        source,
+                        Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
+                        textureAtlasSelectionPersistence)));
+    }
+
+    private static Optional<dev.turboism.ui.contribution.EditorUiContributionProvider> productionMeshToolbarProvider(
+            final dev.turboism.mapping.verification.VerifiedMemberResolver toolbarResolver,
+            final long hostGeneration,
+            final dev.turboism.ui.contribution.EditorUiProviderAdmission.VerificationEvidence evidence,
+            final dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry resources,
+            final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator) {
+        if (!toolbarResolver.authorizesFeature(
+                dev.turboism.ui.mesh.MeshToolbarSelectorContract.ADAPTER_SLICE_ID,
+                dev.turboism.ui.mesh.MeshToolbarSelectorContract.CAPABILITY_ID,
+                dev.turboism.ui.mesh.MeshToolbarSelectorContract.REQUIRED_ALIASES)) {
+            return Optional.empty();
+        }
+        return Optional.of(new dev.turboism.ui.mesh.MeshToolbarContributionProvider(
+                dev.turboism.ui.contribution.EditorUiProviderAdmission.admitted(
+                        dev.turboism.ui.host.EditorUiFamily.MESH_TOOLBAR, hostGeneration, evidence),
+                new dev.turboism.ui.mesh.VerifiedMeshToolbarHostOperations(
+                        toolbarResolver, resources, meshToolCoordinator),
+                meshToolCoordinator));
     }
 
     HostRuntimeIngress(final Function<HostInstanceSource, HostSession> sessionFactory) {

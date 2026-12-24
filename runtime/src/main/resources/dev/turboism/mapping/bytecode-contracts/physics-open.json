@@ -7,7 +7,7 @@
   "methods": {
     "default": {
       "owner": "*",
-      "method": "*",
+      "method": "<init>",
       "descriptor": "*",
       "scratchSlots": {
         "budget": 0,

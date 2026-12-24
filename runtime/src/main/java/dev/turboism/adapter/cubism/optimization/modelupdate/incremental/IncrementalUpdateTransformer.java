@@ -48,9 +48,6 @@ import org.objectweb.asm.Type;
  * untransformed and fails closed.</p>
  */
 public final class IncrementalUpdateTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "incremental-update";
-
     private final IncrementalUpdateTarget target;
     private final ClassLoader loader;
     private final Path artifact;
@@ -120,8 +117,8 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             perClass.put(classes.get(i), references.get(i));
         }
         for (final Site site : sites()) {
-            final List<String> shape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", perClass.get(site.owner()), site.owner(), site.method(), site.descriptor());
+            final List<String> shape = ReviewedMethodShape.read(
+                    perClass.get(site.owner()), site.owner(), site.method(), site.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException("reviewed method absent: " + site.owner() + "." + site.method());
             }
@@ -182,13 +179,8 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                                         || !site.method().equals(method)
                                         || !site.descriptor().equals(descriptor)) continue;
                                 if (!shapes.get(i)
-                                        .equals(ReviewedMethodShape.readObserved(
-                                                CONTRACT_ID,
-                                                "default",
-                                                bytes,
-                                                site.owner(),
-                                                site.method(),
-                                                site.descriptor()))) {
+                                        .equals(ReviewedMethodShape.read(
+                                                bytes, site.owner(), site.method(), site.descriptor()))) {
                                     failure = "incremental-update method shape mismatch: " + site.method()
                                             + site.descriptor();
                                     throw new IllegalStateException(failure);

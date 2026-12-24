@@ -15,6 +15,13 @@ import java.util.Optional;
  * @param diagnosticCode stable machine-readable reason code, empty when there is nothing to report
  */
 public record WorkspaceOperationResult(Outcome outcome, WorkspaceStatus status, Optional<String> diagnosticCode) {
+    /**
+     * Creates a new {@code WorkspaceOperationResult} instance.
+     *
+     * @param outcome the outcome
+     * @param status the status
+     * @param diagnosticCode the diagnostic code
+     */
     public WorkspaceOperationResult {
         outcome = Objects.requireNonNull(outcome, "outcome");
         status = Objects.requireNonNull(status, "status");
@@ -31,10 +38,15 @@ public record WorkspaceOperationResult(Outcome outcome, WorkspaceStatus status, 
      * What a workspace operation actually achieved.
      */
     public enum Outcome {
+        /** Changed option. */
         CHANGED,
+        /** No change option. */
         NO_CHANGE,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Not found option. */
         NOT_FOUND,
+        /** Failed option. */
         FAILED
     }
 }

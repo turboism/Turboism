@@ -13,11 +13,21 @@ import java.util.Map;
  * @param encodedValues the migrated values when {@code status} is {@code MIGRATED}, otherwise empty
  */
 public record TypedConfigMigrationOutcome(TypedConfigMigrationStatus status, Map<String, String> encodedValues) {
+    /**
+     * Creates a new {@code TypedConfigMigrationOutcome} instance.
+     *
+     * @param status the status
+     * @param encodedValues the encoded values
+     */
     public TypedConfigMigrationOutcome {
         encodedValues = Map.copyOf(encodedValues);
     }
 
-    /** Returns whether the document is at the registered schema version. */
+    /**
+     * Returns whether the document is at the registered schema version.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     public boolean migrated() {
         return status == TypedConfigMigrationStatus.MIGRATED;
     }

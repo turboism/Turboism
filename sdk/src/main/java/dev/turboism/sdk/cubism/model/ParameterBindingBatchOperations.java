@@ -18,6 +18,9 @@ public interface ParameterBindingBatchOperations {
      * Atomically changes existing axes of one ArtMesh and rebuilds its cache once.
      * All settings and the combined cache budget are validated before mutation.
      * Empty settings are a no-op; unsupported backends fail closed.
+     *
+     * @param target the target
+     * @param settings the settings
      */
     default void setInterpolations(
             ParameterBindingTarget target,
@@ -48,6 +51,8 @@ public interface ParameterBindingBatchOperations {
      * association is retained. The
      * default is fail-closed for binary compatibility. Equal source and target parameters
      * reflect the existing coordinates in place without remapping.
+     *
+     * @param plan the plan
      */
     default void transferClamped(final ParameterBindingTransferPlan plan) {
         throw new UnsupportedOperationException("Clamped parameter-binding transfer is not supported.");
@@ -58,6 +63,8 @@ public interface ParameterBindingBatchOperations {
      * each mapped key value unchanged (the whole setting moves, no remapping or clamping). The
      * default is fail-closed for binary compatibility. Equal source and target parameters
      * negate the existing Morph Target keys in place.
+     *
+     * @param plan the plan
      */
     default void transferMorphClamped(final ParameterBindingTransferPlan plan) {
         throw new UnsupportedOperationException("Clamped Morph Target transfer is not supported.");

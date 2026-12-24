@@ -36,7 +36,7 @@ tasks.named<Javadoc>("javadoc") {
     (options as StandardJavadocDocletOptions).apply {
         charSet("UTF-8")
         docEncoding("UTF-8")
-        addBooleanOption("Xdoclint:reference,html,syntax", true)
+        addBooleanOption("Xdoclint:all", true)
         addBooleanOption("Xwerror", true)
     }
 }

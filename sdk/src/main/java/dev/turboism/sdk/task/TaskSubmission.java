@@ -22,6 +22,9 @@ public record TaskSubmission(
      * @throws NullPointerException if any component is {@code null}
      * @throws IllegalArgumentException if the presence of {@code rejectionReason} does not match
      *     {@code status}
+     * @param status the status
+     * @param handle the handle
+     * @param rejectionReason the rejection reason
      */
     public TaskSubmission {
         status = Objects.requireNonNull(status, "status");

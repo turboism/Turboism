@@ -20,6 +20,13 @@ import java.util.Optional;
  * @param diagnosticId host diagnostic reference for a non-clean outcome, never blank when present
  */
 public record AppearanceApplyResult(Outcome outcome, AppearanceStatus status, Optional<String> diagnosticId) {
+    /**
+     * Creates a new {@code AppearanceApplyResult} instance.
+     *
+     * @param outcome the outcome
+     * @param status the status
+     * @param diagnosticId the diagnostic ID
+     */
     public AppearanceApplyResult {
         outcome = Objects.requireNonNull(outcome, "outcome");
         status = Objects.requireNonNull(status, "status");
@@ -33,11 +40,17 @@ public record AppearanceApplyResult(Outcome outcome, AppearanceStatus status, Op
 
     /** What happened to an apply request; the business outcome of a completed attempt. */
     public enum Outcome {
+        /** Applied option. */
         APPLIED,
+        /** No change option. */
         NO_CHANGE,
+        /** Rejected option. */
         REJECTED,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Failed restored option. */
         FAILED_RESTORED,
+        /** Failed restore option. */
         FAILED_RESTORE
     }
 }

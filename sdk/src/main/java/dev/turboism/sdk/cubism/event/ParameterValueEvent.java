@@ -28,6 +28,13 @@ public sealed interface ParameterValueEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private float value;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param parameter the parameter
+         * @param requestedValue the requested value
+         * @param value the value
+         */
         public Before(final Parameter parameter, final float requestedValue, final float value) {
             this(parameter, requestedValue, value, null);
         }
@@ -133,17 +140,41 @@ public sealed interface ParameterValueEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful write that actually changed the value. */
+    /**
+     * State published after a successful write that actually changed the value.
+     *
+     * @param parameter the parameter
+     * @param oldValue the old value
+     * @param newValue the new value
+     */
     record On(Parameter parameter, float oldValue, float newValue) implements ParameterValueEvent {
 
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param parameter the parameter
+         * @param oldValue the old value
+         * @param newValue the new value
+         */
         public On {
             parameter = Objects.requireNonNull(parameter, "parameter");
         }
     }
 
-    /** State published after every successful write, including an unchanged write. */
+    /**
+     * State published after every successful write, including an unchanged write.
+     *
+     * @param parameter the parameter
+     * @param finalValue the final value
+     */
     record After(Parameter parameter, float finalValue) implements ParameterValueEvent {
 
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param parameter the parameter
+         * @param finalValue the final value
+         */
         public After {
             parameter = Objects.requireNonNull(parameter, "parameter");
         }

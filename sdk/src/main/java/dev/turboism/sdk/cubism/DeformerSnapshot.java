@@ -22,6 +22,15 @@ import java.util.Optional;
 public record DeformerSnapshot(
         String id, String name, DeformerType type, Optional<String> parentId, List<String> childIds)
         implements ModelObjectSnapshot {
+    /**
+     * Creates a new {@code DeformerSnapshot} instance.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param type the type
+     * @param parentId the parent ID
+     * @param childIds the child IDs
+     */
     public DeformerSnapshot {
         id = Objects.requireNonNull(id, "id");
         name = Objects.requireNonNull(name, "name");

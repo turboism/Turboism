@@ -12,7 +12,11 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public record MirrorSyncChannels(boolean geometry, boolean opacity, boolean drawOrder, boolean blendShapes) {
-    /** Returns a configuration enabling every supported channel. */
+    /**
+     * Returns a configuration enabling every supported channel.
+     *
+     * @return the all
+     */
     public static MirrorSyncChannels all() {
         return new MirrorSyncChannels(true, true, true, true);
     }
