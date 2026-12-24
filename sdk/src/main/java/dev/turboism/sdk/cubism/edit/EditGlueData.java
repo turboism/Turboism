@@ -8,11 +8,24 @@ import java.util.Optional;
 /**
  * Read payload of a {@link EditObjectKind#GLUE} object, matching the official {@code Glue} data
  * block of {@code GetObject}.
+ *
+ * @param name the name
+ * @param parentId the parent ID
+ * @param intensity the intensity
+ * @param labelColor the label color
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditGlueData(String name, Optional<PartId> parentId, double intensity, EditLabelColor labelColor)
         implements EditObjectData {
 
+    /**
+     * Creates a new {@code EditGlueData} instance.
+     *
+     * @param name the name
+     * @param parentId the parent ID
+     * @param intensity the intensity
+     * @param labelColor the label color
+     */
     public EditGlueData {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");

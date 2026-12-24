@@ -18,6 +18,7 @@ import java.util.Optional;
  * @param source requested raw-image identity within the originating model session
  * @param file authorized handle on success, empty on failure
  * @param initialRevision initial export baseline, not an external save notification
+ * @param status the status
  */
 @CubismEditor
 public record PsdExportResult(
@@ -26,6 +27,15 @@ public record PsdExportResult(
         RawImageId source,
         Optional<PsdEditFile> file,
         Optional<PsdFileRevision> initialRevision) {
+    /**
+     * Creates a new {@code PsdExportResult} instance.
+     *
+     * @param status the status
+     * @param diagnostic the diagnostic
+     * @param source the source
+     * @param file the file
+     * @param initialRevision the initial revision
+     */
     public PsdExportResult {
         status = Objects.requireNonNull(status, "status");
         diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
@@ -44,10 +54,15 @@ public record PsdExportResult(
     /** Outcome of one raw-image export request. */
     @CubismEditor
     public enum Status {
+        /** Exported option. */
         EXPORTED,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Stale target option. */
         STALE_TARGET,
+        /** Rejected option. */
         REJECTED,
+        /** Failed option. */
         FAILED
     }
 }

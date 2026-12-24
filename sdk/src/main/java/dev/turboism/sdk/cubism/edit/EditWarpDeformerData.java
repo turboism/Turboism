@@ -12,6 +12,19 @@ import java.util.Optional;
  * block reports a single bounding {@code Rectangle} (four named corner positions), not a
  * list of lattice cells; {@code BezierDivH}/{@code BezierDivV} are nullable and are absent
  * when the deformer has no bezier subdivision extension.
+ *
+ * @param name the name
+ * @param parentId the parent ID
+ * @param parentDeformerId the parent deformer ID
+ * @param opacity the opacity
+ * @param multiplyColor the multiply color
+ * @param screenColor the screen color
+ * @param warpDivH the warp div h
+ * @param warpDivV the warp div v
+ * @param bezierDivH the bezier div h
+ * @param bezierDivV the bezier div v
+ * @param labelColor the label color
+ * @param rectangle the rectangle
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditWarpDeformerData(
@@ -29,6 +42,22 @@ public record EditWarpDeformerData(
         EditRectangle rectangle)
         implements EditObjectData {
 
+    /**
+     * Creates a new {@code EditWarpDeformerData} instance.
+     *
+     * @param name the name
+     * @param parentId the parent ID
+     * @param parentDeformerId the parent deformer ID
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param warpDivH the warp div h
+     * @param warpDivV the warp div v
+     * @param bezierDivH the bezier div h
+     * @param bezierDivV the bezier div v
+     * @param labelColor the label color
+     * @param rectangle the rectangle
+     */
     public EditWarpDeformerData {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");

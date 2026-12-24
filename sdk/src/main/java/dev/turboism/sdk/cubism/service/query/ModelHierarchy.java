@@ -24,10 +24,23 @@ import java.util.Optional;
 @CubismEditor
 public record ModelHierarchy(
         HierarchyNode rootNode, List<HierarchyNode> nodes, Map<ModelObjectId, HierarchyNode> nodesById) {
+    /**
+     * Creates a new {@code ModelHierarchy} instance.
+     *
+     * @param rootNode the root node
+     * @param nodes the nodes
+     */
     public ModelHierarchy(HierarchyNode rootNode, List<HierarchyNode> nodes) {
         this(rootNode, nodes, indexById(nodes));
     }
 
+    /**
+     * Creates a new {@code ModelHierarchy} instance.
+     *
+     * @param rootNode the root node
+     * @param nodes the nodes
+     * @param nodesById the nodes by ID
+     */
     public ModelHierarchy {
         rootNode = Objects.requireNonNull(rootNode, "rootNode");
         nodes = List.copyOf(Objects.requireNonNull(nodes, "nodes"));

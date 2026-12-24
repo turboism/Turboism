@@ -3,10 +3,25 @@ package dev.turboism.sdk.script;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Terminal result of one script execution. */
+/**
+ * Terminal result of one script execution.
+ *
+ * @param executionId the execution ID
+ * @param status the status
+ * @param output the output
+ * @param failure the failure
+ */
 public record ScriptRunResult(
         ScriptExecutionId executionId, ScriptRunStatus status, String output, Optional<ScriptFailure> failure) {
 
+    /**
+     * Creates a new {@code ScriptRunResult} instance.
+     *
+     * @param executionId the execution ID
+     * @param status the status
+     * @param output the output
+     * @param failure the failure
+     */
     public ScriptRunResult {
         executionId = Objects.requireNonNull(executionId, "executionId");
         status = Objects.requireNonNull(status, "status");

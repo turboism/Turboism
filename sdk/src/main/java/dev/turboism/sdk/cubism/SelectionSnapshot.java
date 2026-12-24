@@ -24,6 +24,14 @@ public record SelectionSnapshot(
         Optional<String> activeParameterId,
         Optional<String> activeArtMeshId,
         Optional<String> activeDeformerId) {
+    /**
+     * Creates a new {@code SelectionSnapshot} instance.
+     *
+     * @param selectedObjectIds the selected object IDs
+     * @param activeParameterId the active parameter ID
+     * @param activeArtMeshId the active art mesh ID
+     * @param activeDeformerId the active deformer ID
+     */
     public SelectionSnapshot {
         selectedObjectIds = List.copyOf(Objects.requireNonNull(selectedObjectIds, "selectedObjectIds"));
         activeParameterId = Objects.requireNonNull(activeParameterId, "activeParameterId");

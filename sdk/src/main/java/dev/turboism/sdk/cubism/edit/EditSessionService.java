@@ -28,6 +28,7 @@ public interface EditSessionService {
      * @return {@code true} only when approval is positively confirmed
      * @throws EditSessionException when the approval state cannot be determined — including when
      *     the service is unavailable
+     * @param context the context
      */
     boolean isEditApproved(PluginContext context) throws EditSessionException;
 
@@ -36,6 +37,8 @@ public interface EditSessionService {
      *
      * @return the admitted session
      * @throws EditSessionException when admission is refused
+     * @param context the context
+     * @param document the document
      */
     default EditSession open(final PluginContext context, final DocumentId document) throws EditSessionException {
         return open(context, document, EditSessionOptions.defaults());
@@ -46,6 +49,9 @@ public interface EditSessionService {
      *
      * @return the admitted session
      * @throws EditSessionException when admission is refused
+     * @param context the context
+     * @param document the document
+     * @param options the options
      */
     EditSession open(PluginContext context, DocumentId document, EditSessionOptions options)
             throws EditSessionException;
@@ -53,6 +59,8 @@ public interface EditSessionService {
     /**
      * Returns a fail-closed implementation: {@link #open} validates its arguments and hands back
      * {@link EditSession#unavailable()}, and {@link #isEditApproved} fails closed.
+     *
+     * @return the unavailable
      */
     static EditSessionService unavailable() {
         return Unavailable.INSTANCE;
@@ -60,6 +68,7 @@ public interface EditSessionService {
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements EditSessionService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

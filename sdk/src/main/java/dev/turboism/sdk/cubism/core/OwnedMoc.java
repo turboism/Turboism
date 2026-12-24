@@ -12,10 +12,18 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public interface OwnedMoc extends AutoCloseable {
 
-    /** MOC format version diagnosed from the loaded bytes. */
+    /**
+     * MOC format version diagnosed from the loaded bytes.
+     *
+     * @return the version
+     */
     MocVersion version();
 
-    /** MOC byte consistency diagnosed from the loaded bytes. */
+    /**
+     * MOC byte consistency diagnosed from the loaded bytes.
+     *
+     * @return the consistency
+     */
     MocConsistency consistency();
 
     /**
@@ -25,6 +33,8 @@ public interface OwnedMoc extends AutoCloseable {
      * no Turboism API accepts it back as a host object. This is the documented
      * exception in {@code ARCHITECTURE.md} section 3; no other SDK type exposes a
      * native handle.</p>
+     *
+     * @return the native handle
      */
     long nativeHandle();
 
@@ -36,6 +46,7 @@ public interface OwnedMoc extends AutoCloseable {
      * surface.</p>
      *
      * @throws UnsupportedOperationException when model instantiation is not admitted
+     * @return the instantiate model
      */
     OwnedModel instantiateModel();
 

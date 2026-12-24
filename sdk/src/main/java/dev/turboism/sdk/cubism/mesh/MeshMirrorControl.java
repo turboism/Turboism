@@ -20,7 +20,11 @@ import java.util.Set;
 @CubismEditor(from = "5.0.00")
 public interface MeshMirrorControl {
 
-    /** Returns the current mirror-axis angle in degrees for this session. */
+    /**
+     * Returns the current mirror-axis angle in degrees for this session.
+     *
+     * @return the current angle degrees
+     */
     float currentAngleDegrees();
 
     /**
@@ -87,6 +91,7 @@ public interface MeshMirrorControl {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements MeshMirrorControl {
+        /** Instance option. */
         INSTANCE;
 
         @Override

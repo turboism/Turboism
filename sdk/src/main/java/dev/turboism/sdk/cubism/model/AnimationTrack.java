@@ -12,49 +12,103 @@ import java.util.OptionalInt;
 @CubismEditor
 public interface AnimationTrack {
 
-    /** Host-assigned track guid string. */
+    /**
+     * Host-assigned track guid string.
+     *
+     * @return the guid
+     */
     String guid();
 
-    /** Track name shown on the timeline. */
+    /**
+     * Track name shown on the timeline.
+     *
+     * @return the name
+     */
     String name();
 
-    /** The track's timeline role (for example Live2D model, scene reference, or group). */
+    /**
+     * The track's timeline role (for example Live2D model, scene reference, or group).
+     *
+     * @return the kind
+     */
     AnimationTrackKind kind();
 
-    /** First frame occupied by this track, in scene frames. */
+    /**
+     * First frame occupied by this track, in scene frames.
+     *
+     * @return the start frame
+     */
     int startFrame();
 
-    /** Track length in frames. */
+    /**
+     * Track length in frames.
+     *
+     * @return the duration frames
+     */
     int durationFrames();
 
-    /** Frame positions where this track's placement has explicit keys. */
+    /**
+     * Frame positions where this track's placement has explicit keys.
+     *
+     * @return the keyframe frames
+     */
     List<Integer> keyframeFrames();
 
-    /** Whether the track contributes to the rendered output. */
+    /**
+     * Whether the track contributes to the rendered output.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean visible();
 
-    /** Whether the host allows editing this track. */
+    /**
+     * Whether the host allows editing this track.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean editable();
 
-    /** Whether the track is muted; a muted track does not contribute to scene playback. */
+    /**
+     * Whether the track is muted; a muted track does not contribute to scene playback.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean muted();
 
-    /** Whether the track's content repeats after its duration. */
+    /**
+     * Whether the track's content repeats after its duration.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean repeat();
 
     /**
      * Child tracks in display order. Non-{@link AnimationTrackKind#GROUP}
      * tracks return an empty list.
+     *
+     * @return the children
      */
     List<AnimationTrack> children();
 
-    /** Animated attributes contributed by this track's effects. */
+    /**
+     * Animated attributes contributed by this track's effects.
+     *
+     * @return the attributes
+     */
     List<AnimationAttribute> attributes();
 
-    /** Guid of the linked model source, for {@link AnimationTrackKind#LIVE2D_MODEL}. */
+    /**
+     * Guid of the linked model source, for {@link AnimationTrackKind#LIVE2D_MODEL}.
+     *
+     * @return an optional linked model guid
+     */
     Optional<String> linkedModelGuid();
 
-    /** Guid of the referenced scene, for {@link AnimationTrackKind#SCENE}. */
+    /**
+     * Guid of the referenced scene, for {@link AnimationTrackKind#SCENE}.
+     *
+     * @return an optional linked scene guid
+     */
     Optional<String> linkedSceneGuid();
 
     /**

@@ -25,15 +25,24 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
                 ProjectDocumentLifecycleEvent.On,
                 ProjectDocumentLifecycleEvent.After {
 
-    /** Returns the document operation this state describes. */
+    /**
+     * Returns the document operation this state describes.
+     *
+     * @return the operation
+     */
     Operation operation();
 
     /** The document operation identity. */
     enum Operation {
+        /** Create option. */
         CREATE,
+        /** Open option. */
         OPEN,
+        /** Save option. */
         SAVE,
+        /** Close option. */
         CLOSE,
+        /** Switch active option. */
         SWITCH_ACTIVE
     }
 
@@ -46,6 +55,13 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
      */
     record Before(Operation operation, Optional<String> documentId, Optional<DocumentKind> kind)
             implements ProjectDocumentLifecycleEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param operation the operation
+         * @param documentId the document ID
+         * @param kind the kind
+         */
         public Before {
             operation = Objects.requireNonNull(operation, "operation");
             documentId = Objects.requireNonNull(documentId, "documentId");
@@ -62,6 +78,13 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
      */
     record On(Operation operation, Optional<String> documentId, Optional<DocumentKind> kind)
             implements ProjectDocumentLifecycleEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param operation the operation
+         * @param documentId the document ID
+         * @param kind the kind
+         */
         public On {
             operation = Objects.requireNonNull(operation, "operation");
             documentId = Objects.requireNonNull(documentId, "documentId");
@@ -79,6 +102,14 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
      */
     record After(Operation operation, boolean succeeded, Optional<String> documentId, Optional<DocumentKind> kind)
             implements ProjectDocumentLifecycleEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param operation the operation
+         * @param succeeded the succeeded
+         * @param documentId the document ID
+         * @param kind the kind
+         */
         public After {
             operation = Objects.requireNonNull(operation, "operation");
             documentId = Objects.requireNonNull(documentId, "documentId");

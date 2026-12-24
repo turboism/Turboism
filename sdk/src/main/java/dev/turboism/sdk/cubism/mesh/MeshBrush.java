@@ -17,7 +17,11 @@ public interface MeshBrush extends AutoCloseable {
     /** Largest supported radius, in active component pixels. */
     int MAX_RADIUS_PIXELS = 128;
 
-    /** Returns the radius used by the next primary-button stroke. */
+    /**
+     * Returns the radius used by the next primary-button stroke.
+     *
+     * @return the radius pixels
+     */
     int radiusPixels();
 
     /**

@@ -5,6 +5,8 @@ package dev.turboism.sdk.storage;
  * represented.
  */
 public enum StorageEntryType {
+    /** File option. */
     FILE,
+    /** Directory option. */
     DIRECTORY
 }

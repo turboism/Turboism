@@ -1,8 +1,21 @@
 package dev.turboism.sdk.ui.settings;
 
-/** Terminal localized result of a user-initiated settings action. */
+/**
+ * Terminal localized result of a user-initiated settings action.
+ *
+ * @param succeeded the succeeded
+ * @param title the title
+ * @param message the detail message
+ */
 public record SettingsActionResult(boolean succeeded, String title, String message) {
 
+    /**
+     * Creates a new {@code SettingsActionResult} instance.
+     *
+     * @param succeeded the succeeded
+     * @param title the title
+     * @param message the detail message
+     */
     public SettingsActionResult {
         title = SettingsContracts.requireText(title, "title", SettingsContracts.MAX_RESULT_TEXT_LENGTH);
         message = SettingsContracts.requireText(message, "message", SettingsContracts.MAX_RESULT_TEXT_LENGTH);

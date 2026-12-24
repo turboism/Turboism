@@ -6,9 +6,20 @@ import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import java.util.Objects;
 
-/** Typed identity of an Editor object that owns a parameter binding. */
+/**
+ * Typed identity of an Editor object that owns a parameter binding.
+ *
+ * @param type the type
+ * @param id the ID
+ */
 @CubismEditor
 public record ParameterBindingTarget(ParameterBindingTargetType type, String id) {
+    /**
+     * Creates a new {@code ParameterBindingTarget} instance.
+     *
+     * @param type the type
+     * @param id the ID
+     */
     public ParameterBindingTarget {
         type = Objects.requireNonNull(type, "type");
         id = Objects.requireNonNull(id, "id").trim();

@@ -14,13 +14,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.task.TaskHandle;
-import dev.turboism.sdk.task.TaskId;
-import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
@@ -28,7 +22,6 @@ import dev.turboism.sdk.ui.UiInlineLabel;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -40,10 +33,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Photoshop-style history pane projected into an embedded dock panel.
  *
- * <p>The pane polls the active document's verified Undo history and re-contributes
- * the panel only when the projected state changes. Entry actions are registered by
- * the owner against the same snapshot and use the typed Undo/Redo service; the pane
- * reports unavailable state instead of using an unverified mutation path.</p>
+ * <p>The pane projects the active document's verified Undo history when driven by
+ * lifecycle events and re-contributes the panel only when the projected state changes.
+ * Entry actions are registered by the owner against the same snapshot and use the typed
+ * Undo/Redo service; the pane reports unavailable state instead of using an unverified
+ * mutation path.</p>
  */
 public final class HistoryPanelService {
 
@@ -54,13 +48,9 @@ public final class HistoryPanelService {
     private static final String PANEL_TITLE_KEY = "history.panel.title";
     private static final String PANEL_COUNT_KEY = "history.panel.count";
     public static final int PANEL_PRIORITY = 50;
-    public static final Duration POLL_DELAY = Duration.ofSeconds(1);
-
-    private static final String POLL_TASK_ID = "history-panel-poll";
 
     private final CubismHistory history;
     private final UiHostCapabilityService uiHost;
-    private final PluginTaskScheduler tasks;
     private final PluginLogger logger;
     private static final String PROPERTY_VERTEX_POSITIONS = "vertexPositions";
     private static final String PROPERTY_CONTROL_POINT_POSITIONS = "controlPointPositions";
@@ -87,7 +77,6 @@ public final class HistoryPanelService {
     private final Runnable onRefresh;
 
     private final AtomicBoolean closed = new AtomicBoolean();
-    private volatile TaskHandle pollTask;
     private volatile Registration panel;
     private volatile String fingerprint = "";
     private volatile HistorySnapshot renderedSnapshot;
@@ -115,55 +104,33 @@ public final class HistoryPanelService {
             final Runnable onRefresh) {
         this.history = Objects.requireNonNull(history, "history");
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
-        this.tasks = tasks;
         this.logger = Objects.requireNonNull(logger, "logger");
         this.localization = Objects.requireNonNull(localization, "localization");
         this.relationLabelFormatter = new HistoryRelationLabelFormatter(this.localization);
         this.onRefresh = Objects.requireNonNull(onRefresh, "onRefresh");
     }
 
-    /** Starts the pane and its polling; the returned handle stops both. */
+    /**
+     * Starts the pane with an initial refresh; the returned handle stops it.
+     *
+     * @return a registration handle that closes the history panel
+     */
     public Registration enable() {
-        return enable(true);
+        refresh();
+        return this::close;
     }
 
     /**
      * Starts the pane; the returned handle stops it.
      *
-     * <p>{@code polling} is {@code false} in event-driven mode, where the owner refreshes the pane
-     * from lifecycle events instead of a fixed-delay tick. The initial refresh always runs, so a
-     * pane opened while the history is already settled still shows it.</p>
+     * <p>History updates are event-driven via {@link #refreshNow()}; the {@code polling}
+     * parameter is retained for compatibility and ignored.</p>
      *
-     * @param polling whether the pane also polls the history snapshot on a fixed delay
+     * @param polling ignored; polling has been replaced by event-driven refreshes
+     * @return a registration handle that closes the history panel
      */
     public Registration enable(final boolean polling) {
-        refresh();
-        final PluginTaskScheduler scheduler = tasks;
-        if (polling && scheduler != null) {
-            try {
-                final TaskSubmission submission = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
-                        new TaskId(POLL_TASK_ID),
-                        PluginTaskKind.LOW_FREQUENCY_REFRESH,
-                        PluginTaskPriority.LOW,
-                        POLL_DELAY,
-                        POLL_DELAY,
-                        ignored -> {
-                            if (!closed.get()) {
-                                refresh();
-                            }
-                        }));
-                if (submission.accepted()) {
-                    pollTask = submission.handle();
-                } else {
-                    logger.warn("History panel poller not accepted: "
-                            + submission.rejectionReason().map(Object::toString).orElse("unknown"));
-                }
-            } catch (RuntimeException rejected) {
-                logger.warn(
-                        "History panel poller rejected: " + rejected.getClass().getSimpleName());
-            }
-        }
-        return this::close;
+        return enable();
     }
 
     /**
@@ -187,16 +154,6 @@ public final class HistoryPanelService {
 
     private void close() {
         closed.set(true);
-        final TaskHandle active = pollTask;
-        pollTask = null;
-        if (active != null) {
-            try {
-                active.close();
-            } catch (RuntimeException ignored) {
-                // The runtime disposable ownership may already have cleaned it up;
-                // cancelling is best effort.
-            }
-        }
         final Registration current = panel;
         panel = null;
         if (current != null) {

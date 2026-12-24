@@ -137,7 +137,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
                         localization,
                         this::registerMoveActions);
                 // Event-driven mode: history and selection lifecycle events drive the refresh.
-                panelRegistration = service.enable(false);
+                panelRegistration = service.enable();
                 panelService = service;
             } catch (RuntimeException failure) {
                 // A previous incomplete close may have left the panel contributed;

@@ -21,6 +21,13 @@ import java.util.Objects;
  *
  * <p>The runtime writes every stored keyform from the one returned layout. A compute function
  * therefore declares no keyform capability and reads no per-keyform data.</p>
+ *
+ * @param id the ID
+ * @param displayName the display name
+ * @param description the description
+ * @param parameters the parameters
+ * @param presets the presets
+ * @param compute the compute
  */
 @CubismEditor
 public record AutoMeshAlgorithm(
@@ -43,6 +50,16 @@ public record AutoMeshAlgorithm(
     /** Longest accepted display name. */
     public static final int MAX_DISPLAY_NAME_LENGTH = 128;
 
+    /**
+     * Creates a new {@code AutoMeshAlgorithm} instance.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     * @param description the description
+     * @param parameters the parameters
+     * @param presets the presets
+     * @param compute the compute
+     */
     public AutoMeshAlgorithm {
         id = AutoMeshContracts.requireId(id, "id");
         displayName = AutoMeshContracts.requireText(displayName, "displayName", MAX_DISPLAY_NAME_LENGTH);
@@ -86,7 +103,11 @@ public record AutoMeshAlgorithm(
         }
     }
 
-    /** Reports whether this entry delegates to the Editor's own generator. */
+    /**
+     * Reports whether this entry delegates to the Editor's own generator.
+     *
+     * @return {@code true} if is native, otherwise {@code false}
+     */
     public boolean isNative() {
         return compute == null;
     }

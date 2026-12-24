@@ -9,10 +9,18 @@ import java.util.Objects;
 /** Native blend authoring for one parameter and object. The zero key represents the immutable ordinary base. */
 @CubismEditor
 public interface BlendShapeOperations {
-    /** Returns stored forms and weight limits without evaluating slider values. */
+    /**
+     * Returns stored forms and weight limits without evaluating slider values.
+     *
+     * @return the snapshot
+     */
     Snapshot snapshot();
 
-    /** Creates absent nonzero keys. The implicit zero key must occur exactly once in the request. */
+    /**
+     * Creates absent nonzero keys. The implicit zero key must occur exactly once in the request.
+     *
+     * @param keys the keys
+     */
     void bind(List<Float> keys);
 
     /**
@@ -39,15 +47,29 @@ public interface BlendShapeOperations {
         throw new UnsupportedOperationException("Blend-shape key movement is unavailable.");
     }
 
-    /** Replaces one existing nonzero target with absolute stored geometry in the active transaction. */
+    /**
+     * Replaces one existing nonzero target with absolute stored geometry in the active transaction.
+     *
+     * @param key the key
+     * @param geometry the geometry
+     */
     void write(float key, Geometry geometry);
 
-    /** Replaces one existing nonzero target's stored opacity in {@code [0, 1]} in the active transaction. */
+    /**
+     * Replaces one existing nonzero target's stored opacity in {@code [0, 1]} in the active transaction.
+     *
+     * @param key the key
+     * @param opacity the opacity
+     */
     default void writeOpacity(float key, float opacity) {
         throw new UnsupportedOperationException("Blend-shape opacity editing is unavailable.");
     }
 
-    /** Returns stored form opacities keyed by native form GUID when exposed by the host. */
+    /**
+     * Returns stored form opacities keyed by native form GUID when exposed by the host.
+     *
+     * @return the form opacities
+     */
     default Map<String, Float> formOpacities() {
         return Map.of();
     }
@@ -110,14 +132,29 @@ public interface BlendShapeOperations {
         return Map.of();
     }
 
-    /** Replaces this morph parameter's weight constraints while preserving other parameters' constraints. */
+    /**
+     * Replaces this morph parameter's weight constraints while preserving other parameters' constraints.
+     *
+     * @param limits the limits
+     */
     void setWeightLimits(List<WeightLimit> limits);
 
-    /** A stored geometry payload uses points or rotation values, never both. */
+    /**
+     * A stored geometry payload uses points or rotation values, never both.
+     *
+     * @param positions the positions
+     * @param rotation the rotation
+     */
     record Geometry(List<Point2> positions, RotationDeformerForm rotation) {
         private static final String EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED =
                 "Exactly one geometry family is required.";
 
+        /**
+         * Creates a new {@code Geometry} instance.
+         *
+         * @param positions the positions
+         * @param rotation the rotation
+         */
         public Geometry {
             positions = List.copyOf(positions);
             if (positions.isEmpty() == (rotation == null))
@@ -125,10 +162,21 @@ public interface BlendShapeOperations {
         }
     }
 
-    /** One absolute stored form and its native identity. */
+    /**
+     * One absolute stored form and its native identity.
+     *
+     * @param formGuid the form guid
+     * @param geometry the geometry
+     */
     record Form(String formGuid, Geometry geometry) {
         private static final String BLANK_FORM_IDENTITY = "Blank form identity.";
 
+        /**
+         * Creates a new {@code Form} instance.
+         *
+         * @param formGuid the form guid
+         * @param geometry the geometry
+         */
         public Form {
             Objects.requireNonNull(formGuid);
             Objects.requireNonNull(geometry);
@@ -136,11 +184,24 @@ public interface BlendShapeOperations {
         }
     }
 
-    /** One nonzero native morph target. */
+    /**
+     * One nonzero native morph target.
+     *
+     * @param parameterGuid the parameter guid
+     * @param value the value
+     * @param form the form
+     */
     record Key(String parameterGuid, float value, Form form) {
         private static final String INVALID_MORPH_IDENTITY_OR_KEY = "Invalid morph identity or key.";
         private static final float BASE_KEY = 0f;
 
+        /**
+         * Creates a new {@code Key} instance.
+         *
+         * @param parameterGuid the parameter guid
+         * @param value the value
+         * @param form the form
+         */
         public Key {
             Objects.requireNonNull(parameterGuid);
             Objects.requireNonNull(form);
@@ -149,11 +210,24 @@ public interface BlendShapeOperations {
         }
     }
 
-    /** A constraint parameter key limits this morph parameter's blend weight. */
+    /**
+     * A constraint parameter key limits this morph parameter's blend weight.
+     *
+     * @param parameterId the parameter ID
+     * @param key the key
+     * @param weight the weight
+     */
     record WeightLimit(ParameterId parameterId, float key, float weight) {
         private static final String INVALID_BLEND_WEIGHT_CONSTRAINT = "Invalid blend weight constraint.";
         private static final float MIN_WEIGHT = 0f, MAX_WEIGHT = 1f;
 
+        /**
+         * Creates a new {@code WeightLimit} instance.
+         *
+         * @param parameterId the parameter ID
+         * @param key the key
+         * @param weight the weight
+         */
         public WeightLimit {
             Objects.requireNonNull(parameterId);
             if (!Float.isFinite(key) || !Float.isFinite(weight) || weight < MIN_WEIGHT || weight > MAX_WEIGHT)
@@ -161,10 +235,25 @@ public interface BlendShapeOperations {
         }
     }
 
-    /** Detached source identity, base geometry, all morph keys, and this parameter's weight constraints. */
+    /**
+     * Detached source identity, base geometry, all morph keys, and this parameter's weight constraints.
+     *
+     * @param sourceGuid the source guid
+     * @param base the base
+     * @param keys the keys
+     * @param weightLimits the weight limits
+     */
     record Snapshot(String sourceGuid, Form base, List<Key> keys, List<WeightLimit> weightLimits) {
         private static final String BLANK_SOURCE_IDENTITY = "Blank source identity.";
 
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param sourceGuid the source guid
+         * @param base the base
+         * @param keys the keys
+         * @param weightLimits the weight limits
+         */
         public Snapshot {
             Objects.requireNonNull(sourceGuid);
             Objects.requireNonNull(base);

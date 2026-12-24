@@ -8,19 +8,39 @@ import java.util.Optional;
 /** UI projections of one Cubism Deformer in the verified Cubism palettes. */
 public interface DeformerAppearance {
 
-    /** Returns the Deformer's entry in the Part palette, when a verified renderer exposes it. */
+    /**
+     * Returns the Deformer's entry in the Part palette, when a verified renderer exposes it.
+     *
+     * @return an optional part palette entry
+     */
     Optional<PaletteEntry> partPaletteEntry();
 
-    /** Returns the Deformer's entry in the Deformer palette, when a verified renderer exposes it. */
+    /**
+     * Returns the Deformer's entry in the Deformer palette, when a verified renderer exposes it.
+     *
+     * @return an optional deformer palette entry
+     */
     Optional<PaletteEntry> deformerPaletteEntry();
 
-    /** Returns the Deformer's native label color state, when the host exposes it. */
+    /**
+     * Returns the Deformer's native label color state, when the host exposes it.
+     *
+     * @return an optional native label color
+     */
     Optional<NativeLabelColorState> nativeLabelColor();
 
-    /** Writes the Deformer's native label color through the Editor authoring path. */
+    /**
+     * Writes the Deformer's native label color through the Editor authoring path.
+     *
+     * @param color the color
+     */
     void setNativeLabelColor(NativeLabelColor color);
 
-    /** Returns a fail-closed projection: no entries are reported and writes throw. */
+    /**
+     * Returns a fail-closed projection: no entries are reported and writes throw.
+     *
+     * @return the unavailable
+     */
     static DeformerAppearance unavailable() {
         return new DeformerAppearance() {
             @Override

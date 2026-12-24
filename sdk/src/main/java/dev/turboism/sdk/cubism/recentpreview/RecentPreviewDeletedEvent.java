@@ -14,10 +14,17 @@ import java.util.Objects;
  * {@link dev.turboism.sdk.event.EventBus}. A subscriber drops its own copy of the thumbnail for
  * {@link #id()}; the next capture republishes it through
  * {@link RecentPreviewCapturedEvent}.</p>
+ *
+ * @param id the ID
  */
 @CubismEditor
 public record RecentPreviewDeletedEvent(RecentFileId id) implements TurboismEvent {
 
+    /**
+     * Creates a new {@code RecentPreviewDeletedEvent} instance.
+     *
+     * @param id the ID
+     */
     public RecentPreviewDeletedEvent {
         id = Objects.requireNonNull(id, "id");
     }

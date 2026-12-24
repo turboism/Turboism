@@ -12,6 +12,13 @@ import java.util.Optional;
  * <p>A model file is both file content and one model document. An animation file is file content
  * that owns one or more scene documents. Layered image/PSD project entries are not ordinary
  * {@code IFileContent}, but they may own an IMAGE editor document and source resources.</p>
+ *
+ * @param contentId the content ID
+ * @param name the name
+ * @param kind the kind
+ * @param filePath the file path
+ * @param documentIds the document IDs
+ * @param resources the resources
  */
 @CubismEditor
 public record ProjectContentSnapshot(
@@ -21,6 +28,16 @@ public record ProjectContentSnapshot(
         Optional<Path> filePath,
         List<String> documentIds,
         List<ProjectResourceSnapshot> resources) {
+    /**
+     * Creates a new {@code ProjectContentSnapshot} instance.
+     *
+     * @param contentId the content ID
+     * @param name the name
+     * @param kind the kind
+     * @param filePath the file path
+     * @param documentIds the document IDs
+     * @param resources the resources
+     */
     public ProjectContentSnapshot {
         contentId = ProjectContracts.requireText(contentId, "contentId");
         name = ProjectContracts.requireText(name, "name");
@@ -33,6 +50,15 @@ public record ProjectContentSnapshot(
         }
     }
 
+    /**
+     * Creates a new {@code ProjectContentSnapshot} instance.
+     *
+     * @param contentId the content ID
+     * @param name the name
+     * @param kind the kind
+     * @param filePath the file path
+     * @param documentIds the document IDs
+     */
     public ProjectContentSnapshot(
             final String contentId,
             final String name,

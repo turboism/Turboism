@@ -255,11 +255,13 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
     private List<GridSnapshot> snapshotWarps() {
         final CubismModel model = context.cubism().model().active();
         final List<GridSnapshot> snapshots = new ArrayList<>();
-        for (WarpDeformer warp : model.warpDeformers().all()) {
-            final WarpGrid grid = warp.grid();
-            if (!grid.controlPoints().isEmpty()) {
-                snapshots.add(new GridSnapshot(
-                        warp.id().value(), grid.rows(), grid.columns(), List.copyOf(grid.controlPoints())));
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            for (WarpDeformer warp : model.warpDeformers().all()) {
+                final WarpGrid grid = warp.grid();
+                if (!grid.controlPoints().isEmpty()) {
+                    snapshots.add(new GridSnapshot(
+                            warp.id().value(), grid.rows(), grid.columns(), List.copyOf(grid.controlPoints())));
+                }
             }
         }
         return snapshots;
@@ -268,35 +270,39 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
     private void applyMirror(final ArmedGesture gesture) {
         final CubismModel model = context.cubism().model().active();
         boolean anyApplied = false;
-        for (WarpDeformer warp : model.warpDeformers().all()) {
-            final GridSnapshot snapshot =
-                    findSnapshot(gesture.snapshots(), warp.id().value());
-            if (snapshot == null) {
-                continue;
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            for (WarpDeformer warp : model.warpDeformers().all()) {
+                final GridSnapshot snapshot =
+                        findSnapshot(gesture.snapshots(), warp.id().value());
+                if (snapshot == null) {
+                    continue;
+                }
+                final WarpGrid after = warp.grid();
+                if (after.rows() != snapshot.rows()
+                        || after.columns() != snapshot.columns()
+                        || after.controlPoints().size() != snapshot.points().size()) {
+                    continue;
+                }
+                final Map<Integer, Point2> assignments = AltAxisMirrorPlanner.planMirror(
+                        snapshot.rows(), snapshot.columns(), snapshot.points(), after.controlPoints(), gesture.axis());
+                if (assignments.isEmpty()) {
+                    logger.info("WARP_ALT_FB release deformer=" + warp.id().value() + " axis=" + gesture.axis()
+                            + " -> no counterpart motion to apply");
+                    continue;
+                }
+                WarpGrid mirrored = after;
+                for (final Map.Entry<Integer, Point2> entry : assignments.entrySet()) {
+                    mirrored = mirrored.withControlPoint(
+                            entry.getKey(),
+                            entry.getValue().x(),
+                            entry.getValue().y());
+                }
+                warp.replaceGrid(mirrored);
+                anyApplied = true;
+                logger.info("WARP_ALT_MIRROR applied deformer=" + warp.id().value()
+                        + " axis=" + gesture.axis()
+                        + " mirrored=" + assignments.size());
             }
-            final WarpGrid after = warp.grid();
-            if (after.rows() != snapshot.rows()
-                    || after.columns() != snapshot.columns()
-                    || after.controlPoints().size() != snapshot.points().size()) {
-                continue;
-            }
-            final Map<Integer, Point2> assignments = AltAxisMirrorPlanner.planMirror(
-                    snapshot.rows(), snapshot.columns(), snapshot.points(), after.controlPoints(), gesture.axis());
-            if (assignments.isEmpty()) {
-                logger.info("WARP_ALT_FB release deformer=" + warp.id().value() + " axis=" + gesture.axis()
-                        + " -> no counterpart motion to apply");
-                continue;
-            }
-            WarpGrid mirrored = after;
-            for (final Map.Entry<Integer, Point2> entry : assignments.entrySet()) {
-                mirrored = mirrored.withControlPoint(
-                        entry.getKey(), entry.getValue().x(), entry.getValue().y());
-            }
-            warp.replaceGrid(mirrored);
-            anyApplied = true;
-            logger.info("WARP_ALT_MIRROR applied deformer=" + warp.id().value()
-                    + " axis=" + gesture.axis()
-                    + " mirrored=" + assignments.size());
         }
         if (anyApplied) {
             logger.info("WARP_ALT_MIRROR committed; undo needs two steps for v1");

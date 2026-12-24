@@ -26,6 +26,15 @@ public record ActionInvocationEvent(
         boolean panelTabInvocation)
         implements TurboismEvent {
 
+    /**
+     * Creates a new {@code ActionInvocationEvent} instance.
+     *
+     * @param pluginId the plugin ID
+     * @param actionId the action ID
+     * @param uiEvent the UI event
+     * @param contextMenuInvocation the context menu invocation
+     * @param panelTabInvocation the panel tab invocation
+     */
     public ActionInvocationEvent {
         pluginId = requireText(pluginId, "pluginId");
         actionId = requireText(actionId, "actionId");
@@ -40,15 +49,33 @@ public record ActionInvocationEvent(
         return value;
     }
 
-    /** State published when the runtime accepted the invocation and scheduled the handler. */
+    /**
+     * State published when the runtime accepted the invocation and scheduled the handler.
+     *
+     * @param invocation the invocation
+     */
     public record Before(ActionInvocationEvent invocation) implements TurboismEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param invocation the invocation
+         */
         public Before {
             invocation = Objects.requireNonNull(invocation, "invocation");
         }
     }
 
-    /** State published when the handler begins executing on the scheduler lane. */
+    /**
+     * State published when the handler begins executing on the scheduler lane.
+     *
+     * @param invocation the invocation
+     */
     public record On(ActionInvocationEvent invocation) implements TurboismEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param invocation the invocation
+         */
         public On {
             invocation = Objects.requireNonNull(invocation, "invocation");
         }
@@ -65,6 +92,14 @@ public record ActionInvocationEvent(
     public record After(
             ActionInvocationEvent invocation, boolean succeeded, long durationNanos, Optional<String> failureType)
             implements TurboismEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param invocation the invocation
+         * @param succeeded the succeeded
+         * @param durationNanos the duration nanos
+         * @param failureType the failure type
+         */
         public After {
             invocation = Objects.requireNonNull(invocation, "invocation");
             failureType = Objects.requireNonNull(failureType, "failureType");

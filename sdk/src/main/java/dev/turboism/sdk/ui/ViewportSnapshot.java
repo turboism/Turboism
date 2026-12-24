@@ -14,6 +14,10 @@ public record ViewportSnapshot(String viewportId, int width, int height, double 
      *
      * @throws IllegalArgumentException when the id is null or blank, a dimension is
      *     below 1, or {@code zoom} is not positive
+     * @param viewportId the viewport ID
+     * @param width the width
+     * @param height the height
+     * @param zoom the zoom
      */
     public ViewportSnapshot {
         if (viewportId == null || viewportId.isBlank()) {

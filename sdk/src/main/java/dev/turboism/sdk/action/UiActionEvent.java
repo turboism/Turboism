@@ -15,6 +15,8 @@ public record UiActionEvent(String sourceId, Value value) {
      *
      * @throws IllegalArgumentException when {@code sourceId} is blank
      * @throws NullPointerException when {@code value} is null
+     * @param sourceId the source ID
+     * @param value the value
      */
     public UiActionEvent {
         sourceId = requireText(sourceId, "sourceId");
@@ -63,7 +65,11 @@ public record UiActionEvent(String sourceId, Value value) {
      * @param value the text, which may be empty but not null
      */
     public record TextValue(String value) implements Value {
-        /** @throws NullPointerException when {@code value} is null */
+        /**
+         * @throws NullPointerException when {@code value} is null
+         *
+         * @param value the value
+         */
         public TextValue {
             value = Objects.requireNonNull(value, "value");
         }
@@ -75,7 +81,11 @@ public record UiActionEvent(String sourceId, Value value) {
      * @param value the selected option
      */
     public record SelectionValue(String value) implements Value {
-        /** @throws IllegalArgumentException when {@code value} is blank */
+        /**
+         * @throws IllegalArgumentException when {@code value} is blank
+         *
+         * @param value the value
+         */
         public SelectionValue {
             value = requireText(value, "value");
         }

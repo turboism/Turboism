@@ -18,6 +18,9 @@ import java.util.Objects;
  *
  * <p>Values that name no declared parameter are rejected by {@link AutoMeshAlgorithm}, which is
  * the only type that sees the parameter schema.</p>
+ *
+ * @param name the name
+ * @param values the values
  */
 @CubismEditor
 public record AlgorithmPreset(String name, Map<String, String> values) {
@@ -25,6 +28,12 @@ public record AlgorithmPreset(String name, Map<String, String> values) {
     /** Longest accepted preset name. */
     public static final int MAX_NAME_LENGTH = 128;
 
+    /**
+     * Creates a new {@code AlgorithmPreset} instance.
+     *
+     * @param name the name
+     * @param values the values
+     */
     public AlgorithmPreset {
         name = AutoMeshContracts.requireText(name, "name", MAX_NAME_LENGTH);
         Objects.requireNonNull(values, "values");

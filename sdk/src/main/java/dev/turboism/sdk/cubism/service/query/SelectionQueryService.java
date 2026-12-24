@@ -60,6 +60,7 @@ public interface SelectionQueryService {
 
     /** Sentinel returned by {@link #unavailable()}: calls refuse work without reaching the host. */
     enum Unavailable implements SelectionQueryService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

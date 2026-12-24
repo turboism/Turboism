@@ -11,16 +11,32 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor(from = "5.1.00")
 public interface YureDeformConfig {
 
-    /** Returns the horizontal scale percent applied to this side. */
+    /**
+     * Returns the horizontal scale percent applied to this side.
+     *
+     * @return the scale percent x
+     */
     float scalePercentX();
 
-    /** Returns the vertical scale percent applied to this side. */
+    /**
+     * Returns the vertical scale percent applied to this side.
+     *
+     * @return the scale percent y
+     */
     float scalePercentY();
 
-    /** Returns the expand scale applied to this side. */
+    /**
+     * Returns the expand scale applied to this side.
+     *
+     * @return the expand scale
+     */
     float expandScale();
 
-    /** Returns the decay level applied to this side. */
+    /**
+     * Returns the decay level applied to this side.
+     *
+     * @return the decay level
+     */
     double decayLevel();
 
     /**

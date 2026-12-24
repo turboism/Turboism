@@ -543,6 +543,7 @@ except ImportError:  # pragma: no cover - optional scientific runtime
 
 
 def msgpack_encode(obj: Any) -> bytes:
+    """Encode a Python value into a MessagePack byte frame bounded by ``MAX_FRAME_BYTES``."""
     buf = bytearray()
     _pack(buf, obj, 0)
     if len(buf) > MAX_FRAME_BYTES:
@@ -628,6 +629,7 @@ def _pack(buf: bytearray, val: Any, depth: int) -> None:
 
 
 def msgpack_decode(data: bytes | memoryview) -> Any:
+    """Decode a complete MessagePack byte frame into Python objects."""
     mv = memoryview(data)
     val, pos = _unpack(mv, 0, 0)
     if pos != len(mv):
@@ -753,6 +755,7 @@ _THREAD_STATE = threading.local()
 
 
 def register_generated_class(binary_name: str, cls: type[Any]) -> None:
+    """Register a generated Python SDK proxy class for a Java binary class name."""
     _GENERATED_CLASSES[binary_name] = cls
 
 
@@ -776,6 +779,7 @@ class SdkException(RuntimeError):
 
     @property
     def code(self) -> str:
+        """Return the wire error code associated with this host SDK exception."""
         return self._error_code
 
 
@@ -1257,6 +1261,7 @@ class _ShmMappingCache:
         self._entries: dict[str, tuple[int, mmap.mmap]] = {}
 
     def get_mmap(self, path: str) -> mmap.mmap:
+        """Return a cached read-only ``mmap`` view for the given shared-memory file path."""
         with self._lock:
             entry = self._entries.get(path)
             if entry is not None:
@@ -1271,6 +1276,7 @@ class _ShmMappingCache:
             return mm
 
     def close_all(self) -> None:
+        """Close and release all cached shared-memory file descriptors and mappings."""
         with self._lock:
             entries = list(self._entries.values())
             self._entries.clear()
@@ -1347,6 +1353,7 @@ class SharedArrayView:
             mv.release()
 
     def to_bytes(self) -> bytes:
+        """Return a standalone ``bytes`` copy of the shared-memory slice."""
         mv = self._ensure_bytes()
         try:
             return bytes(mv)
@@ -1354,6 +1361,7 @@ class SharedArrayView:
             mv.release()
 
     def close(self) -> None:
+        """Release this shared-memory view and discard any snapshotted bytes."""
         self._closed = True
         self._snapshot = None
 
@@ -1482,6 +1490,7 @@ class DeferredAuthoringTransaction:
         *,
         return_type: str = "",
     ) -> Any:
+        """Append a method-ID invocation to the deferred transaction batch and return a symbolic proxy."""
         op_index = len(self._ops)
         self._ops.append(
             {
@@ -1502,6 +1511,7 @@ class DeferredAuthoringTransaction:
         *,
         return_type: str = "",
     ) -> Any:
+        """Append an overloaded method invocation to the deferred transaction batch and return a symbolic proxy."""
         op_index = len(self._ops)
         self._ops.append(
             {
@@ -1717,6 +1727,7 @@ def subscribe_event(
     resolved_priority = _normalize_event_priority(priority)
 
     def decorator(fn: Callable[..., None]) -> Callable[..., None]:
+        """Attach Turboism event subscription metadata to the decorated callback function."""
         fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
         fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
         return fn
@@ -1804,6 +1815,7 @@ class BridgeConnection:
         self._callback_pool_lock = threading.Lock()
 
     def enqueue_release(self, handle_id: int) -> None:
+        """Queue a remote SDK object handle ID to be released on the next outbound frame."""
         if self._closed:
             return
         with self._release_lock:
@@ -1818,6 +1830,7 @@ class BridgeConnection:
             return batch
 
     def register_callback(self, fn: Any, owner_id: str | None = None) -> int:
+        """Register a Python callable as a host-invokable callback and return its numeric ID."""
         resolved_owner = owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
         perms = frozenset(getattr(_THREAD_STATE, "permissions", frozenset()))
         write_root = getattr(_THREAD_STATE, "plugin_write_root", None)
@@ -1831,6 +1844,7 @@ class BridgeConnection:
             return cid
 
     def release_owner_callbacks(self, owner_id: str | None) -> int:
+        """Unregister all callbacks owned by ``owner_id`` and return the number removed."""
         if not owner_id:
             return 0
         with self._cb_lock:
@@ -1861,6 +1875,7 @@ class BridgeConnection:
         return method_map
 
     def send_frame(self, frame: dict[str, Any]) -> None:
+        """Serialize and write a length-prefixed MessagePack frame to the host bridge."""
         releases = self._drain_releases()
         if releases:
             frame["rel"] = releases
@@ -1872,6 +1887,7 @@ class BridgeConnection:
             self._writer.flush()
 
     def read_frame(self) -> dict[str, Any] | None:
+        """Read and decode the next length-prefixed MessagePack frame, or ``None`` on EOF."""
         header = self._read_exact(4)
         if not header:
             return None
@@ -1898,6 +1914,7 @@ class BridgeConnection:
         return bytes(chunks)
 
     def request(self, op: str, body: dict[str, Any]) -> Any:
+        """Send a synchronous bridge request frame and block until the matching host reply arrives."""
         evt = threading.Event()
         box: list[dict[str, Any]] = []
         exec_id = getattr(_THREAD_STATE, "exec_id", None)
@@ -1941,6 +1958,7 @@ class BridgeConnection:
         raise _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
 
     def cancel_pending_for_execution(self, exec_id: str) -> None:
+        """Abort all in-flight bridge requests belonging to the cancelled execution ID."""
         waiters: list[tuple[threading.Event, list[dict[str, Any]]]] = []
         with self._pending_lock:
             to_remove = [rid for rid, (_e, _b, eid) in self._pending.items() if eid == exec_id]
@@ -1960,6 +1978,7 @@ class BridgeConnection:
             evt.set()
 
     def invoke_method(self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]) -> Any:
+        """Invoke a compiled SDK method by numeric dispatch ID on the host."""
         return self.request(
             "INV",
             {
@@ -1972,6 +1991,7 @@ class BridgeConnection:
     def invoke_overload(
         self, owner: str, member: str, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
     ) -> Any:
+        """Invoke an overloaded SDK method by owner class and Java method name on the host."""
         return self.request(
             "OVL",
             {
@@ -1983,9 +2003,11 @@ class BridgeConnection:
         )
 
     def commit_transaction_batch(self, label: str, ops: list[dict[str, Any]]) -> Any:
+        """Commit a recorded authoring transaction batch on the host and return the batch result."""
         return self.request("TXB", {"label": label, "ops": ops})
 
     def cancel_future(self, handle_id: int) -> bool:
+        """Request cancellation of a pending host-side ``SdkFuture`` handle."""
         return bool(self.request("FUT_CANCEL", {"h": int(handle_id)}))
 
     def _register_or_resolve_future(self, raw: dict[str, Any]) -> SdkFuture[Any]:
@@ -2022,6 +2044,7 @@ class BridgeConnection:
             fut._complete_err(frame.get("err") or {})
 
     def to_wire(self, val: Any) -> Any:
+        """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
         if val is None or isinstance(val, (bool, int, float, str, bytes, bytearray)):
             return bytes(val) if isinstance(val, bytearray) else val
         if isinstance(val, Path):
@@ -2105,6 +2128,7 @@ class BridgeConnection:
         raise TypeError(f"Cannot marshal value to SDK wire format: {val!r}")
 
     def from_wire(self, raw: Any) -> Any:
+        """Convert a Bridge Protocol v2 wire value back into a Python SDK object or primitive."""
         if raw is None or isinstance(raw, (bool, int, float, str, bytes)):
             return raw
         if isinstance(raw, list):
@@ -2191,6 +2215,7 @@ class BridgeConnection:
         cancel_handler: Callable[[str], None] | None = None,
         hello_ack_handler: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
+        """Continuously read host frames and dispatch replies, callbacks, runs, and lifecycle events."""
         try:
             while True:
                 frame = self.read_frame()
@@ -2340,12 +2365,14 @@ class _ThreadIsolatedStream(io.TextIOBase):
         self._attr = attr
 
     def write(self, s: str) -> int:
+        """Write text to the active thread-local capture buffer, falling back to the underlying stream."""
         buf = getattr(_THREAD_STATE, self._attr, None)
         if buf is not None:
             return buf.write(s)
         return self._fallback.write(s)
 
     def flush(self) -> None:
+        """Flush the active thread-local capture buffer if one is bound to the current thread."""
         buf = getattr(_THREAD_STATE, self._attr, None)
         if buf is not None:
             buf.flush()
@@ -2365,6 +2392,7 @@ def _load_dispatch_table_metadata() -> tuple[str, tuple[str, ...]]:
 
 def run_worker_main(endpoint: str, auth_token: str) -> int:
     # Pop sandbox policy environment variables before any user code runs.
+    """Connect to the host bridge endpoint, enforce the sandbox, and run the worker dispatch loop."""
     sandbox_mode = os.environ.pop(ENV_SANDBOX_MODE, "enforced").strip().lower()
     raw_write_roots = os.environ.pop(ENV_ALLOWED_WRITE_ROOTS, "")
     os_backend = os.environ.pop(ENV_OS_SANDBOX_BACKEND, "audit-hook-only").strip().lower()
@@ -2415,6 +2443,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
         )
 
         def handle_hello_ack(ack_frame: dict[str, Any]) -> None:
+            """Send the local dispatch-table member keys when the host requests a method-ID sync."""
             if bool(ack_frame.get("syncRequired")):
                 conn.send_frame({"t": "SYNC_TABLE", "keys": list(member_keys)})
 
@@ -2422,6 +2451,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
         active_exec_lock = threading.Lock()
 
         def cancel_run(exec_id: str) -> None:
+            """Inject ``ScriptCancelledError`` into the worker thread executing ``exec_id``."""
             with active_exec_lock:
                 tid = active_exec_threads.get(exec_id)
             if tid is None:
@@ -2432,6 +2462,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     set_async_exc(ctypes.c_ulong(tid), ctypes.py_object())
 
         def execute_run(frame: dict[str, Any]) -> None:
+            """Execute a script run frame with isolated thread-local state and report its outcome to the host."""
             exec_id = str(frame["execId"])
             owner_id = str(frame.get("owner") or "")
             source = str(frame["src"])
@@ -2528,6 +2559,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
         plugin_gen = [0]
 
         def close_plugin_event_regs(plugin_key: str) -> None:
+            """Close all active event subscriptions registered for the given plugin key."""
             with plugins_lock:
                 regs = plugin_event_regs.pop(plugin_key, None)
             if not regs:
@@ -2544,6 +2576,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             vendor_dir: str = "",
             added_vendor_path: bool = False,
         ) -> None:
+            """Release callbacks, unload imported modules, and remove sys.path entries for an unloaded plugin."""
             conn.release_owner_callbacks(owner_id)
             sys.modules.pop(mod_name, None)
             if plugin_dir:
@@ -2572,6 +2605,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     sys.path.remove(vendor_dir)
 
         def resolve_plugin_target(mod: Any, symbol: str) -> Any:
+            """Resolve the plugin instance or module target from a loaded Python plugin module."""
             if symbol:
                 if not hasattr(mod, symbol):
                     raise AttributeError(f"Python plugin entrypoint symbol not found: {symbol}")
@@ -2592,6 +2626,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             )
 
         def execute_plugin_lifecycle(frame: dict[str, Any]) -> None:
+            """Handle a plugin lifecycle frame (init, enable, disable, shutdown) and reply to the host."""
             ftype = str(frame["t"])
             req_id = int(frame["id"])
             plugin_key = str(frame["pluginKey"])
@@ -2803,6 +2838,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
 
 
 def main() -> int:
+    """CLI entry point for launching the Turboism Python SDK worker process."""
     auth_token = os.environ.pop(ENV_AUTH_TOKEN, "")
     if len(sys.argv) < 2 or not auth_token:
         print(f"Usage: {ENV_AUTH_TOKEN}=<token> python -m turboism._runtime <endpoint>", file=sys.stderr)

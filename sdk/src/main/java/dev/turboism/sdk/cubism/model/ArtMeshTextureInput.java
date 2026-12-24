@@ -37,11 +37,22 @@ public record ArtMeshTextureInput(
 
     /** Which authored resource kind the observed input resolves to. */
     public enum Kind {
+        /** Model image option. */
         MODEL_IMAGE,
+        /** Texture atlas region option. */
         TEXTURE_ATLAS_REGION
     }
 
-    /** Validates one detached observation. */
+    /**
+     * Validates one detached observation.
+     *
+     * @param artMeshId the art mesh ID
+     * @param modelId the model ID
+     * @param modelGeneration the model generation
+     * @param kind the kind
+     * @param modelImageId the model image ID
+     * @param textureAtlasId the texture atlas ID
+     */
     public ArtMeshTextureInput {
         artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
         if (artMeshId.value().isBlank()) {

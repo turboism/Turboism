@@ -618,6 +618,9 @@ class McpDocumentFileDomainTest {
         var addOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, addArgs);
         assertEquals("EXECUTED", addOut.get("outcome"), addOut.toString());
         assertEquals(2, f.saves);
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools.registration(McpDocumentFileDomain.REIMPORT_PSD).affinity());
         var addOpts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
         assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addOpts.mode());
         assertTrue(addOpts.targetRawImageIds().isEmpty());
@@ -699,6 +702,53 @@ class McpDocumentFileDomainTest {
                                 "rawImageIds",
                                 List.of("raw-1"))));
         assertEquals(2, f.saves);
+    }
+
+    @Test
+    void reimportPsdDispatchesNativeExecutionOffUiThreadWhileCheckingStateOnUiThread() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.REIMPORT_PSD;
+        f.commandId = EditorFileCommand.REIMPORT_PSD.id();
+        var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+        var onUiThread = new java.util.concurrent.atomic.AtomicBoolean();
+        var nativeSawUiThread = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var execution = new McpExecutionBridge(new UiScheduler() {
+            public Registration runOnUiThread(Runnable work) {
+                uiRuns.incrementAndGet();
+                onUiThread.set(true);
+                try {
+                    work.run();
+                } finally {
+                    onUiThread.set(false);
+                }
+                return () -> {};
+            }
+
+            public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                throw new AssertionError();
+            }
+        });
+        f.onNative = () -> nativeSawUiThread.set(onUiThread.get());
+        var tools =
+                new McpDocumentFileDomain(f.commands, f.grants.domain, execution, () -> f.state, f.documents).tools();
+
+        var args = Map.<String, Object>of(
+                "operationId",
+                "reimport-off-edt",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "ADD_AS_NEW_LAYERED_IMAGE");
+        @SuppressWarnings("unchecked")
+        var out = (Map<String, Object>)
+                McpRequestRegistry.inSession(f.session, () -> tools.call(McpDocumentFileDomain.REIMPORT_PSD, args))
+                        .get("structuredContent");
+
+        assertEquals("EXECUTED", out.get("outcome"), out.toString());
+        assertFalse(nativeSawUiThread.get(), "REIMPORT_PSD must invoke commands.execute off the UI thread");
+        assertEquals(3, uiRuns.get(), "pre-check, second state check, and post-readback must still run on UI thread");
     }
 
     static Map<String, Object> fstate() {

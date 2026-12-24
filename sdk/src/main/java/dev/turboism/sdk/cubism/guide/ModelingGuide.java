@@ -24,7 +24,14 @@ public record ModelingGuide(GuideId id, GuideOrientation orientation, float posi
 
     private static final float ZERO_DEGREES = 0.0f;
 
-    /** Validates the snapshot and normalizes its line direction. */
+    /**
+     * Validates the snapshot and normalizes its line direction.
+     *
+     * @param id the ID
+     * @param orientation the orientation
+     * @param position the position
+     * @param angleDegrees the angle degrees
+     */
     public ModelingGuide {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(orientation, "orientation");

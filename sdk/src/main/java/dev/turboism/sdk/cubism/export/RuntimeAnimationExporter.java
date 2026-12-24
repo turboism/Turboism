@@ -85,7 +85,13 @@ public final class RuntimeAnimationExporter {
         return List.copyOf(assets);
     }
 
-    /** Serializes {@code scene} as a validated Cubism Motion3 ({@code .motion3.json}) document. */
+    /**
+     * Serializes {@code scene} as a validated Cubism Motion3 ({@code .motion3.json}) document.
+     *
+     * @param scene the scene
+     * @param settings the settings
+     * @return the export motion 3 JSON
+     */
     public static String exportMotion3Json(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
@@ -258,7 +264,13 @@ public final class RuntimeAnimationExporter {
         return json;
     }
 
-    /** Serializes a validated Cubism Expression3 ({@code .exp3.json}) document. */
+    /**
+     * Serializes a validated Cubism Expression3 ({@code .exp3.json}) document.
+     *
+     * @param scene the scene
+     * @param settings the settings
+     * @return the export exp 3 JSON
+     */
     public static String exportExp3Json(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
@@ -360,7 +372,12 @@ public final class RuntimeAnimationExporter {
         return json;
     }
 
-    /** Serializes a validated Cubism Pose3 ({@code .pose3.json}) document. */
+    /**
+     * Serializes a validated Cubism Pose3 ({@code .pose3.json}) document.
+     *
+     * @param settings the settings
+     * @return the export pose 3 JSON
+     */
     public static String exportPose3Json(final RuntimeAnimationExportSettings settings) {
         return exportPose3Json(null, settings);
     }
@@ -397,7 +414,13 @@ public final class RuntimeAnimationExporter {
         return json;
     }
 
-    /** Serializes a validated Cubism Motion Fade ({@code .fade.json}) document. */
+    /**
+     * Serializes a validated Cubism Motion Fade ({@code .fade.json}) document.
+     *
+     * @param scene the scene
+     * @param settings the settings
+     * @return the export fade JSON
+     */
     public static String exportFadeJson(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
@@ -424,7 +447,13 @@ public final class RuntimeAnimationExporter {
         return json;
     }
 
-    /** Serializes a validated Cubism UserData3 ({@code .userdata3.json}) document. */
+    /**
+     * Serializes a validated Cubism UserData3 ({@code .userdata3.json}) document.
+     *
+     * @param scene the scene
+     * @param settings the settings
+     * @return the export user data 3 JSON
+     */
     public static String exportUserData3Json(
             final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         return exportUserData3Json(scene, null, settings);
