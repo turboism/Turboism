@@ -1985,10 +1985,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();
         final Set<Object> scopedEvents = collectEventArguments(rawArgs);
         final SyncCallbackTurn turn = new SyncCallbackTurn(Thread.currentThread(), onEdt, deadlineNanos, scopedEvents);
+        // Publish turn before incrementing activeEdtCallbacks so concurrent read-only RPCs always observe it.
+        activeSyncTurns.add(turn);
         if (onEdt) {
             activeEdtCallbacks.incrementAndGet();
         }
-        activeSyncTurns.add(turn);
         try {
             final CompletableFuture<Object> asyncFuture = callbackSender.startSyncCallback(
                     callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout);
@@ -2002,11 +2003,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         } catch (Exception failure) {
             throw new IllegalStateException("Synchronous Python callback failed: " + failure.getMessage(), failure);
         } finally {
-            turn.close();
-            activeSyncTurns.remove(turn);
             if (onEdt) {
                 activeEdtCallbacks.decrementAndGet();
             }
+            turn.close();
+            activeSyncTurns.remove(turn);
         }
     }
 
