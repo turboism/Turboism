@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -50,6 +51,7 @@ public final class FastPngExporter {
     private static final String PAGE_IMAGE_METHOD = "getJBufferedImage";
     private static final String PAGE_WRITE_METHOD = "writeImageAsPng";
     private static final ExecutorService WORKER_POOL = createWorkerPool();
+    private static final BufferedImage[] SPECULATIVE_MATCHED = new BufferedImage[0];
 
     private static final ThreadLocal<PreparedBatch> ACTIVE_BATCH = new ThreadLocal<>();
     private static final ThreadLocal<SpeculativeBatch> SPECULATIVE_BATCH = new ThreadLocal<>();
@@ -74,10 +76,18 @@ public final class FastPngExporter {
      * @param exportManager host {@code exporter.b} that owns the pending export settings
      */
     public static void prestartFromSourceModel(final Object sourceModel, final Object exportManager) {
+        prestartFromSourceModel(sourceModel, exportManager, WORKER_POOL);
+    }
+
+    static void prestartFromSourceModel(
+            final Object sourceModel, final Object exportManager, final ExecutorService executor) {
         if (sourceModel == null || exportManager == null || ACTIVE_BATCH.get() != null) {
             return;
         }
         cancelSpeculative();
+        if (Thread.currentThread().isInterrupted()) {
+            return;
+        }
         try {
             final ContractHandles contract = resolveContractHandles(exportManager.getClass());
             final Object dialogData = contract.getSetting.invoke(exportManager);
@@ -97,11 +107,12 @@ public final class FastPngExporter {
             if (sources == null) {
                 return;
             }
+            final ExecutorService targetExecutor = executor != null ? executor : WORKER_POOL;
             SPECULATIVE_BATCH.set(new SpeculativeBatch(
-                    sources, scale, extendEdgeColor, submitPages(sources, scale, extendEdgeColor)));
+                    sources, scale, extendEdgeColor, submitPages(targetExecutor, sources, scale, extendEdgeColor)));
         } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
             cancelSpeculative();
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 
@@ -109,13 +120,20 @@ public final class FastPngExporter {
      * Pre-decodes and concurrently renders/encodes PNG payloads for all atlas pages if eligible.
      *
      * <p>Joins the speculative payload started by {@link #prestartFromSourceModel(Object, Object)}
-     * only when every exported page is the same image instance and the export settings match.</p>
+     * only when every exported page is the same image instance and the export settings match.
+     * When no speculative batch matches, each page decodes and encodes end-to-end on one worker
+     * task so slow pages never block faster pages from starting PNG encoding.</p>
      *
      * @param exportPack host export bundle containing textures and {@code CMocExportSetting}
      * @param scale integer downscale factor ({@code >= 1})
      * @param writeTextures whether the current export call emits texture PNGs
      */
     public static void enterAndPrepare(final Object exportPack, final int scale, final boolean writeTextures) {
+        enterAndPrepare(exportPack, scale, writeTextures, WORKER_POOL);
+    }
+
+    static void enterAndPrepare(
+            final Object exportPack, final int scale, final boolean writeTextures, final ExecutorService executor) {
         if (ACTIVE_BATCH.get() != null) {
             return;
         }
@@ -128,6 +146,9 @@ public final class FastPngExporter {
                 cancel(speculative);
                 return;
             }
+            if (Thread.interrupted()) {
+                throw new InterruptedException("PNG export preparation interrupted");
+            }
             final ExportHandles h = resolveHandles(exportPack.getClass());
             final Object listObj = h.getTextureResources.invoke(exportPack);
             if (!(listObj instanceof List<?> resources) || resources.isEmpty()) {
@@ -136,17 +157,28 @@ public final class FastPngExporter {
             }
             final Object setting = h.getSetting.invoke(exportPack);
             final boolean extendEdgeColor = (boolean) h.getEnableExtendEdgeColor.invoke(setting);
-            final BufferedImage[] sources = resolvePageSources(h, resources);
 
-            final byte[][] speculativePages =
-                    speculative != null && speculative.matches(sources, scale, extendEdgeColor)
-                            ? speculative.tryJoin()
-                            : null;
-            if (speculativePages != null) {
-                batch.pages = speculativePages;
+            final BufferedImage[] prefetched = tryMatchSpeculative(speculative, h, resources, scale, extendEdgeColor);
+            if (prefetched == SPECULATIVE_MATCHED) {
+                final byte[][] speculativePages = speculative.tryJoin();
+                if (speculativePages != null) {
+                    batch.pages = speculativePages;
+                    batch.cursor = 0;
+                    return;
+                }
+                cancel(speculative);
+                if (Thread.currentThread().isInterrupted()) {
+                    batch.pages = null;
+                    return;
+                }
+                final ExecutorService targetExecutor = executor != null ? executor : WORKER_POOL;
+                batch.pages = renderResourcesInParallel(
+                        targetExecutor, h, resources, speculative.sources, scale, extendEdgeColor);
             } else {
                 cancel(speculative);
-                batch.pages = renderPages(sources, scale, extendEdgeColor);
+                final ExecutorService targetExecutor = executor != null ? executor : WORKER_POOL;
+                batch.pages =
+                        renderResourcesInParallel(targetExecutor, h, resources, prefetched, scale, extendEdgeColor);
             }
             batch.cursor = 0;
         } catch (InterruptedException interruption) {
@@ -154,9 +186,9 @@ public final class FastPngExporter {
             cancel(speculative);
             batch.pages = null;
         } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
             cancel(speculative);
             batch.pages = null;
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 
@@ -322,42 +354,176 @@ public final class FastPngExporter {
         return FastPngEncoder.encodeArgbToBytes(cleaned, dstW, dstH);
     }
 
-    private static BufferedImage[] resolvePageSources(final ExportHandles handles, final List<?> resources)
+    private static BufferedImage[] tryMatchSpeculative(
+            final SpeculativeBatch speculative,
+            final ExportHandles handles,
+            final List<?> resources,
+            final int scale,
+            final boolean extendEdgeColor)
             throws Exception {
-        final int count = resources.size();
-        final BufferedImage[] sources = new BufferedImage[count];
-        // Resolve all source WritableImages sequentially because getImage() synchronizes decode.
-        for (int i = 0; i < count; i++) {
-            final Object res = resources.get(i);
-            final Object wi = res == null ? null : handles.resGetImage.invoke(res);
-            final Object buf = wi == null ? null : handles.wiGetBufferedImage.invoke(wi);
-            sources[i] = buf instanceof BufferedImage bi ? bi : null;
+        if (speculative == null || !speculative.matchesConfig(resources.size(), scale, extendEdgeColor)) {
+            return null;
         }
-        return sources;
+        final int count = resources.size();
+        final BufferedImage[] prefetched = new BufferedImage[count];
+        final IdentityHashMap<Object, BufferedImage> decodedCache = new IdentityHashMap<>(count);
+        for (int i = 0; i < count; i++) {
+            if (Thread.interrupted()) {
+                throw new InterruptedException("PNG export speculative validation interrupted");
+            }
+            final Object res = resources.get(i);
+            final BufferedImage source;
+            if (res != null && decodedCache.containsKey(res)) {
+                source = decodedCache.get(res);
+            } else {
+                source = decodeResourceImage(handles, res);
+                if (res != null) {
+                    decodedCache.put(res, source);
+                }
+            }
+            prefetched[i] = source;
+            if (!speculative.matchesPage(i, source)) {
+                return prefetched;
+            }
+        }
+        return SPECULATIVE_MATCHED;
+    }
+
+    private static BufferedImage decodeResourceImage(final ExportHandles handles, final Object resource)
+            throws Exception {
+        if (resource == null) {
+            return null;
+        }
+        final Object wi = handles.resGetImage.invoke(resource);
+        final Object buf = wi == null ? null : handles.wiGetBufferedImage.invoke(wi);
+        return buf instanceof BufferedImage bi ? bi : null;
+    }
+
+    private static byte[] decodeAndEncodePage(
+            final ExportHandles handles,
+            final Object resource,
+            final BufferedImage prefetchedSource,
+            final int scale,
+            final boolean extendEdgeColor)
+            throws Exception {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("PNG export page decode interrupted");
+        }
+        final BufferedImage source =
+                prefetchedSource != null ? prefetchedSource : decodeResourceImage(handles, resource);
+        return renderAndEncodePageChecked(source, scale, extendEdgeColor);
+    }
+
+    private static byte[] renderAndEncodePageChecked(
+            final BufferedImage source, final int scale, final boolean extendEdgeColor)
+            throws IOException, InterruptedException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("PNG export page encode interrupted");
+        }
+        return renderAndEncodePage(source, scale, extendEdgeColor);
     }
 
     private static List<Future<byte[]>> submitPages(
-            final BufferedImage[] sources, final int scale, final boolean extendEdgeColor) {
-        final List<Future<byte[]>> futures = new ArrayList<>(sources.length);
-        for (final BufferedImage page : sources) {
-            futures.add(WORKER_POOL.submit(() -> renderAndEncodePage(page, scale, extendEdgeColor)));
+            final ExecutorService executor,
+            final BufferedImage[] sources,
+            final int scale,
+            final boolean extendEdgeColor) {
+        final List<Future<byte[]>> pageFutures = new ArrayList<>(sources.length);
+        final List<Future<byte[]>> submittedFutures = new ArrayList<>(sources.length);
+        final IdentityHashMap<BufferedImage, Future<byte[]>> deduplicated = new IdentityHashMap<>(sources.length);
+        boolean completed = false;
+        try {
+            for (final BufferedImage page : sources) {
+                if (page != null) {
+                    final Future<byte[]> existing = deduplicated.get(page);
+                    if (existing != null) {
+                        pageFutures.add(existing);
+                        continue;
+                    }
+                }
+                final Future<byte[]> future =
+                        executor.submit(() -> renderAndEncodePageChecked(page, scale, extendEdgeColor));
+                submittedFutures.add(future);
+                pageFutures.add(future);
+                if (page != null) {
+                    deduplicated.put(page, future);
+                }
+            }
+            completed = true;
+            return pageFutures;
+        } finally {
+            if (!completed) {
+                cancelIncomplete(submittedFutures);
+            }
         }
-        return futures;
     }
 
-    private static byte[][] renderPages(final BufferedImage[] sources, final int scale, final boolean extendEdgeColor)
+    private static byte[][] renderResourcesInParallel(
+            final ExecutorService executor,
+            final ExportHandles handles,
+            final List<?> resources,
+            final BufferedImage[] prefetched,
+            final int scale,
+            final boolean extendEdgeColor)
             throws Exception {
-        final int count = sources.length;
+        final int count = resources.size();
         final byte[][] pages = new byte[count][];
         if (count < MIN_PARALLEL_PAGES) {
-            pages[0] = renderAndEncodePage(sources[0], scale, extendEdgeColor);
+            if (Thread.interrupted()) {
+                throw new InterruptedException("PNG export interrupted");
+            }
+            final BufferedImage knownSource = prefetched != null ? prefetched[0] : null;
+            pages[0] = decodeAndEncodePage(handles, resources.get(0), knownSource, scale, extendEdgeColor);
             return pages;
         }
-        final List<Future<byte[]>> futures = submitPages(sources, scale, extendEdgeColor);
-        for (int i = 0; i < count; i++) {
-            pages[i] = futures.get(i).get();
+        final List<Future<byte[]>> pageFutures = new ArrayList<>(count);
+        final List<Future<byte[]>> submittedFutures = new ArrayList<>(count);
+        final IdentityHashMap<Object, Future<byte[]>> deduplicated = new IdentityHashMap<>(count);
+        try {
+            for (int i = 0; i < count; i++) {
+                if (Thread.interrupted()) {
+                    throw new InterruptedException("PNG export submission interrupted");
+                }
+                final Object res = resources.get(i);
+                final BufferedImage knownSource = prefetched != null ? prefetched[i] : null;
+                if (res != null) {
+                    final Future<byte[]> existing = deduplicated.get(res);
+                    if (existing != null) {
+                        pageFutures.add(existing);
+                        continue;
+                    }
+                }
+                final Future<byte[]> future =
+                        executor.submit(() -> decodeAndEncodePage(handles, res, knownSource, scale, extendEdgeColor));
+                submittedFutures.add(future);
+                pageFutures.add(future);
+                if (res != null) {
+                    deduplicated.put(res, future);
+                }
+            }
+            for (int i = 0; i < count; i++) {
+                if (Thread.interrupted()) {
+                    throw new InterruptedException("PNG export await interrupted");
+                }
+                try {
+                    pages[i] = pageFutures.get(i).get();
+                } catch (ExecutionException failure) {
+                    FatalErrors.rethrowIfFatal(failure.getCause());
+                    throw failure;
+                }
+            }
+            return pages;
+        } finally {
+            cancelIncomplete(submittedFutures);
         }
-        return pages;
+    }
+
+    private static void cancelIncomplete(final List<Future<byte[]>> futures) {
+        for (final Future<byte[]> future : futures) {
+            if (!future.isDone()) {
+                future.cancel(true);
+            }
+        }
     }
 
     private static void cancel(final SpeculativeBatch speculative) {
@@ -507,12 +673,20 @@ public final class FastPngExporter {
             this.pages = pages;
         }
 
+        boolean matchesConfig(final int candidateCount, final int candidateScale, final boolean candidateEdge) {
+            return candidateScale == scale && candidateEdge == extendEdgeColor && candidateCount == sources.length;
+        }
+
+        boolean matchesPage(final int index, final BufferedImage candidate) {
+            return sources[index] == candidate;
+        }
+
         boolean matches(final BufferedImage[] candidates, final int candidateScale, final boolean candidateEdge) {
-            if (candidateScale != scale || candidateEdge != extendEdgeColor || candidates.length != sources.length) {
+            if (!matchesConfig(candidates.length, candidateScale, candidateEdge)) {
                 return false;
             }
             for (int i = 0; i < sources.length; i++) {
-                if (sources[i] != candidates[i]) {
+                if (!matchesPage(i, candidates[i])) {
                     return false;
                 }
             }
@@ -520,24 +694,32 @@ public final class FastPngExporter {
         }
 
         byte[][] tryJoin() {
+            boolean completed = false;
             try {
                 final byte[][] prepared = new byte[pages.size()][];
                 for (int i = 0; i < pages.size(); i++) {
+                    if (Thread.interrupted()) {
+                        throw new InterruptedException("Speculative PNG export await interrupted");
+                    }
                     prepared[i] = pages.get(i).get();
                 }
+                completed = true;
                 return prepared;
             } catch (InterruptedException interruption) {
                 Thread.currentThread().interrupt();
                 return null;
             } catch (ExecutionException failure) {
+                FatalErrors.rethrowIfFatal(failure.getCause());
                 return null;
+            } finally {
+                if (!completed) {
+                    cancel();
+                }
             }
         }
 
         void cancel() {
-            for (final Future<byte[]> page : pages) {
-                page.cancel(true);
-            }
+            cancelIncomplete(pages);
         }
     }
 
