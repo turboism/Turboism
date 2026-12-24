@@ -343,6 +343,69 @@ final class McpHistoryCommandDomainTest {
         assertEquals("EXECUTED", newAnim.structuredContent().get("status"));
         assertEquals("new.animation", commands.lastParameterized.commandId());
 
+        final McpHistoryCommandDomain.ToolCallResult lipSyncDefault = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "lipsync", "modelTrackName", "ModelA", "invert", true, "relative", false));
+        assertFalse(lipSyncDefault.isError());
+        assertEquals("EXECUTED", lipSyncDefault.structuredContent().get("status"));
+        final dev.turboism.sdk.cubism.command.EditorLipSyncRequest defaultLipSyncRequest =
+                (dev.turboism.sdk.cubism.command.EditorLipSyncRequest) commands.lastParameterized;
+        assertEquals("ModelA", defaultLipSyncRequest.modelTrackName());
+        assertTrue(defaultLipSyncRequest.invert());
+        assertFalse(defaultLipSyncRequest.relative());
+        assertEquals(List.of(), defaultLipSyncRequest.parameterIds());
+
+        final McpHistoryCommandDomain.ToolCallResult lipSyncWithParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "lipsync",
+                        "modelTrackName",
+                        "ModelA",
+                        "invert",
+                        false,
+                        "relative",
+                        true,
+                        "parameterIds",
+                        List.of("ParamMouthOpenY", "ParamMouthForm")));
+        assertFalse(lipSyncWithParams.isError());
+        assertEquals("EXECUTED", lipSyncWithParams.structuredContent().get("status"));
+        final dev.turboism.sdk.cubism.command.EditorLipSyncRequest paramsLipSyncRequest =
+                (dev.turboism.sdk.cubism.command.EditorLipSyncRequest) commands.lastParameterized;
+        assertEquals(List.of("ParamMouthOpenY", "ParamMouthForm"), paramsLipSyncRequest.parameterIds());
+
+        final McpHistoryCommandDomain.ToolCallResult lipSyncInvalidParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "lipsync",
+                        "modelTrackName",
+                        "ModelA",
+                        "invert",
+                        false,
+                        "relative",
+                        false,
+                        "parameterIds",
+                        List.of("   ")));
+        assertTrue(lipSyncInvalidParams.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(lipSyncInvalidParams));
+
+        final McpHistoryCommandDomain.ToolCallResult lipSyncNonArrayParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "lipsync",
+                        "modelTrackName",
+                        "ModelA",
+                        "invert",
+                        false,
+                        "relative",
+                        false,
+                        "parameterIds",
+                        "ParamMouthOpenY"));
+        assertTrue(lipSyncNonArrayParams.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(lipSyncNonArrayParams));
+
         final McpHistoryCommandDomain.ToolCallResult unknownKind =
                 domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", "nonexistent_command"));
         assertTrue(unknownKind.isError());

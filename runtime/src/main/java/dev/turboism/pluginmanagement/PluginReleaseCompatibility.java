@@ -3,8 +3,10 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
+import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogDependency;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -39,7 +41,9 @@ public final class PluginReleaseCompatibility {
         /** Release does not target this distribution platform. */
         PLATFORM,
         /** A required inter-plugin dependency is missing or out of range. */
-        DEPENDENCY
+        DEPENDENCY,
+        /** Local Python interpreter is unavailable or does not satisfy {@code requiresPython}. */
+        PYTHON_VERSION
     }
 
     /**
@@ -85,6 +89,27 @@ public final class PluginReleaseCompatibility {
             final PluginVersion runtimeApi,
             final FrameworkBuildInfo.Channel channel,
             final Optional<String> cubismVersion) {
+        return evaluate(release, runtimeApi, channel, cubismVersion, null);
+    }
+
+    /**
+     * Evaluates the environment rules for one release, including event-driven local Python
+     * interpreter preflight when {@code turboismHome} is provided and the release declares
+     * {@code requiresPython}.
+     *
+     * @param release catalog release under evaluation
+     * @param runtimeApi framework API version of the running installation
+     * @param channel framework channel the installation was packaged for
+     * @param cubismVersion attached Cubism Editor version, or empty when no host is attached
+     * @param turboismHome optional Turboism home directory for local Python interpreter preflight
+     * @return the first failing rule, or an admitted verdict
+     */
+    public static Verdict evaluate(
+            final CatalogRelease release,
+            final PluginVersion runtimeApi,
+            final FrameworkBuildInfo.Channel channel,
+            final Optional<String> cubismVersion,
+            final Path turboismHome) {
         Objects.requireNonNull(release, "release");
         Objects.requireNonNull(runtimeApi, "runtimeApi");
         Objects.requireNonNull(channel, "channel");
@@ -118,6 +143,13 @@ public final class PluginReleaseCompatibility {
                 return Verdict.rejected(
                         Rejection.CUBISM_VERSION,
                         "Cubism " + cubismVersion.orElseThrow() + " is not in supported versions");
+            }
+        }
+        if (turboismHome != null && release.requiresPython().isPresent()) {
+            final PythonInterpreterPreflight.CheckResult pyCheck =
+                    PythonInterpreterPreflight.checkRequiresPython(turboismHome, release.requiresPython());
+            if (!pyCheck.compatible()) {
+                return Verdict.rejected(Rejection.PYTHON_VERSION, pyCheck.message());
             }
         }
         return Verdict.admitted();

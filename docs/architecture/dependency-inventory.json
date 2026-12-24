@@ -1105,6 +1105,10 @@
       ],
       [
         "dev.turboism.script",
+        "dev.turboism.home"
+      ],
+      [
+        "dev.turboism.script",
         "dev.turboism.permissions"
       ],
       [
