@@ -613,6 +613,14 @@ public final class PythonPluginManifestReader {
      * @param requiresPython optional PEP 440 version constraint declared under {@code python.requiresPython}
      */
     public record ValidatedPythonManifest(PluginDescriptor descriptor, Optional<String> requiresPython) {
+        /**
+         * Validates the descriptor and normalizes a {@code null} {@code requiresPython} constraint
+         * to empty.
+         *
+         * @param descriptor validated plugin descriptor
+         * @param requiresPython optional PEP 440 version constraint declared under {@code
+         *     python.requiresPython}
+         */
         public ValidatedPythonManifest {
             Objects.requireNonNull(descriptor, "descriptor");
             requiresPython = requiresPython != null ? requiresPython : Optional.empty();
