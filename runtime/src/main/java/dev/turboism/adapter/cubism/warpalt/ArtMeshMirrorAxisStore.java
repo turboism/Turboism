@@ -113,6 +113,7 @@ final class ArtMeshMirrorAxisStore implements AutoCloseable {
                 }
                 final long millis = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
                 try {
+                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded mirror axis persistence flush wait)
                     lock.wait(millis);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
