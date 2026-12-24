@@ -2336,18 +2336,23 @@ def compute_emitted_bases(
 ) -> dict[str, list[str]]:
     """Compute admitted Python base classes for every admitted SDK type.
 
-    Enums and frozen record dataclasses stay separate from SdkObject handle inheritance;
+    Frozen record dataclasses stay separate from SdkObject handle inheritance;
+    enums inherit SdkEnum plus their admitted SDK interfaces in declaration order;
     exceptions inherit only from admitted exception superclasses; SdkObject types inherit
     from their admitted Java superclass and superinterfaces in declaration order.
     """
     emitted: dict[str, list[str]] = {}
     for cls in admitted_classes:
         kind = kinds[cls.name]
-        if kind in ("enum", "rec"):
+        if kind == "rec":
             emitted[cls.name] = []
             continue
         bases: list[str] = []
-        if kind == "exc":
+        if kind == "enum":
+            for iface in cls.interfaces:
+                if iface in admitted_by_name and kinds[iface] == "obj" and iface not in bases:
+                    bases.append(iface)
+        elif kind == "exc":
             if cls.super_name and cls.super_name in admitted_by_name and kinds[cls.super_name] == "exc":
                 bases.append(cls.super_name)
         else:
@@ -2400,7 +2405,10 @@ def validate_c3_mro(
         if name in visiting:
             raise ValueError(f"Inheritance cycle detected involving {name}")
         visiting.add(name)
-        bases = emitted_bases.get(name) or [root_for_kind[kinds[name]]]
+        if kinds[name] == "enum":
+            bases = [root_for_kind["enum"], *emitted_bases.get(name, [])]
+        else:
+            bases = emitted_bases.get(name) or [root_for_kind[kinds[name]]]
         seqs = [linearize(b) for b in bases] + [list(bases)]
         mro = [name, *c3_merge(seqs, name)]
         visiting.remove(name)
@@ -3020,10 +3028,37 @@ def render_class_def(
     class_doc = _format_class_docstring(cls, javadoc_catalog, is_rec=is_rec)
     class_doc_lines = _format_docstring_lines(class_doc, indent + "    ")
     if is_enum:
-        py_lines.append(f"{indent}class {py_class_name}(SdkEnum):")
+        raw_bases = emitted_bases.get(cls.name, [])
+        if raw_bases:
+            py_base_list = ", ".join(
+                [
+                    "SdkEnum",
+                    *(
+                        _resolve_base_expr(
+                            b, current_mod, enclosing_chain, deferred_to_module_scope, admitted_by_name, cross_mod_aliases
+                        )
+                        for b in raw_bases
+                    ),
+                ]
+            )
+            pyi_base_list = ", ".join(
+                [
+                    "SdkEnum",
+                    *(
+                        _resolve_base_expr(
+                            b, current_mod, enclosing_chain, False, admitted_by_name, cross_mod_aliases
+                        )
+                        for b in raw_bases
+                    ),
+                ]
+            )
+        else:
+            py_base_list = "SdkEnum"
+            pyi_base_list = "SdkEnum"
+        py_lines.append(f"{indent}class {py_class_name}({py_base_list}):")
         py_lines.extend(class_doc_lines)
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
-        pyi_lines.append(f"{indent}class {simple_name}(SdkEnum):")
+        pyi_lines.append(f"{indent}class {simple_name}({pyi_base_list}):")
         pyi_lines.extend(class_doc_lines)
         pyi_lines.append(f"{indent}    __turboism_type__: str")
         enum_constants = [

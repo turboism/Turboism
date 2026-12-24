@@ -253,6 +253,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
 
                 from turboism._runtime import (
                     _GENERATED_CLASSES,
+                    SdkEnum,
                     SdkException,
                     SdkObject,
                     SdkRecord,
@@ -260,6 +261,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 from turboism.action import ActionRegistry
                 from turboism.config import PluginConfigChangedEvent
                 from turboism.cubism import CubismPlugin, CubismServiceException
+                from turboism.cubism.backup import BackupSyncTarget
                 from turboism.cubism.command import (
                     EditorExternalAppSettingsRequest,
                     EditorModelingStatisticsRequest,
@@ -269,6 +271,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                     EditSessionException,
                     EditUnavailableException,
                 )
+                from turboism.cubism.mesh.automesh import AutoMeshResult
                 from turboism.cubism.model import (
                     Deformer,
                     Part,
@@ -298,6 +301,14 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertTrue(issubclass(PluginConfigChangedEvent.Before, CancellableEvent))
                 self.assertTrue(issubclass(PluginConfigChangedEvent, TurboismEvent))
                 self.assertTrue(issubclass(CubismPlugin, TurboismPlugin))
+
+                # Interface-implementing enums inherit both SdkEnum and their admitted SDK interface(s)
+                self.assertTrue(issubclass(AutoMeshResult.Cancelled, SdkEnum))
+                self.assertTrue(issubclass(AutoMeshResult.Cancelled, AutoMeshResult))
+                self.assertIsInstance(AutoMeshResult.Cancelled.INSTANCE, AutoMeshResult)
+                self.assertTrue(issubclass(BackupSyncTarget.Noop, SdkEnum))
+                self.assertTrue(issubclass(BackupSyncTarget.Noop, BackupSyncTarget))
+                self.assertIsInstance(BackupSyncTarget.Noop.INSTANCE, BackupSyncTarget)
 
                 # Records remain isolated from SdkObject handle inheritance but keep inherited default methods
                 for rec_cls in (
@@ -2004,6 +2015,104 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 )
                 self.assertIsInstance(gen_exc, demo.DemoGenericException)
                 self.assertEqual(gen_exc.code, "SCRIPT_PERMISSION_DENIED")
+            finally:
+                sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_mods)
+
+    def test_enum_interface_bases_mro_and_runtime_wire_precedence(self) -> None:
+        outer_iface = _make_class(
+            "dev/turboism/sdk/demo/DemoOutcome",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        cancelled_enum = _make_class(
+            "dev/turboism/sdk/demo/DemoOutcome$Cancelled",
+            super_name="java/lang/Enum",
+            interfaces=["dev/turboism/sdk/demo/DemoOutcome"],
+            access=ACC_PUBLIC | ACC_ENUM | ACC_FINAL,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="INSTANCE",
+                    descriptor="Ldev/turboism/sdk/demo/DemoOutcome$Cancelled;",
+                    attributes=Attributes(),
+                    declaration_index=0,
+                )
+            ],
+        )
+        unavailable_enum = _make_class(
+            "dev/turboism/sdk/demo/DemoOutcome$Unavailable",
+            super_name="java/lang/Enum",
+            interfaces=["dev/turboism/sdk/demo/DemoOutcome"],
+            access=ACC_PUBLIC | ACC_ENUM | ACC_FINAL,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="INSTANCE",
+                    descriptor="Ldev/turboism/sdk/demo/DemoOutcome$Unavailable;",
+                    attributes=Attributes(),
+                    declaration_index=0,
+                )
+            ],
+        )
+        classes = [outer_iface, cancelled_enum, unavailable_enum]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(classes, [], {}, pkg_out)
+
+            demo_py = (pkg_out / "turboism" / "demo" / "__init__.py").read_text(encoding="utf-8")
+            demo_pyi = (pkg_out / "turboism" / "demo" / "__init__.pyi").read_text(encoding="utf-8")
+            ast.parse(demo_py)
+            ast.parse(demo_pyi)
+            self.assertIn("class _Nested__DemoOutcome__Cancelled(SdkEnum, DemoOutcome):", demo_py)
+            self.assertIn("    class Cancelled(SdkEnum, DemoOutcome):", demo_pyi)
+
+            saved_mods = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_mods):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                rt = importlib.import_module("turboism._runtime")
+                demo = importlib.import_module("turboism.demo")
+
+                inst = demo.DemoOutcome.Cancelled.INSTANCE
+                self.assertIsInstance(inst, rt.SdkEnum)
+                self.assertIsInstance(inst, demo.DemoOutcome.Cancelled)
+                self.assertIsInstance(inst, demo.DemoOutcome)
+                mro = demo.DemoOutcome.Cancelled.__mro__
+                self.assertLess(mro.index(rt.SdkEnum), mro.index(demo.DemoOutcome))
+                self.assertLess(mro.index(rt.SdkEnum), mro.index(rt.SdkObject))
+
+                # BridgeConnection.to_wire must emit $e (not $h) even though DemoOutcome inherits SdkObject
+                conn = object.__new__(rt.BridgeConnection)
+                conn._handle_lock = rt.threading.Lock()
+                conn._handle_proxies = rt.weakref.WeakValueDictionary()
+                conn.enqueue_release = lambda _hid: None  # type: ignore[method-assign]
+
+                wire = rt.BridgeConnection.to_wire(conn, inst)
+                self.assertEqual(
+                    wire,
+                    {"$e": "dev.turboism.sdk.demo.DemoOutcome$Cancelled", "v": "INSTANCE"},
+                )
+                self.assertIs(rt.BridgeConnection.from_wire(conn, wire), inst)
+
+                # Remote handle guards must exclude SdkEnum instances and subclasses
+                self.assertFalse(rt._contains_uncommitted_tx_ref(inst))
+                with self.assertRaises(TypeError):
+                    rt._extract_handle(inst)
+
+                # Unavailable sentinel sent as $h must not instantiate an uninitialized SdkEnum subclass
+                sentinel = rt.BridgeConnection.from_wire(
+                    conn,
+                    {"$h": 77, "$t": "dev.turboism.sdk.demo.DemoOutcome$Unavailable"},
+                )
+                self.assertIsInstance(sentinel, rt.SdkObject)
+                self.assertNotIsInstance(sentinel, rt.SdkEnum)
             finally:
                 sys.path.remove(str(pkg_out))
                 for k in list(sys.modules):

@@ -4,14 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.script.msgpack.MessagePackCodec;
 import dev.turboism.sdk.cubism.AnimationSnapshot;
+import dev.turboism.sdk.cubism.backup.BackupSyncTarget;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
 import dev.turboism.sdk.cubism.edit.EditDeformerAttachMode;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
@@ -660,6 +663,41 @@ final class PythonSdkGenericCoercionTest {
             for (final Object val : weights.values()) {
                 assertInstanceOf(Float.class, val);
             }
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void enumEnvelopeDecodesToInterfaceTargetAndRejectsInvalidOrIncompatibleValues() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            final PythonSdkGatewaySession session = newSession(scope, handles, (cb, ctx, args) -> {});
+
+            final Object cancelledWire =
+                    msgpackRoundTrip(Map.of("$e", AutoMeshResult.Cancelled.class.getName(), "v", "INSTANCE"));
+            final AutoMeshResult decodedCancelled = session.fromWire(cancelledWire, AutoMeshResult.class);
+            assertSame(AutoMeshResult.Cancelled.INSTANCE, decodedCancelled);
+
+            final Object noopWire =
+                    msgpackRoundTrip(Map.of("$e", BackupSyncTarget.Noop.class.getName(), "v", "INSTANCE"));
+            final BackupSyncTarget decodedNoop = session.fromWire(noopWire, BackupSyncTarget.class);
+            assertSame(BackupSyncTarget.Noop.INSTANCE, decodedNoop);
+
+            // Incompatible interface target must fail fast with ClassCastException
+            assertThrows(ClassCastException.class, () -> session.fromWire(cancelledWire, BackupSyncTarget.class));
+
+            // Invalid enum constant name must fail fast with IllegalArgumentException
+            final Object invalidConstWire =
+                    msgpackRoundTrip(Map.of("$e", AutoMeshResult.Cancelled.class.getName(), "v", "NON_EXISTENT"));
+            assertThrows(
+                    IllegalArgumentException.class, () -> session.fromWire(invalidConstWire, AutoMeshResult.class));
+
+            // Non-admitted enum class must fail fast with IllegalArgumentException
+            final Object nonAdmittedWire =
+                    msgpackRoundTrip(Map.of("$e", Thread.State.class.getName(), "v", "RUNNABLE"));
+            assertThrows(IllegalArgumentException.class, () -> session.fromWire(nonAdmittedWire, AutoMeshResult.class));
         } finally {
             scope.close();
         }
