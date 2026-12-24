@@ -491,6 +491,14 @@ final class AcpChatWindowRenderingTest {
                                 ConversationHistory.Message.text(ConversationHistory.USER, "Codex", "Initial request"),
                                 ConversationHistory.Message.text(
                                         ConversationHistory.ASSISTANT, "Codex", "First answer"),
+                                new ConversationHistory.Message(
+                                        ConversationHistory.SWITCH,
+                                        "Claude",
+                                        java.time.Instant.now().toString(),
+                                        "Codex",
+                                        "",
+                                        "",
+                                        ""),
                                 ConversationHistory.Message.text(ConversationHistory.USER, "Claude", "Next request"),
                                 ConversationHistory.Message.text(
                                         ConversationHistory.ASSISTANT, "Claude", "Second answer")),
@@ -500,9 +508,35 @@ final class AcpChatWindowRenderingTest {
                 final String transcript = transcriptText(component(window, "transcript", JTextPane.class));
                 assertTrue(transcript.contains("Codex · "));
                 assertTrue(transcript.contains("Claude · "));
+                assertTrue(transcript.contains("Switched from Codex to Claude."));
+                assertTrue(transcript.indexOf("First answer") < transcript.indexOf("Switched from Codex to Claude."));
+                assertTrue(transcript.indexOf("Switched from Codex to Claude.") < transcript.indexOf("Second answer"));
                 assertTrue(transcript.indexOf("First answer") < transcript.indexOf("Second answer"));
                 assertTrue(component(window, "sessionList", javax.swing.JList.class)
                         .isEnabled());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void sidebarRowsCarryTheBoundModelAndRelativeActivity() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                final String recent = java.time.Instant.now()
+                        .minus(2, java.time.temporal.ChronoUnit.MINUTES)
+                        .toString();
+                window.showSessions(
+                        List.of(new AcpSessionSummary("s1", "Improve ACP window", recent, "猫儿少女.cmo3")), "s1", true);
+                final javax.swing.JList<?> list = component(window, "sessionList", javax.swing.JList.class);
+                final AcpChatWindow.SessionItem item =
+                        (AcpChatWindow.SessionItem) list.getModel().getElementAt(0);
+                assertEquals("猫儿少女.cmo3", item.model());
+                assertEquals("2m", item.dateTime());
+                assertFalse(item.stamp().isBlank(), "the tooltip keeps the absolute timestamp");
             } finally {
                 window.dispose();
             }
@@ -658,13 +692,15 @@ final class AcpChatWindowRenderingTest {
                 } catch (javax.swing.text.BadLocationException failure) {
                     throw new AssertionError(failure);
                 }
-                assertTrue(transcriptText(transcript).contains("检查文件 · in_progress"));
-                assertTrue(transcriptText(transcript).contains("读取参数 · completed"));
+                assertTrue(transcriptText(transcript).contains("检查文件"), transcriptText(transcript));
+                assertTrue(transcriptText(transcript).contains("读取参数"), transcriptText(transcript));
                 assertFalse(transcriptText(transcript).contains("ls -la"));
-                assertFalse(transcriptText(transcript).contains("ParamAngleX = 0"));
+                // Card summaries are visible without expanding; full details still need a click.
+                assertTrue(transcriptText(transcript).contains("ParamAngleX = 0"), transcriptText(transcript));
                 toggleDisclosureWithKeyboard(transcript, "检查文件");
                 assertTrue(transcriptText(transcript).contains("printf 'first\\n'\nls -la"));
-                assertFalse(transcriptText(transcript).contains("ParamAngleX = 0"));
+                // Expanding one call must not expand another: the other card keeps only its summary.
+                assertEquals(1, transcriptText(transcript).split("ParamAngleX = 0", -1).length - 1);
                 toggleDisclosureWithKeyboard(transcript, "读取参数");
                 assertTrue(transcriptText(transcript).contains("ParamAngleX = 0"));
                 window.updateTool("command-1", "failed", "permission denied");
@@ -710,7 +746,7 @@ final class AcpChatWindowRenderingTest {
                 toggleSummaryWithKeyboard(transcript);
                 final String rendered = transcriptText(transcript);
                 assertEquals(1, rendered.split("读取参数", -1).length - 1, rendered);
-                assertTrue(rendered.contains("读取参数 · completed"), rendered);
+                assertTrue(rendered.contains("读取参数"), rendered);
                 assertFalse(rendered.contains("in_progress"), rendered);
 
                 // An update that arrives before its announcement reuses the placeholder row.
@@ -721,7 +757,8 @@ final class AcpChatWindowRenderingTest {
                 toggleSummaryWithKeyboard(transcript);
                 final String merged = transcriptText(transcript);
                 assertEquals(1, merged.split("写入参数", -1).length - 1, merged);
-                assertTrue(merged.contains("写入参数 · completed"), merged);
+                // Write operations render as cards: the status label is painted, not inline text.
+                assertTrue(merged.contains("写入参数"), merged);
                 assertFalse(merged.contains("call-2"), merged);
             } finally {
                 window.dispose();
@@ -1158,7 +1195,7 @@ final class AcpChatWindowRenderingTest {
                 assertTrue(secondThinking < text.indexOf("检查参数"));
 
                 window.updateTool("one", "completed", "读取完成");
-                assertFalse(transcriptText(transcript).contains("读取完成"));
+                assertTrue(transcriptText(transcript).contains("读取完成"), transcriptText(transcript));
                 toggleDisclosureWithKeyboard(transcript, "读取模型");
                 assertTrue(transcriptText(transcript).contains("读取完成"));
                 toggleDisclosureWithKeyboard(transcript, "Tools: 2");

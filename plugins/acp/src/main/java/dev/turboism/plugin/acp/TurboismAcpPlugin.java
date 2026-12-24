@@ -39,6 +39,8 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     // this later insertion land immediately left of Turboism Home while retaining the host divider.
     private static final int TOOLBAR_ORDER = 11;
     private static final String EMPTY_PROJECT = "";
+    private volatile String activeProjectName = EMPTY_PROJECT;
+    private volatile String activeModelName = EMPTY_PROJECT;
 
     private final Runnable beforeWindowConstruction;
     private PluginLocalization localization;
@@ -219,7 +221,8 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         currentSettings.proxyAddress());
                 created.setQuickCommandSettings(currentSettings);
                 created.setAttachmentBaseDirectory(context().paths().stateDir());
-                final AcpChatController next = new AcpChatController(context(), currentSettings, created);
+                final AcpChatController next =
+                        new AcpChatController(context(), currentSettings, created, () -> activeModelName);
                 created.bind(
                         () -> next.connect(
                                 created.agentId(),
@@ -266,7 +269,8 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             }
             toShow = window;
             if (toShow != null) {
-                toShow.showActiveProject(resolveActiveProjectName());
+                refreshActiveContext();
+                toShow.showActiveProject(activeProjectName);
             }
             if (toShow != null && controller != null && target == WindowTarget.AGENT && toShow.claimAutoConnect()) {
                 autoConnect = controller;
@@ -340,7 +344,8 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                 currentWindow = window;
                 currentController = controller;
             }
-            currentWindow.showActiveProject(resolveActiveProjectName());
+            refreshActiveContext();
+            currentWindow.showActiveProject(activeProjectName);
             if (currentController != null) {
                 currentController.syncTargetSdkFromEditor();
             }
@@ -363,6 +368,33 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             }
             currentController.syncTargetSdkFromEditor();
         });
+    }
+
+    /** Caches the header project and sidebar model names; controller threads read the fields. */
+    private void refreshActiveContext() {
+        activeProjectName = resolveActiveProjectName();
+        activeModelName = resolveActiveModelName();
+    }
+
+    /** The model document (for example {@code 猫儿少女.cmo3}) a conversation is bound to. */
+    private String resolveActiveModelName() {
+        try {
+            final var cubism = context().cubism();
+            return cubism.activeModelDocument()
+                    .map(DocumentSnapshot::name)
+                    .filter(name -> !name.isBlank())
+                    .or(() ->
+                            cubism.activeDocument().map(DocumentSnapshot::name).filter(name -> !name.isBlank()))
+                    .or(() -> cubism.activeProject().map(ProjectSnapshot::name).filter(name -> !name.isBlank()))
+                    .orElse(EMPTY_PROJECT);
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException failure) {
+            if (logger != null) {
+                logger.warn("Turboism ACP failed to read active model name safely");
+            }
+            return EMPTY_PROJECT;
+        }
     }
 
     private String resolveActiveProjectName() {

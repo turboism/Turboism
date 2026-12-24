@@ -59,9 +59,15 @@ final class AcpChatControllerTestFixtures {
         volatile AcpQuestion.Response questionResponse = AcpQuestion.Response.CANCELLED;
         volatile AcpClient.McpAttachment lastMcpAttachment;
 
+        final java.util.List<String> switchMarkers = new java.util.concurrent.CopyOnWriteArrayList<>();
+
         @Override
         public void showHistory(List<ConversationHistory.Message> rows, String agent) {
             for (var row : rows) {
+                if (ConversationHistory.SWITCH.equals(row.role())) {
+                    switchMarkers.add(row.text() + " -> " + row.agent());
+                    continue;
+                }
                 if (ConversationHistory.ASSISTANT.equals(row.role())) appendAgent(row.text());
                 if (ConversationHistory.USER.equals(row.role())) appendUser(row.text());
             }

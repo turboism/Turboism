@@ -9,8 +9,6 @@ import javax.swing.JToggleButton;
 
 /** Keeps the mode legible without color and reserves space for both localized labels. */
 final class ProjectAccessSwitch extends JToggleButton {
-    private static final Color READ_COLOR = new Color(0x16774C);
-    private static final Color WRITE_COLOR = new Color(0xB74B06);
     private static final int SIDE_PADDING = 9;
     private static final int VERTICAL_PADDING = 4;
     private static final int DOT_GAP = 6;
@@ -33,7 +31,7 @@ final class ProjectAccessSwitch extends JToggleButton {
 
     private void updateMode() {
         setText(isSelected() ? write : read);
-        setBackground(isSelected() ? WRITE_COLOR : READ_COLOR);
+        setBackground(isSelected() ? AcpChatTheme.accessWrite() : AcpChatTheme.accessRead());
         setForeground(Color.WHITE);
         final double target = isSelected() ? 1.0 : 0.0;
         if (!isShowing() || AcpMotion.isReduceMotion()) position.snapTo(target);
@@ -58,7 +56,7 @@ final class ProjectAccessSwitch extends JToggleButton {
             final int height = getHeight();
             final int width = getWidth();
             final int dot = height - DOT_INSET * 2;
-            final Color modeColor = isSelected() ? WRITE_COLOR : READ_COLOR;
+            final Color modeColor = isSelected() ? AcpChatTheme.accessWrite() : AcpChatTheme.accessRead();
             g.setColor(getModel().isPressed() ? modeColor.darker() : modeColor);
             g.fillRoundRect(0, 0, width, height, height, height);
             g.setColor(Color.WHITE);
