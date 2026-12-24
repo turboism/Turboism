@@ -1,0 +1,181 @@
+{
+  "description": "Explicitly audited production Java files permitted to retain narrow timer, debounce, animation, or OS/host-boundary sleep calls. Any file migrated off timers or sleep must be removed from this allowlist; stale entries fail closed in checkCodeQuality.",
+  "entries": {
+    "bootstrap/src/main/java/dev/turboism/bootstrap/HostClassLocator.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded retry wait while Cubism's custom ClassLoader finishes loading host classes during early premain agent attach before any host lifecycle hook exists."
+    },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/KernelAgentProbeMain.java": {
+      "category": "host-boundary",
+      "rationale": "Standalone CLI probe helper waiting for host process lifecycle signals."
+    },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/StartupLoadingWindow.java": {
+      "category": "animation",
+      "rationale": "Visual loading spinner repaint loop on the heavyweight AWT splash canvas (covered by StartupLoadingWindowTest)."
+    },
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatController.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin periodic scheduler; tracked separately to avoid unrelated plugin version-bump churn."
+    },
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin UI activity spinner and task status refresh timers; tracked separately."
+    },
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java": {
+      "category": "animation",
+      "rationale": "UI motion frame interpolation timer in ACP plugin."
+    },
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpStatusDotLabel.java": {
+      "category": "animation",
+      "rationale": "Pulsing status dot animation timer in ACP plugin."
+    },
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpTextFadeTracker.java": {
+      "category": "animation",
+      "rationale": "Text fade-in animation timer in ACP plugin."
+    },
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java": {
+      "category": "animation",
+      "rationale": "Taskbar attention flash interval timer in ACP plugin."
+    },
+    "plugins/command-palette/src/main/java/dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": {
+      "category": "ui-debounce",
+      "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
+    },
+    "plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin external-file watch scheduler; tracked separately to avoid unrelated plugin version-bump churn."
+    },
+    "plugins/history-panel/src/main/java/dev/turboism/plugin/historypanel/service/HistoryPanelService.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin history sync scheduler; tracked separately to avoid unrelated plugin version-bump churn."
+    },
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpConnectionWindow.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin connection window refresh timer; tracked separately."
+    },
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpFileGrantDomain.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin grant expiration scheduler; tracked separately."
+    },
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/TurboismMcpBridge.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin bridge retry backoff; tracked separately."
+    },
+    "plugins/palette-flyout/src/main/java/dev/turboism/plugin/paletteflyout/PaletteFlyoutPlugin.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin flyout sync scheduler; tracked separately."
+    },
+    "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsWindow.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing live FPS/stats HUD repaint timer; tracked separately."
+    },
+    "plugins/project-work-time/src/main/java/dev/turboism/plugin/projectworktime/ProjectWorkTimePlugin.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin work-time accumulation scheduler; tracked separately."
+    },
+    "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/PsdThumbnails.java": {
+      "category": "ui-debounce",
+      "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
+    },
+    "plugins/recent-preview/src/main/java/dev/turboism/plugin/recentpreview/RecentPreviewPlugin.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin preview capture and cache replay timers; tracked separately."
+    },
+    "plugins/recent-project-board/src/main/java/dev/turboism/plugin/recentprojectboard/RecentProjectBoardPlugin.java": {
+      "category": "ui-debounce",
+      "rationale": "One-shot deferred UI refresh timer in recent project board plugin."
+    },
+    "plugins/texture-atlas-stats/src/main/java/dev/turboism/plugin/textureatlasstats/TextureAtlasStatisticsPlugin.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin atlas statistics scheduler; tracked separately."
+    },
+    "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
+      "category": "plugin-legacy",
+      "rationale": "Existing plugin scheduled backup scanner; tracked separately."
+    },
+    "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/webdav/WebDavSyncTarget.java": {
+      "category": "host-boundary",
+      "rationale": "HTTP retry backoff delay for transient WebDAV network errors."
+    },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded wait for Cubism's asynchronous native save completion where host provides no completion callback."
+    },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/edit/SwingEditSessionDialogPrimitives.java": {
+      "category": "host-boundary",
+      "rationale": "One-shot Swing timer to interact with Cubism's blocking modal JDialog on the EDT."
+    },
+    "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java": {
+      "category": "telemetry-sampling",
+      "rationale": "Long-running plugin lane watchdog monitor that emits stall diagnostics when a plugin task overruns."
+    },
+    "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportOrchestrator.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded wait around Cubism's native modal export dialog and output file materialization."
+    },
+    "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeCli.java": {
+      "category": "host-boundary",
+      "rationale": "CLI subprocess readiness/shutdown wait for managed Graal runtime lifecycle."
+    },
+    "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded retry/backoff while waiting for managed Graal runtime process startup."
+    },
+    "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java": {
+      "category": "telemetry-sampling",
+      "rationale": "Explicit user-enabled performance probe frame-rate sampling window."
+    },
+    "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java": {
+      "category": "host-boundary",
+      "rationale": "Subprocess cancellation grace window and socket accept wait for external Python host process."
+    },
+    "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
+      "category": "ui-debounce",
+      "rationale": "Single-shot 1.5s copy-button feedback reset timer (covered by CoreLogWindowTest); live log refresh is event-driven."
+    },
+    "runtime/src/main/java/dev/turboism/shell/FrameworkUpdatesWindow.java": {
+      "category": "ui-debounce",
+      "rationale": "Single-shot UI status feedback timer in framework updates dialog."
+    },
+    "runtime/src/main/java/dev/turboism/shell/SettingsControlRenderer.java": {
+      "category": "ui-debounce",
+      "rationale": "Single-shot UI feedback/debounce timer for interactive settings controls."
+    },
+    "runtime/src/main/java/dev/turboism/ui/appearance/SwingFlatLafHostOperations.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded wait for host FlatLaf transition across Swing/native peer teardown."
+    },
+    "runtime/src/main/java/dev/turboism/ui/dialog/RuntimeHostDialogAutomationService.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded wait between UI automation steps against native Cubism dialogs."
+    },
+    "runtime/src/main/java/dev/turboism/ui/filter/PaletteLogFilter.java": {
+      "category": "ui-debounce",
+      "rationale": "Single-shot typing debounce timer for interactive log filter input."
+    },
+    "runtime/src/main/java/dev/turboism/ui/filter/PaletteTreeFilter.java": {
+      "category": "ui-debounce",
+      "rationale": "Single-shot typing debounce timer for interactive palette tree search input."
+    },
+    "runtime/src/main/java/dev/turboism/ui/table/SceneTableDragSupport.java": {
+      "category": "animation",
+      "rationale": "Smooth drag-and-drop row reorder animation frame timer."
+    },
+    "runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java": {
+      "category": "host-boundary",
+      "rationale": "One-shot deferred EDT retry for native scene table attach."
+    },
+    "runtime/src/main/java/dev/turboism/ui/toolbar/RightDockPanel.java": {
+      "category": "animation",
+      "rationale": "Smooth panel width collapse/expand animation frame timer."
+    },
+    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded retry wait while probing local update health lock/file handoff."
+    },
+    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java": {
+      "category": "host-boundary",
+      "rationale": "Bounded wait for parent process exit and Windows file-lock release during self-update replacement."
+    }
+  }
+}

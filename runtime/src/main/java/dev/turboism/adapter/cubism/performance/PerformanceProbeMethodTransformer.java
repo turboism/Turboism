@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -40,6 +41,7 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
     private final Path expectedArtifact;
     private final ConcurrentHashMap<Target, AtomicInteger> matches = new ConcurrentHashMap<>();
     private final java.util.Set<String> wovenOwners = ConcurrentHashMap.newKeySet();
+    private final CopyOnWriteArrayList<Runnable> weaveListeners = new CopyOnWriteArrayList<>();
 
     public PerformanceProbeMethodTransformer(
             final ClassLoader expectedLoader, final Path expectedArtifact, final List<Target> targets) {
@@ -92,7 +94,22 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
         if (!changed[0]) return null;
         final byte[] output = writer.toByteArray();
         wovenOwners.add(className);
+        for (Runnable listener : weaveListeners) {
+            listener.run();
+        }
         return output;
+    }
+
+    /**
+     * Registers a listener notified whenever a target class is woven.
+     *
+     * @param listener callback invoked after {@link #wovenOwners()} and {@link #matchCounts()} update
+     * @return an {@link AutoCloseable} that removes the listener
+     */
+    public AutoCloseable addWeaveListener(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        weaveListeners.add(listener);
+        return () -> weaveListeners.remove(listener);
     }
 
     /**

@@ -7,13 +7,17 @@ import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.HeadlessException;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.AWTEventListener;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -37,7 +41,6 @@ import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /**
@@ -75,7 +78,6 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final String TURBOISM_WINDOW_ICON_RESOURCE = "dev/turboism/sdk/ui/window/turboism-window-icon.png";
     private static final String PANEL_BACKGROUND_KEY = "Panel.background";
     private static final double DARK_LUMA_THRESHOLD = 128.0;
-    private static final int REBUILD_WATCH_DELAY_MS = 1_500;
     private static final String APP_COMPLETE_PACK_METHOD = "getCompletePack";
     private static final String PACK_ALL_DOCS_METHOD = "getAllDocs";
 
@@ -122,7 +124,9 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             final JComponent[] lastCanvas = {currentCanvasContainerOrNull()};
             final boolean[] lastDark = {isDarkUi()};
             final boolean[] closed = {false};
-            final Timer timer = new Timer(REBUILD_WATCH_DELAY_MS, ignored -> {
+            final boolean[] checkQueued = {false};
+            final Runnable checkCanvas = () -> {
+                checkQueued[0] = false;
                 if (closed[0]) {
                     return;
                 }
@@ -141,7 +145,13 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                                 "vertical-toolbar", "Vertical toolbar rebuild failed safely: " + failure.getMessage());
                     }
                 }
-            });
+            };
+            final AWTEventListener structureListener = event -> {
+                if (!closed[0] && !checkQueued[0]) {
+                    checkQueued[0] = true;
+                    SwingUtilities.invokeLater(checkCanvas);
+                }
+            };
             final Consumer<dev.turboism.sdk.cubism.ProjectFileOperationResult> closeListener = result -> {
                 if (result.succeeded()
                         && result.request().operation() == dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE) {
@@ -165,11 +175,21 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                     });
                 }
             };
-            timer.start();
+            try {
+                Toolkit.getDefaultToolkit()
+                        .addAWTEventListener(
+                                structureListener, AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
+            } catch (HeadlessException | SecurityException ignored) {
+                // Headless test environments drive reconcile directly.
+            }
             UIManager.addPropertyChangeListener(themeListener);
             return () -> onEdtEventually(() -> {
                 closed[0] = true;
-                timer.stop();
+                try {
+                    Toolkit.getDefaultToolkit().removeAWTEventListener(structureListener);
+                } catch (HeadlessException | SecurityException ignored) {
+                    // Nothing to remove in headless mode.
+                }
                 if (projectFileLifecycle != null) {
                     projectFileLifecycle.unregisterCompletionListener(closeListener);
                 }
