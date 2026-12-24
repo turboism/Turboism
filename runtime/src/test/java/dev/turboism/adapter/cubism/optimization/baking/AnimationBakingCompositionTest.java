@@ -975,14 +975,34 @@ final class AnimationBakingCompositionTest {
                 "java/lang/Object",
                 null);
         emitDefaultCtor(cw);
-        emitEmptyVoidMethod(
+        emitParameterSetCopyMethod(
                 cw,
                 AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD,
                 AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR);
-        emitEmptyVoidMethod(
+        emitParameterSetCopyMethod(
                 cw, AnimationBakingTarget.PARAM_SET_COPY_BY_ID_METHOD, AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR);
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    private static void emitParameterSetCopyMethod(final ClassWriter cw, final String name, final String descriptor) {
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
+        mv.visitCode();
+        final Label skip = new Label();
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitJumpInsn(Opcodes.IFNONNULL, skip);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.FCONST_0);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                AnimationBakingTarget.PARAMETER_OWNER,
+                AnimationBakingTarget.PARAM_SET_VALUE_METHOD,
+                AnimationBakingTarget.PARAM_SET_VALUE_DESCRIPTOR,
+                false);
+        mv.visitLabel(skip);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
     }
 
     private static void emitNullReturnMethod(final ClassWriter cw, final String name, final String descriptor) {

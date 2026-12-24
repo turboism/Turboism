@@ -23,6 +23,7 @@ class CompleteCubismModelReadApiContractTest {
                 "autoFace",
                 "autoYure",
                 "bakeMotionSync",
+                "bakeMotionSyncAsync",
                 "bakePhysics",
                 "bakePhysicsAsync",
                 "canvas",

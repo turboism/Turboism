@@ -168,10 +168,41 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult>
+            bakeMotionSyncAsync(final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+        facade.requireModelWrite("model.bakeMotionSyncAsync");
+        final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest checked =
+                Objects.requireNonNull(request, "request");
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSyncAsync(checked));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
             final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest request) {
         facade.requireModelWrite("model.bakeMotionSync");
         facade.requireFileRead("model.bakeMotionSync");
+        final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest bakeRequest =
+                resolveUserFileBakeRequest(request);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSync(bakeRequest));
+    }
+
+    @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult>
+            bakeMotionSyncAsync(final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest request) {
+        facade.requireModelWrite("model.bakeMotionSyncAsync");
+        facade.requireFileRead("model.bakeMotionSyncAsync");
+        final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest bakeRequest =
+                resolveUserFileBakeRequest(request);
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.id().value(),
+                () -> delegate.bakeMotionSyncAsync(bakeRequest));
+    }
+
+    private dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest resolveUserFileBakeRequest(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest request) {
         final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest checked =
                 Objects.requireNonNull(request, "request");
         final java.nio.file.Path resolvedAudio = EditorTrackAssetGrantBridge.withCallerPlugin(
@@ -180,16 +211,13 @@ final class PermissionCheckedModel implements CubismModel {
             throw new IllegalArgumentException(
                     "Audio file grant is invalid, revoked, wrong mode, or not a readable regular file.");
         }
-        final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest bakeRequest =
-                new dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest(
-                        checked.settingId(),
-                        resolvedAudio,
-                        checked.framesPerSecond(),
-                        checked.startFrame(),
-                        checked.options(),
-                        checked.target());
-        return facade.runSemanticWithOutcome(
-                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSync(bakeRequest));
+        return new dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest(
+                checked.settingId(),
+                resolvedAudio,
+                checked.framesPerSecond(),
+                checked.startFrame(),
+                checked.options(),
+                checked.target());
     }
 
     @Override
@@ -293,6 +321,44 @@ final class PermissionCheckedModel implements CubismModel {
             public List<dev.turboism.sdk.cubism.model.ParameterControllerMarker> controllers() {
                 facade.requireModelRead("model.parameterControllers.controllers");
                 return controllers.controllers();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterControllerPoint> points() {
+                facade.requireModelRead("model.parameterControllers.points");
+                return controllers.points();
+            }
+
+            @Override
+            public String upsertPoint(final PointSpec spec) {
+                facade.requireModelWrite("model.parameterControllers.upsertPoint");
+                final PointSpec checked = java.util.Objects.requireNonNull(spec, "spec");
+                final String subject = checked.pointGuid() != null
+                        ? checked.pointGuid()
+                        : checked.kind().name();
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS, subject, () -> controllers.upsertPoint(checked));
+            }
+
+            @Override
+            public void movePoint(final String pointGuid, final PointPosition position) {
+                facade.requireModelWrite("model.parameterControllers.movePoint");
+                final String checkedGuid = java.util.Objects.requireNonNull(pointGuid, "pointGuid");
+                final PointPosition checkedPos = java.util.Objects.requireNonNull(position, "position");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        checkedGuid,
+                        () -> controllers.movePoint(checkedGuid, checkedPos));
+            }
+
+            @Override
+            public void removePoint(final String pointGuid) {
+                facade.requireModelWrite("model.parameterControllers.removePoint");
+                final String checkedGuid = java.util.Objects.requireNonNull(pointGuid, "pointGuid");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        checkedGuid,
+                        () -> controllers.removePoint(checkedGuid));
             }
 
             @Override

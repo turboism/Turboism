@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -389,6 +390,127 @@ class AnimationAccelerationArtifactTest {
                     AnimationAccelerationBridge.VALIDATION_PROPERTY, prevValidation);
             SwingGlobalStateGuard.restoreSystemProperty(AnimationAccelerationBridge.ENABLE_PROPERTY, prevEnable);
             AnimationAccelerationBridge.refreshEnabled();
+        }
+    }
+
+    @Test
+    void pureCharFormattingMatchesStringFormatAcrossFullStaticTableRanges() {
+        try (AnimationAccelerationBridge bridge = new AnimationAccelerationBridge()) {
+            for (int frame = -256; frame < 4096; frame++) {
+                assertEquals(
+                        String.format("%05d", frame),
+                        bridge.formatPaddedFrame(frame, false),
+                        "pad5 mismatch for frame=" + frame);
+                assertEquals(
+                        String.format("%06d", frame),
+                        bridge.formatPaddedFrame(frame, true),
+                        "pad6 mismatch for frame=" + frame);
+                assertEquals(
+                        String.valueOf(frame),
+                        bridge.formatSubFrame(frame, 1000, true),
+                        "raw subFrame mismatch for frame=" + frame);
+                assertEquals(
+                        String.valueOf(frame),
+                        bridge.formatRulerFrame(frame),
+                        "rulerFrame mismatch for frame=" + frame);
+            }
+
+            for (int sub = 0; sub < 100; sub++) {
+                assertEquals(
+                        String.format("%02d", sub),
+                        bridge.formatSubFrame(sub, 60, true),
+                        "pad2 mismatch for sub=" + sub);
+            }
+            for (int sub = 0; sub < 1000; sub++) {
+                assertEquals(
+                        String.format("%03d", sub),
+                        bridge.formatSubFrame(sub, 120, true),
+                        "pad3 mismatch for sub=" + sub);
+            }
+
+            for (int sec = 0; sec < 3600; sec++) {
+                assertEquals(
+                        String.format("%02d:%02d:", sec / 60, sec % 60),
+                        bridge.formatTimecodePrefix(sec, false),
+                        "pos timecode mismatch for sec=" + sec);
+                assertEquals(
+                        String.format("-%02d:%02d:", sec / 60, sec % 60),
+                        bridge.formatTimecodePrefix(sec, true),
+                        "neg timecode mismatch for sec=" + sec);
+            }
+
+            final int[] edgeValues = {
+                Integer.MIN_VALUE,
+                -100_000,
+                -10_000,
+                -256,
+                -10,
+                -5,
+                -1,
+                0,
+                1,
+                9,
+                10,
+                99,
+                999,
+                4095,
+                100_000,
+                Integer.MAX_VALUE
+            };
+            final int[] widths = {2, 3, 5, 6};
+            for (final int width : widths) {
+                final String pattern = "%0" + width + "d";
+                for (final int value : edgeValues) {
+                    assertEquals(
+                            String.format(Locale.ROOT, pattern, value),
+                            AnimationAccelerationBridge.formatZeroPaddedAscii(value, width),
+                            "ascii pad mismatch width=" + width + " value=" + value);
+                }
+            }
+        }
+    }
+
+    @Test
+    void closeClearsAndRotatesThreadStateCache() throws Exception {
+        final Field threadStateField = AnimationAccelerationBridge.class.getDeclaredField("threadState");
+        threadStateField.setAccessible(true);
+        final DecimalFormat df = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.US));
+
+        try (AnimationAccelerationBridge bridge = new AnimationAccelerationBridge()) {
+            bridge.install();
+            assertEquals("12.35", bridge.formatDecimal(df, 12.3456d));
+            assertEquals("10000", bridge.formatPaddedFrame(10_000, false));
+            assertEquals("10000", bridge.formatRulerFrame(10_000));
+            assertEquals("00:05:12", bridge.formatTimecode(5, false, "12"));
+            assertEquals("-0:04", bridge.formatRulerTimecode(-4, 0, true, "04"));
+
+            @SuppressWarnings("unchecked")
+            final ThreadLocal<Object> beforeThreadLocal = (ThreadLocal<Object>) threadStateField.get(bridge);
+            final Object beforeState = beforeThreadLocal.get();
+            assertNotNull(beforeState);
+
+            bridge.close();
+
+            @SuppressWarnings("unchecked")
+            final ThreadLocal<Object> afterThreadLocal = (ThreadLocal<Object>) threadStateField.get(bridge);
+            assertNotNull(afterThreadLocal);
+            assertNotSame(beforeThreadLocal, afterThreadLocal, "close() must rotate threadState ThreadLocal");
+
+            try {
+                assertNotSame(
+                        beforeState,
+                        beforeThreadLocal.get(),
+                        "close() must remove the calling thread's ThreadState from the previous ThreadLocal");
+            } finally {
+                beforeThreadLocal.remove();
+            }
+
+            // Reusing formatting after close() must allocate a fresh ThreadState without stale cache entries.
+            assertEquals("12.35", bridge.formatDecimal(df, 12.3456d));
+            assertEquals("10000", bridge.formatPaddedFrame(10_000, false));
+            final Object afterState = afterThreadLocal.get();
+            assertNotNull(afterState);
+            assertNotSame(beforeState, afterState);
         }
     }
 

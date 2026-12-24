@@ -71,6 +71,8 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -782,6 +784,306 @@ final class NativeMotionSyncBridgeTest {
         assertEquals(keys, host.attributes.get(0).values);
     }
 
+    @Test
+    void synchronousBakeRejectsSwingEdtInvocation() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("edt-sync-reject.wav"), new byte[] {1, 2, 3});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 20, 10);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final CubismModel baseSdkModel = host.sdkModel(resolver);
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                MotionSyncSettings.BakeOptions.defaults(),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final AtomicReference<Throwable> bridgeThrown = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                NativeMotionSyncBridge.bake(
+                        resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, baseSdkModel, request);
+            } catch (final Throwable t) {
+                bridgeThrown.set(t);
+            }
+        });
+
+        assertTrue(bridgeThrown.get() instanceof IllegalStateException, "Expected IllegalStateException on EDT");
+        assertTrue(
+                bridgeThrown.get().getMessage().contains("bakeMotionSyncAsync"),
+                "Exception message should direct caller to bakeMotionSyncAsync");
+        assertEquals(0, FakeMotionSyncHost.analyzeCallCount.get());
+        assertEquals(0, host.editMode.beginCount);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void permissionCheckedBakeMotionSyncAsyncFromEdtSupportsBakeRequestAndUserFileRequest() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("async-edt-chain.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 30, 15);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final CubismModel baseSdkModel = host.sdkModel(resolver);
+        final CubismModel delegateModel = new CubismModel() {
+            @Override
+            public ModelId id() {
+                return baseSdkModel.id();
+            }
+
+            @Override
+            public String name() {
+                return baseSdkModel.name();
+            }
+
+            @Override
+            public Parameters parameters() {
+                return baseSdkModel.parameters();
+            }
+
+            @Override
+            public Parts parts() {
+                return baseSdkModel.parts();
+            }
+
+            @Override
+            public Drawables drawables() {
+                return baseSdkModel.drawables();
+            }
+
+            @Override
+            public Deformers deformers() {
+                return baseSdkModel.deformers();
+            }
+
+            @Override
+            public Glues glues() {
+                return baseSdkModel.glues();
+            }
+
+            @Override
+            public List<AnimationDocument> animationDocuments() {
+                return baseSdkModel.animationDocuments();
+            }
+
+            @Override
+            public void update() {
+                baseSdkModel.update();
+            }
+
+            @Override
+            public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+                    final MotionSyncSettings.BakeRequest request) {
+                return NativeMotionSyncBridge.bakeAsync(
+                        resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, baseSdkModel, request);
+            }
+        };
+
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(1, 32, ignored -> {}, Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final RuntimeUserFileAccessService ownerFiles = new RuntimeUserFileAccessService(
+                    "plugin.owner",
+                    Set.of(
+                            PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                            PermissionIds.TURBOISM_FILE_READ,
+                            PermissionIds.TURBOISM_FILE_WRITE),
+                    UserFileGrantSource.fixedSelection(wav),
+                    new RuntimePluginTaskScheduler("plugin.owner", scheduler, scope),
+                    scope);
+            final CubismModel permittedModel = buildPermissionCheckedModel(
+                    "plugin.owner",
+                    delegateModel,
+                    List.of(
+                            grant(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            grant(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            grant(PermissionIds.TURBOISM_FILE_READ)));
+
+            final MotionSyncSettings.BakeRequest bakeRequest = new MotionSyncSettings.BakeRequest(
+                    "Default",
+                    wav,
+                    30.0,
+                    0,
+                    new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                    Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+            final AtomicReference<CompletionStage<MotionSyncSettings.BakeResult>> stageRef = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> stageRef.set(permittedModel.bakeMotionSyncAsync(bakeRequest)));
+            final MotionSyncSettings.BakeResult directResult =
+                    stageRef.get().toCompletableFuture().get(10, TimeUnit.SECONDS);
+
+            assertEquals(15, directResult.frameCount());
+            assertTrue(directResult.keyframesWritten() > 0);
+            assertEquals(0, FakeMotionSyncHost.analyzeOnEdtCount.get());
+            assertEquals(0, FakeMotionSyncHost.resampleOnEdtCount.get());
+            assertEquals(0, FakeMotionSyncHost.stepOnEdtCount.get());
+            assertEquals(1, host.editMode.beginCount);
+            assertEquals(1, host.editMode.endCount);
+
+            final UserFileHandle activeGrant = ownerFiles
+                    .request(new UserFileRequest(
+                            "audio-async", "audio-async", List.of(), UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            final MotionSyncSettings.UserFileBakeRequest userFileRequest = new MotionSyncSettings.UserFileBakeRequest(
+                    "Default",
+                    activeGrant,
+                    30.0,
+                    0,
+                    new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                    Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+            final AtomicReference<CompletionStage<MotionSyncSettings.BakeResult>> userStageRef =
+                    new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> userStageRef.set(permittedModel.bakeMotionSyncAsync(userFileRequest)));
+            final MotionSyncSettings.BakeResult userResult =
+                    userStageRef.get().toCompletableFuture().get(10, TimeUnit.SECONDS);
+
+            assertEquals(15, userResult.frameCount());
+            assertTrue(userResult.keyframesWritten() > 0);
+            assertEquals(0, FakeMotionSyncHost.analyzeOnEdtCount.get());
+            assertEquals(0, FakeMotionSyncHost.resampleOnEdtCount.get());
+            assertEquals(0, FakeMotionSyncHost.stepOnEdtCount.get());
+            assertEquals(2, host.editMode.beginCount);
+            assertEquals(2, host.editMode.endCount);
+        } finally {
+            scope.close();
+            if (!scheduler.isClosed()) {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void cancellingBakeAsyncAbortsBackgroundFrameLoopAndSkipsEdtCommit() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("cancel-async.wav"), new byte[] {2, 4, 6});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 200, 200);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final CountDownLatch enteredStep = new CountDownLatch(1);
+        final CountDownLatch releaseStep = new CountDownLatch(1);
+        final CountDownLatch workerDone = new CountDownLatch(1);
+        FakeMotionSyncHost.onStepHook = () -> {
+            if (FakeMotionSyncHost.stepCallCount.get() == 1) {
+                enteredStep.countDown();
+                try {
+                    releaseStep.await(5, TimeUnit.SECONDS);
+                } catch (final InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                60.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final AtomicReference<CompletableFuture<MotionSyncSettings.BakeResult>> futureRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> futureRef.set(NativeMotionSyncBridge.bakeAsync(
+                resolver,
+                (id, m) -> {},
+                "model-1",
+                host.modelSource,
+                host.model,
+                host.sdkModel(resolver),
+                request,
+                runnable -> {
+                    final Thread worker = new Thread(
+                            () -> {
+                                try {
+                                    runnable.run();
+                                } finally {
+                                    workerDone.countDown();
+                                }
+                            },
+                            "motionsync-cancel-test");
+                    worker.setDaemon(true);
+                    worker.start();
+                })));
+
+        assertTrue(enteredStep.await(5, TimeUnit.SECONDS), "Worker should enter first stepFrame");
+        assertTrue(futureRef.get().cancel(true), "Outer future should cancel cleanly");
+        releaseStep.countDown();
+        assertTrue(workerDone.await(5, TimeUnit.SECONDS), "Worker should abort promptly after cancellation");
+        SwingUtilities.invokeAndWait(() -> {});
+
+        assertTrue(futureRef.get().isCancelled());
+        assertTrue(
+                FakeMotionSyncHost.stepCallCount.get() < 5,
+                "Expected frame loop to abort early, got " + FakeMotionSyncHost.stepCallCount.get() + " steps");
+        assertEquals(0, host.editMode.beginCount);
+        for (final FakeAttr attr : host.attributes) {
+            assertTrue(attr.values.isEmpty(), "Cancelled bake must not write timeline keyframes");
+        }
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void analyzeOffEdtUsesPreBoundStepCallSiteAndProducesExactMultiFrameKeyframes() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("hotloop.wav"), new byte[] {3, 1, 4, 1});
+        final List<String> tenParams = List.of(
+                "ParamMouthOpenY",
+                "ParamMouthForm",
+                "ParamAngleX",
+                "ParamAngleY",
+                "ParamAngleZ",
+                "ParamBodyAngleX",
+                "ParamBodyAngleY",
+                "ParamBodyAngleZ",
+                "ParamEyeLOpen",
+                "ParamEyeROpen");
+        final int totalFrames = 360;
+        final double fps = 60.0;
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(tenParams, (float) fps, totalFrames, totalFrames);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default", wav, fps, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(totalFrames, result.frameCount());
+        assertEquals(0, result.keyframesWritten());
+        assertEquals(totalFrames - 1, FakeMotionSyncHost.stepCallCount.get());
+
+        // Verify ALIAS_ANALYZER_STEP was executed via pre-bound VerifiedMethodCallSite, not resolver.invoke(...)
+        final java.lang.reflect.Field callSitesField =
+                VerifiedMemberResolver.class.getDeclaredField("invocationCallSites");
+        callSitesField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        final Map<String, ?> invokedAliases = (Map<String, ?>) callSitesField.get(resolver);
+        assertFalse(
+                invokedAliases.containsKey("cubism.editor-model.motion-sync-cri-analyzer.step-frame"),
+                "step-frame must use pre-bound VerifiedMethodCallSite instead of resolver.invoke");
+
+        // Verify exact parameter order, keyframe count, and frame-by-frame numerical equivalence
+        final int offsetFrames = (int) (0.14f * fps); // 8
+        final int expectedCountPerParam = totalFrames - offsetFrames; // 352
+        assertEquals(
+                tenParams.stream().map(ParameterId::new).toList(),
+                new ArrayList<>(result.parameterKeyframes().keySet()));
+        for (int pIdx = 0; pIdx < tenParams.size(); pIdx++) {
+            final List<MotionSyncSettings.BakedKeyframe> kfs =
+                    result.parameterKeyframes().get(new ParameterId(tenParams.get(pIdx)));
+            assertEquals(expectedCountPerParam, kfs.size());
+            assertEquals(0, kfs.get(0).frame());
+            assertEquals(0.0f, kfs.get(0).value());
+            for (int k = 1; k < kfs.size(); k++) {
+                final int evalFrame = k + offsetFrames;
+                assertEquals(k, kfs.get(k).frame());
+                assertEquals(evalFrame * 0.01f + pIdx * 0.1f, kfs.get(k).value(), 1e-6f);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // Fake Cubism MotionSync + Animation Timeline Host
     // ------------------------------------------------------------------
@@ -797,6 +1099,7 @@ final class NativeMotionSyncBridgeTest {
         static final AtomicBoolean bakingActiveDuringStage2 = new AtomicBoolean();
         static final AtomicReference<Object> analyzerSettingArg = new AtomicReference<>();
         static volatile Runnable onAnalyzeHook;
+        static volatile Runnable onStepHook;
         static volatile int analyzedFrameCount = 10;
         static volatile int resampledFrameCount = 10;
         static volatile List<String> paramNames = List.of();
@@ -850,6 +1153,7 @@ final class NativeMotionSyncBridgeTest {
             bakingActiveDuringStage2.set(false);
             analyzerSettingArg.set(null);
             onAnalyzeHook = null;
+            onStepHook = null;
         }
 
         AnimationTrack projectedTrack(final VerifiedMemberResolver resolver) {
@@ -1645,6 +1949,10 @@ final class NativeMotionSyncBridgeTest {
             }
             if (AnimationBakingBridge.isBakingActive()) {
                 FakeMotionSyncHost.bakingActiveDuringStage2.set(true);
+            }
+            final Runnable stepHook = FakeMotionSyncHost.onStepHook;
+            if (stepHook != null) {
+                stepHook.run();
             }
             final Map<String, Float> out = new LinkedHashMap<>();
             int idx = 0;

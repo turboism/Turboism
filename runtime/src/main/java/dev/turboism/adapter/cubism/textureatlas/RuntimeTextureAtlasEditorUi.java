@@ -9,17 +9,27 @@ import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.ui.panel.RuntimeHostViewPanelRegistry;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Window;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
+import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 import javax.swing.event.ChangeListener;
 
 /** Binds the editor-session read service to the active host view and generation. */
 public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
 
     private static final String ANCHOR = HostViewAnchors.TEXTURE_ATLAS_EDITOR;
+    private static final WeakReference<JTabbedPane> EMPTY_TABBED_PANE_REF = new WeakReference<>(null);
+    private static final WeakReference<Window> EMPTY_WINDOW_REF = new WeakReference<>(null);
 
     private final RuntimeHostViewPanelRegistry panels;
     private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
@@ -27,7 +37,16 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
     private final Registration panelBindRegistration;
     private final ChangeListener tabChangeListener =
             event -> lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED);
-    private JTabbedPane observedTabbedPane;
+    private final HierarchyListener tabHierarchyListener = this::onObservedTabbedPaneHierarchyChanged;
+    private final WindowListener windowCloseListener = new WindowAdapter() {
+        @Override
+        public void windowClosed(final WindowEvent event) {
+            onObservedWindowClosed(event.getWindow());
+        }
+    };
+    private WeakReference<JTabbedPane> observedTabbedPane = EMPTY_TABBED_PANE_REF;
+    private WeakReference<Window> observedWindow = EMPTY_WINDOW_REF;
+    private boolean observedTabbedPaneWasDisplayable;
     private long boundGeneration;
     private VerifiedMemberResolver boundResolver;
     private boolean closed;
@@ -105,33 +124,181 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         if (view == null) {
             return;
         }
-        synchronized (this) {
-            if (closed) {
-                return;
-            }
-            rebindTabbedPaneLocked(view);
+        if (!rebindTabbedPane(view)) {
+            return;
         }
         lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty());
     }
 
-    private void rebindTabbedPaneLocked(final Object view) {
+    private boolean rebindTabbedPane(final Object view) {
         final JTabbedPane next = view instanceof Container container ? findTabbedPane(container) : null;
-        if (observedTabbedPane == next) {
-            return;
+        final boolean initiallyDisplayable = next != null && next.isDisplayable();
+        final Window nextWindow = next != null ? SwingUtilities.getWindowAncestor(next) : null;
+        final DetachedTargets previous;
+        final boolean alreadyObserved;
+        synchronized (this) {
+            if (closed) {
+                return false;
+            }
+            if (next != null && observedTabbedPane.get() == next) {
+                if (initiallyDisplayable) {
+                    observedTabbedPaneWasDisplayable = true;
+                }
+                alreadyObserved = true;
+                previous = null;
+            } else {
+                alreadyObserved = false;
+                previous = clearObservedLocked();
+                if (next != null) {
+                    observedTabbedPane = new WeakReference<>(next);
+                    observedTabbedPaneWasDisplayable = initiallyDisplayable;
+                }
+            }
         }
-        detachTabbedPaneLocked();
-        if (next != null) {
-            next.addChangeListener(tabChangeListener);
-            observedTabbedPane = next;
+        if (alreadyObserved) {
+            if (nextWindow != null) {
+                attachWindowCloseListenerIfObserved(next, nextWindow);
+            }
+            return true;
+        }
+        detachListeners(previous);
+        if (next == null) {
+            return true;
+        }
+        next.addChangeListener(tabChangeListener);
+        next.addHierarchyListener(tabHierarchyListener);
+        final boolean displayableNow = next.isDisplayable();
+        final Window windowNow = nextWindow != null ? nextWindow : SwingUtilities.getWindowAncestor(next);
+        final boolean superseded;
+        final boolean tornDownDuringAttach;
+        synchronized (this) {
+            if (closed || observedTabbedPane.get() != next) {
+                superseded = true;
+                tornDownDuringAttach = false;
+            } else {
+                superseded = false;
+                if (displayableNow) {
+                    observedTabbedPaneWasDisplayable = true;
+                    tornDownDuringAttach = false;
+                } else if (observedTabbedPaneWasDisplayable) {
+                    clearObservedLocked();
+                    tornDownDuringAttach = true;
+                } else {
+                    tornDownDuringAttach = false;
+                }
+            }
+        }
+        if (superseded || tornDownDuringAttach) {
+            next.removeChangeListener(tabChangeListener);
+            next.removeHierarchyListener(tabHierarchyListener);
+            return true;
+        }
+        if (windowNow != null) {
+            attachWindowCloseListenerIfObserved(next, windowNow);
+        }
+        return true;
+    }
+
+    private void attachWindowCloseListenerIfObserved(final JTabbedPane tabs, final Window window) {
+        final Window previousWindow;
+        synchronized (this) {
+            if (closed || observedTabbedPane.get() != tabs) {
+                return;
+            }
+            final Window currentWindow = observedWindow.get();
+            if (currentWindow == window) {
+                return;
+            }
+            previousWindow = currentWindow;
+            observedWindow = new WeakReference<>(window);
+        }
+        if (previousWindow != null) {
+            previousWindow.removeWindowListener(windowCloseListener);
+        }
+        window.addWindowListener(windowCloseListener);
+        final boolean stillCurrent;
+        synchronized (this) {
+            stillCurrent = !closed && observedTabbedPane.get() == tabs && observedWindow.get() == window;
+        }
+        if (!stillCurrent) {
+            window.removeWindowListener(windowCloseListener);
         }
     }
 
-    private void detachTabbedPaneLocked() {
-        if (observedTabbedPane != null) {
-            observedTabbedPane.removeChangeListener(tabChangeListener);
-            observedTabbedPane = null;
+    private void onObservedTabbedPaneHierarchyChanged(final HierarchyEvent event) {
+        if ((event.getChangeFlags() & HierarchyEvent.DISPLAYABILITY_CHANGED) == 0) {
+            return;
+        }
+        if (!(event.getComponent() instanceof JTabbedPane tabs)) {
+            return;
+        }
+        final boolean displayable = tabs.isDisplayable();
+        final DetachedTargets toDetach;
+        final boolean shouldAttachWindow;
+        synchronized (this) {
+            if (observedTabbedPane.get() != tabs) {
+                return;
+            }
+            if (displayable) {
+                observedTabbedPaneWasDisplayable = true;
+                shouldAttachWindow = true;
+                toDetach = null;
+            } else if (observedTabbedPaneWasDisplayable) {
+                toDetach = clearObservedLocked();
+                shouldAttachWindow = false;
+            } else {
+                return;
+            }
+        }
+        if (toDetach != null) {
+            detachListeners(toDetach);
+            return;
+        }
+        if (shouldAttachWindow) {
+            final Window window = SwingUtilities.getWindowAncestor(tabs);
+            if (window != null) {
+                attachWindowCloseListenerIfObserved(tabs, window);
+            }
         }
     }
+
+    private void onObservedWindowClosed(final Window window) {
+        if (window == null) {
+            return;
+        }
+        final DetachedTargets toDetach;
+        synchronized (this) {
+            if (observedWindow.get() != window) {
+                return;
+            }
+            toDetach = clearObservedLocked();
+        }
+        detachListeners(toDetach);
+    }
+
+    private DetachedTargets clearObservedLocked() {
+        final JTabbedPane tabs = observedTabbedPane.get();
+        final Window window = observedWindow.get();
+        observedTabbedPane = EMPTY_TABBED_PANE_REF;
+        observedWindow = EMPTY_WINDOW_REF;
+        observedTabbedPaneWasDisplayable = false;
+        return tabs == null && window == null ? null : new DetachedTargets(tabs, window);
+    }
+
+    private void detachListeners(final DetachedTargets targets) {
+        if (targets == null) {
+            return;
+        }
+        if (targets.tabs != null) {
+            targets.tabs.removeChangeListener(tabChangeListener);
+            targets.tabs.removeHierarchyListener(tabHierarchyListener);
+        }
+        if (targets.window != null) {
+            targets.window.removeWindowListener(windowCloseListener);
+        }
+    }
+
+    private record DetachedTargets(JTabbedPane tabs, Window window) {}
 
     private static JTabbedPane findTabbedPane(final Container root) {
         if (root instanceof JTabbedPane tabs) {
@@ -169,21 +336,29 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
      * Detaches from the current host generation while keeping this capability open.
      * Unlike {@link #close()}, it accepts the next exact-host ingress.
      */
-    public synchronized void deactivate() {
-        if (closed) return;
-        boundGeneration = 0;
-        boundResolver = null;
-        detachTabbedPaneLocked();
+    public void deactivate() {
+        final DetachedTargets toDetach;
+        synchronized (this) {
+            if (closed) return;
+            boundGeneration = 0;
+            boundResolver = null;
+            toDetach = clearObservedLocked();
+        }
+        detachListeners(toDetach);
         panels.deactivate(ANCHOR);
     }
 
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        boundGeneration = 0;
-        boundResolver = null;
-        detachTabbedPaneLocked();
+    public void close() {
+        final DetachedTargets toDetach;
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+            boundGeneration = 0;
+            boundResolver = null;
+            toDetach = clearObservedLocked();
+        }
+        detachListeners(toDetach);
         panelBindRegistration.close();
         bindListeners.clear();
         panels.deactivate(ANCHOR);

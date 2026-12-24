@@ -77,6 +77,40 @@ public final class SwingUndoDecoderRegistry {
     private final SwingAtlasEditorUndoDecoder atlas = new SwingAtlasEditorUndoDecoder();
     private final SwingMovieTrackUndoDecoder movie = new SwingMovieTrackUndoDecoder();
 
+    static Set<String> declaredTier2TargetTypes() {
+        final java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
+        types.addAll(SwingPhysicsUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingTemplateUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingSceneBlendingUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingAtlasEditorUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingMovieTrackUndoDecoder.declaredTargetTypes());
+        return Set.copyOf(types);
+    }
+
+    static Set<String> declaredTier2Properties() {
+        final java.util.LinkedHashSet<String> properties = new java.util.LinkedHashSet<>();
+        properties.addAll(SwingPhysicsUndoDecoder.declaredProperties());
+        properties.addAll(SwingTemplateUndoDecoder.declaredProperties());
+        properties.addAll(SwingSceneBlendingUndoDecoder.declaredProperties());
+        properties.addAll(SwingAtlasEditorUndoDecoder.declaredProperties());
+        properties.addAll(SwingMovieTrackUndoDecoder.declaredProperties());
+        return Set.copyOf(properties);
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        final java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+        codes.add("history.swing.tier1-projected");
+        codes.add("history.swing.compound-partial");
+        codes.add("history.swing.depth-or-node-limit");
+        codes.add("history.swing.decoder-failed");
+        codes.addAll(SwingPhysicsUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingTemplateUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingSceneBlendingUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingAtlasEditorUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingMovieTrackUndoDecoder.declaredDiagnosticCodes());
+        return Set.copyOf(codes);
+    }
+
     /**
      * Decodes one Swing {@link UndoableEdit} using Tier-2 decoders when matched and Tier-1
      * universal projection otherwise.

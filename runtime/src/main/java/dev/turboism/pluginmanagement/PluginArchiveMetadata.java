@@ -62,9 +62,50 @@ record PluginArchiveMetadata(
     private static final String KOREAN_README = "META-INF/turboism/readme/README_ko.md";
     static final int MAX_README_BYTES = 1024 * 1024;
     private static final AtomicLong JAR_OPEN_COUNT = new AtomicLong();
+    private static final AtomicLong CLASSLOADER_CREATE_COUNT = new AtomicLong();
+    private static final AtomicLong README_READ_COUNT = new AtomicLong();
+
+    /** Minimal plugin archive identity parsed solely from {@code META-INF/turboism/plugin.json}. */
+    record Identity(String id, String version) {}
 
     static long jarOpenCount() {
         return JAR_OPEN_COUNT.get();
+    }
+
+    static long classLoaderCreateCount() {
+        return CLASSLOADER_CREATE_COUNT.get();
+    }
+
+    static long readmeReadCount() {
+        return README_READ_COUNT.get();
+    }
+
+    /**
+     * Reads only the plugin {@code id} and {@code version} from a regular JAR's {@code META-INF/turboism/plugin.json}
+     * without verifying JAR signatures, creating a {@link URLClassLoader}, loading localization resources,
+     * decompressing README documentation, or parsing compatibility sidecars.
+     */
+    static Optional<Identity> readIdentity(final Path path) {
+        try {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
+                return Optional.empty();
+            }
+            JAR_OPEN_COUNT.incrementAndGet();
+            try (JarFile jar = new JarFile(path.toFile(), false)) {
+                final JarEntry entry = jar.getJarEntry(DESCRIPTOR);
+                if (entry == null || entry.isDirectory()) return Optional.empty();
+                final PluginDescriptor descriptor;
+                try (InputStream input = jar.getInputStream(entry)) {
+                    descriptor = new PluginDescriptorParser().parse(input);
+                }
+                if (dev.turboism.core.plugin.PluginJarContract.RETIRED_PLUGIN_IDS.contains(descriptor.id())) {
+                    return Optional.empty();
+                }
+                return Optional.of(new Identity(descriptor.id(), descriptor.version()));
+            }
+        } catch (Exception failure) {
+            return Optional.empty();
+        }
     }
 
     static Optional<PluginArchiveMetadata> read(final Path path) {
@@ -111,6 +152,7 @@ record PluginArchiveMetadata(
                 if (dev.turboism.core.plugin.PluginJarContract.RETIRED_PLUGIN_IDS.contains(descriptor.id())) {
                     return Optional.empty();
                 }
+                CLASSLOADER_CREATE_COUNT.incrementAndGet();
                 loader = new URLClassLoader(
                         new URL[] {path.toUri().toURL()}, PluginArchiveMetadata.class.getClassLoader());
                 final RuntimePluginLocalization localization = RuntimePluginLocalization.create(
@@ -205,6 +247,7 @@ record PluginArchiveMetadata(
     }
 
     private static Optional<String> readme(final JarFile jar, final Locale locale) {
+        README_READ_COUNT.incrementAndGet();
         final String localized = localizedReadmePath(locale);
         if (localized != null) {
             final ReadmeLookup value = readme(jar, localized);

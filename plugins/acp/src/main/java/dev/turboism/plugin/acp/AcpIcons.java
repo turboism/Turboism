@@ -62,8 +62,8 @@ final class AcpIcons {
 
     /**
      * Returns a status icon for a tool call row. {@code phase} in [0, 1) rotates the running
-     * loader arc once per unit; callers pass the transcript's live spinner phase so the ring
-     * spins while the timer repaints, and 0.0 for a static glyph.
+     * loader arc once per unit; callers pass the transcript's event-driven spinner phase so the
+     * ring advances on tool updates, and 0.0 for a static glyph.
      */
     static Icon toolStatusIcon(final ToolStatus status, final Color color, final int size, final double phase) {
         return new Icon() {

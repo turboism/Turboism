@@ -1,6 +1,6 @@
 {
   "format": "turboism.version-boundaries/v1",
-  "comment": "Feature-presence boundaries: versions where Cubism Editor itself lacks the feature (audit class (a) in build/spike/52-53-feature-gaps.md, verified against all reviewed jars). Anything absent here is NOT a proven boundary \u2014 the matrix generator labels unproven gaps 'pending adaptation' or 'unconfirmed', never 'the version lacks the feature'.",
+  "comment": "Feature-presence boundaries: versions where Cubism Editor itself lacks the feature (audit class (a) in build/spike/52-53-feature-gaps.md, verified against all reviewed jars). Anything absent here is NOT a proven boundary — the matrix generator labels unproven gaps 'pending adaptation' or 'unconfirmed', never 'the version lacks the feature'.",
   "boundaries": [
     {
       "id": "dev.turboism.sdk.cubism.model.AlphaComposition",
@@ -659,7 +659,7 @@
         "5.0.05",
         "5.0.06"
       ],
-      "reason": "Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH \u2014 q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00.",
+      "reason": "Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00.",
       "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; propagate ui-main-toolbar --from 5.1.03 reports the home-button selector missing on all 5.0.x"
     },
     {
@@ -673,7 +673,7 @@
         "5.0.05",
         "5.0.06"
       ],
-      "reason": "Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH \u2014 q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00.",
+      "reason": "Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00.",
       "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; propagate ui-main-toolbar --from 5.1.03 reports the home-button selector missing on all 5.0.x"
     },
     {
@@ -847,7 +847,7 @@
         "5.2.02",
         "5.2.03"
       ],
-      "reason": "com/live2d/cubism/doc/model/parts/CPartForm::getOpacity()F / setOpacity(F)V are absent on every 5.0.x/5.1.x/5.2.x jar \u2014 part-form opacity accessors were introduced in 5.3.",
+      "reason": "com/live2d/cubism/doc/model/parts/CPartForm::getOpacity()F / setOpacity(F)V are absent on every 5.0.x/5.1.x/5.2.x jar — part-form opacity accessors were introduced in 5.3.",
       "source": "gap5051 bytecode audit: javap CPartForm on cubism-ref/5.0.00..5.2.03 Live2D_Cubism.jar (opacity member count = 0)",
       "officialSource": {
         "version": "5.3.00",
@@ -1021,7 +1021,7 @@
         "5.0.01",
         "5.0.02"
       ],
-      "reason": "Command added in Cubism 5.0.03 (replacing 5.0.00\u20135.0.02 CMD_HIDE_PALETTE).",
+      "reason": "Command added in Cubism 5.0.03 (replacing 5.0.00–5.0.02 CMD_HIDE_PALETTE).",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.0.03",
@@ -1050,7 +1050,7 @@
         "5.3.04",
         "5.3.05"
       ],
-      "reason": "Command present in Cubism 5.0.00\u20135.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03.",
+      "reason": "Command present in Cubism 5.0.00–5.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03.",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.0.03",
@@ -1077,7 +1077,7 @@
         "5.3.04",
         "5.3.05"
       ],
-      "reason": "Command present in Cubism 5.0.00\u20135.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05.",
+      "reason": "Command present in Cubism 5.0.00–5.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05.",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.0.05",
@@ -1159,7 +1159,7 @@
         "5.0.03",
         "5.0.04"
       ],
-      "reason": "Command added in Cubism 5.0.05 (replacing 5.0.00\u20135.0.04 CMD_CHANGE_SYNC_PARAMETER_TO_SAME_MODEL).",
+      "reason": "Command added in Cubism 5.0.05 (replacing 5.0.00–5.0.04 CMD_CHANGE_SYNC_PARAMETER_TO_SAME_MODEL).",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.0.05",
@@ -1652,7 +1652,7 @@
         "5.3.04",
         "5.3.05"
       ],
-      "reason": "5.0\u20135.2 command id renamed to SHOW_LABEL_COPY_DIALOG in Cubism 5.3.00.",
+      "reason": "5.0–5.2 command id renamed to SHOW_LABEL_COPY_DIALOG in Cubism 5.3.00.",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.3.00",
@@ -1845,6 +1845,24 @@
     },
     {
       "id": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "MotionSync analysis and baking were introduced in Cubism Editor 5.1.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync",
       "absentOn": [
         "5.0.00",
         "5.0.01",
@@ -2169,6 +2187,28 @@
       "officialSource": {
         "version": "5.3.00",
         "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Parameter Controller and its canvas display settings dialog were introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
       }
     },
     {

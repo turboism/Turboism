@@ -239,7 +239,24 @@ public final class EditorCommandAnimationVerificationManifest {
         "cubism.editor-command.animation.model-track.get-lipsync",
         "cubism.editor-command.animation.model-track.set-lipsync",
         "cubism.editor-command.animation.lipsync.set-invert",
-        "cubism.editor-command.animation.lipsync.set-relative"
+        "cubism.editor-command.animation.lipsync.set-relative",
+        "cubism.editor-command.animation.scene-doc.mark-dirty",
+        "cubism.editor-command.animation.track.get-name",
+        "cubism.editor-command.animation.model-track.class",
+        "cubism.editor-command.animation.model-track.get-key-param",
+        "cubism.editor-command.animation.effect.get-attr-list",
+        "cubism.editor-command.animation.attr.get-id",
+        "cubism.editor-command.animation.attr.is-editable",
+        "cubism.editor-command.animation.attr.get-option-param",
+        "cubism.editor-command.animation.attr.set-option-param",
+        "cubism.editor-command.animation.attr.option-key-fade-in-msec",
+        "cubism.editor-command.animation.attr.option-key-fade-out-msec",
+        "cubism.editor-command.animation.id.value",
+        "cubism.editor-command.animation.carray-list.create",
+        "cubism.editor-command.animation.lipsync.is-invert",
+        "cubism.editor-command.animation.lipsync.is-relative",
+        "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids",
+        "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids"
     );
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {

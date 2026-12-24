@@ -84,7 +84,7 @@ from turboism.cubism.id import ParameterId
 
 ctx = active_context()
 model = ctx.cubism().model().active()
-parameter = model.parameters().find(ParameterId("ParamAngleX"))
+parameter = model.parameters().find_by_id(ParameterId("ParamAngleX"))
 if parameter is not None:
     with authoring_transaction("Set test angle"):
         parameter.set_value(15.0)
@@ -109,12 +109,13 @@ my-python-plugin/
   helpers.py
 ```
 
-The manifest must be UTF-8 JSON with `schemaVersion: 2`.
-Use only the fields below. The manifest parser rejects unknown fields.
+The manifest must be UTF-8 JSON with `schemaVersion` `2` through `5`.
+Use only supported schema fields; the manifest parser rejects unknown fields (including inside `python`).
+Legacy `schemaVersion: 2` manifests remain supported: top-level `hotReload`, string shorthand in `permissions` and `authors`, and legacy `dependencies` fields (`versionRange`, `optional`) are normalized automatically into the canonical descriptor schema.
 
 | Field | Required | Type and rules |
 | :--- | :--- | :--- |
-| `schemaVersion` | Yes | Integer `2`. |
+| `schemaVersion` | Yes | Integer `2` through `5`. Schema `2` normalizes legacy shorthand (`hotReload`, string `permissions`/`authors`, `versionRange`/`optional`). |
 | `id` | Yes | Stable dotted plugin identifier, 1–128 characters. Use reverse-domain style, such as `dev.example.angle-tools`. |
 | `name` | Yes | Display name, 1–256 characters. |
 | `version` | Yes | Plugin version string, 1–128 characters. Use SemVer for releases. |
@@ -122,13 +123,14 @@ Use only the fields below. The manifest parser rejects unknown fields.
 | `entry` | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. |
 | `description` | No | Short description, up to 2048 characters. |
 | `turboismApi` | No | API range. Default is `[0.70.0,1.0.0)`. Use the minimum API that provides every member you call. |
-| `authors` | No | List of strings or `{name, email}` objects. |
+| `authors` | No | List of `{name, email}` objects (or string shorthand in schema `2`). |
 | `license` | No | License text or identifier. Default is `Unspecified`. |
 | `website` | No | Project URL, up to 1024 characters. |
-| `permissions` | No | List of permission IDs or `{id, scope, reason}` objects. |
-| `dependencies` | No | List of `{id, versionRange, optional}` objects. |
-| `hotReload` | No | Boolean. Default is `false`. |
+| `permissions` | No | List of `{id, scope, reason}` objects (or permission ID string shorthand in schema `2`). |
+| `dependencies` | No | List of dependency objects (`{id, version, type, ordering}`, or `{id, versionRange, optional}` in schema `2`). |
+| `hotReload` | No | Top-level boolean shorthand in schema `2` (canonical schemas use `lifecycle.hotReload`). Default is `false`. |
 | `environment` | No | `{requiresCubism, ui}` object. Default is `{requiresCubism: true, ui: "swing"}`. |
+| `python` | No | Optional `{requiresPython, vendorDir}` object. `requiresPython` is a version specifier string (1–128 characters); `vendorDir` is a relative directory inside the plugin (1–512 characters; defaults to `vendor` if present). Unknown keys inside `python` are rejected. |
 
 - Use canonical permission IDs only. The runtime validates each ID against the public permission catalog.
 - Put `id` values in `dependencies` in the standard dotted plugin-ID form.
@@ -178,7 +180,7 @@ Use only the fields below. The manifest parser rejects unknown fields.
 `main.py`:
 
 ```python
-from turboism.action import Action
+from turboism.action import ActionRegistry
 from turboism.cubism.id import ParameterId
 
 
@@ -190,13 +192,13 @@ class AngleToolsPlugin:
     def enable(self):
         def bump(_action_context):
             model = self.ctx.cubism().model().active()
-            parameter = model.parameters().find(ParameterId("ParamAngleX"))
+            parameter = model.parameters().find_by_id(ParameterId("ParamAngleX"))
             if parameter is not None:
                 parameter.set_value(parameter.get_value() + 5.0)
 
         self.registration = self.ctx.actions().register(
             "example.angle.bump",
-            Action.of("example.angle.bump", "Bump Angle X", bump),
+            ActionRegistry.Action.of("example.angle.bump", "Bump Angle X", bump),
         )
 
     def disable(self):
@@ -227,7 +229,7 @@ Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
 ```
 
 - Put `plugin.json` at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.
-- Keep the ZIP at or below `16 MiB`. Keep the uncompressed size at or below `64 MiB` and the entry count at or below `512`.
+- Keep the ZIP at or below `32 MiB`. Keep the uncompressed size at or below `128 MiB` and the entry count at or below `2048`.
 - Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.
 - The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.
 - The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.
@@ -303,6 +305,7 @@ scripts/
   "entry": "main.py",
   "permissions": [
     "turboism.cubism.model.read",
+    "turboism.cubism.model.write",
     "turboism.cubism.parameter.read"
   ]
 }
@@ -319,7 +322,7 @@ args = args
 
 angle = float(args.get("angle", "15"))
 model = ctx.cubism().model().active()
-parameter = model.parameters().find(ParameterId("ParamAngleX"))
+parameter = model.parameters().find_by_id(ParameterId("ParamAngleX"))
 if parameter is not None:
     with authoring_transaction("Set angle from script"):
         parameter.set_value(angle)
@@ -389,7 +392,7 @@ Keep these Java contracts:
 - A Python plugin package is a ZIP with `plugin.json` at the root or in one top-level folder.
 - Keep the ZIP, source repository, `README.md`, license, and test evidence together.
 - Follow the wizard instructions for the current accepted package types.
-- When the wizard does not accept a Python package type, open a candidate issue in the [Turboism repository](https://github.com/turboism/Turboism/issues). Include the source link, release ZIP, manifest, permissions, and test evidence.
+- Submit Python plugins through [the Plugin Directory submission wizard](https://turboism.dev/plugins/submit) by uploading a Python ZIP package directly or importing a published GitHub Release asset.
 - The Plugin Directory uses curated review. Submission does not guarantee listing, endorsement, or security certification.
 - For first-party plugins in this repository, use [docs/RELEASING.md](../../docs/RELEASING.md) and the Plugin Directory publication workflow.
 - Ask the user for confirmation before uploading a package to an external service.

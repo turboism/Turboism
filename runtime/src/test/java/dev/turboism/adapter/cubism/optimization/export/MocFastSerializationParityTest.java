@@ -224,6 +224,91 @@ final class MocFastSerializationParityTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void artMeshCacheWithPatchedCArrayListScalesO1AndInvalidatesOnMutations() throws Exception {
+        final byte[] rawCArrayList = generateSyntheticCArrayList();
+        final RuntimeExportAccelerationTransformer transformer = new RuntimeExportAccelerationTransformer();
+        final byte[] patched =
+                transformer.transform(null, CArrayListMutationEpochPatcher.TARGET, null, null, rawCArrayList);
+        assertNotNull(patched, "RuntimeExportAccelerationTransformer must patch com/live2d/type/CArrayList");
+        assertNull(
+                transformer.transform(null, CArrayListMutationEpochPatcher.TARGET, null, null, patched),
+                "CArrayList mutation epoch patch must be idempotent");
+
+        final ByteClassLoader loader = new ByteClassLoader(getClass().getClassLoader());
+        final Class<?> patchedClass = loader.define("com.live2d.type.CArrayList", patched);
+        final List<Object> trackedList =
+                (List<Object>) patchedClass.getDeclaredConstructor().newInstance();
+        assertTrue(
+                trackedList instanceof MutationEpochTracked, "Patched CArrayList must implement MutationEpochTracked");
+        final MutationEpochTracked tracked = (MutationEpochTracked) trackedList;
+        assertTrue(tracked.turboism$isMutationEpochTracked());
+
+        MocExportIndexAccelerator.enterExportCacheScope();
+        try {
+            final FakeModelSource model = new FakeModelSource(trackedList);
+            for (int i = 0; i < 5_000; i++) {
+                trackedList.add(new FakeArtMesh("mesh-" + i));
+            }
+
+            final List<?> initial = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(5_000, initial.size());
+            assertEquals(1, model.filterCalls);
+
+            // Scaling check: 5,000 repeated getAllArtMeshes cache hits over 5,000 meshes must stay O(1).
+            final long startNs = System.nanoTime();
+            for (int i = 0; i < 5_000; i++) {
+                assertSame(initial, MocExportIndexAccelerator.getAllArtMeshes(model));
+            }
+            final long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+            assertEquals(1, model.filterCalls, "5,000 unmodified calls must hit cache without recomputing");
+            assertTrue(elapsedMs < 1_000L, "Expected O(1) getAllArtMeshes cache hits, took " + elapsedMs + "ms");
+
+            // Interior set at constant size and identical endpoints must immediately invalidate.
+            trackedList.set(17, new FakeArtMesh("mesh-interior-replaced"));
+            final List<?> afterSet = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(2, model.filterCalls);
+            assertEquals(17, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterSet, "mesh-interior-replaced"));
+            assertEquals(-1, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterSet, "mesh-17"));
+
+            // Interior Collections.swap at constant size and identical endpoints must immediately invalidate.
+            Collections.swap(trackedList, 12, 24);
+            final List<?> afterSwap = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(3, model.filterCalls);
+            assertEquals(24, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterSwap, "mesh-12"));
+            assertEquals(12, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterSwap, "mesh-24"));
+
+            // Remove and add must immediately invalidate.
+            trackedList.remove(10);
+            final List<?> afterRemove = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(4_999, afterRemove.size());
+            assertEquals(4, model.filterCalls);
+
+            trackedList.add(new FakeArtMesh("mesh-added"));
+            final List<?> afterAdd = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(5_000, afterAdd.size());
+            assertEquals(5, model.filterCalls);
+            assertEquals(4_999, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterAdd, "mesh-added"));
+
+            // Escaping subList must fail closed to full-fingerprint validation so subList.set still invalidates.
+            final List<Object> sub = trackedList.subList(100, 110);
+            assertFalse(tracked.turboism$isMutationEpochTracked(), "subList() must disable epoch fast path");
+            final List<?> beforeSubSet = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(6, model.filterCalls);
+            assertSame(beforeSubSet, MocExportIndexAccelerator.getAllArtMeshes(model));
+            assertEquals(6, model.filterCalls);
+
+            sub.set(0, new FakeArtMesh("mesh-sublist-replaced"));
+            final List<?> afterSubSet = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(7, model.filterCalls);
+            assertEquals(100, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterSubSet, "mesh-sublist-replaced"));
+        } finally {
+            MocExportIndexAccelerator.exitExportCacheScope();
+        }
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+    }
+
+    @Test
     void unscopedLookupsFailClosedWithoutRetainingThreadLocalState() {
         assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
 
@@ -904,6 +989,98 @@ final class MocFastSerializationParityTest {
         return cw.toByteArray();
     }
 
+    private static byte[] generateSyntheticCArrayList() {
+        final String owner = CArrayListMutationEpochPatcher.TARGET;
+        final String superOwner = "java/util/ArrayList";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL, owner, null, superOwner, new String[] {"java/util/List"});
+
+        final MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, superOwner, "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+
+        emitSuperDelegate(cw, "add", "(Ljava/lang/Object;)Z", superOwner, "add", "(Ljava/lang/Object;)Z");
+        emitSuperDelegate(cw, "add", "(ILjava/lang/Object;)V", superOwner, "add", "(ILjava/lang/Object;)V");
+        emitSuperDelegate(cw, "addAll", "(Ljava/util/Collection;)Z", superOwner, "addAll", "(Ljava/util/Collection;)Z");
+        emitSuperDelegate(
+                cw, "addAll", "(ILjava/util/Collection;)Z", superOwner, "addAll", "(ILjava/util/Collection;)Z");
+        emitSuperDelegate(
+                cw,
+                "set",
+                "(ILjava/lang/Object;)Ljava/lang/Object;",
+                superOwner,
+                "set",
+                "(ILjava/lang/Object;)Ljava/lang/Object;");
+        emitSuperDelegate(
+                cw,
+                "replaceAll",
+                "(Ljava/util/function/UnaryOperator;)V",
+                superOwner,
+                "replaceAll",
+                "(Ljava/util/function/UnaryOperator;)V");
+        emitSuperDelegate(
+                cw, "retainAll", "(Ljava/util/Collection;)Z", superOwner, "retainAll", "(Ljava/util/Collection;)Z");
+        emitSuperDelegate(
+                cw,
+                "removeIf",
+                "(Ljava/util/function/Predicate;)Z",
+                superOwner,
+                "removeIf",
+                "(Ljava/util/function/Predicate;)Z");
+        emitSuperDelegate(cw, "removeAt", "(I)Ljava/lang/Object;", superOwner, "remove", "(I)Ljava/lang/Object;");
+        emitSuperDelegate(cw, "remove", "(I)Ljava/lang/Object;", superOwner, "remove", "(I)Ljava/lang/Object;");
+        emitSuperDelegate(cw, "remove", "(Ljava/lang/Object;)Z", superOwner, "remove", "(Ljava/lang/Object;)Z");
+        emitSuperDelegate(cw, "removeRange", "(II)V", superOwner, "removeRange", "(II)V");
+        emitSuperDelegate(
+                cw, "removeAll", "(Ljava/util/Collection;)Z", superOwner, "removeAll", "(Ljava/util/Collection;)Z");
+        emitSuperDelegate(cw, "clear", "()V", superOwner, "clear", "()V");
+        emitSuperDelegate(cw, "sort", "(Ljava/util/Comparator;)V", superOwner, "sort", "(Ljava/util/Comparator;)V");
+        emitSuperDelegate(cw, "subList", "(II)Ljava/util/List;", superOwner, "subList", "(II)Ljava/util/List;");
+
+        // CArrayList-specific helpers addOrInsertAt(Object, int) and addIfNotExists(Object)
+        final MethodVisitor addOrInsertAt =
+                cw.visitMethod(ACC_PUBLIC | ACC_FINAL, "addOrInsertAt", "(Ljava/lang/Object;I)V", null, null);
+        addOrInsertAt.visitCode();
+        addOrInsertAt.visitVarInsn(ALOAD, 0);
+        addOrInsertAt.visitVarInsn(ILOAD, 2);
+        addOrInsertAt.visitVarInsn(ALOAD, 1);
+        addOrInsertAt.visitMethodInsn(INVOKESPECIAL, superOwner, "add", "(ILjava/lang/Object;)V", false);
+        addOrInsertAt.visitInsn(RETURN);
+        addOrInsertAt.visitMaxs(3, 3);
+        addOrInsertAt.visitEnd();
+
+        emitSuperDelegate(cw, "addIfNotExists", "(Ljava/lang/Object;)Z", superOwner, "add", "(Ljava/lang/Object;)Z");
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static void emitSuperDelegate(
+            final ClassWriter cw,
+            final String name,
+            final String desc,
+            final String superOwner,
+            final String superName,
+            final String superDesc) {
+        final MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, name, desc, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        final org.objectweb.asm.Type methodType = org.objectweb.asm.Type.getMethodType(desc);
+        int local = 1;
+        for (final org.objectweb.asm.Type arg : methodType.getArgumentTypes()) {
+            mv.visitVarInsn(arg.getOpcode(ILOAD), local);
+            local += arg.getSize();
+        }
+        mv.visitMethodInsn(INVOKESPECIAL, superOwner, superName, superDesc, false);
+        mv.visitInsn(methodType.getReturnType().getOpcode(IRETURN));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
     private static final class ByteClassLoader extends ClassLoader {
         ByteClassLoader(final ClassLoader parent) {
             super(parent);
@@ -915,7 +1092,15 @@ final class MocFastSerializationParityTest {
     }
 
     static final class FakeDrawableSourceSet {
-        final List<Object> sources = new ArrayList<>();
+        final List<Object> sources;
+
+        FakeDrawableSourceSet() {
+            this(new ArrayList<>());
+        }
+
+        FakeDrawableSourceSet(final List<Object> sources) {
+            this.sources = sources;
+        }
 
         public List<Object> getSources() {
             return sources;
@@ -923,8 +1108,16 @@ final class MocFastSerializationParityTest {
     }
 
     static final class FakeModelSource {
-        final FakeDrawableSourceSet drawableSourceSet = new FakeDrawableSourceSet();
+        final FakeDrawableSourceSet drawableSourceSet;
         int filterCalls;
+
+        FakeModelSource() {
+            this(new ArrayList<>());
+        }
+
+        FakeModelSource(final List<Object> sources) {
+            this.drawableSourceSet = new FakeDrawableSourceSet(sources);
+        }
 
         public FakeDrawableSourceSet getDrawableSourceSet() {
             return drawableSourceSet;

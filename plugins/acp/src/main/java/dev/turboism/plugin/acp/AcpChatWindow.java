@@ -108,7 +108,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int SETTINGS_SECTION_GAP = 14;
     private static final int SETTINGS_HEADER_GAP = 6;
     private static final int STATUS_DOT_WIDTH = 12;
-    private static final double ACTIVITY_SPINNER_PERIOD_MS = 1000.0;
+    private static final int ACTIVITY_SPINNER_STEPS = 6;
+    private static final int ACTIVITY_REPAINT_PAD_PX = 4;
     private static final long NANOS_PER_MILLI = 1_000_000L;
     private static final String TOOL_STATUS_PENDING = "pending";
     private static final String TOOL_STATUS_IN_PROGRESS = "in_progress";
@@ -243,7 +244,6 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JButton openSettings = new JButton();
     private final Map<String, SessionItem> sessionDisplay = new LinkedHashMap<>();
     private final AcpAnimatedTranscriptPane transcript = new AcpAnimatedTranscriptPane();
-    private final AcpTextFadeTracker agentTextFade = new AcpTextFadeTracker(transcript::repaint);
     private final JScrollPane transcriptScroll = new JScrollPane(
             transcript, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
     private final JTextArea prompt = new AcpComposerPanel.PromptArea();
@@ -291,8 +291,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private final AcpStatusDotLabel connectionDot = new AcpStatusDotLabel();
     private final JLabel agentStatus = new JLabel();
     private final java.util.function.LongSupplier taskClock;
-    private final javax.swing.Timer activitySpinnerTimer;
-    private long activitySpinnerStartNanos;
+    private int runningToolCount;
+    private int activitySpinnerStep;
     private final AcpMotion.Track scrollTrack = new AcpMotion.Track(0.0);
     private final TaskbarAttention taskbarAttention = new TaskbarAttention();
     private final AcpPlanTracker planTracker = new AcpPlanTracker();
@@ -423,9 +423,6 @@ final class AcpChatWindow implements AcpChatController.View {
             final boolean ignored) {
         this.taskClock = Objects.requireNonNull(taskClock, "taskClock");
         this.turnMeter = new AcpTurnMeter(this.taskClock);
-        // ast-grep-ignore: no-repeating-swing-timer (visual activity spinner frame animation)
-        activitySpinnerTimer = new javax.swing.Timer(AcpMotion.FRAME_INTERVAL_MS, event -> onActivitySpinnerTick());
-        activitySpinnerTimer.setCoalesce(true);
         this.localization = Objects.requireNonNull(localization, "localization");
         projectAccess = new ProjectAccessSwitch(localization.text(ACCESS_READ), localization.text(ACCESS_WRITE));
         projectAccess.setToolTipText(localization.text(ACCESS_HINT));
@@ -602,13 +599,13 @@ final class AcpChatWindow implements AcpChatController.View {
     void dispose() {
         if (!acceptingEvents.compareAndSet(true, false)) return;
         UIManager.removePropertyChangeListener(uiDefaultsListener);
-        activitySpinnerTimer.stop();
+        runningToolCount = 0;
+        activitySpinnerStep = 0;
         taskbarAttention.stop();
         submitSlot.stopAnimations();
-        connectionDot.stopAnimations();
-        settingsConnectionDot.stopAnimations();
+        connectionDot.setPulsing(false);
+        settingsConnectionDot.setPulsing(false);
         sessionList.stopAnimations();
-        agentTextFade.clear();
         transcript.stopAnimations();
         messageRail.resetHover();
         attachmentStrip.stopAnimations();
@@ -815,7 +812,6 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get()) return;
         localHistory = true;
         replyAgent = agent;
-        agentTextFade.clear();
         if (rows.isEmpty()) return;
         replayingHistory = true;
         try {
@@ -917,8 +913,8 @@ final class AcpChatWindow implements AcpChatController.View {
             resetPromptHistory();
         }
         cancelAutoScroll();
-        activitySpinnerTimer.stop();
-        agentTextFade.clear();
+        runningToolCount = 0;
+        activitySpinnerStep = 0;
         readingHistory = false;
         transcriptEntries.clear();
         attachmentStartsTurn = false;
@@ -1074,52 +1070,9 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get() || text == null || text.isEmpty()) return;
         turnMeter.recordOutputChars(text.length());
         refreshTaskStatus();
-        final TranscriptEntry previous =
-                transcriptEntries.isEmpty() ? null : transcriptEntries.get(transcriptEntries.size() - 1);
-        final boolean coalescing = previous != null && previous.sender == Sender.AGENT && !previous.attachment;
-        final int previousStart = coalescing ? previous.renderedStart : -1;
-        final int previousContentEnd = coalescing ? renderedContentEnd(previous) : -1;
         appendEntry(Sender.AGENT, null, null, null, text, true);
         if (transcriptEntries.isEmpty()) return;
-        final TranscriptEntry current = transcriptEntries.get(transcriptEntries.size() - 1);
-        loadMarkdownImages(current);
-        if (!shouldFadeAgentText() || current.sender != Sender.AGENT || current.renderedStart < 0) return;
-        final int newContentEnd = renderedContentEnd(current);
-        agentTextFade.clampEntryEnd(current.renderedStart, newContentEnd);
-        final boolean sameStableEntry = coalescing && previous == current && previousStart == current.renderedStart;
-        if (coalescing && !sameStableEntry) {
-            // A full transcript rebuild occurred during append; avoid re-fading the entire entry.
-            return;
-        }
-        final int fadeStart = sameStableEntry && previousContentEnd >= current.renderedStart
-                ? previousContentEnd
-                : current.renderedStart;
-        if (newContentEnd > fadeStart) {
-            final boolean reduceMotion = AcpMotion.isReduceMotion();
-            final int durationMs = reduceMotion ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.TYPEWRITER_FADE_MS;
-            agentTextFade.addSpan(fadeStart, newContentEnd, durationMs, !reduceMotion);
-        }
-    }
-
-    private boolean shouldFadeAgentText() {
-        return acceptingEvents.get() && !replayingHistory && transcript.isShowing();
-    }
-
-    private int renderedContentEnd(final TranscriptEntry entry) {
-        if (entry.renderedStart < 0) return -1;
-        final StyledDocument document = transcript.getStyledDocument();
-        int end =
-                Math.min(entry.renderedStart + entry.renderedLength - entry.renderedFooterLength, document.getLength());
-        if (end > entry.renderedStart) {
-            try {
-                if ("\n".equals(document.getText(end - 1, 1))) {
-                    end--;
-                }
-            } catch (javax.swing.text.BadLocationException ignored) {
-                // Keep the raw boundary if the document length shifted mid-read.
-            }
-        }
-        return Math.max(entry.renderedStart, end);
+        loadMarkdownImages(transcriptEntries.get(transcriptEntries.size() - 1));
     }
 
     @Override
@@ -1142,7 +1095,8 @@ final class AcpChatWindow implements AcpChatController.View {
             transcriptChars -= started.weight();
             started.title = preferToolTitle(started.title, boundedToolMetadata(title), started.id);
             started.kind = preferToolKind(started.kind, boundedToolMetadata(kind));
-            if (status != null && !status.isBlank()) started.toolStatus = status;
+            if (status != null && !status.isBlank()) updateToolStatus(started, status);
+            if (isToolRunningStatus(started.toolStatus)) advanceActivitySpinnerPhase();
             transcriptChars += started.weight();
             refreshToolEntry(started, stickToBottom);
             refreshTaskStatus();
@@ -1150,7 +1104,8 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         final TranscriptEntry entry = new TranscriptEntry(
                 Sender.TOOL, id, boundedToolMetadata(title), boundedToolMetadata(kind), new StringBuilder());
-        entry.toolStatus = Objects.requireNonNullElse(status, "");
+        updateToolStatus(entry, status);
+        if (isToolRunningStatus(entry.toolStatus)) advanceActivitySpinnerPhase();
         transcriptEntries.add(entry);
         transcriptChars += entry.weight();
         if (!id.isBlank()) tools.put(id, entry);
@@ -1163,18 +1118,21 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get()) return;
         final String exactToolCallId = Objects.requireNonNullElse(toolCallId, "");
         TranscriptEntry entry = tools.get(exactToolCallId);
+        boolean created = false;
         if (entry == null) {
             appendTool(exactToolCallId, exactToolCallId, UNKNOWN_TOOL_KIND, status);
             entry = transcriptEntries.get(transcriptEntries.size() - 1);
+            created = true;
         }
         final boolean stickToBottom = isNearBottom();
         transcriptChars -= entry.weight();
-        if (status != null && !status.isBlank()) entry.toolStatus = status;
+        if (!created && status != null && !status.isBlank()) updateToolStatus(entry, status);
         // ACP tool updates are partial: status-only updates must retain the existing output.
         if (content != null && !content.isEmpty()) {
             entry.content.setLength(0);
             entry.content.append(boundedDetailPreview(content));
         }
+        if (!created && isToolRunningStatus(entry.toolStatus)) advanceActivitySpinnerPhase();
         transcriptChars += entry.weight();
         refreshToolEntry(entry, stickToBottom);
         refreshTaskStatus();
@@ -1188,6 +1146,7 @@ final class AcpChatWindow implements AcpChatController.View {
         final boolean stickToBottom = isNearBottom();
         transcriptChars -= entry.weight();
         entry.input = boundedDetailPreview(input);
+        if (isToolRunningStatus(entry.toolStatus)) advanceActivitySpinnerPhase();
         transcriptChars += entry.weight();
         if (!entry.input.isEmpty()) {
             turnMeter.recordOutputChars(input.length());
@@ -1544,7 +1503,7 @@ final class AcpChatWindow implements AcpChatController.View {
         sessionList.setFixedCellWidth(0);
         sessionList.setBorder(BorderFactory.createEmptyBorder(0, SESSION_PADDING, 0, SESSION_PADDING));
         agentLogout.setEnabled(false);
-        transcript.setEditorKit(new AcpTranscriptEditorKit(agentTextFade, this::activitySpinnerPhase));
+        transcript.setEditorKit(new AcpTranscriptEditorKit(this::activitySpinnerPhase));
         transcript.setEditable(false);
         if (transcript.getCaret() instanceof javax.swing.text.DefaultCaret caret) {
             caret.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
@@ -3643,6 +3602,10 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void removeToolEntry(final TranscriptEntry entry) {
+        if (entry.sender == Sender.TOOL && isToolRunningStatus(entry.toolStatus)) {
+            runningToolCount = Math.max(0, runningToolCount - 1);
+            if (runningToolCount == 0) activitySpinnerStep = 0;
+        }
         if (entry.id.isBlank()) return;
         tools.remove(entry.id, entry);
     }
@@ -3753,17 +3716,12 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private void shiftRenderedEntriesFromIndex(final int startIndex, final int delta) {
         if (delta == 0) return;
-        int firstShiftOffset = -1;
         for (int index = Math.max(0, startIndex); index < transcriptEntries.size(); index++) {
             final TranscriptEntry entry = transcriptEntries.get(index);
             if (entry.renderedStart >= 0) {
-                if (firstShiftOffset < 0) firstShiftOffset = entry.renderedStart;
                 entry.renderedStart += delta;
                 if (entry.stream != null) entry.stream.shift(delta);
             }
-        }
-        if (firstShiftOffset >= 0) {
-            agentTextFade.shiftFrom(firstShiftOffset, delta);
         }
     }
 
@@ -3806,6 +3764,9 @@ final class AcpChatWindow implements AcpChatController.View {
                 if (!first.cachedExpanded
                         && nextSummary.equals(first.cachedSummary)
                         && nextFailed == first.cachedFailed) {
+                    if (!AcpMotion.isReduceMotion() && activityHasRunning(group)) {
+                        repaintActivityRange(first.renderedStart, first.renderedLength);
+                    }
                     return;
                 }
             }
@@ -3823,12 +3784,10 @@ final class AcpChatWindow implements AcpChatController.View {
             if (defaultCaret != null) {
                 defaultCaret.setUpdatePolicy(previousCaretPolicy);
             }
-            syncActivitySpinner();
         }
     }
 
     private void renderTranscript() {
-        agentTextFade.clear();
         transcriptScroll.repaint();
         final StyledDocument document = transcript.getStyledDocument();
         try {
@@ -3861,7 +3820,6 @@ final class AcpChatWindow implements AcpChatController.View {
         } catch (javax.swing.text.BadLocationException failure) {
             transcript.setText("");
         }
-        syncActivitySpinner();
     }
 
     private void renderEntry(final StyledDocument document, final TranscriptEntry entry, final int start)
@@ -4225,39 +4183,69 @@ final class AcpChatWindow implements AcpChatController.View {
         return paragraph;
     }
 
-    private boolean hasRunningTool() {
-        for (TranscriptEntry entry : transcriptEntries) {
-            if (entry.sender == Sender.TOOL && isToolRunningStatus(entry.toolStatus)) return true;
-        }
-        return false;
-    }
-
-    private void syncActivitySpinner() {
-        if (acceptingEvents.get() && !AcpMotion.isReduceMotion() && hasRunningTool()) {
-            if (!activitySpinnerTimer.isRunning()) {
-                activitySpinnerStartNanos = taskClock.getAsLong();
-                activitySpinnerTimer.start();
+    private void updateToolStatus(final TranscriptEntry entry, final String newStatus) {
+        final String normalized = Objects.requireNonNullElse(newStatus, "");
+        final boolean wasRunning = isToolRunningStatus(entry.toolStatus);
+        entry.toolStatus = normalized;
+        final boolean isRunning = isToolRunningStatus(entry.toolStatus);
+        if (!wasRunning && isRunning) {
+            runningToolCount++;
+        } else if (wasRunning && !isRunning) {
+            runningToolCount = Math.max(0, runningToolCount - 1);
+            if (runningToolCount == 0) {
+                activitySpinnerStep = 0;
             }
-        } else if (activitySpinnerTimer.isRunning()) {
-            activitySpinnerTimer.stop();
         }
     }
 
-    private void onActivitySpinnerTick() {
-        if (!acceptingEvents.get() || AcpMotion.isReduceMotion() || !hasRunningTool()) {
-            activitySpinnerTimer.stop();
+    private void advanceActivitySpinnerPhase() {
+        if (runningToolCount <= 0) {
+            activitySpinnerStep = 0;
             return;
         }
-        if (transcript.isShowing()) {
-            transcript.repaint();
+        if (AcpMotion.isReduceMotion()) {
+            return;
+        }
+        activitySpinnerStep = (activitySpinnerStep + 1) % ACTIVITY_SPINNER_STEPS;
+    }
+
+    private void repaintActivityRange(final int startOffset, final int length) {
+        if (!acceptingEvents.get() || !transcript.isShowing() || length <= 0) {
+            return;
+        }
+        final int width = transcript.getWidth();
+        final int height = transcript.getHeight();
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        final int documentLength = transcript.getDocument().getLength();
+        if (startOffset < 0 || startOffset >= documentLength) {
+            return;
+        }
+        final int endOffset = Math.max(startOffset, Math.min(documentLength - 1, startOffset + length - 1));
+        try {
+            final java.awt.geom.Rectangle2D startBounds = transcript.modelToView2D(startOffset);
+            final java.awt.geom.Rectangle2D endBounds =
+                    endOffset == startOffset ? startBounds : transcript.modelToView2D(endOffset);
+            if (startBounds == null || endBounds == null) {
+                return;
+            }
+            final int top = Math.max(
+                    0, (int) Math.floor(Math.min(startBounds.getY(), endBounds.getY())) - ACTIVITY_REPAINT_PAD_PX);
+            final int bottom = Math.min(
+                    height,
+                    (int) Math.ceil(Math.max(startBounds.getMaxY(), endBounds.getMaxY())) + ACTIVITY_REPAINT_PAD_PX);
+            if (bottom > top) {
+                transcript.repaint(new java.awt.Rectangle(0, top, width, bottom - top));
+            }
+        } catch (javax.swing.text.BadLocationException ignored) {
+            // Layout may be unavailable while hidden or mid-mutation; skip local repaint safely.
         }
     }
 
     private double activitySpinnerPhase() {
-        if (AcpMotion.isReduceMotion()) return 0.0;
-        final double elapsedMs =
-                Math.max(0L, taskClock.getAsLong() - activitySpinnerStartNanos) / (double) NANOS_PER_MILLI;
-        return (elapsedMs % ACTIVITY_SPINNER_PERIOD_MS) / ACTIVITY_SPINNER_PERIOD_MS;
+        if (AcpMotion.isReduceMotion() || runningToolCount <= 0) return 0.0;
+        return (double) activitySpinnerStep / ACTIVITY_SPINNER_STEPS;
     }
 
     private static final class ToolPreview {

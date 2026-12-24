@@ -357,6 +357,87 @@ print("AUDIT_HARDENING_OK")
             self.assertIn("AUDIT_HARDENING_OK", proc.stdout)
             self.assertEqual(outside_file.read_text(encoding="utf-8"), "original")
 
+    def test_audit_hook_blocks_read_only_roots_even_with_file_write_permission(self) -> None:
+        with tempfile.TemporaryDirectory() as root_tmp:
+            root = Path(root_tmp)
+            worker_dir = root / "worker"
+            plugin_dir = root / "plugins" / "my-plugin"
+            vendor_dir = plugin_dir / "vendor"
+            sdk_dir = root / "sdk-pkg"
+            outside_dir = root / "outside"
+            for d in (worker_dir, plugin_dir, vendor_dir, sdk_dir, outside_dir):
+                d.mkdir(parents=True)
+
+            manifest = plugin_dir / "plugin.json"
+            manifest.write_text('{"id":"my-plugin"}', encoding="utf-8")
+            main_py = plugin_dir / "main.py"
+            main_py.write_text("def init(ctx): pass\n", encoding="utf-8")
+            vendor_mod = vendor_dir / "dep.py"
+            vendor_mod.write_text("X = 1\n", encoding="utf-8")
+            sdk_file = sdk_dir / "_runtime.py"
+            sdk_file.write_text("# sdk\n", encoding="utf-8")
+
+            code = f"""
+import importlib.util
+import os
+import shutil
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+worker_dir = Path({str(worker_dir)!r})
+plugin_dir = Path({str(plugin_dir)!r})
+vendor_dir = Path({str(vendor_dir)!r})
+sdk_dir = Path({str(sdk_dir)!r})
+outside_dir = Path({str(outside_dir)!r})
+
+rt._install_runtime_sandbox(
+    "enforced",
+    (worker_dir,),
+    "audit-hook-only",
+    fail_closed=False,
+    worker_perms=frozenset({{rt._PERM_FILE_WRITE}}),
+    read_only_roots=(sdk_dir, plugin_dir, vendor_dir),
+)
+rt._THREAD_STATE.permissions = frozenset({{rt._PERM_FILE_WRITE}})
+
+def assert_blocked(label, fn):
+    try:
+        fn()
+    except PermissionError:
+        return
+    raise AssertionError(f"Expected PermissionError for {{label}}")
+
+# Writes & mutations inside plugin install dir, vendor dir, and sdk dir must be blocked even with turboism.file.write
+assert_blocked("overwrite plugin.json", lambda: (plugin_dir / "plugin.json").write_text("pwned", encoding="utf-8"))
+assert_blocked("overwrite main.py", lambda: (plugin_dir / "main.py").write_text("pwned", encoding="utf-8"))
+assert_blocked("overwrite vendor/dep.py", lambda: (vendor_dir / "dep.py").write_text("pwned", encoding="utf-8"))
+assert_blocked("overwrite sdk/_runtime.py", lambda: (sdk_dir / "_runtime.py").write_text("pwned", encoding="utf-8"))
+assert_blocked("remove plugin.json", lambda: os.remove(plugin_dir / "plugin.json"))
+assert_blocked("mkdir in plugin_dir", lambda: os.mkdir(plugin_dir / "injected"))
+assert_blocked("rename out of plugin_dir", lambda: os.rename(plugin_dir / "main.py", outside_dir / "stolen.py"))
+assert_blocked("copyfile into plugin_dir", lambda: shutil.copyfile(outside_dir / "ok.txt", plugin_dir / "copied.txt"))
+
+# Reading from read-only roots and writing to legitimate targets must still succeed
+assert (plugin_dir / "plugin.json").read_text(encoding="utf-8") == '{{"id":"my-plugin"}}'
+ok_target = outside_dir / "ok.txt"
+ok_target.write_text("allowed", encoding="utf-8")
+assert ok_target.read_text(encoding="utf-8") == "allowed"
+# Copying FROM read-only root TO writable outside target must succeed
+shutil.copyfile(plugin_dir / "plugin.json", outside_dir / "copied-manifest.json")
+assert (outside_dir / "copied-manifest.json").read_text(encoding="utf-8") == '{{"id":"my-plugin"}}'
+print("READ_ONLY_ROOTS_OK")
+"""
+            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("READ_ONLY_ROOTS_OK", proc.stdout)
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"id":"my-plugin"}')
+            self.assertEqual(main_py.read_text(encoding="utf-8"), "def init(ctx): pass\n")
+            self.assertEqual(vendor_mod.read_text(encoding="utf-8"), "X = 1\n")
+            self.assertEqual(sdk_file.read_text(encoding="utf-8"), "# sdk\n")
+
     def test_install_runtime_sandbox_enforces_fail_closed(self) -> None:
         # Subprocess test to avoid installing global sys.addaudithook in this test runner.
         code = f"""

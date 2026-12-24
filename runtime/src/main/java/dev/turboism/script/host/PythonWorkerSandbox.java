@@ -57,6 +57,7 @@ final class PythonWorkerSandbox {
 
     static final String ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE";
     static final String ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS";
+    static final String ENV_READ_ONLY_ROOTS = "TURBOISM_PYTHON_READ_ONLY_ROOTS";
     static final String ENV_OS_SANDBOX_BACKEND = "TURBOISM_PYTHON_OS_SANDBOX";
     static final String ENV_SANDBOX_FAIL_CLOSED = "TURBOISM_PYTHON_SANDBOX_FAIL_CLOSED";
     static final String ENV_SANDBOX_PERMISSIONS = "TURBOISM_PYTHON_SANDBOX_PERMISSIONS";
@@ -93,24 +94,35 @@ final class PythonWorkerSandbox {
      * Permission-aware OS sandbox policy for a single Python worker process.
      *
      * @param declaredPermissions declared plugin or script permissions
-     * @param extraWriteRoots additional writable directories (such as {@code plugin_write_root})
+     * @param extraWriteRoots additional writable directories (such as per-plugin {@code PluginPaths} roots)
+     * @param readOnlyProtectedRoots directories explicitly protected from writes even when
+     *     {@code turboism.file.write} is declared (such as plugin install and vendor directories)
      */
-    record SandboxPolicy(Set<String> declaredPermissions, List<Path> extraWriteRoots) {
-        static final SandboxPolicy LEAST_PRIVILEGE = new SandboxPolicy(Set.of(), List.of());
+    record SandboxPolicy(
+            Set<String> declaredPermissions, List<Path> extraWriteRoots, List<Path> readOnlyProtectedRoots) {
+        static final SandboxPolicy LEAST_PRIVILEGE = new SandboxPolicy(Set.of(), List.of(), List.of());
+
+        SandboxPolicy(final Set<String> declaredPermissions, final List<Path> extraWriteRoots) {
+            this(declaredPermissions, extraWriteRoots, List.of());
+        }
 
         SandboxPolicy {
             declaredPermissions = declaredPermissions == null ? Set.of() : Set.copyOf(declaredPermissions);
-            if (extraWriteRoots == null || extraWriteRoots.isEmpty()) {
-                extraWriteRoots = List.of();
-            } else {
-                final LinkedHashSet<Path> normalized = new LinkedHashSet<>();
-                for (Path p : extraWriteRoots) {
-                    if (p != null) {
-                        normalized.add(p.toAbsolutePath().normalize());
-                    }
-                }
-                extraWriteRoots = List.copyOf(normalized);
+            extraWriteRoots = normalizePaths(extraWriteRoots);
+            readOnlyProtectedRoots = normalizePaths(readOnlyProtectedRoots);
+        }
+
+        private static List<Path> normalizePaths(final List<Path> paths) {
+            if (paths == null || paths.isEmpty()) {
+                return List.of();
             }
+            final LinkedHashSet<Path> normalized = new LinkedHashSet<>();
+            for (Path p : paths) {
+                if (p != null) {
+                    normalized.add(p.toAbsolutePath().normalize());
+                }
+            }
+            return List.copyOf(normalized);
         }
 
         boolean allowNetworkFetch() {
@@ -307,9 +319,14 @@ final class PythonWorkerSandbox {
         }
         writeRoots.addAll(effectivePolicy.extraWriteRoots());
 
+        final LinkedHashSet<Path> readOnlyRoots = new LinkedHashSet<>();
+        readOnlyRoots.add(sdkDir.toAbsolutePath().normalize());
+        readOnlyRoots.addAll(effectivePolicy.readOnlyProtectedRoots());
+
         final Map<String, String> env = new LinkedHashMap<>();
         env.put(ENV_SANDBOX_MODE, "enforced");
         env.put(ENV_ALLOWED_WRITE_ROOTS, joinPaths(List.copyOf(writeRoots)));
+        env.put(ENV_READ_ONLY_ROOTS, joinPaths(List.copyOf(readOnlyRoots)));
         env.put(ENV_SANDBOX_FAIL_CLOSED, failClosed ? "1" : "0");
         env.put(ENV_SANDBOX_PERMISSIONS, effectivePolicy.serializeOsPermissions());
         if (workersRoot != null) {
@@ -482,10 +499,18 @@ final class PythonWorkerSandbox {
             }
             sb.append("(allow file-write* (literal \"/dev/null\"))\n");
         }
-        // Explicitly deny writes to the host-owned SDK package even if file-write is declared.
-        sb.append("(deny file-write* (subpath \"")
-                .append(escapeSeatbeltPath(normalizedSdkDir))
-                .append("\"))\n");
+        // Explicitly deny writes to the host-owned SDK package and protected plugin/vendor roots
+        // even if turboism.file.write is declared.
+        final LinkedHashSet<Path> readOnlyDirs = new LinkedHashSet<>();
+        addNormalizedAndRealPath(readOnlyDirs, normalizedSdkDir);
+        for (Path protectedRoot : effective.readOnlyProtectedRoots()) {
+            addNormalizedAndRealPath(readOnlyDirs, protectedRoot);
+        }
+        for (Path dir : readOnlyDirs) {
+            sb.append("(deny file-write* (subpath \"")
+                    .append(escapeSeatbeltPath(dir))
+                    .append("\"))\n");
+        }
         // Ensure SDK directory remains readable.
         sb.append("(allow file-read* (subpath \"")
                 .append(escapeSeatbeltPath(normalizedSdkDir))
@@ -735,10 +760,15 @@ final class PythonWorkerSandbox {
             wrapped.add(workerStr);
             wrapped.add(workerStr);
         }
-        final String sdkStr = sdkDir.toAbsolutePath().normalize().toString();
-        wrapped.add("--ro-bind");
-        wrapped.add(sdkStr);
-        wrapped.add(sdkStr);
+        final LinkedHashSet<Path> readOnlyDirs = new LinkedHashSet<>();
+        readOnlyDirs.add(sdkDir.toAbsolutePath().normalize());
+        readOnlyDirs.addAll(effective.readOnlyProtectedRoots());
+        for (Path dir : readOnlyDirs) {
+            final String dirStr = dir.toAbsolutePath().normalize().toString();
+            wrapped.add("--ro-bind");
+            wrapped.add(dirStr);
+            wrapped.add(dirStr);
+        }
         if (!effective.allowNetworkFetch() && !isLoopbackTcpEndpoint(endpointUri)) {
             wrapped.add("--unshare-net");
         }
@@ -877,6 +907,16 @@ final class PythonWorkerSandbox {
             return true;
         } catch (IOException | RuntimeException failure) {
             return false;
+        }
+    }
+
+    private static void addNormalizedAndRealPath(final LinkedHashSet<Path> target, final Path path) {
+        final Path normalized = path.toAbsolutePath().normalize();
+        target.add(normalized);
+        try {
+            target.add(normalized.toRealPath());
+        } catch (IOException ignored) {
+            // Best-effort symlink resolution when path does not exist on non-macOS test hosts
         }
     }
 

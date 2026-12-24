@@ -35,6 +35,14 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
     private static final String PRE_SELECTION = "cubism.editor-history.semantic.entry.pre-selection";
     private static final String POST_SELECTION = "cubism.editor-history.semantic.entry.post-selection";
 
+    static java.util.Set<String> declaredDiagnosticCodes() {
+        return java.util.Set.of(
+                DIAGNOSTIC_LAMBDA_UNDO,
+                DIAGNOSTIC_LOCAL_SIMPLE_UNDO,
+                DIAGNOSTIC_CUSTOM_EMPTY_UNDO,
+                DIAGNOSTIC_BASE_FALLBACK);
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isLambda(resolver, entry)
                 || isLocalSimple(resolver, entry)

@@ -144,9 +144,21 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult>
+            bakeMotionSyncAsync(final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest request) {
+        return host.current(generation, model -> model.bakeMotionSyncAsync(request), delegate);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
             final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest request) {
         return host.current(generation, model -> model.bakeMotionSync(request), delegate);
+    }
+
+    @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult>
+            bakeMotionSyncAsync(final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest request) {
+        return host.current(generation, model -> model.bakeMotionSyncAsync(request), delegate);
     }
 
     @Override

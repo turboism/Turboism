@@ -9,6 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.script.msgpack.MessagePackCodec;
 import dev.turboism.sdk.cubism.AnimationSnapshot;
+import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
 import dev.turboism.sdk.cubism.edit.EditDeformerAttachMode;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -18,6 +23,7 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.geometry.MeshRefiner;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.ui.CanvasHintNotification;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsControl;
@@ -340,8 +346,132 @@ final class PythonSdkGenericCoercionTest {
             assertEquals(Optional.empty(), session.fromWire(null, optPath));
             assertThrows(SecurityException.class, () -> session.fromWire("/etc/passwd", optPath));
             assertThrows(SecurityException.class, () -> session.fromWire(Map.of("$h", 1L), optPath));
+            assertThrows(SecurityException.class, () -> session.fromWire(Map.of("$p", "invalid"), optPath));
+            assertThrows(SecurityException.class, () -> session.fromWire("/etc/passwd", Path.class));
+            assertThrows(SecurityException.class, () -> session.fromWire("relative/secret.can3", Path.class));
+            assertThrows(SecurityException.class, () -> session.fromWire(Map.of("$h", 1L), Path.class));
+            assertThrows(SecurityException.class, () -> session.fromWire(Map.of("$p", "invalid"), Path.class));
         } finally {
             scope.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void hostIssuedPathTokensRoundTripAllFiveSnapshotsAndEnforceSessionIsolationAndBounds() throws Exception {
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            final PythonSdkGatewaySession sessionA = newSession(scopeA, handles, (cb, ctx, args) -> {});
+
+            final String ownerB = "exec:generic-coercion-test-other";
+            handles.openBucket(ownerB, scopeB);
+            final PythonSdkGatewaySession sessionB = new PythonSdkGatewaySession(
+                    ownerB,
+                    FakePluginContext.builder().build(),
+                    null,
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(5));
+
+            // 1. Direct Path toWire -> $p envelope -> fromWire restores exact original Path
+            final Path animPath = Path.of("anim/idle.can3");
+            final Map<String, Object> pathEnvelope =
+                    assertInstanceOf(Map.class, msgpackRoundTrip(sessionA.toWire(animPath)));
+            final String token = assertInstanceOf(String.class, pathEnvelope.get("$p"));
+            assertFalse(token.isEmpty());
+            assertEquals(animPath.toString(), pathEnvelope.get("v"));
+
+            final Map<String, Object> tokenOnlyWire = Map.of("$p", token);
+            assertEquals(animPath, sessionA.fromWire(tokenOnlyWire, Path.class));
+            assertEquals(
+                    Optional.of(animPath),
+                    sessionA.fromWire(
+                            tokenOnlyWire, SdkTypeDescriptor.of(Optional.class, SdkTypeDescriptor.of(Path.class))));
+            assertEquals(animPath.toString(), sessionA.fromWire(tokenOnlyWire, String.class));
+
+            // Cross-session token must fail closed with SecurityException
+            assertThrows(SecurityException.class, () -> sessionB.fromWire(tokenOnlyWire, Path.class));
+            assertThrows(
+                    SecurityException.class,
+                    () -> sessionB.fromWire(
+                            tokenOnlyWire, SdkTypeDescriptor.of(Optional.class, SdkTypeDescriptor.of(Path.class))));
+            assertThrows(SecurityException.class, () -> sessionB.fromWire(tokenOnlyWire, String.class));
+
+            // Reserved tag protection: plain map with "$p" key is wrapped as $map
+            final Map<String, Object> wrappedPlainMap =
+                    assertInstanceOf(Map.class, sessionA.toWire(Map.of("$p", "user-data")));
+            assertTrue(wrappedPlainMap.containsKey("$map"));
+
+            // 2. All 5 Optional<Path> snapshot records round-trip cleanly with non-empty paths
+            final AnimationSnapshot anim = new AnimationSnapshot(
+                    "anim-1",
+                    "Idle",
+                    Optional.of(Path.of("anims/idle.can3")),
+                    List.of("scene-1"),
+                    Optional.of("scene-1"));
+            final DocumentSnapshot animDoc = new DocumentSnapshot(
+                    "scene-1",
+                    "Idle Scene",
+                    "anims/idle.can3",
+                    Optional.of(Path.of("anims/idle.can3")),
+                    Optional.empty(),
+                    DocumentKind.ANIMATION_SCENE,
+                    Optional.of("content-anim"),
+                    Optional.of(anim));
+            final ProjectContentSnapshot modelContent = new ProjectContentSnapshot(
+                    "content-model",
+                    "Hero.cmo3",
+                    ProjectContentKind.MODEL,
+                    Optional.of(Path.of("models/hero.cmo3")),
+                    List.of("doc-model"));
+            final ProjectSnapshot project = new ProjectSnapshot(
+                    "proj-1",
+                    "DemoProject",
+                    Optional.of(Path.of("projects/demo")),
+                    List.of(animDoc),
+                    List.of(modelContent));
+            final RuntimeLogReader.Snapshot logSnapshot = new RuntimeLogReader.Snapshot(
+                    Optional.of(Path.of("/var/log/turboism")),
+                    Optional.of(Path.of("/var/log/turboism/runtime.log")),
+                    List.of("started"));
+
+            assertEquals(anim, sessionA.fromWire(msgpackRoundTrip(sessionA.toWire(anim)), AnimationSnapshot.class));
+            assertEquals(
+                    animDoc, sessionA.fromWire(msgpackRoundTrip(sessionA.toWire(animDoc)), DocumentSnapshot.class));
+            assertEquals(
+                    modelContent,
+                    sessionA.fromWire(msgpackRoundTrip(sessionA.toWire(modelContent)), ProjectContentSnapshot.class));
+            assertEquals(project, sessionA.fromWire(msgpackRoundTrip(sessionA.toWire(project)), ProjectSnapshot.class));
+            assertEquals(
+                    logSnapshot,
+                    sessionA.fromWire(msgpackRoundTrip(sessionA.toWire(logSnapshot)), RuntimeLogReader.Snapshot.class));
+
+            // 3. Bounded capacity eviction: oldest token is evicted once MAX_ISSUED_PATH_TOKENS is exceeded
+            final Map<String, Object> oldestEnv =
+                    assertInstanceOf(Map.class, sessionA.toWire(Path.of("evict/oldest.cmo3")));
+            final String oldestToken = assertInstanceOf(String.class, oldestEnv.get("$p"));
+            String newestToken = oldestToken;
+            for (int i = 0; i < PythonSdkGatewaySession.MAX_ISSUED_PATH_TOKENS; i++) {
+                final Map<String, Object> env =
+                        assertInstanceOf(Map.class, sessionA.toWire(Path.of("evict/item-" + i + ".cmo3")));
+                newestToken = assertInstanceOf(String.class, env.get("$p"));
+            }
+            assertThrows(SecurityException.class, () -> sessionA.fromWire(Map.of("$p", oldestToken), Path.class));
+            assertEquals(
+                    Path.of("evict/item-" + (PythonSdkGatewaySession.MAX_ISSUED_PATH_TOKENS - 1) + ".cmo3"),
+                    sessionA.fromWire(Map.of("$p", newestToken), Path.class));
+
+            // 4. Lifecycle cleanup: closing scope clears session path tokens immediately
+            final String lastToken = newestToken;
+            scopeA.close();
+            assertThrows(SecurityException.class, () -> sessionA.fromWire(Map.of("$p", lastToken), Path.class));
+        } finally {
+            scopeA.close();
+            scopeB.close();
         }
     }
 

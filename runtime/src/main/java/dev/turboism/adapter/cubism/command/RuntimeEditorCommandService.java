@@ -314,7 +314,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     static Set<String> parameterizedPermissions(final EditorParameterizedCommand command) {
         return switch (command) {
             case EXTERNAL_APP_SETTING -> Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS);
-            case GRID_SETTING, MODELING_STATISTICS -> Set.of(READ_PERMISSION);
+            case GRID_SETTING, MODELING_STATISTICS, PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG -> Set.of(READ_PERMISSION);
             case EXPORT_MODEL_AS_PNG,
                     EXPORT_MODEL_AS_PSD,
                     EXPORT_SCENE_AS_PNG,
