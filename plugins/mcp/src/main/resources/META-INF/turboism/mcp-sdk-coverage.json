@@ -2122,6 +2122,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by explicit immutable history read."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.history.CubismHistory#subEditorSnapshots()Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Read-only sub-editor Swing UndoManager projection for History Panel UI; primary document history is exposed via turboism.history.read."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.history.CubismHistory#undo(I)Ldev/turboism/sdk/cubism/history/HistoryMoveResult;",
     "classification": "MCP_COMMAND_NON_UNDOABLE",
     "endpoint": "turboism.history.undo",

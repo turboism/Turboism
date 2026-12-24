@@ -27,7 +27,7 @@ class HistoryVocabularyTest {
         final long swingDegradationCount = vocabulary.degradations().keySet().stream()
                 .filter(code -> code.startsWith("history.swing."))
                 .count();
-        assertEquals(20, swingDegradationCount, "expected all 20 history.swing.* degradation codes");
+        assertEquals(41, swingDegradationCount, "expected all 41 history.swing.* degradation codes");
 
         assertTrue(vocabulary.target("ROTATE_3D").isPresent());
         assertTrue(vocabulary.target("SWING.PHYSICS").isPresent());
