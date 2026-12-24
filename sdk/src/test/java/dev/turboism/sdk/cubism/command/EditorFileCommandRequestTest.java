@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -175,6 +177,75 @@ class EditorFileCommandRequestTest {
                 IllegalArgumentException.class,
                 () -> new EditorMotionExportOptions(
                         EditorModelTrackTarget.first(), false, 30, 10, 5, 3, 3, true, true, false));
+    }
+
+    @Test
+    void reimportPsdOptionsValidateModesTargetsAndCommandCompatibility() {
+        assertEquals(UserFileMode.READ, EditorFileCommand.REIMPORT_PSD.mode());
+        assertEquals("reimport.psd", EditorFileCommand.REIMPORT_PSD.id());
+        assertTrue(EditorFileCommand.REIMPORT_PSD.supports("5.0.00"));
+        assertTrue(EditorFileCommand.REIMPORT_PSD.supports("5.3.05"));
+
+        UserFileHandle read = handle(UserFileMode.READ, UserFileHandleState.ACTIVE, false);
+        UserFileHandle write = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+        UserFileHandle revoked = handle(UserFileMode.READ, UserFileHandleState.REVOKED, false);
+
+        RawImageId img1 = new RawImageId("raw-1");
+        RawImageId img2 = new RawImageId("raw-2");
+        EditorPsdReimportOptions replaceOpts = EditorPsdReimportOptions.replaceRawImages(List.of(img1, img2));
+        EditorPsdReimportOptions addOpts = EditorPsdReimportOptions.addAsNewLayeredImage();
+
+        assertEquals(EditorPsdReimportOptions.Mode.REPLACE_RAW_IMAGES, replaceOpts.mode());
+        assertEquals(List.of(img1, img2), replaceOpts.targetRawImageIds());
+        assertTrue(replaceOpts.supports(EditorFileCommand.REIMPORT_PSD));
+        assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addOpts.mode());
+        assertTrue(addOpts.targetRawImageIds().isEmpty());
+        assertTrue(addOpts.supports(EditorFileCommand.REIMPORT_PSD));
+
+        EditorFileCommandRequest replaceReq = new EditorFileCommandRequest(
+                EditorFileCommand.REIMPORT_PSD, read, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(replaceOpts));
+        assertEquals("reimport.psd", replaceReq.commandId());
+        assertEquals(Optional.of(replaceOpts), replaceReq.options());
+
+        EditorFileCommandRequest addReq = new EditorFileCommandRequest(
+                EditorFileCommand.REIMPORT_PSD, read, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(addOpts));
+        assertEquals(Optional.of(addOpts), addReq.options());
+
+        // Reject invalid mode/target combinations
+        assertThrows(IllegalArgumentException.class, () -> EditorPsdReimportOptions.replaceRawImages(List.of()));
+        assertThrows(
+                IllegalArgumentException.class, () -> EditorPsdReimportOptions.replaceRawImages(List.of(img1, img1)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorPsdReimportOptions(
+                        EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, List.of(img1)));
+
+        // Reject mismatched command or grant mode/state
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.OPEN, read, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(replaceOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.REIMPORT_PSD,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(replaceOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.REIMPORT_PSD,
+                        revoked,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(addOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.REIMPORT_PSD,
+                        read,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(new EditorModelTrackSelectionOptions(EditorModelTrackTarget.first()))));
     }
 
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {

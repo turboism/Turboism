@@ -36,7 +36,14 @@ public enum EditorFileCommand {
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     REPLACE_MODEL(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
-    REPLACE_MODEL_RESOURCE(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
+    REPLACE_MODEL_RESOURCE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /**
+     * Re-imports an authorized external PSD into the active modeling document, either replacing
+     * matched layers on existing raw images or adding it as a new layered image.
+     */
+    // Record scope: PSD re-import into an active model uses verified PSD replace and import
+    // selectors pinned on every reviewed release.
+    REIMPORT_PSD(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;
