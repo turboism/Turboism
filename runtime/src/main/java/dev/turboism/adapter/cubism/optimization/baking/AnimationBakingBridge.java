@@ -5,11 +5,11 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -136,30 +137,37 @@ public final class AnimationBakingBridge {
     }
 
     private static final int[] EMPTY_INT_ARRAY = new int[0];
+    private static final Object NULL_VALUE_SENTINEL = new Object();
 
     private static final AtomicBoolean PUBLISHED = new AtomicBoolean(false);
     private static final AtomicBoolean RUNTIME_ENABLED = new AtomicBoolean(true);
     private static final AtomicInteger ACTIVE_DEPTH = new AtomicInteger(0);
     private static final AtomicLong SESSION_SEQUENCE = new AtomicLong(0L);
 
-    private static final AtomicLong SESSIONS_ENTERED = new AtomicLong(0L);
-    private static final AtomicLong SESSIONS_EXITED = new AtomicLong(0L);
-    private static final AtomicLong REPAINTS_SUPPRESSED = new AtomicLong(0L);
-    private static final AtomicLong REPAINTS_FLUSHED = new AtomicLong(0L);
-    private static final AtomicLong FRAMES_EVALUATED = new AtomicLong(0L);
-    private static final AtomicLong DIRTY_FAST_PATHS = new AtomicLong(0L);
-    private static final AtomicLong FULL_FALLBACKS = new AtomicLong(0L);
-    private static final AtomicLong TRACK_CACHE_HITS = new AtomicLong(0L);
-    private static final AtomicLong TRACK_CACHE_MISSES = new AtomicLong(0L);
-    private static final AtomicLong CURVE_CACHE_HITS = new AtomicLong(0L);
-    private static final AtomicLong CURVE_CACHE_MISSES = new AtomicLong(0L);
-    private static final AtomicLong BRIDGE_FAILURES = new AtomicLong(0L);
+    private static final LongAdder SESSIONS_ENTERED = new LongAdder();
+    private static final LongAdder SESSIONS_EXITED = new LongAdder();
+    private static final LongAdder REPAINTS_SUPPRESSED = new LongAdder();
+    private static final LongAdder REPAINTS_FLUSHED = new LongAdder();
+    private static final LongAdder FRAMES_EVALUATED = new LongAdder();
+    private static final LongAdder DIRTY_FAST_PATHS = new LongAdder();
+    private static final LongAdder FULL_FALLBACKS = new LongAdder();
+    private static final LongAdder TRACK_CACHE_HITS = new LongAdder();
+    private static final LongAdder TRACK_CACHE_MISSES = new LongAdder();
+    private static final LongAdder CURVE_CACHE_HITS = new LongAdder();
+    private static final LongAdder CURVE_CACHE_MISSES = new LongAdder();
+    private static final LongAdder BRIDGE_FAILURES = new LongAdder();
 
-    private static final Object LOCK = new Object();
-    private static final Set<Object> SUPPRESSED_COMPONENTS = Collections.newSetFromMap(new IdentityHashMap<>());
-    private static final Map<Object, BakeFrameState> FRAME_STATES = new IdentityHashMap<>();
-    private static final Map<Object, Map<Object, Object>> TRACK_LOOKUP_CACHE = new IdentityHashMap<>();
-    private static final Map<Object, Map<Object, Object>> CURVE_LOOKUP_CACHE = new IdentityHashMap<>();
+    /**
+     * Serializes low-frequency session lifecycle transitions ({@link #enterBakeSession},
+     * {@link #exitBakeSession}, {@link #setEnabled}, {@link #refreshFlags}, {@link #publish},
+     * {@link #unpublish}, and {@link #resetForTesting}). Never acquired on any baking hot path.
+     */
+    private static final Object LIFECYCLE_LOCK = new Object();
+
+    private static volatile boolean effectiveEnabled = isEnabled();
+    private static volatile boolean bakingActive;
+    private static volatile BakeSessionState activeSession;
+
     private static final Object MISSING_REPAINT_METHOD = new Object();
     private static final Map<Class<?>, Object> REPAINT_METHOD_CACHE = new ConcurrentHashMap<>();
 
@@ -200,7 +208,10 @@ public final class AnimationBakingBridge {
      * @param enabledByDefault initial runtime enable state
      */
     public static void publish(final boolean enabledByDefault) {
-        RUNTIME_ENABLED.set(enabledByDefault);
+        synchronized (LIFECYCLE_LOCK) {
+            RUNTIME_ENABLED.set(enabledByDefault);
+            refreshFlagsLocked();
+        }
         final Properties properties = System.getProperties();
         properties.put(SLOT_ENTER_SESSION, (Function<Object, Object>) AnimationBakingBridge::enterFromSlot);
         properties.put(SLOT_EXIT_SESSION, (Consumer<Object>) AnimationBakingBridge::exitBakeSession);
@@ -237,7 +248,15 @@ public final class AnimationBakingBridge {
         properties.remove(SLOT_LOOKUP_CURVE_BUILDER);
         properties.remove(SLOT_CACHE_CURVE_BUILDER);
         properties.remove(ACTIVE_PROPERTY);
-        resetSessionState(false);
+        final BakeSessionState detached;
+        synchronized (LIFECYCLE_LOCK) {
+            ACTIVE_DEPTH.set(0);
+            bakingActive = false;
+            detached = activeSession;
+            activeSession = null;
+            effectiveEnabled = isEnabled();
+        }
+        releaseSessionState(detached, false);
     }
 
     /** Returns whether the bridge slots are currently published. */
@@ -264,17 +283,33 @@ public final class AnimationBakingBridge {
     }
 
     /**
+     * Refreshes the cached effective enable flag and session active flag from
+     * {@link #VALIDATION_PROPERTY}, {@link #ENABLE_PROPERTY}, and the programmatic runtime toggle.
+     *
+     * <p>Invoke after mutating system properties dynamically so an already-active bake session
+     * observes the updated override without polling on the hot path.</p>
+     */
+    public static void refreshFlags() {
+        synchronized (LIFECYCLE_LOCK) {
+            refreshFlagsLocked();
+        }
+    }
+
+    /**
      * Updates the in-process runtime enable toggle.
      *
      * @param enabled {@code true} to enable baking acceleration, {@code false} to bypass it
      */
     public static void setEnabled(final boolean enabled) {
-        RUNTIME_ENABLED.set(enabled);
+        synchronized (LIFECYCLE_LOCK) {
+            RUNTIME_ENABLED.set(enabled);
+            refreshFlagsLocked();
+        }
     }
 
     /** Returns whether at least one baking session is currently active. */
     public static boolean isBakingActive() {
-        return ACTIVE_DEPTH.get() > 0 && isEnabled();
+        return bakingActive;
     }
 
     /** Returns the current re-entrant baking session nesting depth. */
@@ -292,13 +327,21 @@ public final class AnimationBakingBridge {
      */
     public static SessionToken enterBakeSession(final Object context, final BakeKind kind) {
         Objects.requireNonNull(kind, "kind");
-        if (!isEnabled()) {
-            return new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context, false);
+        synchronized (LIFECYCLE_LOCK) {
+            effectiveEnabled = isEnabled();
+            if (!effectiveEnabled) {
+                bakingActive = false;
+                return new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context, false);
+            }
+            final SessionToken token = new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context, true);
+            final int depth = ACTIVE_DEPTH.incrementAndGet();
+            if (depth == 1 || activeSession == null) {
+                activeSession = new BakeSessionState();
+            }
+            bakingActive = true;
+            SESSIONS_ENTERED.increment();
+            return token;
         }
-        final SessionToken token = new SessionToken(SESSION_SEQUENCE.incrementAndGet(), kind, context, true);
-        ACTIVE_DEPTH.incrementAndGet();
-        SESSIONS_ENTERED.incrementAndGet();
-        return token;
     }
 
     /**
@@ -314,10 +357,20 @@ public final class AnimationBakingBridge {
         if (!token.active || !token.markClosed()) {
             return;
         }
-        SESSIONS_EXITED.incrementAndGet();
-        final int remaining = ACTIVE_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
-        if (remaining == 0) {
-            resetSessionState(true);
+        final BakeSessionState detached;
+        synchronized (LIFECYCLE_LOCK) {
+            SESSIONS_EXITED.increment();
+            final int remaining = ACTIVE_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
+            if (remaining == 0) {
+                bakingActive = false;
+                detached = activeSession;
+                activeSession = null;
+            } else {
+                detached = null;
+            }
+        }
+        if (detached != null) {
+            releaseSessionState(detached, true);
         }
     }
 
@@ -330,19 +383,18 @@ public final class AnimationBakingBridge {
      */
     public static boolean shouldSuppressRepaint(final Object component) {
         try {
-            if (!isBakingActive()) {
+            final BakeSessionState session = currentActiveSession();
+            if (session == null) {
                 return false;
             }
             if (component != null) {
-                synchronized (LOCK) {
-                    SUPPRESSED_COMPONENTS.add(component);
-                }
+                session.suppressedComponents.add(new IdentityKey(component));
             }
-            REPAINTS_SUPPRESSED.incrementAndGet();
+            REPAINTS_SUPPRESSED.increment();
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return false;
         }
     }
@@ -368,26 +420,31 @@ public final class AnimationBakingBridge {
             final long structuralVersion,
             final boolean formAnimationActive) {
         try {
-            FRAMES_EVALUATED.incrementAndGet();
-            if (!isBakingActive() || modelKey == null || parameterValues == null) {
-                FULL_FALLBACKS.incrementAndGet();
+            FRAMES_EVALUATED.increment();
+            final BakeSessionState session = currentActiveSession();
+            if (session == null || modelKey == null || parameterValues == null) {
+                FULL_FALLBACKS.increment();
                 return null;
             }
-            synchronized (LOCK) {
-                final BakeFrameState state = FRAME_STATES.computeIfAbsent(modelKey, ignored -> new BakeFrameState());
+            final IdentityKey key = new IdentityKey(modelKey);
+            BakeFrameState state = session.frameStates.get(key);
+            if (state == null) {
+                state = session.frameStates.computeIfAbsent(key, ignored -> new BakeFrameState());
+            }
+            synchronized (state) {
                 if (formAnimationActive || state.needsFullEvaluation(parameterValues.length, structuralVersion)) {
                     state.recordFull(parameterValues, structuralVersion);
-                    FULL_FALLBACKS.incrementAndGet();
+                    FULL_FALLBACKS.increment();
                     return null;
                 }
                 final int[] dirty = state.diffAndRecord(parameterValues);
-                DIRTY_FAST_PATHS.incrementAndGet();
+                DIRTY_FAST_PATHS.increment();
                 return dirty;
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
-            FULL_FALLBACKS.incrementAndGet();
+            BRIDGE_FAILURES.increment();
+            FULL_FALLBACKS.increment();
             return null;
         }
     }
@@ -408,26 +465,31 @@ public final class AnimationBakingBridge {
             final long structuralVersion,
             final boolean formAnimationActive) {
         try {
-            FRAMES_EVALUATED.incrementAndGet();
-            if (!isBakingActive() || modelKey == null || parameterValues == null) {
-                FULL_FALLBACKS.incrementAndGet();
+            FRAMES_EVALUATED.increment();
+            final BakeSessionState session = currentActiveSession();
+            if (session == null || modelKey == null || parameterValues == null) {
+                FULL_FALLBACKS.increment();
                 return null;
             }
-            synchronized (LOCK) {
-                final BakeFrameState state = FRAME_STATES.computeIfAbsent(modelKey, ignored -> new BakeFrameState());
+            final IdentityKey key = new IdentityKey(modelKey);
+            BakeFrameState state = session.frameStates.get(key);
+            if (state == null) {
+                state = session.frameStates.computeIfAbsent(key, ignored -> new BakeFrameState());
+            }
+            synchronized (state) {
                 if (formAnimationActive || state.needsFullFloatEvaluation(parameterValues.length, structuralVersion)) {
                     state.recordFullFloat(parameterValues, structuralVersion);
-                    FULL_FALLBACKS.incrementAndGet();
+                    FULL_FALLBACKS.increment();
                     return null;
                 }
                 final int[] dirty = state.diffAndRecordFloat(parameterValues);
-                DIRTY_FAST_PATHS.incrementAndGet();
+                DIRTY_FAST_PATHS.increment();
                 return dirty;
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
-            FULL_FALLBACKS.incrementAndGet();
+            BRIDGE_FAILURES.increment();
+            FULL_FALLBACKS.increment();
             return null;
         }
     }
@@ -440,23 +502,33 @@ public final class AnimationBakingBridge {
      */
     public static void invalidateStructuralState(final Object modelKey) {
         try {
-            synchronized (LOCK) {
-                if (modelKey == null) {
-                    FRAME_STATES.clear();
-                    TRACK_LOOKUP_CACHE.clear();
-                    CURVE_LOOKUP_CACHE.clear();
-                } else {
-                    final BakeFrameState state = FRAME_STATES.get(modelKey);
-                    if (state != null) {
+            final BakeSessionState session = activeSession;
+            if (session == null) {
+                return;
+            }
+            if (modelKey == null) {
+                for (final BakeFrameState state : session.frameStates.values()) {
+                    synchronized (state) {
                         state.invalidate();
                     }
-                    TRACK_LOOKUP_CACHE.remove(modelKey);
-                    CURVE_LOOKUP_CACHE.remove(modelKey);
                 }
+                session.frameStates.clear();
+                session.trackLookupCache.clear();
+                session.curveLookupCache.clear();
+            } else {
+                final IdentityKey key = new IdentityKey(modelKey);
+                final BakeFrameState state = session.frameStates.get(key);
+                if (state != null) {
+                    synchronized (state) {
+                        state.invalidate();
+                    }
+                }
+                session.trackLookupCache.remove(key);
+                session.curveLookupCache.remove(key);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
         }
     }
 
@@ -485,30 +557,31 @@ public final class AnimationBakingBridge {
     public static <T> T resolveParameterTrack(
             final Object scopeKey, final Object parameterKey, final Supplier<T> linearResolver) {
         Objects.requireNonNull(linearResolver, "linearResolver");
-        if (!isBakingActive() || scopeKey == null || parameterKey == null) {
+        final BakeSessionState session = currentActiveSession();
+        if (session == null || scopeKey == null || parameterKey == null) {
             return linearResolver.get();
         }
         try {
-            synchronized (LOCK) {
-                final Map<Object, Object> scopeCache = TRACK_LOOKUP_CACHE.get(scopeKey);
-                if (scopeCache != null && scopeCache.containsKey(parameterKey)) {
-                    TRACK_CACHE_HITS.incrementAndGet();
-                    return (T) scopeCache.get(parameterKey);
+            final IdentityKey key = new IdentityKey(scopeKey);
+            final ConcurrentHashMap<Object, Object> scopeCache = session.trackLookupCache.get(key);
+            if (scopeCache != null) {
+                final Object cached = scopeCache.get(parameterKey);
+                if (cached != null) {
+                    TRACK_CACHE_HITS.increment();
+                    return cached == NULL_VALUE_SENTINEL ? null : (T) cached;
                 }
             }
-            TRACK_CACHE_MISSES.incrementAndGet();
+            TRACK_CACHE_MISSES.increment();
             final T resolved = linearResolver.get();
-            synchronized (LOCK) {
-                if (isBakingActive()) {
-                    TRACK_LOOKUP_CACHE
-                            .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
-                            .put(parameterKey, resolved);
-                }
+            if (currentActiveSession() == session) {
+                session.trackLookupCache
+                        .computeIfAbsent(key, ignored -> new ConcurrentHashMap<>())
+                        .put(parameterKey, resolved == null ? NULL_VALUE_SENTINEL : resolved);
             }
             return resolved;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return linearResolver.get();
         }
     }
@@ -527,30 +600,31 @@ public final class AnimationBakingBridge {
     public static <T> T resolveCurveBuilder(
             final Object scopeKey, final Object trackKey, final Supplier<T> linearResolver) {
         Objects.requireNonNull(linearResolver, "linearResolver");
-        if (!isBakingActive() || scopeKey == null || trackKey == null) {
+        final BakeSessionState session = currentActiveSession();
+        if (session == null || scopeKey == null || trackKey == null) {
             return linearResolver.get();
         }
         try {
-            synchronized (LOCK) {
-                final Map<Object, Object> scopeCache = CURVE_LOOKUP_CACHE.get(scopeKey);
-                if (scopeCache != null && scopeCache.containsKey(trackKey)) {
-                    CURVE_CACHE_HITS.incrementAndGet();
-                    return (T) scopeCache.get(trackKey);
+            final IdentityKey key = new IdentityKey(scopeKey);
+            final ConcurrentHashMap<Object, Object> scopeCache = session.curveLookupCache.get(key);
+            if (scopeCache != null) {
+                final Object cached = scopeCache.get(trackKey);
+                if (cached != null) {
+                    CURVE_CACHE_HITS.increment();
+                    return cached == NULL_VALUE_SENTINEL ? null : (T) cached;
                 }
             }
-            CURVE_CACHE_MISSES.incrementAndGet();
+            CURVE_CACHE_MISSES.increment();
             final T resolved = linearResolver.get();
-            synchronized (LOCK) {
-                if (isBakingActive()) {
-                    CURVE_LOOKUP_CACHE
-                            .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
-                            .put(trackKey, resolved);
-                }
+            if (currentActiveSession() == session) {
+                session.curveLookupCache
+                        .computeIfAbsent(key, ignored -> new ConcurrentHashMap<>())
+                        .put(trackKey, resolved == null ? NULL_VALUE_SENTINEL : resolved);
             }
             return resolved;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return linearResolver.get();
         }
     }
@@ -566,22 +640,25 @@ public final class AnimationBakingBridge {
      */
     public static Object lookupParameterTrack(
             final Object scopeKey, final Object parameterKey, final Object missSentinel) {
-        if (!isBakingActive() || scopeKey == null || parameterKey == null) {
+        final BakeSessionState session = currentActiveSession();
+        if (session == null || scopeKey == null || parameterKey == null) {
             return missSentinel;
         }
         try {
-            synchronized (LOCK) {
-                final Map<Object, Object> scopeCache = TRACK_LOOKUP_CACHE.get(scopeKey);
-                if (scopeCache != null && scopeCache.containsKey(parameterKey)) {
-                    TRACK_CACHE_HITS.incrementAndGet();
-                    return scopeCache.get(parameterKey);
+            final ConcurrentHashMap<Object, Object> scopeCache =
+                    session.trackLookupCache.get(new IdentityKey(scopeKey));
+            if (scopeCache != null) {
+                final Object cached = scopeCache.get(parameterKey);
+                if (cached != null) {
+                    TRACK_CACHE_HITS.increment();
+                    return cached == NULL_VALUE_SENTINEL ? null : cached;
                 }
             }
-            TRACK_CACHE_MISSES.incrementAndGet();
+            TRACK_CACHE_MISSES.increment();
             return missSentinel;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return missSentinel;
         }
     }
@@ -596,22 +673,25 @@ public final class AnimationBakingBridge {
      * @return cached curve-builder/attribute (which may be {@code null}), or {@code missSentinel} on miss
      */
     public static Object lookupCurveBuilder(final Object scopeKey, final Object trackKey, final Object missSentinel) {
-        if (!isBakingActive() || scopeKey == null || trackKey == null) {
+        final BakeSessionState session = currentActiveSession();
+        if (session == null || scopeKey == null || trackKey == null) {
             return missSentinel;
         }
         try {
-            synchronized (LOCK) {
-                final Map<Object, Object> scopeCache = CURVE_LOOKUP_CACHE.get(scopeKey);
-                if (scopeCache != null && scopeCache.containsKey(trackKey)) {
-                    CURVE_CACHE_HITS.incrementAndGet();
-                    return scopeCache.get(trackKey);
+            final ConcurrentHashMap<Object, Object> scopeCache =
+                    session.curveLookupCache.get(new IdentityKey(scopeKey));
+            if (scopeCache != null) {
+                final Object cached = scopeCache.get(trackKey);
+                if (cached != null) {
+                    CURVE_CACHE_HITS.increment();
+                    return cached == NULL_VALUE_SENTINEL ? null : cached;
                 }
             }
-            CURVE_CACHE_MISSES.incrementAndGet();
+            CURVE_CACHE_MISSES.increment();
             return missSentinel;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return missSentinel;
         }
     }
@@ -624,20 +704,20 @@ public final class AnimationBakingBridge {
      * @param track resolved track or attribute
      */
     public static void cacheParameterTrack(final Object scopeKey, final Object parameterKey, final Object track) {
-        if (!isBakingActive() || scopeKey == null || parameterKey == null) {
+        final BakeSessionState session = currentActiveSession();
+        if (session == null || scopeKey == null || parameterKey == null) {
             return;
         }
         try {
-            synchronized (LOCK) {
-                if (isBakingActive()) {
-                    TRACK_LOOKUP_CACHE
-                            .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
-                            .put(parameterKey, track);
-                }
+            final IdentityKey key = new IdentityKey(scopeKey);
+            ConcurrentHashMap<Object, Object> scopeCache = session.trackLookupCache.get(key);
+            if (scopeCache == null) {
+                scopeCache = session.trackLookupCache.computeIfAbsent(key, ignored -> new ConcurrentHashMap<>());
             }
+            scopeCache.put(parameterKey, track == null ? NULL_VALUE_SENTINEL : track);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
         }
     }
 
@@ -649,20 +729,20 @@ public final class AnimationBakingBridge {
      * @param curveBuilder resolved curve builder
      */
     public static void cacheCurveBuilder(final Object scopeKey, final Object trackKey, final Object curveBuilder) {
-        if (!isBakingActive() || scopeKey == null || trackKey == null) {
+        final BakeSessionState session = currentActiveSession();
+        if (session == null || scopeKey == null || trackKey == null) {
             return;
         }
         try {
-            synchronized (LOCK) {
-                if (isBakingActive()) {
-                    CURVE_LOOKUP_CACHE
-                            .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
-                            .put(trackKey, curveBuilder);
-                }
+            final IdentityKey key = new IdentityKey(scopeKey);
+            ConcurrentHashMap<Object, Object> scopeCache = session.curveLookupCache.get(key);
+            if (scopeCache == null) {
+                scopeCache = session.curveLookupCache.computeIfAbsent(key, ignored -> new ConcurrentHashMap<>());
             }
+            scopeCache.put(trackKey, curveBuilder == null ? NULL_VALUE_SENTINEL : curveBuilder);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
         }
     }
 
@@ -685,38 +765,57 @@ public final class AnimationBakingBridge {
     public static Map<String, Long> snapshot() {
         final Map<String, Long> metrics = new LinkedHashMap<>();
         metrics.put("activeDepth", (long) ACTIVE_DEPTH.get());
-        metrics.put("sessionsEntered", SESSIONS_ENTERED.get());
-        metrics.put("sessionsExited", SESSIONS_EXITED.get());
-        metrics.put("repaintsSuppressed", REPAINTS_SUPPRESSED.get());
-        metrics.put("repaintsFlushed", REPAINTS_FLUSHED.get());
-        metrics.put("framesEvaluated", FRAMES_EVALUATED.get());
-        metrics.put("dirtyFastPaths", DIRTY_FAST_PATHS.get());
-        metrics.put("fullFallbacks", FULL_FALLBACKS.get());
-        metrics.put("trackCacheHits", TRACK_CACHE_HITS.get());
-        metrics.put("trackCacheMisses", TRACK_CACHE_MISSES.get());
-        metrics.put("curveCacheHits", CURVE_CACHE_HITS.get());
-        metrics.put("curveCacheMisses", CURVE_CACHE_MISSES.get());
-        metrics.put("bridgeFailures", BRIDGE_FAILURES.get());
+        metrics.put("sessionsEntered", SESSIONS_ENTERED.sum());
+        metrics.put("sessionsExited", SESSIONS_EXITED.sum());
+        metrics.put("repaintsSuppressed", REPAINTS_SUPPRESSED.sum());
+        metrics.put("repaintsFlushed", REPAINTS_FLUSHED.sum());
+        metrics.put("framesEvaluated", FRAMES_EVALUATED.sum());
+        metrics.put("dirtyFastPaths", DIRTY_FAST_PATHS.sum());
+        metrics.put("fullFallbacks", FULL_FALLBACKS.sum());
+        metrics.put("trackCacheHits", TRACK_CACHE_HITS.sum());
+        metrics.put("trackCacheMisses", TRACK_CACHE_MISSES.sum());
+        metrics.put("curveCacheHits", CURVE_CACHE_HITS.sum());
+        metrics.put("curveCacheMisses", CURVE_CACHE_MISSES.sum());
+        metrics.put("bridgeFailures", BRIDGE_FAILURES.sum());
         return Collections.unmodifiableMap(metrics);
     }
 
     /** Resets counters and active session state for test isolation. */
     public static void resetForTesting() {
-        ACTIVE_DEPTH.set(0);
-        SESSIONS_ENTERED.set(0L);
-        SESSIONS_EXITED.set(0L);
-        REPAINTS_SUPPRESSED.set(0L);
-        REPAINTS_FLUSHED.set(0L);
-        FRAMES_EVALUATED.set(0L);
-        DIRTY_FAST_PATHS.set(0L);
-        FULL_FALLBACKS.set(0L);
-        TRACK_CACHE_HITS.set(0L);
-        TRACK_CACHE_MISSES.set(0L);
-        CURVE_CACHE_HITS.set(0L);
-        CURVE_CACHE_MISSES.set(0L);
-        BRIDGE_FAILURES.set(0L);
+        final BakeSessionState detached;
+        synchronized (LIFECYCLE_LOCK) {
+            ACTIVE_DEPTH.set(0);
+            bakingActive = false;
+            detached = activeSession;
+            activeSession = null;
+            effectiveEnabled = isEnabled();
+        }
+        SESSIONS_ENTERED.reset();
+        SESSIONS_EXITED.reset();
+        REPAINTS_SUPPRESSED.reset();
+        REPAINTS_FLUSHED.reset();
+        FRAMES_EVALUATED.reset();
+        DIRTY_FAST_PATHS.reset();
+        FULL_FALLBACKS.reset();
+        TRACK_CACHE_HITS.reset();
+        TRACK_CACHE_MISSES.reset();
+        CURVE_CACHE_HITS.reset();
+        CURVE_CACHE_MISSES.reset();
+        BRIDGE_FAILURES.reset();
         postBakeFlushHandler = AnimationBakingBridge::invokeRepaintSafely;
-        resetSessionState(false);
+        releaseSessionState(detached, false);
+    }
+
+    private static BakeSessionState currentActiveSession() {
+        if (!bakingActive) {
+            return null;
+        }
+        return activeSession;
+    }
+
+    private static void refreshFlagsLocked() {
+        effectiveEnabled = isEnabled();
+        bakingActive = activeSession != null && effectiveEnabled;
     }
 
     private static void invalidateFromSlot(final Object ignoredTrackKey) {
@@ -731,32 +830,35 @@ public final class AnimationBakingBridge {
             return enterBakeSession(context, kind);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return null;
         }
     }
 
-    private static void resetSessionState(final boolean flushSuppressed) {
-        final Object[] toFlush;
-        synchronized (LOCK) {
-            toFlush = flushSuppressed && !SUPPRESSED_COMPONENTS.isEmpty()
-                    ? SUPPRESSED_COMPONENTS.toArray()
-                    : new Object[0];
-            SUPPRESSED_COMPONENTS.clear();
-            FRAME_STATES.clear();
-            TRACK_LOOKUP_CACHE.clear();
-            CURVE_LOOKUP_CACHE.clear();
+    private static void releaseSessionState(final BakeSessionState detached, final boolean flushSuppressed) {
+        if (detached == null) {
+            return;
         }
-        if (toFlush.length > 0) {
+        final List<Object> toFlush;
+        if (flushSuppressed && !detached.suppressedComponents.isEmpty()) {
+            toFlush = new ArrayList<>(detached.suppressedComponents.size());
+            for (final IdentityKey key : detached.suppressedComponents) {
+                toFlush.add(key.target());
+            }
+        } else {
+            toFlush = List.of();
+        }
+        detached.clear();
+        if (!toFlush.isEmpty()) {
             final Predicate<Object> handler = postBakeFlushHandler;
             for (final Object component : toFlush) {
                 try {
                     if (handler.test(component)) {
-                        REPAINTS_FLUSHED.incrementAndGet();
+                        REPAINTS_FLUSHED.increment();
                     }
                 } catch (final Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
-                    BRIDGE_FAILURES.incrementAndGet();
+                    BRIDGE_FAILURES.increment();
                 }
             }
         }
@@ -775,15 +877,61 @@ public final class AnimationBakingBridge {
                 }
             });
             if (!(cached instanceof Method repaint)) {
-                BRIDGE_FAILURES.incrementAndGet();
+                BRIDGE_FAILURES.increment();
                 return false;
             }
             repaint.invoke(component);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            BRIDGE_FAILURES.incrementAndGet();
+            BRIDGE_FAILURES.increment();
             return false;
+        }
+    }
+
+    /** Identity-equality key wrapper enabling identity-keyed {@link ConcurrentHashMap} containers. */
+    private static final class IdentityKey {
+        private final Object target;
+        private final int hash;
+
+        IdentityKey(final Object target) {
+            this.target = target;
+            this.hash = System.identityHashCode(target);
+        }
+
+        Object target() {
+            return target;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return this == other || (other instanceof IdentityKey key && this.target == key.target);
+        }
+    }
+
+    /**
+     * Session-scoped lock-free concurrent state published on outermost {@link #enterBakeSession}
+     * and atomically detached and cleared on outermost {@link #exitBakeSession}, {@link #unpublish},
+     * or {@link #resetForTesting}.
+     */
+    private static final class BakeSessionState {
+        final Set<IdentityKey> suppressedComponents = ConcurrentHashMap.newKeySet();
+        final ConcurrentHashMap<IdentityKey, BakeFrameState> frameStates = new ConcurrentHashMap<>();
+        final ConcurrentHashMap<IdentityKey, ConcurrentHashMap<Object, Object>> trackLookupCache =
+                new ConcurrentHashMap<>();
+        final ConcurrentHashMap<IdentityKey, ConcurrentHashMap<Object, Object>> curveLookupCache =
+                new ConcurrentHashMap<>();
+
+        void clear() {
+            suppressedComponents.clear();
+            frameStates.clear();
+            trackLookupCache.clear();
+            curveLookupCache.clear();
         }
     }
 

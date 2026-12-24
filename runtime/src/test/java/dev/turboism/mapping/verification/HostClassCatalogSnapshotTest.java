@@ -30,7 +30,7 @@ class HostClassCatalogSnapshotTest {
      * all reviewed Cubism versions captured prior to symbolic catalog migration.
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "ebc47637e04210faf61763b489858169418b7967f642ae2df9ac0ab97bf858e9";
+            "9fa8c722660a8b819a5d2bae18345fc6d4c1df50ab2d925c71114b8d5f14451b";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -45,7 +45,7 @@ class HostClassCatalogSnapshotTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(56, tableNames.size(), "Expected 56 target-classes tables");
+        assertEquals(57, tableNames.size(), "Expected 57 target-classes tables");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {

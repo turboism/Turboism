@@ -244,7 +244,6 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JButton openSettings = new JButton();
     private final Map<String, SessionItem> sessionDisplay = new LinkedHashMap<>();
     private final AcpAnimatedTranscriptPane transcript = new AcpAnimatedTranscriptPane();
-    private final AcpTextFadeTracker agentTextFade = new AcpTextFadeTracker(transcript::repaint);
     private final JScrollPane transcriptScroll = new JScrollPane(
             transcript, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
     private final JTextArea prompt = new AcpComposerPanel.PromptArea();
@@ -604,10 +603,9 @@ final class AcpChatWindow implements AcpChatController.View {
         activitySpinnerStep = 0;
         taskbarAttention.stop();
         submitSlot.stopAnimations();
-        connectionDot.stopAnimations();
-        settingsConnectionDot.stopAnimations();
+        connectionDot.setPulsing(false);
+        settingsConnectionDot.setPulsing(false);
         sessionList.stopAnimations();
-        agentTextFade.clear();
         transcript.stopAnimations();
         messageRail.resetHover();
         attachmentStrip.stopAnimations();
@@ -814,7 +812,6 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get()) return;
         localHistory = true;
         replyAgent = agent;
-        agentTextFade.clear();
         if (rows.isEmpty()) return;
         replayingHistory = true;
         try {
@@ -918,7 +915,6 @@ final class AcpChatWindow implements AcpChatController.View {
         cancelAutoScroll();
         runningToolCount = 0;
         activitySpinnerStep = 0;
-        agentTextFade.clear();
         readingHistory = false;
         transcriptEntries.clear();
         attachmentStartsTurn = false;
@@ -1074,52 +1070,9 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get() || text == null || text.isEmpty()) return;
         turnMeter.recordOutputChars(text.length());
         refreshTaskStatus();
-        final TranscriptEntry previous =
-                transcriptEntries.isEmpty() ? null : transcriptEntries.get(transcriptEntries.size() - 1);
-        final boolean coalescing = previous != null && previous.sender == Sender.AGENT && !previous.attachment;
-        final int previousStart = coalescing ? previous.renderedStart : -1;
-        final int previousContentEnd = coalescing ? renderedContentEnd(previous) : -1;
         appendEntry(Sender.AGENT, null, null, null, text, true);
         if (transcriptEntries.isEmpty()) return;
-        final TranscriptEntry current = transcriptEntries.get(transcriptEntries.size() - 1);
-        loadMarkdownImages(current);
-        if (!shouldFadeAgentText() || current.sender != Sender.AGENT || current.renderedStart < 0) return;
-        final int newContentEnd = renderedContentEnd(current);
-        agentTextFade.clampEntryEnd(current.renderedStart, newContentEnd);
-        final boolean sameStableEntry = coalescing && previous == current && previousStart == current.renderedStart;
-        if (coalescing && !sameStableEntry) {
-            // A full transcript rebuild occurred during append; avoid re-fading the entire entry.
-            return;
-        }
-        final int fadeStart = sameStableEntry && previousContentEnd >= current.renderedStart
-                ? previousContentEnd
-                : current.renderedStart;
-        if (newContentEnd > fadeStart) {
-            final boolean reduceMotion = AcpMotion.isReduceMotion();
-            final int durationMs = reduceMotion ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.TYPEWRITER_FADE_MS;
-            agentTextFade.addSpan(fadeStart, newContentEnd, durationMs, !reduceMotion);
-        }
-    }
-
-    private boolean shouldFadeAgentText() {
-        return acceptingEvents.get() && !replayingHistory && transcript.isShowing();
-    }
-
-    private int renderedContentEnd(final TranscriptEntry entry) {
-        if (entry.renderedStart < 0) return -1;
-        final StyledDocument document = transcript.getStyledDocument();
-        int end =
-                Math.min(entry.renderedStart + entry.renderedLength - entry.renderedFooterLength, document.getLength());
-        if (end > entry.renderedStart) {
-            try {
-                if ("\n".equals(document.getText(end - 1, 1))) {
-                    end--;
-                }
-            } catch (javax.swing.text.BadLocationException ignored) {
-                // Keep the raw boundary if the document length shifted mid-read.
-            }
-        }
-        return Math.max(entry.renderedStart, end);
+        loadMarkdownImages(transcriptEntries.get(transcriptEntries.size() - 1));
     }
 
     @Override
@@ -1550,7 +1503,7 @@ final class AcpChatWindow implements AcpChatController.View {
         sessionList.setFixedCellWidth(0);
         sessionList.setBorder(BorderFactory.createEmptyBorder(0, SESSION_PADDING, 0, SESSION_PADDING));
         agentLogout.setEnabled(false);
-        transcript.setEditorKit(new AcpTranscriptEditorKit(agentTextFade, this::activitySpinnerPhase));
+        transcript.setEditorKit(new AcpTranscriptEditorKit(this::activitySpinnerPhase));
         transcript.setEditable(false);
         if (transcript.getCaret() instanceof javax.swing.text.DefaultCaret caret) {
             caret.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
@@ -3763,17 +3716,12 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private void shiftRenderedEntriesFromIndex(final int startIndex, final int delta) {
         if (delta == 0) return;
-        int firstShiftOffset = -1;
         for (int index = Math.max(0, startIndex); index < transcriptEntries.size(); index++) {
             final TranscriptEntry entry = transcriptEntries.get(index);
             if (entry.renderedStart >= 0) {
-                if (firstShiftOffset < 0) firstShiftOffset = entry.renderedStart;
                 entry.renderedStart += delta;
                 if (entry.stream != null) entry.stream.shift(delta);
             }
-        }
-        if (firstShiftOffset >= 0) {
-            agentTextFade.shiftFrom(firstShiftOffset, delta);
         }
     }
 
@@ -3840,7 +3788,6 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void renderTranscript() {
-        agentTextFade.clear();
         transcriptScroll.repaint();
         final StyledDocument document = transcript.getStyledDocument();
         try {

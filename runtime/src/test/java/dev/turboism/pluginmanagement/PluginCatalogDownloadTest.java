@@ -6,19 +6,27 @@ import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadFailure;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadProgress;
+import dev.turboism.pluginmanagement.PluginCatalogVerifier.PluginCatalogVerificationException;
+import dev.turboism.pluginmanagement.PluginCatalogVerifier.TrustedKey;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.Signature;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -632,6 +640,195 @@ class PluginCatalogDownloadTest {
                 .downloadArtifact(artifact(), target);
         assertEquals(List.of(apiUri(), cdnUri(), ARTIFACT), requests);
         assertArrayEquals(BYTES, Files.readAllBytes(target));
+    }
+
+    @Test
+    void artifactSizeLimitIs32MiBAndClientRejectsAboveLimitWith32MiBMessage() throws Exception {
+        final long sixteenMiB = 16L * 1024L * 1024L;
+        final long thirtyTwoMiB = 32L * 1024L * 1024L;
+        assertEquals(thirtyTwoMiB, PluginCatalogVerifier.MAX_ARTIFACT_BYTES);
+
+        final AtomicInteger rejectedRequests = new AtomicInteger();
+        final IOException aboveLimit = assertThrows(
+                IOException.class,
+                () -> client(uri -> {
+                            rejectedRequests.incrementAndGet();
+                            return new Response();
+                        })
+                        .downloadArtifact(ZIP_ARTIFACT, thirtyTwoMiB + 1L, hash(), home.resolve("oversized.zip")));
+        assertTrue(aboveLimit.getMessage().contains("1..32 MiB"), aboveLimit.getMessage());
+        assertEquals(0, rejectedRequests.get());
+
+        // 16 MiB and 32 MiB expected sizes pass the pre-flight bound check (reaching the HTTP layer).
+        for (long boundary : List.of(sixteenMiB, thirtyTwoMiB)) {
+            final AtomicInteger attempts = new AtomicInteger();
+            assertThrows(
+                    DownloadFailure.class,
+                    () -> client(uri -> {
+                                attempts.incrementAndGet();
+                                return response(404);
+                            })
+                            .downloadArtifact(
+                                    ZIP_ARTIFACT, boundary, hash(), home.resolve("boundary-" + boundary + ".zip")));
+            assertTrue(attempts.get() >= 1, "expected HTTP layer to be reached for size " + boundary);
+        }
+    }
+
+    @Test
+    void verifierAccepts16MiBAnd32MiBArtifactsAndIsolatesOversizedReleases() throws Exception {
+        final long sixteenMiB = 16L * 1024L * 1024L;
+        final long twentyFourMiB = 24L * 1024L * 1024L;
+        final long thirtyTwoMiB = 32L * 1024L * 1024L;
+        final KeyPair keyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        final PluginCatalogVerifier verifier = new PluginCatalogVerifier(
+                Map.of("test-v1", new TrustedKey("test-v1", "test-pem", "test", keyPair.getPublic())), false);
+
+        final String catalogJson = """
+                {
+                  "format": "turboism.plugin.catalog",
+                  "schemaVersion": 2,
+                  "catalogVersion": 7,
+                  "publishedAt": "2026-09-01T00:00:00Z",
+                  "plugins": [
+                    %s,
+                    %s,
+                    %s
+                  ]
+                }
+                """.formatted(
+                catalogPluginJson(
+                        "com.example.boundary",
+                        "boundary-plugin",
+                        List.of(
+                                catalogReleaseJson(
+                                        "1.0.0", CatalogArtifact.MEDIA_TYPE, "boundary-1.0.0.jar", sixteenMiB),
+                                catalogReleaseJson(
+                                        "2.0.0", CatalogArtifact.MEDIA_TYPE_ZIP, "boundary-2.0.0.zip", thirtyTwoMiB))),
+                catalogPluginJson(
+                        "com.example.mixed",
+                        "mixed-plugin",
+                        List.of(
+                                catalogReleaseJson(
+                                        "1.0.0", CatalogArtifact.MEDIA_TYPE_ZIP, "mixed-1.0.0.zip", twentyFourMiB),
+                                catalogReleaseJson(
+                                        "2.0.0",
+                                        CatalogArtifact.MEDIA_TYPE_ZIP,
+                                        "mixed-2.0.0.zip",
+                                        thirtyTwoMiB + 1L))),
+                catalogPluginJson(
+                        "com.example.oversized-only",
+                        "oversized-only",
+                        List.of(catalogReleaseJson(
+                                "1.0.0", CatalogArtifact.MEDIA_TYPE_ZIP, "too-large-1.0.0.zip", thirtyTwoMiB + 1L))));
+
+        final byte[] catalogBytes = catalogJson.getBytes(StandardCharsets.UTF_8);
+        final byte[] signatureBytes = signCatalogEnvelope(catalogBytes, keyPair, "test-v1");
+
+        final PluginCatalog verified = verifier.verify(catalogBytes, signatureBytes);
+        assertEquals(2, verified.plugins().size());
+
+        final var boundary = verified.findPlugin("com.example.boundary").orElseThrow();
+        assertEquals(2, boundary.releases().size());
+        assertEquals(sixteenMiB, boundary.releases().get(0).artifact().size());
+        assertEquals(thirtyTwoMiB, boundary.releases().get(1).artifact().size());
+
+        final var mixed = verified.findPlugin("com.example.mixed").orElseThrow();
+        assertEquals(1, mixed.releases().size());
+        assertEquals("1.0.0", mixed.releases().get(0).version());
+        assertEquals(twentyFourMiB, mixed.releases().get(0).artifact().size());
+
+        assertTrue(verified.findPlugin("com.example.oversized-only").isEmpty());
+
+        // Structural errors (size=0) must still fail closed.
+        final String zeroSizeCatalog = """
+                {
+                  "format": "turboism.plugin.catalog",
+                  "schemaVersion": 2,
+                  "catalogVersion": 8,
+                  "publishedAt": "2026-09-01T00:00:00Z",
+                  "plugins": [
+                    %s
+                  ]
+                }
+                """.formatted(catalogPluginJson(
+                "com.example.zero",
+                "zero-plugin",
+                List.of(catalogReleaseJson("1.0.0", CatalogArtifact.MEDIA_TYPE, "zero-1.0.0.jar", 0L))));
+        final byte[] zeroBytes = zeroSizeCatalog.getBytes(StandardCharsets.UTF_8);
+        final byte[] zeroSig = signCatalogEnvelope(zeroBytes, keyPair, "test-v1");
+        final var schemaFailure =
+                assertThrows(PluginCatalogVerificationException.class, () -> verifier.verify(zeroBytes, zeroSig));
+        assertEquals("PLUGIN_CATALOG_SCHEMA_INVALID", schemaFailure.code());
+    }
+
+    private static String catalogPluginJson(final String id, final String slug, final List<String> releasesJson) {
+        return """
+                {
+                  "id": "%s",
+                  "slug": "%s",
+                  "name": "Example %s",
+                  "summary": "Example summary for %s",
+                  "trust": "reviewed-third-party",
+                  "author": "Example Author",
+                  "license": "MIT",
+                  "repository": "https://github.com/example/%s",
+                  "support": "https://github.com/example/%s/issues",
+                  "localizations": {},
+                  "releases": [%s]
+                }
+                """.formatted(id, slug, slug, slug, slug, slug, String.join(",", releasesJson));
+    }
+
+    private static String catalogReleaseJson(
+            final String version, final String mediaType, final String fileName, final long size) {
+        final String sha = "a".repeat(64);
+        final String descSha = "b".repeat(64);
+        return """
+                {
+                  "version": "%s",
+                  "channel": "stable",
+                  "status": "active",
+                  "publishedAt": "2026-09-01T00:00:00Z",
+                  "category": "workflow",
+                  "tags": ["workflow"],
+                  "turboismApi": "[0.70.0,1.0.0)",
+                  "requiresCubism": false,
+                  "cubismVersions": [],
+                  "platforms": ["windows-x64"],
+                  "dependencies": [],
+                  "permissions": [],
+                  "releaseUrl": "https://github.com/example/plugin/releases/tag/v%s",
+                  "artifact": {
+                    "mediaType": "%s",
+                    "fileName": "%s",
+                    "url": "https://github.com/example/plugin/releases/download/v%s/%s",
+                    "sha256": "%s",
+                    "descriptorSha256": "%s",
+                    "size": %d
+                  }
+                }
+                """.formatted(version, version, mediaType, fileName, version, fileName, sha, descSha, size);
+    }
+
+    private static byte[] signCatalogEnvelope(final byte[] catalogBytes, final KeyPair keyPair, final String keyId)
+            throws Exception {
+        final String catalogSha =
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(catalogBytes));
+        final Signature sig = Signature.getInstance("Ed25519");
+        sig.initSign(keyPair.getPrivate());
+        sig.update(catalogBytes);
+        final String sigBase64 = Base64.getEncoder().encodeToString(sig.sign());
+        final String envelope = """
+                {
+                  "format": "turboism.plugin.catalog.signature",
+                  "schemaVersion": 2,
+                  "algorithm": "Ed25519",
+                  "keyId": "%s",
+                  "catalogSha256": "%s",
+                  "signature": "%s"
+                }
+                """.formatted(keyId, catalogSha, sigBase64);
+        return envelope.getBytes(StandardCharsets.UTF_8);
     }
 
     private static CatalogArtifact artifact() throws IOException {

@@ -82,6 +82,15 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String PHYSICS_PLAYLIST_WRITE = "physics.playlists.write";
     private static final String PHYSICS_RANDOM_POSE_READ = "physics.random_pose.read";
     private static final String PHYSICS_RANDOM_POSE_WRITE = "physics.random_pose.write";
+    private static final String EXPRESSION_POSE_WINDOW_STATE = "expressionPose.window.state";
+    private static final String EXPRESSION_POSE_LIST = "expressionPose.expressions.list";
+    private static final String EXPRESSION_POSE_READ = "expressionPose.expressions.read";
+    private static final String EXPRESSION_POSE_UPDATE = "expressionPose.expressions.update";
+    private static final String EXPRESSION_POSE_SAVE = "expressionPose.expressions.save";
+    private static final String EXPRESSION_POSE_POSE_READ = "expressionPose.pose.read";
+    private static final String EXPRESSION_POSE_POSE_UPDATE = "expressionPose.pose.update";
+    private static final String EXPRESSION_POSE_POSE_SAVE = "expressionPose.pose.save";
+    private static final String EXPRESSION_POSE_PREVIEW = "expressionPose.preview";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -468,6 +477,106 @@ public final class CubismFacadeImpl implements CubismFacade {
 
             /** Requires the model read and write grants plus the authoring permission. */
             private void requirePhysicsWrite(final String operation) {
+                requireModelRead(operation);
+                requireModelWrite(operation);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose() {
+        requireActiveScope();
+        final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService unavailable =
+                dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.unavailable();
+        final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService live =
+                dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.createLiveService();
+        return new dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService() {
+            @Override
+            public ViewerWindowState windowState() {
+                requireModelRead(EXPRESSION_POSE_WINDOW_STATE);
+                if (!source.isHostPresent()) return unavailable.windowState();
+                return live.windowState();
+            }
+
+            @Override
+            public List<ExpressionSnapshot> listExpressions() {
+                requireModelRead(EXPRESSION_POSE_LIST);
+                if (!source.isHostPresent()) return unavailable.listExpressions();
+                return live.listExpressions();
+            }
+
+            @Override
+            public ExpressionSnapshot expression(final String expressionName) {
+                requireModelRead(EXPRESSION_POSE_READ);
+                if (!source.isHostPresent()) return unavailable.expression(expressionName);
+                return live.expression(expressionName);
+            }
+
+            @Override
+            public ExpressionSnapshot updateExpression(final ExpressionUpdateRequest request) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_UPDATE);
+                if (!source.isHostPresent()) return unavailable.updateExpression(request);
+                return live.updateExpression(request);
+            }
+
+            @Override
+            public ExpressionSnapshot saveExpression(final String expressionName) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
+                if (!source.isHostPresent()) return unavailable.saveExpression(expressionName);
+                return live.saveExpression(expressionName);
+            }
+
+            @Override
+            public ExpressionSnapshot saveExpressionTo(
+                    final String expressionName, final java.nio.file.Path targetFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
+                if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
+                return live.saveExpressionTo(expressionName, targetFile);
+            }
+
+            @Override
+            public PoseSnapshot pose() {
+                requireModelRead(EXPRESSION_POSE_POSE_READ);
+                if (!source.isHostPresent()) return unavailable.pose();
+                return live.pose();
+            }
+
+            @Override
+            public PoseSnapshot updatePose(final PoseUpdateRequest request) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_UPDATE);
+                if (!source.isHostPresent()) return unavailable.updatePose(request);
+                return live.updatePose(request);
+            }
+
+            @Override
+            public PoseSnapshot savePose() {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
+                if (!source.isHostPresent()) return unavailable.savePose();
+                return live.savePose();
+            }
+
+            @Override
+            public PoseSnapshot savePoseTo(final java.nio.file.Path targetFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
+                if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
+                return live.savePoseTo(targetFile);
+            }
+
+            @Override
+            public ViewerWindowState previewExpression(final String expressionName) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PREVIEW);
+                if (!source.isHostPresent()) return unavailable.previewExpression(expressionName);
+                return live.previewExpression(expressionName);
+            }
+
+            @Override
+            public ViewerWindowState syncPosePreview() {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PREVIEW);
+                if (!source.isHostPresent()) return unavailable.syncPosePreview();
+                return live.syncPosePreview();
+            }
+
+            private void requireExpressionPoseWrite(final String operation) {
                 requireModelRead(operation);
                 requireModelWrite(operation);
             }

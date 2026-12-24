@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
@@ -55,27 +56,69 @@ public final class MirrorSyncHookInstaller implements AutoCloseable {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException(RETRANSFORM_UNAVAILABLE_MESSAGE);
         }
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return instrumentation;
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() throws Exception {
+                return MirrorSyncHookInstaller.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                MirrorSyncHookInstaller.this.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                MirrorSyncHookInstaller.this.weaveInline();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                MirrorSyncHookInstaller.this.close();
+            }
+        });
+    }
+
+    private synchronized List<Class<?>> prepareAndRegister() throws Exception {
+        if (installed) {
+            return List.of();
+        }
         bridge.install();
+        instrumentation.addTransformer(transformer, true);
+        installed = true;
+        targetClasses.clear();
+        final String[] owners = {
+            MirrorSyncTransformer.MODEL_SOURCE_OWNER,
+            MirrorSyncTransformer.EDIT_MODE_OWNER,
+            MirrorSyncTransformer.UNDO_MANAGER_OWNER
+        };
+        for (final String owner : owners) {
+            final Class<?> target = Class.forName(owner.replace('/', '.'), false, hostLoader);
+            targetClasses.add(target);
+        }
+        return BatchRetransform.collectModifiable(instrumentation, targetClasses);
+    }
+
+    private synchronized void finishAfterRetransform() {
+        if (transformer.wovenSites() < EXPECTED_WOVEN_SITES) {
+            throw new IllegalStateException("Mirror sync hook expected " + EXPECTED_WOVEN_SITES + " sites but wove "
+                    + transformer.wovenSites());
+        }
+        coordinator.bindNative(operations, syncEngine);
+    }
+
+    private synchronized void weaveInline() throws Exception {
         try {
-            instrumentation.addTransformer(transformer, true);
-            installed = true;
-            final String[] owners = {
-                MirrorSyncTransformer.MODEL_SOURCE_OWNER,
-                MirrorSyncTransformer.EDIT_MODE_OWNER,
-                MirrorSyncTransformer.UNDO_MANAGER_OWNER
-            };
-            for (final String owner : owners) {
-                final Class<?> target = Class.forName(owner.replace('/', '.'), false, hostLoader);
-                targetClasses.add(target);
-                if (instrumentation.isModifiableClass(target)) {
-                    instrumentation.retransformClasses(target);
-                }
+            final List<Class<?>> targets = prepareAndRegister();
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
             }
-            if (transformer.wovenSites() < EXPECTED_WOVEN_SITES) {
-                throw new IllegalStateException("Mirror sync hook expected " + EXPECTED_WOVEN_SITES + " sites but wove "
-                        + transformer.wovenSites());
-            }
-            coordinator.bindNative(operations, syncEngine);
+            finishAfterRetransform();
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             try {
@@ -100,15 +143,8 @@ public final class MirrorSyncHookInstaller implements AutoCloseable {
         }
         installed = false;
         instrumentation.removeTransformer(transformer);
-        for (final Class<?> target : targetClasses) {
-            try {
-                if (instrumentation.isModifiableClass(target)) {
-                    instrumentation.retransformClasses(target);
-                }
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-            }
-        }
+        final List<Class<?>> restore = List.copyOf(targetClasses);
         targetClasses.clear();
+        BatchRetransform.restoreBestEffortOrDefer(instrumentation, restore);
     }
 }

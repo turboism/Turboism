@@ -87,6 +87,26 @@ final class SwingMovieTrackUndoDecoder {
             EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS,
             EditorSwingHistorySliceLoader.MOVIE_ATTR_NAME_ALIAS);
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("MOVIE_TRACK", "MOVIE_ATTR");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of(
+                "trackStart", "trackDuration", "trackBounds", "trackIndex", "trackName", "trackMarker", "movieAttr");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.movie.start-partial",
+                "history.swing.movie.duration-partial",
+                "history.swing.movie.bounds-partial",
+                "history.swing.movie.membership-partial",
+                "history.swing.movie.rename-partial",
+                "history.swing.movie.marker-partial",
+                "history.swing.movie.attr-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (authorized(resolver, START_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS, edit)) {

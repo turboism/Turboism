@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -26,13 +27,16 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.StringJoiner;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -40,6 +44,8 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
@@ -666,6 +672,7 @@ final class SaveOptimizationParityTest {
             assertArrayEquals(expected, fromFile.getRGB(0, 0, w, h, null, 0, w), "File mismatch for " + imageType);
 
             assertArrayEquals(streamOut.toByteArray(), ImageSaveFastPngSupport.encodePngIfSupported(img));
+            assertArrayEquals(streamOut.toByteArray(), ImageSaveFastPngSupport.encodePngSequentialIfSupported(img));
         }
 
         final BufferedImage premul = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB_PRE);
@@ -885,6 +892,548 @@ final class SaveOptimizationParityTest {
         } finally {
             StreamingXmlArchiveBridge.clearPendingDocument();
         }
+    }
+
+    @Test
+    void preEncoderEncodesMultipleLargeImagesSequentiallyWithoutStripLaneFanOut() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final Random rng = new Random(0x5A7E1234L);
+        final int width = 1024;
+        final int height = 1024;
+        final List<BufferedImage> images = new ArrayList<>();
+        final List<int[]> expectedPixels = new ArrayList<>();
+        final List<Object> resources = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            final int[] expected = new int[width * height];
+            for (int y = 0; y < height; y++) {
+                final int rowBase = y * width;
+                for (int x = 0; x < width; x++) {
+                    final int argb = ((0x80 + ((x + y + i) & 0x7F)) << 24) | (rng.nextInt() & 0x00FFFFFF);
+                    img.setRGB(x, y, argb);
+                    expected[rowBase + x] = argb;
+                }
+            }
+            images.add(img);
+            expectedPixels.add(expected);
+            resources.add(newSyntheticImageResource(loader, img, () -> {
+                throw new AssertionError("Supported ARGB image should not fall back to getPngBytes");
+            }));
+        }
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(3, 16, RuntimeThreads.daemonThreads("test-preencode-seq"));
+        final long stripTasksBefore = readFastPngStripLaneTaskCount();
+        try {
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool);
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+            assertEquals(
+                    stripTasksBefore,
+                    readFastPngStripLaneTaskCount(),
+                    "Multi-image pre-encoding must not fan out strip tasks to FastPngEncoder.STRIP_LANE");
+
+            final Method getImageFileBuf = loader.loadClass("com.live2d.graphics.CImageResource")
+                    .getMethod("access$getImageFileBuf$p", loader.loadClass("com.live2d.graphics.CImageResource"));
+            for (int i = 0; i < resources.size(); i++) {
+                final byte[] encoded = (byte[]) getImageFileBuf.invoke(null, resources.get(i));
+                assertNotNull(encoded, "Pre-encoded PNG bytes must be populated for resource " + i);
+                final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+                assertNotNull(decoded);
+                assertArrayEquals(
+                        expectedPixels.get(i),
+                        decoded.getRGB(0, 0, width, height, null, 0, width),
+                        "Decoded pixels must match source for resource " + i);
+            }
+        } finally {
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderCancelsRemainingFuturesAndReleasesBudgetOnInterrupt() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final CountDownLatch firstTaskStarted = new CountDownLatch(1);
+        final CountDownLatch releaseFallback = new CountDownLatch(1);
+        final AtomicBoolean runningTaskInterrupted = new AtomicBoolean();
+        final AtomicInteger queuedFallbackCalls = new AtomicInteger();
+
+        final BufferedImage unsupported = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB_PRE);
+        final List<Object> resources = new ArrayList<>();
+        resources.add(newSyntheticImageResource(loader, unsupported, () -> {
+            firstTaskStarted.countDown();
+            try {
+                releaseFallback.await(10, TimeUnit.SECONDS);
+            } catch (final InterruptedException interrupted) {
+                runningTaskInterrupted.set(true);
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        for (int i = 1; i < 4; i++) {
+            resources.add(newSyntheticImageResource(loader, unsupported, () -> {
+                queuedFallbackCalls.incrementAndGet();
+                return new byte[] {1, 2, 3};
+            }));
+        }
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor rawPool =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("test-preencode-cancel"));
+        final List<Future<?>> trackedFutures = new CopyOnWriteArrayList<>();
+        final ExecutorService trackingPool = new java.util.concurrent.AbstractExecutorService() {
+            @Override
+            public void shutdown() {
+                rawPool.shutdown();
+            }
+
+            @Override
+            public List<Runnable> shutdownNow() {
+                return rawPool.shutdownNow();
+            }
+
+            @Override
+            public boolean isShutdown() {
+                return rawPool.isShutdown();
+            }
+
+            @Override
+            public boolean isTerminated() {
+                return rawPool.isTerminated();
+            }
+
+            @Override
+            public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                return rawPool.awaitTermination(timeout, unit);
+            }
+
+            @Override
+            public void execute(final Runnable command) {
+                rawPool.execute(command);
+            }
+
+            @Override
+            public <T> Future<T> submit(final Callable<T> task) {
+                final Future<T> future = rawPool.submit(task);
+                trackedFutures.add(future);
+                return future;
+            }
+        };
+
+        final AtomicBoolean callerInterruptRestored = new AtomicBoolean();
+        final AtomicReference<Throwable> callerFailure = new AtomicReference<>();
+        final Thread caller = new Thread(
+                () -> {
+                    try {
+                        ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, trackingPool);
+                        callerInterruptRestored.set(Thread.currentThread().isInterrupted());
+                    } catch (final Throwable failure) {
+                        callerFailure.set(failure);
+                    }
+                },
+                "test-preencode-interrupt-caller");
+
+        try {
+            caller.start();
+            assertTrue(firstTaskStarted.await(10, TimeUnit.SECONDS), "First worker task should start");
+            caller.interrupt();
+            caller.join(10_000L);
+            assertFalse(caller.isAlive(), "Caller thread should exit promptly after interrupt");
+            assertNull(callerFailure.get(), "Interrupted pre-encode must not throw");
+            assertTrue(callerInterruptRestored.get(), "Caller interrupt flag must be restored");
+            assertEquals(4, trackedFutures.size(), "All 4 candidate tasks should have been submitted");
+            for (final Future<?> future : trackedFutures) {
+                assertTrue(future.isDone(), "Every submitted future must be done or cancelled");
+                assertTrue(future.isCancelled(), "Incomplete futures must be cancelled on interrupt");
+            }
+
+            rawPool.shutdown();
+            assertTrue(rawPool.awaitTermination(10, TimeUnit.SECONDS));
+            assertTrue(runningTaskInterrupted.get(), "In-flight worker task must be interrupted via cancel(true)");
+            assertEquals(0, queuedFallbackCalls.get(), "Cancelled queued tasks must not invoke host getPngBytes");
+            assertEquals(
+                    0L,
+                    ImageSavePreEncoder.currentInFlightPixels(),
+                    "inFlightPixels must return to zero after cancellation");
+        } finally {
+            releaseFallback.countDown();
+            rawPool.shutdownNow();
+            rawPool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void preEncoderCancelsRemainingFuturesAndReleasesBudgetOnFatalError() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final CountDownLatch secondTaskStarted = new CountDownLatch(1);
+        final CountDownLatch releaseSecondTask = new CountDownLatch(1);
+        final AtomicBoolean secondTaskInterrupted = new AtomicBoolean();
+        final AtomicInteger queuedFallbackCalls = new AtomicInteger();
+
+        final BufferedImage unsupported = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB_PRE);
+        final List<Object> resources = new ArrayList<>();
+        resources.add(newSyntheticImageResource(loader, unsupported, () -> {
+            try {
+                assertTrue(secondTaskStarted.await(10, TimeUnit.SECONDS));
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            throw new OutOfMemoryError("simulated fatal encode error");
+        }));
+        resources.add(newSyntheticImageResource(loader, unsupported, () -> {
+            secondTaskStarted.countDown();
+            try {
+                releaseSecondTask.await(10, TimeUnit.SECONDS);
+            } catch (final InterruptedException interrupted) {
+                secondTaskInterrupted.set(true);
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        resources.add(newSyntheticImageResource(loader, unsupported, () -> {
+            try {
+                releaseSecondTask.await(10, TimeUnit.SECONDS);
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        resources.add(newSyntheticImageResource(loader, unsupported, () -> {
+            queuedFallbackCalls.incrementAndGet();
+            return new byte[] {4, 5, 6};
+        }));
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-fatal"));
+        try {
+            final OutOfMemoryError error = assertThrows(
+                    OutOfMemoryError.class, () -> ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool));
+            assertEquals("simulated fatal encode error", error.getMessage());
+
+            testPool.shutdown();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+            assertTrue(secondTaskInterrupted.get(), "Sibling in-flight task must be interrupted on fatal error");
+            assertEquals(0, queuedFallbackCalls.get(), "Queued tasks must be cancelled on fatal error");
+            assertEquals(
+                    0L,
+                    ImageSavePreEncoder.currentInFlightPixels(),
+                    "inFlightPixels must return to zero after fatal error");
+        } finally {
+            releaseSecondTask.countDown();
+            testPool.shutdownNow();
+            testPool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private static long readFastPngStripLaneTaskCount() {
+        try {
+            final Field stripLaneField = FastPngEncoder.class.getDeclaredField("STRIP_LANE");
+            stripLaneField.setAccessible(true);
+            return ((ThreadPoolExecutor) stripLaneField.get(null)).getTaskCount();
+        } catch (final ReflectiveOperationException failure) {
+            throw new AssertionError("Failed to inspect FastPngEncoder.STRIP_LANE", failure);
+        }
+    }
+
+    private static InMemoryClassLoader newPreEncoderStubLoader() {
+        final Map<String, byte[]> stubs = new HashMap<>();
+        stubs.put("com/live2d/type/CArrayList", emptyStubClass("com/live2d/type/CArrayList"));
+        stubs.put(
+                "com/live2d/cubism/doc/model/texture/TextureImageGroup",
+                emptyStubClass("com/live2d/cubism/doc/model/texture/TextureImageGroup"));
+        stubs.put(
+                "com/live2d/cubism/doc/model/texture/CTextureImage",
+                emptyStubClass("com/live2d/cubism/doc/model/texture/CTextureImage"));
+        stubs.put(
+                "com/live2d/cubism/doc/model/texture/LayeredImageWrapper",
+                emptyStubClass("com/live2d/cubism/doc/model/texture/LayeredImageWrapper"));
+        stubs.put(
+                "com/live2d/cubism/doc/resources/CLayeredImage",
+                emptyStubClass("com/live2d/cubism/doc/resources/CLayeredImage"));
+        stubs.put(
+                "com/live2d/cubism/doc/resources/LayerSet", emptyStubClass("com/live2d/cubism/doc/resources/LayerSet"));
+        stubs.put("com/live2d/cubism/doc/resources/CLayer", emptyStubClass("com/live2d/cubism/doc/resources/CLayer"));
+        stubs.put("com/live2d/graphics/CWritableImage", syntheticWritableImageBytes());
+        stubs.put("com/live2d/graphics/CImageResource", syntheticImageResourceBytes());
+        stubs.put("com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas", syntheticTextureAtlasBytes());
+        stubs.put("com/live2d/cubism/doc/model/texture/modelImage/CModelImage", syntheticModelImageBytes());
+        stubs.put("com/live2d/cubism/doc/model/texture/CTextureManager", syntheticTextureManagerBytes());
+        stubs.put("com/live2d/cubism/doc/model/CModelSource", syntheticModelSourceBytes());
+        return new InMemoryClassLoader(SaveOptimizationParityTest.class.getClassLoader(), stubs, true);
+    }
+
+    private static Object newSyntheticImageResource(
+            final InMemoryClassLoader loader, final BufferedImage image, final Supplier<byte[]> pngBytesSupplier)
+            throws Exception {
+        final Class<?> writableClass = loader.loadClass("com.live2d.graphics.CWritableImage");
+        final Object writable = writableClass
+                .getConstructor(BufferedImage.class, Supplier.class)
+                .newInstance(image, pngBytesSupplier);
+        final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
+        return resourceClass.getConstructor(writableClass).newInstance(writable);
+    }
+
+    private static Object newSyntheticModelSource(final InMemoryClassLoader loader, final List<Object> resources)
+            throws Exception {
+        final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
+        final Class<?> atlasClass = loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+        final List<Object> atlases = new ArrayList<>(resources.size());
+        for (final Object resource : resources) {
+            atlases.add(atlasClass.getConstructor(resourceClass).newInstance(resource));
+        }
+        final Class<?> managerClass = loader.loadClass("com.live2d.cubism.doc.model.texture.CTextureManager");
+        final Object manager = managerClass.getConstructor(List.class).newInstance(atlases);
+        final Class<?> modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
+        return modelSourceClass.getConstructor(managerClass).newInstance(manager);
+    }
+
+    private static byte[] syntheticWritableImageBytes() {
+        final String owner = "com/live2d/graphics/CWritableImage";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "image", "Ljava/awt/image/BufferedImage;", null, null)
+                .visitEnd();
+        cw.visitField(
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL,
+                        "pngSupplier",
+                        "Ljava/util/function/Supplier;",
+                        null,
+                        null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "<init>",
+                "(Ljava/awt/image/BufferedImage;Ljava/util/function/Supplier;)V",
+                null,
+                null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "image", "Ljava/awt/image/BufferedImage;");
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 2);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "pngSupplier", "Ljava/util/function/Supplier;");
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getImage =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getJBufferedImage", "()Ljava/awt/image/BufferedImage;", null, null);
+        getImage.visitCode();
+        getImage.visitVarInsn(Opcodes.ALOAD, 0);
+        getImage.visitFieldInsn(Opcodes.GETFIELD, owner, "image", "Ljava/awt/image/BufferedImage;");
+        getImage.visitInsn(Opcodes.ARETURN);
+        getImage.visitMaxs(0, 0);
+        getImage.visitEnd();
+
+        final MethodVisitor getPngBytes = cw.visitMethod(Opcodes.ACC_PUBLIC, "getPngBytes", "()[B", null, null);
+        getPngBytes.visitCode();
+        getPngBytes.visitVarInsn(Opcodes.ALOAD, 0);
+        getPngBytes.visitFieldInsn(Opcodes.GETFIELD, owner, "pngSupplier", "Ljava/util/function/Supplier;");
+        getPngBytes.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE, "java/util/function/Supplier", "get", "()Ljava/lang/Object;", true);
+        getPngBytes.visitTypeInsn(Opcodes.CHECKCAST, "[B");
+        getPngBytes.visitInsn(Opcodes.ARETURN);
+        getPngBytes.visitMaxs(0, 0);
+        getPngBytes.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticImageResourceBytes() {
+        final String owner = "com/live2d/graphics/CImageResource";
+        final String writableDesc = "Lcom/live2d/graphics/CWritableImage;";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "writable", writableDesc, null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE, "imageFileBuf", "[B", null, null).visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + writableDesc + ")V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "writable", writableDesc);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor isDisposed = cw.visitMethod(Opcodes.ACC_PUBLIC, "isDisposed", "()Z", null, null);
+        isDisposed.visitCode();
+        isDisposed.visitInsn(Opcodes.ICONST_0);
+        isDisposed.visitInsn(Opcodes.IRETURN);
+        isDisposed.visitMaxs(0, 0);
+        isDisposed.visitEnd();
+
+        final MethodVisitor getImage =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getImageOrNullIfDisposed", "()" + writableDesc, null, null);
+        getImage.visitCode();
+        getImage.visitVarInsn(Opcodes.ALOAD, 0);
+        getImage.visitFieldInsn(Opcodes.GETFIELD, owner, "writable", writableDesc);
+        getImage.visitInsn(Opcodes.ARETURN);
+        getImage.visitMaxs(0, 0);
+        getImage.visitEnd();
+
+        final MethodVisitor getBuf = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "access$getImageFileBuf$p", "(L" + owner + ";)[B", null, null);
+        getBuf.visitCode();
+        getBuf.visitVarInsn(Opcodes.ALOAD, 0);
+        getBuf.visitFieldInsn(Opcodes.GETFIELD, owner, "imageFileBuf", "[B");
+        getBuf.visitInsn(Opcodes.ARETURN);
+        getBuf.visitMaxs(0, 0);
+        getBuf.visitEnd();
+
+        final MethodVisitor setBuf = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "access$setImageFileBuf$p",
+                "(L" + owner + ";[B)V",
+                null,
+                null);
+        setBuf.visitCode();
+        setBuf.visitVarInsn(Opcodes.ALOAD, 0);
+        setBuf.visitVarInsn(Opcodes.ALOAD, 1);
+        setBuf.visitFieldInsn(Opcodes.PUTFIELD, owner, "imageFileBuf", "[B");
+        setBuf.visitInsn(Opcodes.RETURN);
+        setBuf.visitMaxs(0, 0);
+        setBuf.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticTextureAtlasBytes() {
+        final String owner = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
+        final String resDesc = "Lcom/live2d/graphics/CImageResource;";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "resource", resDesc, null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + resDesc + ")V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "resource", resDesc);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getter =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getCachedAtlasImage", "()" + resDesc, null, null);
+        getter.visitCode();
+        getter.visitVarInsn(Opcodes.ALOAD, 0);
+        getter.visitFieldInsn(Opcodes.GETFIELD, owner, "resource", resDesc);
+        getter.visitInsn(Opcodes.ARETURN);
+        getter.visitMaxs(0, 0);
+        getter.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticModelImageBytes() {
+        final String owner = "com/live2d/cubism/doc/model/texture/modelImage/CModelImage";
+        final String resDesc = "Lcom/live2d/graphics/CImageResource;";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getter = cw.visitMethod(Opcodes.ACC_PUBLIC, "getFilteredImage", "()" + resDesc, null, null);
+        getter.visitCode();
+        getter.visitInsn(Opcodes.ACONST_NULL);
+        getter.visitInsn(Opcodes.ARETURN);
+        getter.visitMaxs(0, 0);
+        getter.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticTextureManagerBytes() {
+        final String owner = "com/live2d/cubism/doc/model/texture/CTextureManager";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "atlases", "Ljava/util/List;", null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/util/List;)V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "atlases", "Ljava/util/List;");
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getAtlases =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getTextureAtlases", "()Ljava/util/List;", null, null);
+        getAtlases.visitCode();
+        getAtlases.visitVarInsn(Opcodes.ALOAD, 0);
+        getAtlases.visitFieldInsn(Opcodes.GETFIELD, owner, "atlases", "Ljava/util/List;");
+        getAtlases.visitInsn(Opcodes.ARETURN);
+        getAtlases.visitMaxs(0, 0);
+        getAtlases.visitEnd();
+
+        final MethodVisitor getModelImages =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getAllModelImages", "()Ljava/util/List;", null, null);
+        getModelImages.visitCode();
+        getModelImages.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of", "()Ljava/util/List;", true);
+        getModelImages.visitInsn(Opcodes.ARETURN);
+        getModelImages.visitMaxs(0, 0);
+        getModelImages.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticModelSourceBytes() {
+        final String owner = "com/live2d/cubism/doc/model/CModelSource";
+        final String managerDesc = "Lcom/live2d/cubism/doc/model/texture/CTextureManager;";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "textureManager", managerDesc, null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + managerDesc + ")V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "textureManager", managerDesc);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getter =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getTextureManager", "()" + managerDesc, null, null);
+        getter.visitCode();
+        getter.visitVarInsn(Opcodes.ALOAD, 0);
+        getter.visitFieldInsn(Opcodes.GETFIELD, owner, "textureManager", managerDesc);
+        getter.visitInsn(Opcodes.ARETURN);
+        getter.visitMaxs(0, 0);
+        getter.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static Object readPendingDocumentThreadLocal() {

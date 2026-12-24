@@ -38,6 +38,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -83,11 +84,18 @@ final class DirectTextureUploadPatcher {
 
     private static final int RESULT_ARRAY_SIZE = 3;
     private static final int PACKED_ID_SHIFT = 32;
+    private static final SingleTargetPatchTracker COMPLETION = new SingleTargetPatchTracker();
 
     private DirectTextureUploadPatcher() {}
 
+    static boolean isCompletedFor(final ClassLoader loader) {
+        return COMPLETION.isCompleted(loader);
+    }
+
     static byte[] tryPatch(final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
-        if (!internalName.startsWith(SHADER_PACKAGE_PREFIX) || internalName.indexOf('$') >= 0) {
+        if (!internalName.startsWith(SHADER_PACKAGE_PREFIX)
+                || internalName.indexOf('$') >= 0
+                || COMPLETION.shouldSkip(loader, internalName)) {
             return null;
         }
         final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
@@ -127,6 +135,7 @@ final class DirectTextureUploadPatcher {
         if (patchedFlags[0] == 0 || patchedFlags[1] == 0) {
             return null;
         }
+        COMPLETION.markPatched(loader, internalName);
         return writer.toByteArray();
     }
 

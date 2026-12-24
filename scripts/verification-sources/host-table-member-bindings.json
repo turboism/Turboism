@@ -1,0 +1,5543 @@
+{
+  "format": "turboism.host-table-member-bindings/v1",
+  "schemaVersion": 1,
+  "tables": {
+    "animation-acceleration.json": {
+      "graphEditorDecimalFormatField": {
+        "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+        "memberKind": "field"
+      },
+      "graphHandleAnchorXMethod": {
+        "owner": "@cubism.doc.animation.movie.track.context",
+        "memberKind": "method"
+      },
+      "graphHandleAnchorYMethod": {
+        "owner": "@cubism.doc.animation.movie.track.context",
+        "memberKind": "method"
+      },
+      "graphHandlePositionXMethod": {
+        "owner": "@cubism.doc.animation.movie.track.context",
+        "memberKind": "method"
+      },
+      "graphHandlePositionYMethod": {
+        "owner": "com/live2d/ui/g",
+        "memberKind": "method"
+      },
+      "graphSwitchMapField": {
+        "owner": "@cubism.doc.animation.movie.track.context",
+        "memberKind": "field"
+      },
+      "trackContextEnabledMethod": {
+        "owner": "@cubism.doc.animation.movie.track.context",
+        "memberKind": "method"
+      }
+    },
+    "animation-baking.json": {
+      "bakeMotionSyncMethod": {
+        "owner": "@value:appCtrlCommandsOwner",
+        "memberKind": "method"
+      },
+      "bakePhysicsMethod": {
+        "owner": "@value:appCtrlCommandsOwner",
+        "memberKind": "method"
+      },
+      "effectManagerGetAttrMethod": {
+        "owner": "@value:effectManagerOwner",
+        "memberKind": "method"
+      },
+      "paintExeMethod": {
+        "owner": "@value:headerRowEditPanelOwner",
+        "memberKind": "method"
+      },
+      "paramGetValueDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "paramGetValueMethod": {
+        "owner": "@value:parameterOwner",
+        "memberKind": "method"
+      },
+      "paramSetCopyByGuidMethod": {
+        "owner": "@value:parameterSetOwner",
+        "memberKind": "method"
+      },
+      "paramSetCopyByIdMethod": {
+        "owner": "@value:parameterSetOwner",
+        "memberKind": "method"
+      },
+      "paramSetValueDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "paramSetValueMethod": {
+        "owner": "@value:parameterSetOwner",
+        "memberKind": "method"
+      },
+      "paramTrackByIdMethod": {
+        "owner": "@value:parameterEffectOwner",
+        "memberKind": "method"
+      },
+      "paramTrackBySourceMethod": {
+        "owner": "@value:parameterEffectOwner",
+        "memberKind": "method"
+      },
+      "updateTrackGroupForFaMethod": {
+        "owner": "@value:trackGroupInstanceOwner",
+        "memberKind": "method"
+      },
+      "viewportDisplayMethod": {
+        "owner": "@value:viewportDisplayOwner",
+        "memberKind": "method"
+      }
+    },
+    "atlas-interactive-render.json": {
+      "cameraCanvasField": {
+        "owner": "@value:unitPanelOwner",
+        "memberKind": "field"
+      },
+      "cameraScrollField": {
+        "owner": "@value:unitPanelOwner",
+        "memberKind": "field"
+      },
+      "hiDpiRobotHelper": {
+        "kind": "literal"
+      },
+      "inspectorIconTimerMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+        "memberKind": "method"
+      },
+      "inspectorSyncMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+        "memberKind": "method"
+      },
+      "inspectorTableSyncMethod": {
+        "owner": "jp/noids/design/layer/core/a",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "kind": "literal"
+          }
+        }
+      },
+      "robotMoveDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "robotMoveMethod": {
+        "owner": "@value:canvasOwner",
+        "memberKind": "method"
+      },
+      "staticOverlayColors": {
+        "kind": "literal"
+      },
+      "wheelZoomDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "wheelZoomMethod": {
+        "owner": "@value:canvasOwner",
+        "memberKind": "method"
+      }
+    },
+    "atlas-tile-bbox.json": {
+      "edgeFillMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "hintsMaskMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "hintsQualityMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "hintsSpeedMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "poolGetMember": {
+        "owner": "@value:poolOwner",
+        "memberKind": "method"
+      },
+      "poolReleaseMember": {
+        "owner": "@value:poolOwner",
+        "memberKind": "method"
+      },
+      "rasterByteMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "rasterCopyMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "rasterFillMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      },
+      "rasterIntMember": {
+        "owner": "@value:rasterOwner",
+        "memberKind": "method"
+      }
+    },
+    "automesh-funnel.json": {
+      "completionCallbackType": {
+        "kind": "non_host_descriptor"
+      },
+      "includesUndoGroup": {
+        "kind": "literal"
+      },
+      "meshEditorFunnelName": {
+        "owner": "@value:meshEditorFunnelOwner",
+        "memberKind": "method"
+      },
+      "meshListType": {
+        "kind": "non_host_descriptor"
+      },
+      "modelingFunnelName": {
+        "owner": "@value:funnelOwner",
+        "memberKind": "method"
+      }
+    },
+    "automesh-ui.json": {
+      "defaultConstructorMarkerType": {
+        "kind": "non_host_descriptor"
+      },
+      "eventDirectUpdateField": {
+        "owner": "@value:growType",
+        "memberKind": "field"
+      },
+      "function1Type": {
+        "kind": "non_host_descriptor"
+      },
+      "growWeightField": {
+        "owner": "@value:popupMenuType",
+        "memberKind": "field"
+      },
+      "marginMethod": {
+        "owner": "com/live2d/ui/CWidget",
+        "memberKind": "method"
+      },
+      "popupItemsMethod": {
+        "owner": "@value:popupMenuType",
+        "memberKind": "method"
+      },
+      "trailingAlignmentField": {
+        "owner": "@value:alignmentType",
+        "memberKind": "field"
+      },
+      "unitType": {
+        "kind": "non_host_descriptor"
+      }
+    },
+    "clip-mask-picker.json": {
+      "treeNodeChildrenMethod": {
+        "owner": "com/live2d/ui/tree/a",
+        "memberKind": "method"
+      }
+    },
+    "editor-model-statistics.json": {
+      "supportsOffscreenStatistics": {
+        "kind": "literal"
+      }
+    },
+    "export-host-profile.json": {
+      "familyAliasLabel": {
+        "kind": "literal"
+      },
+      "familyArtPathLabel": {
+        "kind": "literal"
+      },
+      "familyDeformPathLabel": {
+        "kind": "literal"
+      },
+      "familyGlueLabel": {
+        "kind": "literal"
+      },
+      "familyMotionSyncLabel": {
+        "kind": "literal"
+      },
+      "familyPhysicsLabel": {
+        "kind": "literal"
+      }
+    },
+    "file-chooser-history.json": {
+      "dialogClass": {
+        "kind": "class"
+      }
+    },
+    "host-identity.json": {
+      "productMarker": {
+        "kind": "literal"
+      }
+    },
+    "host-symbols.json": {
+      "actionContextDrawablesMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "adjustDeltaMethod": {
+        "owner": "@value:baseFieldOwner",
+        "memberKind": "method"
+      },
+      "angleInterpolationCompanionField": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "field"
+      },
+      "angleInterpolationRead": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "method"
+      },
+      "angleInterpolationWrite": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "method"
+      },
+      "animationFileGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "appControllerInitialize": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "appControllerPersist": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "appControllerSingletonField": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "field"
+      },
+      "appControllerStoreGetter": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "appInstanceGetter": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "applyHistory.chooser": {
+        "owner": "@value:exporterContextClass",
+        "memberKind": "method"
+      },
+      "applyPointDeletions.editMode": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "autoLayoutAllowRotationSetter": {
+        "owner": "com/live2d/core/ICopyable$b",
+        "memberKind": "method"
+      },
+      "autoLayoutBoundsSetter": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "autoLayoutMarginSetter": {
+        "owner": "com/live2d/core/ICopyable$b",
+        "memberKind": "method"
+      },
+      "autoLayoutScaleSetter": {
+        "owner": "com/live2d/core/ICopyable$b",
+        "memberKind": "method"
+      },
+      "awtField": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "backportEdgeActionMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "backportEdgeUndoMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "backportEraserActionMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "backportEraserPointRemoveMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "backportEraserRemoveMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "backportPointActionMethod": {
+        "owner": "@value:backportSelectedPointMoveOwner",
+        "memberKind": "method"
+      },
+      "backportSelectedPointMoveMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "backportToolEligibilityMethod": {
+        "owner": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a",
+        "memberKind": "method"
+      },
+      "beginNativeUndoGroupMethod": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "beginNativeUndoStroke.instance": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "beginUndoGroup.begin": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "buildName": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "canvasPosMethod": {
+        "owner": "@value:actionBaseClass",
+        "memberKind": "method"
+      },
+      "canvasWrapperMethod": {
+        "owner": "@value:canvasWrapperClass",
+        "memberKind": "field"
+      },
+      "chooserImpl": {
+        "owner": "@value:exporterContextClass",
+        "memberKind": "method"
+      },
+      "companionField": {
+        "owner": "@value:engineType",
+        "memberKind": "method"
+      },
+      "companionInstanceGetter": {
+        "owner": "@value:engineType",
+        "memberKind": "method"
+      },
+      "companionSuffixMatch": {
+        "kind": "prefix"
+      },
+      "componentPoint": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "componentPointField": {
+        "owner": "@cubism.view.palette.parameter.rowRepaintOwner",
+        "memberKind": "field"
+      },
+      "configRead": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "method"
+      },
+      "configSingletonField": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "field"
+      },
+      "configWrite": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "method"
+      },
+      "contexts.value": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "coreEntryMethod": {
+        "owner": "com/live2d/cubism/doc/model/exporter/w",
+        "memberKind": "method"
+      },
+      "coreParameterRepeat.supportedSince": {
+        "kind": "literal"
+      },
+      "counterpartPoint.scale": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "defaultColorName": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "defaultCursorMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "deformerMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "diagInputEvent.kind": {
+        "owner": "@value:canvasWrapperClass",
+        "memberKind": "method"
+      },
+      "diagPointMove.index": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "dialogContentBuilderMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "dialogSaveMethod": {
+        "owner": "@value:exporterContextClass",
+        "memberKind": "method"
+      },
+      "dialogShowMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "dialogWindowField": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "field"
+      },
+      "dialogWindowWrapperGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "dispatchName": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "documentContentGetter": {
+        "owner": "@value:imageDocumentClass",
+        "memberKind": "method"
+      },
+      "dragTickMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/a",
+        "memberKind": "method"
+      },
+      "drawAxesLineMethod": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "drawerMethod": {
+        "owner": "@value:nativeArtMeshSymmetryBridge.layerBaseClass",
+        "memberKind": "method"
+      },
+      "drawerSetOrder": {
+        "owner": "@value:nativeArtMeshSymmetryBridge.layerBaseClass",
+        "memberKind": "method"
+      },
+      "drawerSortOrderMethod": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "drawerType": {
+        "owner": "@value:nativeArtMeshSymmetryBridge.layerBaseClass",
+        "memberKind": "method"
+      },
+      "editModeActionPack": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "editableForm": {
+        "owner": "@value:bezierCacheKeyClass",
+        "memberKind": "field"
+      },
+      "editableMesh": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "editableMesh.autoConnectDefault": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method"
+      },
+      "editableMesh.getPoints": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method"
+      },
+      "editableMesh.setEdgeUpdated": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method"
+      },
+      "endUndoGroup.commit": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "engineField": {
+        "owner": "@value:engineType",
+        "memberKind": "field"
+      },
+      "entriesAccessorMethod": {
+        "owner": "@value:copyContext",
+        "memberKind": "method"
+      },
+      "entryMeshAccessorMethod": {
+        "owner": "@value:copyContext",
+        "memberKind": "method"
+      },
+      "evaluatorStep": {
+        "owner": "@value:evaluatorClass",
+        "memberKind": "method"
+      },
+      "exemptSceneControllerContentMethod": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "exemptSceneControllerTableDataField": {
+        "owner": "@core.a",
+        "memberKind": "field"
+      },
+      "exemptSceneListenerPaletteField": {
+        "owner": "@core.a",
+        "memberKind": "field"
+      },
+      "factoryMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "factoryMethodName": {
+        "owner": "@value:iconSetClass",
+        "memberKind": "method"
+      },
+      "finalizeFoldingBody.finalize": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "findDrawerLine.drawerType": {
+        "owner": "@value:nativeArtMeshSymmetryBridge.layerBaseClass",
+        "memberKind": "method"
+      },
+      "findDrawerSetter.drawerType": {
+        "owner": "@value:nativeArtMeshSymmetryBridge.layerBaseClass",
+        "memberKind": "method"
+      },
+      "finishNativeUndoCommitMethod": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "fireChangeMethod": {
+        "owner": "@value:baseFieldOwner",
+        "memberKind": "method"
+      },
+      "flagAutoBlinkGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagAutoBlinkSetter": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "field"
+      },
+      "flagBreathGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagBreathSetter": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "field"
+      },
+      "flagCursorGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagCursorSetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagField": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "flagLoopGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagLoopSetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagPhysicsGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagPhysicsLogGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagPhysicsLogSetter": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "field"
+      },
+      "flagPhysicsSetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "flagPlayingGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "frameForMesh": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "gatedChooserMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "gatedContinuationMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "genericDialogMethod": {
+        "owner": "@value:exporterContextClass",
+        "memberKind": "method"
+      },
+      "getAngleNormalization": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "getCoord": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "getForm": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "getIndex": {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "memberKind": "method"
+      },
+      "getItems": {
+        "owner": "@value:presetInputApplierClass",
+        "memberKind": "method"
+      },
+      "getLabelMethod": {
+        "owner": "@value:baseFieldOwner",
+        "memberKind": "method"
+      },
+      "getMouseSpeedMethod": {
+        "owner": "@value:baseFieldOwner",
+        "memberKind": "method"
+      },
+      "getName": {
+        "owner": "@value:presetInputApplierClass",
+        "memberKind": "method"
+      },
+      "getPositionNormalization": {
+        "owner": "@value:presetPendulumApplierClass",
+        "memberKind": "field"
+      },
+      "getPositions": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "getSource": {
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget$a$a",
+        "memberKind": "method"
+      },
+      "getStep": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "greenTickMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/a",
+        "memberKind": "method"
+      },
+      "gridArray": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "groupFieldCurrent": {
+        "owner": "@cubism.view.context.canvasController",
+        "memberKind": "field"
+      },
+      "groupFieldLegacy": {
+        "owner": "@cubism.view.context.canvasController",
+        "memberKind": "field"
+      },
+      "helperOverloadMethod": {
+        "owner": "com/live2d/graphics3d/type/f",
+        "memberKind": "method"
+      },
+      "hostMirrorEnabled.editMode": {
+        "owner": "com/live2d/cubism/view/context/actionManager/Z",
+        "memberKind": "method"
+      },
+      "hoverCursorMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "initializeSession.model": {
+        "owner": "@value:shaderHolderClass",
+        "memberKind": "method"
+      },
+      "innerTemplateCompanionSuffix": {
+        "kind": "prefix"
+      },
+      "inspectorField": {
+        "owner": "@value:actionBaseClass",
+        "memberKind": "field"
+      },
+      "instanceField": {
+        "owner": "com/live2d/cubism/doc/model/CLabelColorType",
+        "memberKind": "method"
+      },
+      "instanceGetter": {
+        "owner": "com/live2d/graphics/curve/CPointCurve",
+        "memberKind": "method"
+      },
+      "itemReflect": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "itemSource": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "itemType": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "itemWeight": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "jsonExporterWrite": {
+        "owner": "@value:evaluatorClass",
+        "memberKind": "method"
+      },
+      "jsonLoaderErrors": {
+        "owner": "@value:evaluatorClass",
+        "memberKind": "method"
+      },
+      "jsonLoaderImport": {
+        "owner": "@value:evaluatorClass",
+        "memberKind": "method"
+      },
+      "jsonLoaderWarnings": {
+        "owner": "@value:jsonExporterClass",
+        "memberKind": "method"
+      },
+      "legacy51GuidePredicateMethod": {
+        "owner": "com/live2d/ui/event/l",
+        "memberKind": "method"
+      },
+      "legacyAxisDrawCallMethod": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "legacyAxisDrawEnclosingMethod": {
+        "owner": "com/live2d/ui/event/l",
+        "memberKind": "method"
+      },
+      "legacyAxisDrawMethod": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "legacyStripLazyAccessor": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberKind": "method"
+      },
+      "legacyStripMountMethod": {
+        "owner": "com/live2d/cubism/view/palette/parts/b",
+        "memberKind": "field"
+      },
+      "linesShaderMethod": {
+        "owner": "@value:actionBaseClass",
+        "memberKind": "method"
+      },
+      "listenerFieldName": {
+        "owner": "@value:baseFieldOwner",
+        "memberKind": "method"
+      },
+      "localDirectoryMethod": {
+        "owner": "com/live2d/graphics/curve/CPointCurve",
+        "memberKind": "method"
+      },
+      "managerActionPackHelper": {
+        "owner": "@value:temporaryDeformCoordinator.actionBaseClass",
+        "memberKind": "method"
+      },
+      "managerEnterFinish": {
+        "owner": "@value:temporaryDeformCoordinator.actionBaseClass",
+        "memberKind": "field"
+      },
+      "managerEnterSnapshot": {
+        "owner": "@value:temporaryDeformCoordinator.actionContextClass",
+        "memberKind": "field"
+      },
+      "managerFieldHandler": {
+        "owner": "@value:temporaryDeformCoordinator.actionContextClass",
+        "memberKind": "field"
+      },
+      "managerUnbind": {
+        "owner": "@value:temporaryDeformCoordinator.actionContextClass",
+        "memberKind": "field"
+      },
+      "maskDispatchMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setDensityScale": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setInnerDensity": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setInnerMargin": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setMargin": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setMinBoundsPt": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setMinMargin": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setOuterDensity": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGenerateSetting.setThresholdAlpha": {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberKind": "method"
+      },
+      "meshGeneratorExtension.getCompletePack": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method"
+      },
+      "meshGeneratorExtension.getSetting": {
+        "owner": "@value:meshGeneratorExtension.class",
+        "memberKind": "method"
+      },
+      "meshGeneratorExtension.kotlinUnitClass": {
+        "kind": "non_host_descriptor"
+      },
+      "meshGeneratorExtension.kotlinUnitInstance": {
+        "owner": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual",
+        "memberKind": "field"
+      },
+      "meshGeneratorExtension.updateMesh": {
+        "owner": "@value:meshGeneratorExtension.class",
+        "memberKind": "method"
+      },
+      "meshGeneratorExtension.updatedDirectly": {
+        "kind": "literal"
+      },
+      "meshes.mesh": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "messageBundleClass": {
+        "kind": "class"
+      },
+      "messageBundleInstanceField": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "field"
+      },
+      "messageBundleLookup": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "mirrorAxisDrawMethod": {
+        "owner": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a",
+        "memberKind": "method"
+      },
+      "mirrorAxisPointMethod": {
+        "owner": "@value:mirrorPointOwner",
+        "memberKind": "method"
+      },
+      "mirrorEnabledOverloadMethod": {
+        "owner": "@value:mirrorOwner",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.column": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.grid": {
+        "owner": "@value:engineType",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.point": {
+        "owner": "@value:engineType",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.ref": {
+        "owner": "@value:engineType",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.row": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.type": {
+        "owner": "@value:canvasWrapperClass",
+        "memberKind": "method"
+      },
+      "mirrorGreenTick.weight": {
+        "owner": "@value:spaceType",
+        "memberKind": "field"
+      },
+      "mirrorHitMethod": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "mirrorMethod": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "mirrorMoveSelected.delta": {
+        "owner": "com/live2d/ui/event/h",
+        "memberKind": "method"
+      },
+      "mirrorMoveSelected.mesh": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "mirrorMoveSelected.scale": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "mirrorNoArgMethod": {
+        "owner": "@value:mirrorOwner",
+        "memberKind": "method"
+      },
+      "mirrorPoint.context": {
+        "owner": "@value:mirrorOwner",
+        "memberKind": "method"
+      },
+      "mirrorPoint.local": {
+        "owner": "@value:mirrorOwner",
+        "memberKind": "method"
+      },
+      "mirrorPoint.mirrored": {
+        "owner": "@value:mirrorOwner",
+        "memberKind": "method"
+      },
+      "mirrorPointMethod": {
+        "owner": "@value:mirrorPointOwner",
+        "memberKind": "method"
+      },
+      "mirrorPointMove.index": {
+        "owner": "@value:engineType",
+        "memberKind": "method"
+      },
+      "mirrorPosition": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "mirrorSingletonField": {
+        "owner": "@value:mirrorOwner",
+        "memberKind": "field"
+      },
+      "mirrorWeightWrite.source": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "mirrorWeightWriteKeyForm": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "moc3ChooserMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "moc3ContinuationMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "modeAccessorMethod": {
+        "owner": "@value:copyContext",
+        "memberKind": "method"
+      },
+      "modelTabOperations.supportedSince": {
+        "kind": "literal"
+      },
+      "modelingGuide.cameraGetter": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method"
+      },
+      "modelingGuide.cameraScaleGetter": {
+        "owner": "com/live2d/graphics3d/sceneGraph/GCameraManager",
+        "memberKind": "method"
+      },
+      "modelingGuide.canvasGetter": {
+        "owner": "@value:modelingGuide.modelSourceClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.canvasHeightGetter": {
+        "owner": "@value:modelingGuide.canvasClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.canvasWidthGetter": {
+        "owner": "@value:modelingGuide.canvasClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.completePackGetter": {
+        "owner": "@value:modelingGuide.modelingDocumentClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.contextAttachMethod": {
+        "owner": "@value:modelingGuide.dragDeltaOwner",
+        "memberKind": "method"
+      },
+      "modelingGuide.drawLineMethod": {
+        "owner": "@value:modelingGuide.drawerClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideColorGetter": {
+        "owner": "@value:modelingGuide.guideModelingClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideDrawMethod": {
+        "owner": "@value:modelingGuide.dragDeltaOwner",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideGuidGetter": {
+        "owner": "@value:modelingGuide.guideModelingClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideGuidValueMethod": {
+        "owner": "com/live2d/type/Guid",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideListGetter": {
+        "owner": "@value:modelingGuide.guidesSettingClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideMemoGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling",
+        "memberKind": "method"
+      },
+      "modelingGuide.guidePassMethod": {
+        "owner": "@value:modelingGuide.settingsPanelClass",
+        "memberKind": "field"
+      },
+      "modelingGuide.guidePositionGetter": {
+        "owner": "@value:modelingGuide.guideModelingClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.guideTypeGetter": {
+        "owner": "@value:modelingGuide.guideModelingClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.guidesGetter": {
+        "owner": "@value:modelingGuide.modelSourceClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.inputMethod": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method"
+      },
+      "modelingGuide.mainPanelGetter": {
+        "owner": "@value:modelingGuide.completePackClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.modelGetter": {
+        "owner": "@value:modelingGuide.modelingViewClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.modelSourceGetter": {
+        "owner": "@value:modelingGuide.cModelClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.modelSourceGuidGetter": {
+        "owner": "@value:modelingGuide.guideModelingClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.ownerViewGetter": {
+        "owner": "@value:modelingGuide.guideTypeClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.panelRectGetter": {
+        "owner": "@ui.window.exportDialog",
+        "memberKind": "method"
+      },
+      "modelingGuide.repaintMethod": {
+        "owner": "@value:modelingGuide.completePackClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.safePlaneGetter": {
+        "owner": "com/live2d/graphics3d/sceneGraph/GCameraManager",
+        "memberKind": "method"
+      },
+      "modelingGuide.selectedGuideGuidsGetter": {
+        "owner": "@value:modelingGuide.modelingViewClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.settingsListenerField": {
+        "owner": "@value:modelingGuide.drawerClass",
+        "memberKind": "field"
+      },
+      "modelingGuide.settingsRebuildMethod": {
+        "owner": "@value:modelingGuide.settingsPanelClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.settingsTableField": {
+        "owner": "@value:modelingGuide.drawerClass",
+        "memberKind": "field"
+      },
+      "modelingGuide.snapGuideGuidsGetter": {
+        "owner": "@value:modelingGuide.modelingViewClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.snapMethod": {
+        "owner": "@value:modelingGuide.dragDeltaOwner",
+        "memberKind": "method"
+      },
+      "modelingGuide.snapToGuideGetter": {
+        "owner": "@value:modelingGuide.completePackClass",
+        "memberKind": "method"
+      },
+      "modelingGuide.toComponentMethod": {
+        "owner": "com/live2d/graphics3d/sceneGraph/GCameraManager",
+        "memberKind": "method"
+      },
+      "modelingGuide.toDocumentMethod": {
+        "owner": "com/live2d/graphics3d/sceneGraph/GCameraManager",
+        "memberKind": "method"
+      },
+      "modelingGuide.vectorXGetter": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "modelingGuide.vectorXSetter": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "modelingGuide.vectorYGetter": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "modelingGuide.vectorYSetter": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "modelingGuide.viewAreaGetter": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method"
+      },
+      "modelingGuide.viewportGetter": {
+        "owner": "com/live2d/cubism/view/gl/SGFramework/Panel/SGViewArea",
+        "memberKind": "method"
+      },
+      "modelingGuide.visibleGuideGetter": {
+        "owner": "@value:modelingGuide.completePackClass",
+        "memberKind": "method"
+      },
+      "modelingSelection.supportedSince": {
+        "kind": "literal"
+      },
+      "modelingView": {
+        "owner": "@value:actionBaseClass",
+        "memberKind": "method"
+      },
+      "modernStripLazyAccessor": {
+        "owner": "com/live2d/cubism/view/palette/parts/b",
+        "memberKind": "field"
+      },
+      "modifyTargetInvokeMethod": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "motionManagerShuffleGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "mouseEvent": {
+        "owner": "com/live2d/ui/event/h",
+        "memberKind": "method"
+      },
+      "move.index": {
+        "owner": "@value:nativeArtMeshSymmetryBridge.layerBaseClass",
+        "memberKind": "method"
+      },
+      "move.positions": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "move.source": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "moveCanvasMethod": {
+        "owner": "@value:bezierCacheKeyClass",
+        "memberKind": "field"
+      },
+      "moveRefMethod": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "nativeApply": {
+        "owner": "@value:nonInteractiveSkinningCore.ownerClass",
+        "memberKind": "method"
+      },
+      "nativeDeformPathBridge.pointRefClearMethod": {
+        "owner": "@value:helperClassName",
+        "memberKind": "method"
+      },
+      "nativeDeformPathBridge.pointRefInitMethod": {
+        "owner": "com/live2d/graphics/curve/CPointCurve",
+        "memberKind": "method"
+      },
+      "nativeIconCatalog.supportedSince": {
+        "kind": "literal"
+      },
+      "nativeMeshMirrorBridge.mirrorPosition": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "nativeModelTemplateResolver.companionField": {
+        "owner": "com/live2d/cubism/doc/model/CLabelColorType",
+        "memberKind": "method"
+      },
+      "nativePhysicsParameterOverview.rowDataField": {
+        "owner": "@value:nativePhysicsParameterOverview.parameterPanelClass",
+        "memberKind": "field"
+      },
+      "nativePhysicsParameterOverview.rowDataIdGetter": {
+        "owner": "@value:nativePhysicsParameterOverview.parameterPanelClass",
+        "memberKind": "method"
+      },
+      "nativePhysicsParameterOverview.rowPanesField": {
+        "owner": "@value:nativePhysicsParameterOverview.parameterPanelClass",
+        "memberKind": "field"
+      },
+      "nativePhysicsParameterOverview.rowValueGetter": {
+        "owner": "@value:nativePhysicsParameterOverview.parameterPanelClass",
+        "memberKind": "field"
+      },
+      "nativePhysicsWindowController.appControllerSingletonField": {
+        "owner": "@value:nativePhysicsWindowController.appControllerClass",
+        "memberKind": "field"
+      },
+      "nativePhysicsWindowController.configRead": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "method"
+      },
+      "nativePhysicsWindowController.configSingletonField": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "field"
+      },
+      "nativePhysicsWindowController.messageBundleClass": {
+        "kind": "class"
+      },
+      "nativePhysicsWindowController.messageBundleInstanceField": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "field"
+      },
+      "nativePhysicsWindowController.messageBundleLookup": {
+        "owner": "com/live2d/util/UUConfig",
+        "memberKind": "method"
+      },
+      "nativeSegment.completePack": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "nativeSegment.drawer": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "nativeSegment.viewContext": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "nativeSkinningBridge.instance": {
+        "owner": "@value:nativeSkinningBridge.optionsAlgorithmEnum",
+        "memberKind": "field"
+      },
+      "nativeSkinningBridge.optionsAlgorithmField": {
+        "owner": "@value:nativeSkinningBridge.core",
+        "memberKind": "field"
+      },
+      "nativeSkinningBridge.optionsPowerField": {
+        "owner": "@value:nativeSkinningBridge.core",
+        "memberKind": "field"
+      },
+      "nativeSkinningBridge.singleton": {
+        "owner": "@value:nativeSkinningBridge.core",
+        "memberKind": "method"
+      },
+      "nonInteractiveSkinningCore.validate": {
+        "owner": "@value:nonInteractiveSkinningCore.ownerClass",
+        "memberKind": "method"
+      },
+      "nonInteractiveSkinningCore.warning": {
+        "owner": "@value:nonInteractiveSkinningCore.ownerClass",
+        "memberKind": "method"
+      },
+      "normalizationDefault": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "normalizationMax": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "normalizationMin": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "obfuscatedInvokeMethod": {
+        "owner": "@value:progressClass",
+        "memberKind": "method"
+      },
+      "obfuscatedStaticInstanceField": {
+        "owner": "@value:progressClass",
+        "memberKind": "field"
+      },
+      "offStepEnumConstant": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "officialDirectoryMethod": {
+        "owner": "com/live2d/doc/selection/IPointRefEx",
+        "memberKind": "method"
+      },
+      "openSimulator": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "openedDocumentContentGetter": {
+        "owner": "@value:imageDocumentClass",
+        "memberKind": "method"
+      },
+      "outputRowsCopy": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "outputRowsPaste": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "outputSettingsCheckboxGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "overlayLayerField": {
+        "owner": "@value:layerEnumClass",
+        "memberKind": "field"
+      },
+      "pageStatePrimaryAccessor": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "pageStateSecondaryAccessor": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "partsMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "pointId.value": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "pointMesh.mesh": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "pointMoveMethodName": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "positionBufferReflowMethod": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "field"
+      },
+      "presetInputClassSuffix": {
+        "kind": "prefix"
+      },
+      "presetInputItemClassSuffix": {
+        "kind": "prefix"
+      },
+      "presetNormalizationClassSuffix": {
+        "kind": "prefix"
+      },
+      "presetPendulumClassSuffix": {
+        "kind": "prefix"
+      },
+      "presetPendulumItemClassSuffix": {
+        "kind": "prefix"
+      },
+      "proxyMethodA": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "proxyMethodB": {
+        "owner": "@value:actionBaseClass",
+        "memberKind": "method"
+      },
+      "proxyMethodC": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "field"
+      },
+      "proxyMethodD": {
+        "owner": "@value:actionBaseClass",
+        "memberKind": "method"
+      },
+      "randomPose.currentGetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.currentIndexGetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.currentIndexSetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.doExecuteMethod": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.groupExpandGetter": {
+        "owner": "@value:randomPose.groupDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.groupExpandSetter": {
+        "owner": "@value:randomPose.groupDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.groupsGetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.managerGetter": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method"
+      },
+      "randomPose.menuLabelKey": {
+        "kind": "literal"
+      },
+      "randomPose.paramEnableGetter": {
+        "owner": "@value:randomPose.paramDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.paramEnableSetter": {
+        "owner": "@value:randomPose.paramDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.parametersGetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.scrollPositionGetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.scrollPositionSetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.settingsGetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.verifyMethod": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "rawDrawerOf": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "rawHistory": {
+        "owner": "@value:exporterContextClass",
+        "memberKind": "method"
+      },
+      "refsAccessorMethod": {
+        "owner": "com/live2d/graphics3d/type/f",
+        "memberKind": "method"
+      },
+      "removeEdgesInto.remove": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "removeIncidentEdgesInto.mesh": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "removeLiveEdgesInto.remove": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "repaintCanvas.repaint": {
+        "owner": "@value:temporaryDeformCoordinator.actionContextClass",
+        "memberKind": "method"
+      },
+      "reparentMethodName": {
+        "owner": "@value:helperClassName",
+        "memberKind": "method"
+      },
+      "resolveInProcess.mesh": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "resolveInProcess.scale": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "reverseResolvePalette.palette": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "rootVboxField": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "field"
+      },
+      "sceneBlending.animationGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+        "memberKind": "method"
+      },
+      "sceneBlending.deepCopyMethod": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.guidGetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.guidSetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.guidUuidGetter": {
+        "owner": "@value:sceneBlending.guidClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemTypeGetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemTypeSetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemWeightGetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemWeightSetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.listGetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.listSetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.movieDurationGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberKind": "method"
+      },
+      "sceneBlending.movieFpsGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberKind": "method"
+      },
+      "sceneBlending.movieInfoGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneBlending.nameGetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.nameSetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.panelGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "method"
+      },
+      "sceneBlending.panelRefreshMethod": {
+        "owner": "@value:sceneBlending.panelClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.panelRefreshMethodLegacy": {
+        "owner": "@value:sceneBlending.panelClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.playlistsGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.reinitMethod": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGroupsGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGuidGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGuidItemGetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGuidItemSetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneNameGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneBlending.scenesGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedPlaylistGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedPlaylistSetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedSceneGroupGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedSceneGroupSetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.settingsGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberKind": "method"
+      },
+      "sceneDocs.value": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "selectedObj": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "method"
+      },
+      "selectionField": {
+        "owner": "@value:spaceType",
+        "memberKind": "field"
+      },
+      "setDragCountMethod": {
+        "owner": "@value:baseFieldOwner",
+        "memberKind": "method"
+      },
+      "setName": {
+        "owner": "@value:presetInputApplierClass",
+        "memberKind": "method"
+      },
+      "sharedDrawable.wrapper": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "shuffleStateRead": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "method"
+      },
+      "shuffleStateWrite": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "method"
+      },
+      "singletonField": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/grid/a",
+        "memberKind": "method"
+      },
+      "singletonFieldName": {
+        "owner": "@value:helperClassName",
+        "memberKind": "field"
+      },
+      "snapshotMeshesForUndo.snapshot": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "snapshotSource.snapshot": {
+        "owner": "@value:copyBridge",
+        "memberKind": "method"
+      },
+      "sortingLayer2": {
+        "owner": "@value:sortingLayer",
+        "memberKind": "field"
+      },
+      "storeFactoryField": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "storeLiveGetter": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "storeMergeFile": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "storeResetInput": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "storeResetPhysicsModel": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "storeWriteFile": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "stripLayoutMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "switchMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "method"
+      },
+      "tableData.value": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "textureAtlasNativeInvocation.supportedSince": {
+        "kind": "literal"
+      },
+      "toMirrorSpace": {
+        "owner": "com/live2d/graphics3d/a/d",
+        "memberKind": "method"
+      },
+      "toolDetailMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "method"
+      },
+      "unbindButtonField": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "field"
+      },
+      "unbindMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "field"
+      },
+      "verifiedWarnings": {
+        "owner": "@value:jsonExporterClass",
+        "memberKind": "method"
+      },
+      "verifySource.bridge": {
+        "owner": "@value:copyBridge",
+        "memberKind": "method"
+      },
+      "vertexAcceleration": {
+        "owner": "@value:presetInputApplierClass",
+        "memberKind": "field"
+      },
+      "vertexDelay": {
+        "owner": "@value:presetInputApplierClass",
+        "memberKind": "field"
+      },
+      "vertexIndex": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "vertexLength": {
+        "owner": "@value:nativePhysicsParameterOverview.simulatorAttributeOwnerClass",
+        "memberKind": "method"
+      },
+      "vertexMobility": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "vertexX": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "vertexY": {
+        "owner": "@value:appControllerClass",
+        "memberKind": "method"
+      },
+      "viewerDialogWrapperGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerDialogsGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerFadeDurationGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerFadeTypeGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerFpsComboField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "field"
+      },
+      "viewerIntervalGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerMenuBarGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerMotionManagerGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerPanelGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerPanelMainGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerPanelModelDrawGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerPanelPhysicsGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerPanelTabsGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "viewerPreviewModeField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "field"
+      },
+      "viewerPreviewZoomField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "field"
+      },
+      "viewerStateGetter": {
+        "owner": "@value:angleInterpolationClass",
+        "memberKind": "method"
+      },
+      "warningGroup": {
+        "owner": "@value:jsonExporterClass",
+        "memberKind": "method"
+      },
+      "warningMessage": {
+        "owner": "@value:jsonExporterClass",
+        "memberKind": "method"
+      },
+      "warpAnchorMoveColumnMethod": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "warpAnchorMoveRowMethod": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "warpAnchorSmoothColumnMethod": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "warpAnchorSmoothRowMethod": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "warpBinder.binder": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+        "memberKind": "method"
+      },
+      "warpSplitBoxField": {
+        "owner": "@value:actionContextClass",
+        "memberKind": "field"
+      },
+      "windowJDialogMethod": {
+        "owner": "@cubism.doc.model.exporter.e",
+        "memberKind": "method"
+      },
+      "workspaceAppendMethod": {
+        "owner": "@value:objectContextMenuHostProfile.menu",
+        "memberKind": "method"
+      },
+      "workspaceMethod": {
+        "owner": "@value:objectContextMenuHostProfile.menu",
+        "memberKind": "method"
+      }
+    },
+    "incremental-update.json": {
+      "legacyUpdateArity": {
+        "kind": "literal"
+      }
+    },
+    "inspector-property-bypass.json": {
+      "supported": {
+        "kind": "literal"
+      }
+    },
+    "memory-leak-mitigation.json": {
+      "deformerCloseMethod": {
+        "owner": "@value:keyRegistryOwner",
+        "memberKind": "method"
+      },
+      "deformerInitFlagField": {
+        "owner": "@value:keyRegistryOwner",
+        "memberKind": "field"
+      },
+      "partsCloseMethod": {
+        "owner": "@value:keyRegistryOwner",
+        "memberKind": "method"
+      }
+    },
+    "mesh-mirror.json": {
+      "legacyAxisDraw": {
+        "kind": "literal"
+      },
+      "linkedDeletion": {
+        "kind": "literal"
+      }
+    },
+    "mirror-relation.json": {
+      "copyModeDefaultField": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "field"
+      },
+      "copyParamDoCopyMethod": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "gridAccessKeyListMethod": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "keyformOnGridAccessKeyMethod": {
+        "owner": "@value:copyParamClass",
+        "memberKind": "method"
+      },
+      "keyformOnGridFormGuidMethod": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "modelHandlerAddControllableMethod": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "modelHandlerAddParameterMethod": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "paramSetGetUpdateVersionMethod": {
+        "owner": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberKind": "method"
+      },
+      "paramSetUpdateVersionField": {
+        "owner": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberKind": "field"
+      }
+    },
+    "model-update-skip.json": {
+      "hasExternalApp": {
+        "kind": "literal"
+      }
+    },
+    "modeling-guide.json": {
+      "actionViewMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method"
+      },
+      "dragDeltaMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method"
+      }
+    },
+    "object-context-menu.json": {
+      "deformerAppendMethod": {
+        "owner": "@value:workspaceOwner",
+        "memberKind": "method"
+      },
+      "deformerAppends": {
+        "kind": "literal"
+      },
+      "deformerInjectionPoint": {
+        "kind": "literal"
+      },
+      "parameterAppendMethod": {
+        "owner": "@value:workspaceOwner",
+        "memberKind": "method"
+      },
+      "parameterAppends": {
+        "kind": "literal"
+      },
+      "parameterMethod": {
+        "owner": "@value:workspaceOwner",
+        "memberKind": "method"
+      },
+      "partsAppends": {
+        "kind": "literal"
+      },
+      "partsInjectionPoint": {
+        "kind": "literal"
+      },
+      "workspaceAppends": {
+        "kind": "literal"
+      }
+    },
+    "off-canvas-background.json": {
+      "appearanceSettingsPackage": {
+        "kind": "prefix"
+      },
+      "appearanceSettingsSuffix": {
+        "kind": "prefix"
+      },
+      "backgroundPanelMethod": {
+        "owner": "@cubism.view.context.canvasDrawInnerA",
+        "memberKind": "method"
+      },
+      "defaultsReadyDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "defaultsReadyMethod": {
+        "owner": "@value:appController",
+        "memberKind": "method"
+      },
+      "lazyColorField": {
+        "owner": "@value:colorsHolder",
+        "memberKind": "field"
+      }
+    },
+    "optimization-host-names.json": {
+      "aJMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "aLMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "aLMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "aLMethodC": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "acquireLeaseMethod": {
+        "owner": "@value:poolLeaseOwner",
+        "memberKind": "method"
+      },
+      "actionDeformListToFloatsMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "method"
+      },
+      "actionLegacyTransformFloatsMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "field"
+      },
+      "actionOffsetFloatsMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "field"
+      },
+      "actionPackBaseDeformersMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetAm": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "field"
+      },
+      "actionPackGetD": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetDeformers": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetEditMode": {
+        "owner": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberKind": "method"
+      },
+      "actionPackGetF": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetG": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetK": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetL": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "actionPackGetLList": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetM": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "actionPackGetP": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "actionPackGetQ": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetS": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetSelected": {
+        "owner": "com/live2d/type/CFloatColor",
+        "memberKind": "field"
+      },
+      "actionPackGetU": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetW": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackGetXSet": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackLazyAField": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "field"
+      },
+      "actionPackLazyBField": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "field"
+      },
+      "actionPackLazyEField": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackLazyGField": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionPackLazyIField": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "field"
+      },
+      "actionPackLazyQField": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "field"
+      },
+      "actionPackQIsAbstract": {
+        "owner": "com/live2d/cubism/view/context/actionManager/b",
+        "memberKind": "method"
+      },
+      "actionRefIndexMethodB": {
+        "owner": "@value:resolveClassSuffix",
+        "memberKind": "field"
+      },
+      "angle": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "angleMemberA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "angleMethod": {
+        "owner": "@value:membershipInternalName",
+        "memberKind": "method"
+      },
+      "appGetA": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "appGetD": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "appearanceD": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "appearanceSettingMethodD": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "appendCall": {
+        "kind": "prefix"
+      },
+      "apply": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "applyMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "applyMethod2": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "archiveInfoSetBytesMethod": {
+        "owner": "@value:archiveInfoInternal",
+        "memberKind": "method"
+      },
+      "arrayListField": {
+        "owner": "@value:triangle",
+        "memberKind": "field"
+      },
+      "asm9MethodC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "assembleLayer": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "atlasDirectCompositingMethodA": {
+        "owner": "@value:confirmLoop",
+        "memberKind": "method"
+      },
+      "atlasInteractiveRenderMethodB": {
+        "owner": "@value:noidsGraphicsAOwner",
+        "memberKind": "method"
+      },
+      "baseSolverInputFieldA": {
+        "owner": "@value:triangle",
+        "memberKind": "field"
+      },
+      "baseSolverMethodB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "borderFieldC": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "borderFieldD": {
+        "owner": "@value:borderGridItemOwner",
+        "memberKind": "field"
+      },
+      "borderFieldE": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "borderFieldF": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "borderFieldG": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "borderFieldI": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "borderGridMethod": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "method"
+      },
+      "borderItemsField": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "boundsContainsDefaultMethod": {
+        "owner": "com/live2d/graphics3d/type/GBounds",
+        "memberKind": "method"
+      },
+      "boundsContainsMethod": {
+        "owner": "com/live2d/graphics3d/type/GBounds",
+        "memberKind": "method"
+      },
+      "bridgeArrayListDescMethodB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bridgeLinkedHashSetDescMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bridgeLinkedHashSetDescMethodA2": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bridgeLinkedHashSetDescMethodB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bridgeLinkedHashSetDescMethodB2": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bridgeLinkedHashSetDescMethodC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bridgeLinkedHashSetDescMethodC2": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "bufGetGl": {
+        "owner": "@value:glBufferBaseOwner",
+        "memberKind": "method"
+      },
+      "bufGetIntBuffer": {
+        "owner": "@value:glBufferBaseOwner",
+        "memberKind": "method"
+      },
+      "bufSetDirty": {
+        "owner": "@value:glBufferBaseOwner",
+        "memberKind": "method"
+      },
+      "bufSetGl": {
+        "owner": "@value:glBufferBaseOwner",
+        "memberKind": "method"
+      },
+      "bufSetReinit": {
+        "owner": "@value:glBufferBaseOwner",
+        "memberKind": "method"
+      },
+      "bufferExtract": {
+        "owner": "@value:textureAtlasEdgeFillTarget",
+        "memberKind": "method"
+      },
+      "bufferUploadMethod": {
+        "owner": "@value:actionPackOwner",
+        "memberKind": "field"
+      },
+      "bufferUploadMethod2": {
+        "owner": "@value:actionPackOwner",
+        "memberKind": "field"
+      },
+      "buildMaskName": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "method"
+      },
+      "buildMethodName": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
+        "memberKind": "method"
+      },
+      "byteSinkName": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "cMethodA": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "cacheEntryRefMethod": {
+        "owner": "@value:cacheEntryOwner",
+        "memberKind": "method"
+      },
+      "calculator": {
+        "owner": "@value:constants",
+        "memberKind": "method"
+      },
+      "cancelM": {
+        "owner": "@value:classProgress",
+        "memberKind": "method"
+      },
+      "canvasCoordType": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "canvasHints": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "canvasRenderMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a",
+        "memberKind": "field"
+      },
+      "captureMemberA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "captureMemberA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "captureMemberB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "captureMemberB2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "captureMemberC": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "channelCompanionInstance": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "channelDataLength": {
+        "owner": "@value:chMetaClass",
+        "memberKind": "method"
+      },
+      "channelIsMask": {
+        "owner": "@value:chMetaClass",
+        "memberKind": "method"
+      },
+      "childrenBoxField": {
+        "owner": "@value:rowInfoBaseOwner",
+        "memberKind": "field"
+      },
+      "classVisitorHostClass": {
+        "kind": "literal"
+      },
+      "classVisitorMemberA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "classVisitorMemberB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "classVisitorMemberC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "cleanMethod": {
+        "owner": "@value:edgeAndDownscaleHostClass",
+        "memberKind": "method"
+      },
+      "clearReferencesMethodA": {
+        "owner": "@value:calculatorClass",
+        "memberKind": "method"
+      },
+      "clonerMethod": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "collectionMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "collectionMethodA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "colorChooserNotifyMethod": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "colorColorTypeCodeDescMethodA": {
+        "owner": "jp/noids/framework/e/c",
+        "memberKind": "method"
+      },
+      "colorTypeA": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "colorTypeClass": {
+        "kind": "class"
+      },
+      "compactMethodName": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/z",
+        "memberKind": "method"
+      },
+      "companion": {
+        "owner": "@value:viewportCanvasOwner",
+        "memberKind": "method"
+      },
+      "companion2": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "companionClass": {
+        "kind": "prefix"
+      },
+      "companionFill": {
+        "owner": "@value:viewportCanvasOwner",
+        "memberKind": "method"
+      },
+      "companionLoadName": {
+        "owner": "@value:modelSourceCompanion",
+        "memberKind": "method"
+      },
+      "companionStroke": {
+        "owner": "@value:viewportCanvasOwner",
+        "memberKind": "method"
+      },
+      "companionWhiteHandle": {
+        "owner": "com/live2d/graphics3d/component/a/c",
+        "memberKind": "method"
+      },
+      "compareStubA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "componentsGetList": {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "memberKind": "method"
+      },
+      "componentsListMethod": {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "memberKind": "method"
+      },
+      "componentsListMethod2": {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "memberKind": "method"
+      },
+      "componentsMethod": {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "memberKind": "method"
+      },
+      "confirmMethod": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "confirmMethodA": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "confirmMethodA2": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "conflictHints": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "contextAddEdgeMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "contextCamera": {
+        "owner": "@value:contextType",
+        "memberKind": "method"
+      },
+      "contextSetContoursMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "contextSetPointsMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "contextTrianglesMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberKind": "method"
+      },
+      "contourInput": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "contourInputEdgeSetMethodB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "contourInputListDescMethodD": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "contourInputMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "contourInputMethodC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "controllerUpdateName": {
+        "owner": "@value:docLoadController",
+        "memberKind": "method"
+      },
+      "convolveMethod": {
+        "owner": "@value:edgeFilter",
+        "memberKind": "method"
+      },
+      "coordTypeModelMethod": {
+        "owner": "com/live2d/doc/CoordType",
+        "memberKind": "method"
+      },
+      "coordinatorEnqueueDescMemberA": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "copyDriver": {
+        "owner": "@value:verifyContextClass",
+        "memberKind": "method"
+      },
+      "copyKindNewIdentities": {
+        "owner": "@value:copyParamClass",
+        "memberKind": "method"
+      },
+      "cornerFieldsA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "cornerFieldsB": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "cornerFieldsC": {
+        "owner": "@value:targetClassName",
+        "memberKind": "field"
+      },
+      "cornerGettersA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "cornerGettersB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "cornerGettersC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "coversCanvasMemberFragment": {
+        "kind": "literal"
+      },
+      "createElementHelperName": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "cwPatchMethod": {
+        "owner": "@value:confirmLoop",
+        "memberKind": "method"
+      },
+      "dataModelCompanionMemberB": {
+        "owner": "@value:viewportCanvasOwner",
+        "memberKind": "method"
+      },
+      "dataModelCompanionMemberC": {
+        "owner": "@value:editControllerOwner",
+        "memberKind": "method"
+      },
+      "dataModelCompanionOwner": {
+        "kind": "prefix"
+      },
+      "dataModelFillColorGetter": {
+        "owner": "jp/noids/design/layer/core/a",
+        "memberKind": "method"
+      },
+      "dataModelMemberA": {
+        "owner": "@value:viewportCanvasOwner",
+        "memberKind": "method"
+      },
+      "dataModelMemberI": {
+        "owner": "jp/noids/design/layer/core/a",
+        "memberKind": "method"
+      },
+      "dataModelMemberJ": {
+        "owner": "jp/noids/design/layer/core/a",
+        "memberKind": "method"
+      },
+      "dataModelStrokeColorGetter": {
+        "owner": "jp/noids/design/layer/core/a",
+        "memberKind": "method"
+      },
+      "debugFlagGetter": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "decodeChannels": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "decodeMethodName": {
+        "owner": "@value:targetInternalName",
+        "memberKind": "method"
+      },
+      "defaultProgressMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "deformerApplyForm": {
+        "owner": "@value:subdivDeformerClass",
+        "memberKind": "method"
+      },
+      "deformerHandlerField": {
+        "owner": "@value:repaintTypeClass",
+        "memberKind": "field"
+      },
+      "deformerReparentMethod": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "deformerUpdateMethod": {
+        "owner": "@value:uiEventHandlerOwner",
+        "memberKind": "method"
+      },
+      "delaunaySolverSuffix": {
+        "kind": "prefix"
+      },
+      "delegateWidgetMethod": {
+        "owner": "com/live2d/ui/event/l",
+        "memberKind": "method"
+      },
+      "derivedCacheSerializationPatchMethodA": {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+        "memberKind": "method"
+      },
+      "descWriteByteMethodA": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "devGetC": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "developH": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "developK": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "developSettingMethodH": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "developSettingMethodK": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "dilateMethodName": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/z",
+        "memberKind": "method"
+      },
+      "dirtyMethod": {
+        "owner": "@value:bufferBaseOwner",
+        "memberKind": "method"
+      },
+      "dirtyMethod2": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "displayCanvasField": {
+        "owner": "@value:canvasDisplayOwner",
+        "memberKind": "field"
+      },
+      "distFlagField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "distHeightField": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "distLabelsField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "distMaxField": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "distMethodName": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/z",
+        "memberKind": "method"
+      },
+      "distValuesField": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "distWidthField": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "docLoadName": {
+        "owner": "@value:modelSourceCompanion",
+        "memberKind": "method"
+      },
+      "docLoadName2": {
+        "owner": "@value:controllerOwners3",
+        "memberKind": "method"
+      },
+      "downscaleMethod": {
+        "owner": "@value:edgeCleanTarget",
+        "memberKind": "method"
+      },
+      "drawColorMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawFillRectMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawLineMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawRectMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawShapeMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawStrokeMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawTextMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "drawableGroupsMethod": {
+        "owner": "@value:pathWrapper",
+        "memberKind": "method"
+      },
+      "dupPointsMethodName": {
+        "owner": "com/live2d/graphics3d/editableMesh/a",
+        "memberKind": "method"
+      },
+      "edge3": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "edgeAndDownscaleMethodB": {
+        "owner": "@value:edgeCleanTarget",
+        "memberKind": "method"
+      },
+      "edgeArrayListDescMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgeArrayListDescMethodA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgeArrayListDescMethodA3": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "edgeArrayListDescMethodA4": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgeArrayListDescMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgeArrayListDescMethodB2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgeFillMethod": {
+        "owner": "@value:textureAtlasEdgeFillTarget",
+        "memberKind": "method"
+      },
+      "edgeFilterFieldB": {
+        "owner": "@value:edgeFilter",
+        "memberKind": "field"
+      },
+      "edgeFilterFieldC": {
+        "owner": "@value:edgeFilter",
+        "memberKind": "field"
+      },
+      "edgeFilterFieldD": {
+        "owner": "@value:edgeFilter",
+        "memberKind": "field"
+      },
+      "edgeHelperMethodA": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "edgeIteratorMethodsB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "edgeIteratorMethodsC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "edgeListAccess": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgeMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "edgePointDescMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgePointDescMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "edgePriorityMethod": {
+        "owner": "@value:confirmLoop",
+        "memberKind": "method"
+      },
+      "editControllerOwner": {
+        "kind": "class"
+      },
+      "editableRefIndexMethodB": {
+        "owner": "@value:resolveHostClass",
+        "memberKind": "method"
+      },
+      "encodeMethodName": {
+        "owner": "@value:targetInternalName4",
+        "memberKind": "method"
+      },
+      "endClippingMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "endpointEndpointFlagMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "epsilon": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "errorMemberA": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "errorMethod": {
+        "owner": "@value:errorOwner",
+        "memberKind": "method"
+      },
+      "evaluate": {
+        "owner": "@value:calculatorClass",
+        "memberKind": "method"
+      },
+      "eventDraggingField": {
+        "owner": "@value:viewportCanvasOwner",
+        "memberKind": "field"
+      },
+      "exportFormatMethodA": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "exportMethodName": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "extCGetAnchor": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extCGetCe": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extCGetCn": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extCGetCs": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extCGetCw": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extDGetCol": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extDGetNodes": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extDGetRow": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extIGetParams": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extKGetU": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extKGetV": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extKSetU": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extKSetV": {
+        "owner": "@value:debugFlagOwner",
+        "memberKind": "method"
+      },
+      "extendImplMethod": {
+        "owner": "@value:edgeCleanTarget",
+        "memberKind": "method"
+      },
+      "extendPublicMethod": {
+        "owner": "@value:edgeExtendTarget",
+        "memberKind": "method"
+      },
+      "extendedInterpolationEnabled": {
+        "owner": "@value:extendedInterpolationClass",
+        "memberKind": "method"
+      },
+      "extendedInterpolationHandlerRecordUndo": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension$BindMethod",
+        "memberKind": "method"
+      },
+      "extendedInterpolationSingleton": {
+        "owner": "@value:verifyContextClass",
+        "memberKind": "method"
+      },
+      "extensionMethodA": {
+        "owner": "@value:rotHelperOwner",
+        "memberKind": "method"
+      },
+      "fieldArgbType": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "fieldArgbType2": {
+        "owner": "@value:colorTypeEnum",
+        "memberKind": "method"
+      },
+      "fieldDebugFlagD": {
+        "owner": "com/live2d/graphics3d/component/a/b",
+        "memberKind": "field"
+      },
+      "fieldDstPos": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a",
+        "memberKind": "field"
+      },
+      "fieldFName": {
+        "owner": "@value:targetInternalName3",
+        "memberKind": "method"
+      },
+      "fieldGrayType": {
+        "owner": "@value:colorTypeEnum",
+        "memberKind": "field"
+      },
+      "fieldIndices": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a",
+        "memberKind": "method"
+      },
+      "fieldLittleEndian": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "field"
+      },
+      "fieldRandomAccessFile": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "field"
+      },
+      "fieldRenderersH": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "fieldSingletonA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "fieldSortingLayerA": {
+        "owner": "com/live2d/graphics3d/component/a/c",
+        "memberKind": "field"
+      },
+      "fieldSrcPos": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a",
+        "memberKind": "field"
+      },
+      "fieldStream": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "fieldStride": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a",
+        "memberKind": "method"
+      },
+      "fieldSwitchMap": {
+        "owner": "@value:layerSelHolderInternal",
+        "memberKind": "method"
+      },
+      "findTrianglesMethodName": {
+        "owner": "@value:triangulationGInternal",
+        "memberKind": "method"
+      },
+      "findWhiteName": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "method"
+      },
+      "flaggedMethodName": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "floatArrayParseMemberA": {
+        "owner": "@value:floatArrayParseTarget",
+        "memberKind": "method"
+      },
+      "floatArrayParseMethodA": {
+        "owner": "@value:floatArrayParseTarget",
+        "memberKind": "method"
+      },
+      "floatBufferGenerateOverlayBytecodeMemberL": {
+        "owner": "@value:copyInfoOwner",
+        "memberKind": "method"
+      },
+      "floatBufferMemberL": {
+        "owner": "@value:copyInfoOwner",
+        "memberKind": "method"
+      },
+      "floatListDecodeName": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "fontQueryMethod": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "formAnimIsActive": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "formAnimationGate": {
+        "owner": "@value:modelUpdateSkipFt",
+        "memberKind": "method"
+      },
+      "formAnimationSingleton": {
+        "owner": "@value:modelUpdateSkipFt",
+        "memberKind": "field"
+      },
+      "fraction": {
+        "owner": "@value:constants",
+        "memberKind": "field"
+      },
+      "frameMethod": {
+        "owner": "@value:frameOwner",
+        "memberKind": "method"
+      },
+      "frameMethodA": {
+        "owner": "@value:frameOwner",
+        "memberKind": "method"
+      },
+      "freshTriangulationEdgeMethodC": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "freshTriangulationEdgeMethodC2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "ftMethodA": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "gDrawM": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "gInstance": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "gMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberKind": "method"
+      },
+      "gTileMethod": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "geometryFieldA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "geometryMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "geometryMethodA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "getFreeSetMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "getKeysListMethod": {
+        "owner": "@value:rowInfoBaseClass",
+        "memberKind": "method"
+      },
+      "getKeysListMethod2": {
+        "owner": "@value:rowInfoBaseOwner",
+        "memberKind": "method"
+      },
+      "getRenderTexture": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "getRenderTextureMethod": {
+        "owner": "@value:leaseOwner",
+        "memberKind": "field"
+      },
+      "getSelectedRowsMethod": {
+        "owner": "@value:rowInfoBaseOwner",
+        "memberKind": "method"
+      },
+      "getSetting": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "getSkipInterpolation": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "getTextureResources": {
+        "owner": "com/live2d/serialize/archiver/ArchiveFormat$c",
+        "memberKind": "method"
+      },
+      "getter": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "gettersMemberA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "gettersMemberA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "gettersMemberB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "gettersMemberB2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "gettersMemberC": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "gettersMemberC2": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "glAccessor": {
+        "owner": "@value:glOwner",
+        "memberKind": "method"
+      },
+      "glBufferUploadMethod": {
+        "owner": "@value:deformerHandlerOwner",
+        "memberKind": "method"
+      },
+      "glGetErrorElisionMethod": {
+        "owner": "@value:errorOwner",
+        "memberKind": "method"
+      },
+      "glWrapperDestroyMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "graphEditorClassDescriptorSuffix": {
+        "kind": "prefix"
+      },
+      "graphEditorMovieInfoClassDescriptorContinuation": {
+        "kind": "prefix"
+      },
+      "graphEditorMovieInfoClassSuffix": {
+        "kind": "prefix"
+      },
+      "graphEditorMovieInfoMethodA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsCtxGetGl3": {
+        "owner": "@value:graphicsCtxClass",
+        "memberKind": "method"
+      },
+      "graphicsEnvGetGl3DescMethodA": {
+        "owner": "@value:graphicsEnvOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperColorMethodB": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperFontMethodJ": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperInt4FloatVoidMethodA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperInt4VoidMethodA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperInt4VoidMethodC": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperInt4VoidMethodF": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperShapeMethodB": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "graphicsWrapperStrokeMethodA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "guidRootAccessor": {
+        "owner": "@value:deformerGuidCompanionOwner",
+        "memberKind": "method"
+      },
+      "handlerFullSyncMethod": {
+        "owner": "@value:deformerHandlerOwner",
+        "memberKind": "method"
+      },
+      "handlerTreeSyncMethod": {
+        "owner": "@value:deformerHandlerOwner",
+        "memberKind": "method"
+      },
+      "headerObfuscateMethod": {
+        "owner": "@value:archiveInfoInternal",
+        "memberKind": "method"
+      },
+      "helperEdgeM": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "helperInstance": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "highlightGuidMethod": {
+        "owner": "@value:paramRowInterface",
+        "memberKind": "field"
+      },
+      "highlightInnerSuffix": {
+        "kind": "prefix"
+      },
+      "hintsMethodA": {
+        "owner": "@value:classGraphicsHints",
+        "memberKind": "method"
+      },
+      "hostEdgeClean": {
+        "owner": "@value:edgeCleanHostClass",
+        "memberKind": "method"
+      },
+      "hostMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "hostMethodC": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "hostMethodD": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "imageCleanupMethod": {
+        "owner": "@value:imageResourceCompanionOwner",
+        "memberKind": "method"
+      },
+      "immediateItemEntityMethod": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "immediatePoolActiveMapField": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "immediatePoolsField": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "indexMethodName": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
+        "memberKind": "method"
+      },
+      "init": {
+        "kind": "prefix"
+      },
+      "initialize": {
+        "owner": "@value:calculatorClass",
+        "memberKind": "method"
+      },
+      "inlineProbe": {
+        "kind": "prefix"
+      },
+      "inner": {
+        "kind": "prefix"
+      },
+      "innerMethodA": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "inserted": {
+        "owner": "@value:constants",
+        "memberKind": "method"
+      },
+      "inspectorClassField": {
+        "owner": "@value:inspectorCtrlOwner",
+        "memberKind": "field"
+      },
+      "inspectorInternalMethod": {
+        "owner": "@value:inspectorInternalOwner",
+        "memberKind": "method"
+      },
+      "inspectorListField": {
+        "owner": "@value:inspectorCtrlOwner",
+        "memberKind": "field"
+      },
+      "inspectorLockActiveAccessor": {
+        "owner": "@value:deformerGuidCompanionOwner",
+        "memberKind": "method"
+      },
+      "inspectorLockInstanceGetter": {
+        "owner": "@value:deformerGuidCompanionOwner",
+        "memberKind": "method"
+      },
+      "inspectorMapField": {
+        "owner": "@value:inspectorCtrlOwner",
+        "memberKind": "field"
+      },
+      "inspectorOwner": {
+        "kind": "class"
+      },
+      "inspectorUpdateMethod": {
+        "owner": "@value:inspectorCtrlOwner",
+        "memberKind": "method"
+      },
+      "intBufferGenerateOverlayBytecodeMemberL": {
+        "owner": "@value:copyInfoOwner",
+        "memberKind": "method"
+      },
+      "intBufferGetterMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "intBufferMemberL": {
+        "owner": "@value:copyInfoOwner",
+        "memberKind": "method"
+      },
+      "interactionFullSyncMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "interactionLegacySyncMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "field"
+      },
+      "interpolate": {
+        "owner": "@value:helperOwner",
+        "memberKind": "method"
+      },
+      "intersections": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "interval": {
+        "owner": "@value:constants",
+        "memberKind": "method"
+      },
+      "isAssertMethod": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "isCandidateMocMethod": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "isClonerCandidateClassSuffix": {
+        "kind": "prefix"
+      },
+      "isClonerWithLinearScansClassSuffix": {
+        "kind": "prefix"
+      },
+      "isInternCallMethodB": {
+        "owner": "@value:utilKOwner",
+        "memberKind": "method"
+      },
+      "isSafeControllerDeferMethodAe": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method"
+      },
+      "isSafeControllerDeferMethodC": {
+        "owner": "@value:docLoadController",
+        "memberKind": "method"
+      },
+      "isStartMethodA": {
+        "owner": "com/live2d/cubism/doc/gameData/motions/CGameMotionSet",
+        "memberKind": "method"
+      },
+      "isStartMethodB": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "method"
+      },
+      "isThresholdEndMethodA": {
+        "owner": "com/live2d/cubism/doc/gameData/motions/CGameMotionSet",
+        "memberKind": "method"
+      },
+      "isWriteBytes": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "itemClass": {
+        "kind": "prefix"
+      },
+      "itemFieldB": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldC": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldD": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldE": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldF": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldG": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldH": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "itemFieldI": {
+        "owner": "@value:borderGridOwner",
+        "memberKind": "field"
+      },
+      "kAMethod": {
+        "owner": "@value:edgeCleanHost",
+        "memberKind": "method"
+      },
+      "keyClass": {
+        "kind": "prefix"
+      },
+      "keyRegistryMapField": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "field"
+      },
+      "labelDataField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "labelMapDataField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "labelMapDirtyField": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "labelMapHeightField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "labelMapWidthField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "labelWidthField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "lambdaInvokeName": {
+        "owner": "@value:graphicsReadLambda",
+        "memberKind": "method"
+      },
+      "layerAssembleMethod": {
+        "owner": "@value:layerModern",
+        "memberKind": "method"
+      },
+      "layerChannelCount": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "layerChannelsField": {
+        "owner": "@value:layerClass",
+        "memberKind": "field"
+      },
+      "layerCompressionField": {
+        "owner": "@value:layerClass",
+        "memberKind": "field"
+      },
+      "layerCoreAMethodK": {
+        "owner": "@value:layerCoreAOwner",
+        "memberKind": "method"
+      },
+      "layerHeight": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "layerInfoList": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "layerLdImageField": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "field"
+      },
+      "layerMetaGetter": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "layerRleInfoField": {
+        "owner": "@value:layerClass",
+        "memberKind": "field"
+      },
+      "layerType": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "layerUpdateEventOwner": {
+        "kind": "prefix"
+      },
+      "layerWidth": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgeH": {
+        "owner": "@value:targetClassName",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgeJ": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgeL": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgeMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgeMethodC": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "lazyTriangulationEdgePreparationH": {
+        "owner": "@value:targetClassName",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgePreparationJ": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgePreparationK": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgePreparationL": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgePreparationR": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/b",
+        "memberKind": "method"
+      },
+      "lazyTriangulationEdgeR": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/b",
+        "memberKind": "method"
+      },
+      "leafEnumValue": {
+        "owner": "@value:layerClassModern",
+        "memberKind": "field"
+      },
+      "leaseGl": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "leaseTexture": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "legacyOverlayMethod": {
+        "owner": "@cubism.appCtrlImpl.a",
+        "memberKind": "method"
+      },
+      "linkedCamerasMethod": {
+        "owner": "jp/noids/design/layer/core/a",
+        "memberKind": "method"
+      },
+      "linkedHashSetField": {
+        "owner": "@value:triangle",
+        "memberKind": "field"
+      },
+      "listArgMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "listMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "listSizeAccess": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "listenerDelegateField": {
+        "owner": "@value:mouseListenerOwner",
+        "memberKind": "field"
+      },
+      "listenerSessionField": {
+        "owner": "@value:mouseListenerOwner",
+        "memberKind": "field"
+      },
+      "logFieldA": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "field"
+      },
+      "logFieldA2": {
+        "owner": "@value:logClass",
+        "memberKind": "method"
+      },
+      "logInvokeMethod": {
+        "owner": "@value:coreTimelineOwner",
+        "memberKind": "method"
+      },
+      "logInvokeMethod2": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "logMethodC": {
+        "owner": "@value:graphicsWrapperOwner",
+        "memberKind": "method"
+      },
+      "loggerMethodName": {
+        "owner": "@value:rowInfoBaseClass",
+        "memberKind": "method"
+      },
+      "lookupMemberB": {
+        "owner": "@value:logClass",
+        "memberKind": "method"
+      },
+      "makerLabelMapField": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "makerLabelMapField2": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "field"
+      },
+      "managerMemberA": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "managerMethodA": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "markBufferUpdated": {
+        "owner": "@value:subdivDeformerClass",
+        "memberKind": "field"
+      },
+      "maskPassMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "maskRect": {
+        "owner": "@value:maskClass",
+        "memberKind": "method"
+      },
+      "mathSingleton": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "matrixArrayMethod": {
+        "owner": "@value:productOwner",
+        "memberKind": "method"
+      },
+      "matrixDataMethod": {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "memberKind": "method"
+      },
+      "matrixFloatsMethod": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "matrixInvertMethod": {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "memberKind": "method"
+      },
+      "matrixMulMethod": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "matrixValues": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method"
+      },
+      "mergeMethodName": {
+        "owner": "@value:polygonMakerTargetInternal",
+        "memberKind": "method"
+      },
+      "meshOps": {
+        "owner": "@value:pathWrapper",
+        "memberKind": "method"
+      },
+      "meshPointMethodA": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+        "memberKind": "method"
+      },
+      "meshUtilsFindName": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD",
+        "memberKind": "method"
+      },
+      "metaChannelList": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "metaMaskInfo": {
+        "owner": "@value:metaClass",
+        "memberKind": "method"
+      },
+      "methodA": {
+        "owner": "@value:pathWrapper",
+        "memberKind": "method"
+      },
+      "methodA2": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "methodA3": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "methodA4": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "methodClose": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodClose2": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      },
+      "methodEntryCompressOption": {
+        "owner": "@value:archiveFormatEntry",
+        "memberKind": "method"
+      },
+      "methodEntryOffset": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "method"
+      },
+      "methodEntrySize": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "method"
+      },
+      "methodFilePointer": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      },
+      "methodGetRaf": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodGetRaf2": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      },
+      "methodHeaderXorKey": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "method"
+      },
+      "methodItemImage": {
+        "owner": "@value:listModelClass",
+        "memberKind": "method"
+      },
+      "methodName": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "methodName2": {
+        "owner": "@value:pngExportTarget",
+        "memberKind": "method"
+      },
+      "methodReadByte": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodReadBytes": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodReadInt": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodReadLong": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodReadShort": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodSeek": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodSeek2": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      },
+      "methodSelectedLayers": {
+        "owner": "@value:layerSelHolderInternal",
+        "memberKind": "method"
+      },
+      "methodSkip": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "method"
+      },
+      "methodTimelineFrameB": {
+        "owner": "@value:coreTimelineOwner",
+        "memberKind": "method"
+      },
+      "methodTimelineFrameC": {
+        "owner": "@value:coreTimelineOwner",
+        "memberKind": "method"
+      },
+      "methodWrite": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      },
+      "methodZeros": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      },
+      "mipmapMethodName": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "mocBuilderClassSuffix": {
+        "kind": "prefix"
+      },
+      "mocBuilderMethodC": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "mocTopSerializerMethodA": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "modelUpdateSkipMethod": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "modelingDocOpenMethodName": {
+        "owner": "@value:targetInternalName",
+        "memberKind": "method"
+      },
+      "morphRowInfoMethod": {
+        "owner": "@value:rowInfoBaseOwner",
+        "memberKind": "method"
+      },
+      "morphTargetResolveBaseForm": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "morphTargetUseExtended": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "motionSetupName": {
+        "owner": "com/live2d/cubism/doc/gameData/motions/CGameMotionSet",
+        "memberKind": "method"
+      },
+      "nameMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "nonDelaunayMethod": {
+        "owner": "@value:confirmLoop",
+        "memberKind": "method"
+      },
+      "nonDelaunayMethodName": {
+        "owner": "@value:editableMeshHelperInternal",
+        "memberKind": "method"
+      },
+      "nonDelaunaySolver": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberKind": "method"
+      },
+      "onMethodInsnMethodA": {
+        "owner": "@value:glOwner",
+        "memberKind": "method"
+      },
+      "originReparentMethod": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "outlinesMethod": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "overlayHelperMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "method"
+      },
+      "overlayViewGetCompletePack": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "overlayViewGetModel": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "overlayViewGetModelingView": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "ownerMemberA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "ownerMemberA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "ownerMemberA3": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "ownerMemberA4": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "ownerMemberB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "ownerMemberC": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "ownerMemberC2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "ownerMethodA": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ownerMethodB": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "pBoolClassSuffix": {
+        "kind": "prefix"
+      },
+      "pBoolMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "pClassSuffix": {
+        "kind": "prefix"
+      },
+      "pFieldA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "pMemberFragment": {
+        "kind": "prefix"
+      },
+      "parameterRowRepaintMemberFragment": {
+        "kind": "literal"
+      },
+      "parameterRowRepaintMemberFragment2": {
+        "kind": "literal"
+      },
+      "partsRebuildMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "partsSetTreeMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "partsTraversalMethod": {
+        "owner": "@value:glWrapperOwner",
+        "memberKind": "method"
+      },
+      "partsUpdateMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "patchShapeClass": {
+        "kind": "class"
+      },
+      "pitFindMethodName": {
+        "owner": "@value:pitdCompanionInternal",
+        "memberKind": "method"
+      },
+      "pitdFindMethodName": {
+        "owner": "@value:pitdCompanionInternal",
+        "memberKind": "method"
+      },
+      "pointEndpointFlagMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "pointEndpointFlagMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "poolInstance": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "field"
+      },
+      "poolRelease": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "field"
+      },
+      "popupTreeField": {
+        "owner": "com/live2d/ui/tree/a",
+        "memberKind": "field"
+      },
+      "productMethod": {
+        "owner": "@value:productOwner",
+        "memberKind": "method"
+      },
+      "productMethod2": {
+        "owner": "@value:productOwner",
+        "memberKind": "method"
+      },
+      "progressCompanion": {
+        "owner": "@value:classProgress",
+        "memberKind": "method"
+      },
+      "progressDefault": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "progressDoneMethod": {
+        "owner": "com/live2d/util/a/a",
+        "memberKind": "method"
+      },
+      "progressMemberA": {
+        "owner": "@value:confirmTaskCtorOwner",
+        "memberKind": "method"
+      },
+      "progressMethodA": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "progressMethodA2": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "progressMethodB": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "progressMethodB2": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "progressSetter": {
+        "owner": "@value:copyParamClass",
+        "memberKind": "method"
+      },
+      "progressSetterName": {
+        "owner": "@value:progressInternal",
+        "memberKind": "method"
+      },
+      "psdLayerDecodeMethodA": {
+        "owner": "@value:edgeCleanHost",
+        "memberKind": "method"
+      },
+      "psdLayerDecodeMethodE": {
+        "owner": "@value:psdReader",
+        "memberKind": "method"
+      },
+      "psdLayerDecodeMethodH": {
+        "owner": "@value:psdReader",
+        "memberKind": "method"
+      },
+      "psdPassThroughBlendMethod": {
+        "owner": "@value:psdPassThroughBlendOwner",
+        "memberKind": "method"
+      },
+      "queryCall": {
+        "kind": "prefix"
+      },
+      "rFieldA": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "radians": {
+        "owner": "@value:constants",
+        "memberKind": "method"
+      },
+      "rafField": {
+        "owner": "@value:bufferedRandomAccessReadTarget",
+        "memberKind": "field"
+      },
+      "rafField2": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "field"
+      },
+      "readerFlagC": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "readerFlagD": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "readerPsdDoc": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "readerSetFlagC": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "readerSetFlagD": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "readerWrapperField": {
+        "owner": "@value:resultClass",
+        "memberKind": "field"
+      },
+      "refRead": {
+        "owner": "@value:helperOwner",
+        "memberKind": "method"
+      },
+      "refreshMethod": {
+        "owner": "@value:floatBufferOwner",
+        "memberKind": "method"
+      },
+      "regionHeightMethod": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "method"
+      },
+      "regionMakerField": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "field"
+      },
+      "regionPixelMethod": {
+        "owner": "@value:contourTargetInternal",
+        "memberKind": "method"
+      },
+      "regionWidthMethod": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "method"
+      },
+      "renderImplMethod": {
+        "owner": "@value:sortingInfoOwner",
+        "memberKind": "field"
+      },
+      "renderMethod": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "renderSystemImmediateMethod": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "renderSystemLease": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "field"
+      },
+      "renderSystemLease2": {
+        "owner": "@value:contextType",
+        "memberKind": "field"
+      },
+      "renderingCacheLockField": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "field"
+      },
+      "renderingCacheMapField": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "field"
+      },
+      "repaintCanvasPartsFlag": {
+        "owner": "@value:repaintTypeClass",
+        "memberKind": "field"
+      },
+      "repaintFlagDefaultField": {
+        "owner": "@value:repaintTypeClass",
+        "memberKind": "field"
+      },
+      "repaintFlagError": {
+        "kind": "literal"
+      },
+      "resolveMemberA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "resolveMemberA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "resolveMemberB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "resolveMemberB2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "resolveMemberC": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "reviewedShape": {
+        "owner": "com/live2d/graphics3d/a",
+        "memberKind": "method"
+      },
+      "rleHeadersField": {
+        "owner": "@value:layerClass",
+        "memberKind": "field"
+      },
+      "rleScanlineLengthsField": {
+        "owner": "@value:layerClass",
+        "memberKind": "field"
+      },
+      "rootEntityGetterMethod": {
+        "owner": "com/live2d/graphics3d/component/a/b",
+        "memberKind": "method"
+      },
+      "rotHelperMethod": {
+        "owner": "@value:legacyOverlayViewOwner",
+        "memberKind": "method"
+      },
+      "rotModeAuto": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "rotModeBone": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "rowListField": {
+        "owner": "@cubism.view.palette.parameter.rowRepaintOwner",
+        "memberKind": "field"
+      },
+      "scrollPaneGetterMethod": {
+        "owner": "jp/noids/graphics/f/w",
+        "memberKind": "method"
+      },
+      "selectedObjectsField": {
+        "owner": "@cubism.view.palette.parameter.rowRepaintOwner",
+        "memberKind": "field"
+      },
+      "sentinelImageMethod": {
+        "owner": "@value:cImageCompanionOwner",
+        "memberKind": "method"
+      },
+      "serializeMethodName": {
+        "owner": "@value:targetInternalName3",
+        "memberKind": "method"
+      },
+      "setField": {
+        "owner": "@value:edge",
+        "memberKind": "field"
+      },
+      "setSkipInterpolation": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "shaderDefaultMethod": {
+        "owner": "@value:sortingInfoOwner",
+        "memberKind": "method"
+      },
+      "shaderMethodA": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "method"
+      },
+      "singleton": {
+        "owner": "@value:baseOwner",
+        "memberKind": "method"
+      },
+      "singletonField": {
+        "owner": "@value:membershipInternalName",
+        "memberKind": "method"
+      },
+      "singletonField2": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "singletonField3": {
+        "owner": "@value:warpGridInterpolationOwner",
+        "memberKind": "field"
+      },
+      "skippedFrameUploadElisionMethod": {
+        "owner": "@value:floatOwner",
+        "memberKind": "method"
+      },
+      "solverARecentMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "solverARecentMethodA2": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "solverBase": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "solverContextMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "solverSolveMethod": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "sortingFieldC": {
+        "owner": "@value:sortingOwner",
+        "memberKind": "field"
+      },
+      "sortingFieldE": {
+        "owner": "@value:sortingOwner",
+        "memberKind": "field"
+      },
+      "sortingMethod": {
+        "owner": "@value:sortingOwner",
+        "memberKind": "method"
+      },
+      "startupMethod": {
+        "owner": "com/live2d/cubism/CECubismEditorApp",
+        "memberKind": "method"
+      },
+      "step003BlurFieldC": {
+        "owner": "@value:edgeFilter",
+        "memberKind": "field"
+      },
+      "step003BlurFieldD": {
+        "owner": "@value:edgeFilter",
+        "memberKind": "field"
+      },
+      "streamBytes": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "streamBytesField": {
+        "owner": "@value:resultClass",
+        "memberKind": "field"
+      },
+      "streamPos": {
+        "owner": "@value:layerInfoClass",
+        "memberKind": "method"
+      },
+      "streamPosField": {
+        "owner": "@value:resultClass",
+        "memberKind": "method"
+      },
+      "subTaskM": {
+        "owner": "@value:classProgress",
+        "memberKind": "method"
+      },
+      "subdivIndexMethod": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
+        "memberKind": "method"
+      },
+      "supportedInternalNamesJ": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "method"
+      },
+      "supportedInternalNamesK": {
+        "owner": "com/live2d/graphics/image/polygonMaker2/q",
+        "memberKind": "method"
+      },
+      "supportedInternalNamesP": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c",
+        "memberKind": "method"
+      },
+      "supportedInternalNamesR": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c",
+        "memberKind": "method"
+      },
+      "switchClass": {
+        "kind": "prefix"
+      },
+      "targetBaseSolverInternalName": {
+        "kind": "class"
+      },
+      "targetBaseSolverInternalNameInputDescFieldA": {
+        "owner": "@value:triangle",
+        "memberKind": "field"
+      },
+      "targetEdgeSetInternalName": {
+        "kind": "class"
+      },
+      "targetListEdgeSetMethodB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "targetMethod": {
+        "owner": "@value:extendedInterpolationSiblingOwner",
+        "memberKind": "method"
+      },
+      "targetMethodA": {
+        "owner": "@value:randomAccessFileImpl",
+        "memberKind": "method"
+      },
+      "targetMethodName": {
+        "owner": "@value:thinningTargetInternal",
+        "memberKind": "method"
+      },
+      "targetMethodName2": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
+        "memberKind": "method"
+      },
+      "targetMethodName3": {
+        "owner": "@value:currentEvaluatorOwner",
+        "memberKind": "method"
+      },
+      "targetSolverInternalName": {
+        "kind": "class"
+      },
+      "textureUpdateFieldA": {
+        "owner": "@value:textureUpdateLoop",
+        "memberKind": "field"
+      },
+      "threshold": {
+        "owner": "@value:targetClassName",
+        "memberKind": "method"
+      },
+      "thresholdField": {
+        "owner": "@core.a",
+        "memberKind": "field"
+      },
+      "thresholdMethod": {
+        "owner": "@value:targetClassName",
+        "memberKind": "method"
+      },
+      "thumbnailHelperInstanceField": {
+        "owner": "@value:thumbnailHelperOwner",
+        "memberKind": "field"
+      },
+      "thumbnailHelperMethod": {
+        "owner": "@value:thumbnailHelperOwner",
+        "memberKind": "method"
+      },
+      "toleranceGetterMethod": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "traverseMethod": {
+        "owner": "@value:sortingInfoOwner",
+        "memberKind": "method"
+      },
+      "treeTableField": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "field"
+      },
+      "triMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triMethodB": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangle2": {
+        "owner": "@core.a",
+        "memberKind": "method"
+      },
+      "triangleContainMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangleIndexMethodA": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangleListEdgeBuilderMethodA": {
+        "owner": "@value:collection",
+        "memberKind": "method"
+      },
+      "triangleListEdgeBuilderMethodA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangleListEdgeBuilderMethodB": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangleListEdgeBuilderMethodB2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangleListEdgeBuilderMethodB3": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangulateMethodName": {
+        "owner": "@value:triangulationGInternal",
+        "memberKind": "method"
+      },
+      "triangulationAngleGuardH": {
+        "owner": "@value:targetClassName",
+        "memberKind": "method"
+      },
+      "triangulationAngleGuardMethodD": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "triangulationAngleGuardMethodD2": {
+        "owner": "@value:host",
+        "memberKind": "method"
+      },
+      "triangulationAngleGuardR": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/b",
+        "memberKind": "method"
+      },
+      "triangulationEdgeIndexMethodC": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangulationMembershipMethod": {
+        "kind": "prefix"
+      },
+      "triangulationMembershipMethodA": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangulationMembershipMethodA2": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangulationMembershipMethodC": {
+        "owner": "@value:edge",
+        "memberKind": "method"
+      },
+      "triangulationMembershipOwner": {
+        "kind": "class"
+      },
+      "triangulationSpatialIndexMethodC": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangulationSpatialIndexMethodC2": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangulationSpatialIndexMethodD": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangulationSpatialIndexMethodD2": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangulationSpatialIndexMethodD3": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "triangulationSpatialIndexMethodD4": {
+        "owner": "@value:triangle",
+        "memberKind": "method"
+      },
+      "ucA": {
+        "owner": "@value:modelUpdateSkipFt",
+        "memberKind": "method"
+      },
+      "ucAliasStack": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucB": {
+        "owner": "@value:modelUpdateSkipFt",
+        "memberKind": "method"
+      },
+      "ucC": {
+        "owner": "com/live2d/core/ICopyable",
+        "memberKind": "field"
+      },
+      "ucD": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucE": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucF": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucG": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucH": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucRenderCodes": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucRenderHash": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "ucSelection": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "uiGMethodA": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "uiGMethodA2": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "uiGMethodA3": {
+        "owner": "@value:classColorType",
+        "memberKind": "method"
+      },
+      "uiGMethodD": {
+        "owner": "@value:classProgress",
+        "memberKind": "method"
+      },
+      "uiGMethodE": {
+        "owner": "@value:classProgress",
+        "memberKind": "method"
+      },
+      "unitLayerUpdatedMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a",
+        "memberKind": "field"
+      },
+      "unwrapM": {
+        "owner": "@value:classProgress",
+        "memberKind": "method"
+      },
+      "upMethodA": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "upMethodA2": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "upMethodA3": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "upMethodB": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "upMethodB2": {
+        "owner": "com/live2d/core/a",
+        "memberKind": "method"
+      },
+      "updCtxGetBoolA": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "updCtxGetBoolF": {
+        "owner": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberKind": "method"
+      },
+      "updCtxGetGlueIntensity": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "updCtxGetSelection": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "updCtxGetSubDivision": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "updCtxGetSubParam": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "field"
+      },
+      "updMethodA": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodA": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodB": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodC": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodD": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodE": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodF": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodG": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodH": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodI": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodL": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodM": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateContextMethodN": {
+        "owner": "@value:colorChooserOwner",
+        "memberKind": "method"
+      },
+      "updateMethod": {
+        "owner": "@value:inspectorInternalOwner",
+        "memberKind": "method"
+      },
+      "updateModelMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/aG",
+        "memberKind": "method"
+      },
+      "updaterA": {
+        "owner": "@value:modelUpdateSkipFt",
+        "memberKind": "field"
+      },
+      "updaterB": {
+        "owner": "@value:modelUpdateSkipFt",
+        "memberKind": "field"
+      },
+      "updaterInstance": {
+        "owner": "com/live2d/doc/IEditMode",
+        "memberKind": "field"
+      },
+      "updaterOptimizeUpdateParam": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "updaterUpdateAffectersSubset": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "utilBGetMousePos": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "memberKind": "method"
+      },
+      "utilByteStreamMethodA": {
+        "owner": "@value:utilByteStreamTarget",
+        "memberKind": "method"
+      },
+      "valueSyncMethod": {
+        "owner": "@value:paramRowInterface",
+        "memberKind": "field"
+      },
+      "viewportCanvasGetterMethod": {
+        "owner": "jp/noids/graphics/f/w",
+        "memberKind": "method"
+      },
+      "viewportSetZoomMethod": {
+        "owner": "jp/noids/graphics/f/w",
+        "memberKind": "method"
+      },
+      "visitTypeInsnClassSuffix": {
+        "kind": "prefix"
+      },
+      "warpDeformEditMemberFragment": {
+        "kind": "literal"
+      },
+      "warpGridInterpolationMethod": {
+        "owner": "@value:warpGridInterpolationOwner",
+        "memberKind": "method"
+      },
+      "warpNormalPointElision.supportedSince": {
+        "kind": "literal"
+      },
+      "warpOIsCtrlChildMode": {
+        "owner": "@value:immediateDrawerOwner",
+        "memberKind": "method"
+      },
+      "warpPointRefIndex": {
+        "owner": "com/live2d/graphics3d/component/a/c",
+        "memberKind": "method"
+      },
+      "weightEntryMethodA": {
+        "owner": "@value:resolveHostClass",
+        "memberKind": "method"
+      },
+      "weightEntryMethodB": {
+        "owner": "@value:resolveHostClass",
+        "memberKind": "method"
+      },
+      "wrapperCallbacksField": {
+        "owner": "@value:glWrapperOwner",
+        "memberKind": "field"
+      },
+      "wrapperDataReader": {
+        "owner": "@value:layerClassLegacy",
+        "memberKind": "method"
+      },
+      "wrapperImageField": {
+        "owner": "@value:glWrapperOwner",
+        "memberKind": "field"
+      },
+      "writeMethodName": {
+        "owner": "@value:targetInternalName",
+        "memberKind": "method"
+      },
+      "writerBufField": {
+        "owner": "@value:writerClass",
+        "memberKind": "field"
+      },
+      "writerPosField": {
+        "owner": "@value:layerClass",
+        "memberKind": "field"
+      },
+      "xmlStringMethodName": {
+        "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      }
+    },
+    "parameter-point-context-menu.json": {
+      "contextSuffix": {
+        "kind": "prefix"
+      },
+      "methodDescriptorSuffix": {
+        "kind": "prefix"
+      },
+      "primaryMenuGetter": {
+        "owner": "@value:owner",
+        "memberKind": "method"
+      },
+      "primaryMethod": {
+        "owner": "@value:owner",
+        "memberKind": "method"
+      },
+      "secondaryMenuGetter": {
+        "owner": "@value:owner",
+        "memberKind": "method"
+      },
+      "secondaryMethod": {
+        "owner": "@value:owner",
+        "memberKind": "method"
+      }
+    },
+    "parameter-row-repaint.json": {
+      "highlightField": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "field"
+      },
+      "legacyMorphBind": {
+        "kind": "literal"
+      },
+      "showKeyformsMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      }
+    },
+    "parts-tree-custom-object.json": {
+      "attachTableDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "attachTableMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "buildTreeDescPrefix": {
+        "kind": "prefix"
+      },
+      "buildTreeMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "inspectorSetSelectionDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "inspectorSetSelectionMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeGetChildrenMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeGetUserObjectMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetChildrenMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetGuidMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetIdMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetLockedMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetNameMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetUserObjectMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "nodeSetVisibleMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      },
+      "tableValueDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "tableValueMethod": {
+        "owner": "@value:partsPanelOwner",
+        "memberKind": "method"
+      }
+    },
+    "performance-probe.json": {
+      "atlasRebuildMethod": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method"
+      },
+      "imageArchiveDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "imageArchiveMethod": {
+        "owner": "com/live2d/graphics/CImageResource",
+        "memberKind": "method"
+      },
+      "imageDecodeMethod": {
+        "owner": "@value:workflowExportRuntimeOwner",
+        "memberKind": "method"
+      },
+      "kernel": {
+        "kind": "literal"
+      },
+      "modelingPreRenderUpdateMethod": {
+        "owner": "@value:workflowExportRuntimeOwner",
+        "memberKind": "method"
+      },
+      "pngEncodeDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "pngEncodeMethod": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method"
+      },
+      "probeSupported": {
+        "kind": "literal"
+      },
+      "reinitModelInstanceDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "reinitModelInstanceMethod": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method"
+      },
+      "renderSceneMethod": {
+        "owner": "@value:renderSceneOwner",
+        "memberKind": "method"
+      },
+      "renderSystemMethod": {
+        "owner": "@value:workflowOpenTextureAtlasOwner",
+        "memberKind": "method"
+      },
+      "rendererDispatchMethod": {
+        "owner": "@value:workflowExportRuntimeOwner",
+        "memberKind": "method"
+      },
+      "sceneTraversalMethod": {
+        "owner": "@value:workflowExportRuntimeOwner",
+        "memberKind": "method"
+      },
+      "textureRedrawMethod": {
+        "owner": "com/live2d/graphics3d/texture/GTexture2D",
+        "memberKind": "method"
+      },
+      "updateModelInstancesDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "updateModelInstancesMethod": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method"
+      },
+      "workflowAnimationBakingMethod": {
+        "owner": "@value:workflowOpenTextureAtlasOwner",
+        "memberKind": "method"
+      },
+      "workflowExportRuntimeMethod": {
+        "owner": "@value:workflowExportRuntimeOwner",
+        "memberKind": "method"
+      },
+      "workflowOpenModelMethod": {
+        "owner": "@value:workflowOpenModelOwner",
+        "memberKind": "method"
+      },
+      "workflowOpenTextureAtlasDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "workflowOpenTextureAtlasMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_DrawData",
+        "memberKind": "method"
+      }
+    },
+    "physics-acceleration.json": {
+      "chainAngleBiasField": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "field"
+      },
+      "fpsScaleField": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "field"
+      },
+      "gravityDefaultField": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "field"
+      },
+      "mathSingletonAngleMethod": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsController",
+        "memberKind": "method"
+      },
+      "mathSingletonField": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "field"
+      },
+      "mathWrapAngleMethod": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "method"
+      },
+      "stiffnessDivisorField": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "field"
+      },
+      "thresholdScaleField": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "field"
+      },
+      "viewerPrimaryMaskMethod": {
+        "owner": "@util.physicsHelper",
+        "memberKind": "method"
+      },
+      "viewerSecondaryMaskMethod": {
+        "owner": "@util.physicsHelper",
+        "memberKind": "method"
+      },
+      "weightMaxMethod": {
+        "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+        "memberKind": "method"
+      }
+    },
+    "physics-editor.json": {
+      "checkpointMethod": {
+        "owner": "@value:parameterPanelOwner",
+        "memberKind": "method"
+      },
+      "commitMethod": {
+        "owner": "@value:parameterPanelOwner",
+        "memberKind": "field"
+      },
+      "enableGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberKind": "method"
+      },
+      "enableSetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberKind": "method"
+      },
+      "identityGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberKind": "method"
+      },
+      "outerField": {
+        "owner": "@value:panelOwner",
+        "memberKind": "field"
+      },
+      "rollbackMethod": {
+        "owner": "@value:parameterPanelOwner",
+        "memberKind": "method"
+      },
+      "sourceSetGetter": {
+        "owner": "@value:parameterPanelOwner",
+        "memberKind": "field"
+      },
+      "sourcesGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method"
+      },
+      "tableGetter": {
+        "owner": "@value:panelOwner",
+        "memberKind": "method"
+      }
+    },
+    "physics-open.json": {
+      "unusedRenderWrapperField": {
+        "owner": "@value:previewHolderOwner",
+        "memberKind": "field"
+      }
+    },
+    "physics-viewer.json": {
+      "borderPaneField": {
+        "owner": "@value:attributePanelOwner",
+        "memberKind": "field"
+      },
+      "fpsApplyMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+        "memberKind": "method"
+      },
+      "parameterMapMethod": {
+        "owner": "@value:attributePanelOwner",
+        "memberKind": "method"
+      },
+      "parameterRowsField": {
+        "owner": "@value:attributePanelOwner",
+        "memberKind": "field"
+      },
+      "parameterSyncMethod": {
+        "owner": "@value:attributePanelOwner",
+        "memberKind": "method"
+      },
+      "rowIdMethod": {
+        "owner": "@value:attributePanelOwner",
+        "memberKind": "method"
+      },
+      "rowValueGetter": {
+        "owner": "@value:parameterRowOwner",
+        "memberKind": "method"
+      },
+      "rowValueSetter": {
+        "owner": "@value:attributePanelOwner",
+        "memberKind": "method"
+      }
+    },
+    "project-lifecycle.json": {
+      "animationCloseDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "animationCloseMethod": {
+        "owner": "@value:modelOwner",
+        "memberKind": "method"
+      },
+      "animationOpenMethod": {
+        "owner": "@value:appOwner",
+        "memberKind": "method"
+      },
+      "animationSaveDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "animationSaveMethod": {
+        "owner": "@value:modelOwner",
+        "memberKind": "method"
+      },
+      "editorExitDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "editorExitMethod": {
+        "owner": "@value:appOwner",
+        "memberKind": "method"
+      },
+      "modelCloseDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "modelCloseMethod": {
+        "owner": "@value:modelOwner",
+        "memberKind": "method"
+      },
+      "modelOpenMethod": {
+        "owner": "@value:appOwner",
+        "memberKind": "method"
+      },
+      "modelSaveDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "modelSaveMethod": {
+        "owner": "@value:modelOwner",
+        "memberKind": "method"
+      }
+    },
+    "protected-export.json": {
+      "exportCallback": {
+        "kind": "non_host_descriptor"
+      },
+      "legacySurface": {
+        "kind": "literal"
+      },
+      "motionSyncCorrection": {
+        "kind": "literal"
+      }
+    },
+    "render-pass-traversal.json": {
+      "expectedSites": {
+        "kind": "literal"
+      },
+      "hasRecursiveTraverseMethod": {
+        "kind": "literal"
+      }
+    },
+    "scene-table.json": {
+      "controllerCompletePackMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      },
+      "controllerContentMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      },
+      "controllerSelectRowFallbackMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      },
+      "controllerSelectRowMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      },
+      "controllerSelectedRowMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      },
+      "controllerTableDataField": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "field"
+      },
+      "controllerTableMethod": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "method"
+      },
+      "listenerPaletteField": {
+        "owner": "@value:controllerOwner",
+        "memberKind": "field"
+      }
+    },
+    "skipped-frame-upload-elision.json": {
+      "bufferNameMethod": {
+        "owner": "@graphics3d.mesh.a.a",
+        "memberKind": "method"
+      },
+      "dirtyMethod": {
+        "owner": "@graphics3d.mesh.a.a",
+        "memberKind": "method"
+      },
+      "payloadBufferMethod": {
+        "owner": "@value:sizeOwner",
+        "memberKind": "method"
+      },
+      "payloadSizeMethod": {
+        "owner": "@value:sizeOwner",
+        "memberKind": "method"
+      }
+    },
+    "startup-suppression.json": {
+      "informationCall": {
+        "kind": "literal"
+      },
+      "splashMethod": {
+        "owner": "com/live2d/cubism/CECubismEditorApp",
+        "memberKind": "method"
+      }
+    },
+    "temporary-deform.json": {
+      "ctrlMethodName": {
+        "owner": "@hostSymbol:actionBaseClass",
+        "memberKind": "method"
+      },
+      "hasHandlerTypeMethod": {
+        "kind": "literal"
+      },
+      "hitRadiusMethodName": {
+        "owner": "@hostSymbol:actionBaseClass",
+        "memberKind": "method"
+      },
+      "lockMethodName": {
+        "owner": "@value:managerInternalName",
+        "memberKind": "method"
+      },
+      "pointShaderMethodName": {
+        "owner": "@value:pointShaderClassName",
+        "memberKind": "method"
+      },
+      "shiftMethodName": {
+        "owner": "@hostSymbol:actionBaseClass",
+        "memberKind": "method"
+      },
+      "snapshotInternalName": {
+        "kind": "class"
+      },
+      "toolDetailInternalName": {
+        "kind": "class"
+      },
+      "unlockMethodName": {
+        "owner": "@value:managerInternalName",
+        "memberKind": "method"
+      }
+    },
+    "warp-alt-mirror.json": {
+      "greenDeltaMethod": {
+        "owner": "com/live2d/cubism/view/context/actionManager/N",
+        "memberKind": "method"
+      },
+      "stripGroupField": {
+        "owner": "@value:stripOwner",
+        "memberKind": "field"
+      },
+      "stripMountMethod": {
+        "owner": "@value:stripOwner",
+        "memberKind": "method"
+      }
+    },
+    "warp-deform-edit-acceleration.json": {
+      "legacyOverlayModel": {
+        "kind": "literal"
+      },
+      "overlayMethodDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "supportsSubsetAffecters": {
+        "kind": "literal"
+      }
+    }
+  }
+}

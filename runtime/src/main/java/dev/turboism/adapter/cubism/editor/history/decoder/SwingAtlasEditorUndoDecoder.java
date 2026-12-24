@@ -49,6 +49,22 @@ final class SwingAtlasEditorUndoDecoder {
             EditorSwingHistorySliceLoader.ATLAS_TAB_EDIT_BEFORE_INDEX_ALIAS,
             EditorSwingHistorySliceLoader.ATLAS_TAB_EDIT_AFTER_INDEX_ALIAS);
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("ATLAS_ITEM", "ATLAS_LAYER", "ATLAS_CANVAS", "ATLAS_TAB");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("atlasIndex", "layerIndex", "atlasSize", "tabIndex");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.atlas.item-partial",
+                "history.swing.atlas.layer-order-partial",
+                "history.swing.atlas.resize-partial",
+                "history.swing.atlas.tab-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (authorized(resolver, ADD_ITEM_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.ATLAS_ADD_ITEM_EDIT_CLASS_ALIAS, edit)) {

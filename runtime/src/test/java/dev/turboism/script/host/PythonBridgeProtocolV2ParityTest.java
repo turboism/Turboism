@@ -15,12 +15,22 @@ import dev.turboism.script.gateway.PythonSdkGatewaySession;
 import dev.turboism.script.gateway.SdkDispatchTable;
 import dev.turboism.script.gateway.SdkValueBridge;
 import dev.turboism.sdk.config.PluginConfigStore;
+import dev.turboism.sdk.cubism.AnimationSnapshot;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
+import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
+import dev.turboism.sdk.cubism.backup.BackupRunResult;
+import dev.turboism.sdk.cubism.backup.BackupSyncTarget;
+import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
+import dev.turboism.sdk.cubism.backup.EditorAutoBackupSettings;
+import dev.turboism.sdk.cubism.backup.EditorAutoBackupStatus;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
@@ -58,6 +68,7 @@ import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TaskCanceledException;
 import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptRunRequest;
@@ -1043,6 +1054,217 @@ final class PythonBridgeProtocolV2ParityTest {
         assertNotEquals(id1, id2, label + " resolved both overloads to the same method ID " + id1);
     }
 
+    @Test
+    void hostIssuedPathTokensEnableSnapshotMethodsBackupAfterSaveAndRejectTamperingEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final Path modelFilePath = Path.of("models/hero.cmo3");
+        final Path animFilePath = Path.of("anims/idle.can3");
+        final Path imageFilePath = Path.of("images/layer.psd");
+        final Path projectDirPath = Path.of("projects/demo");
+
+        final AnimationSnapshot animSnapshot = new AnimationSnapshot(
+                "anim-1", "Idle", Optional.of(animFilePath), List.of("doc-anim-1"), Optional.of("doc-anim-1"));
+        final DocumentSnapshot animDoc = new DocumentSnapshot(
+                "doc-anim-1",
+                "Idle Scene",
+                "anims/idle.can3",
+                Optional.of(animFilePath),
+                Optional.empty(),
+                DocumentKind.ANIMATION_SCENE,
+                Optional.of("content-anim-1"),
+                Optional.of(animSnapshot));
+        final DocumentSnapshot modelDoc = new DocumentSnapshot(
+                "doc-model-1",
+                "Hero Model",
+                "models/hero.cmo3",
+                Optional.of(modelFilePath),
+                Optional.empty(),
+                DocumentKind.MODEL,
+                Optional.of("content-model-1"),
+                Optional.empty());
+        final DocumentSnapshot imageDoc = new DocumentSnapshot(
+                "doc-image-1",
+                "Layered PSD",
+                "images/layer.psd",
+                Optional.of(imageFilePath),
+                Optional.empty(),
+                DocumentKind.IMAGE,
+                Optional.empty(),
+                Optional.empty());
+        final ProjectContentSnapshot modelContent = new ProjectContentSnapshot(
+                "content-model-1",
+                "Hero.cmo3",
+                ProjectContentKind.MODEL,
+                Optional.of(modelFilePath),
+                List.of("doc-model-1"));
+        final ProjectSnapshot projectSnapshot = new ProjectSnapshot(
+                "proj-1",
+                "Demo Project",
+                Optional.of(projectDirPath),
+                List.of(animDoc, modelDoc, imageDoc),
+                List.of(modelContent));
+
+        final AtomicReference<ProjectContentSnapshot> backedUpSnapshot = new AtomicReference<>();
+        final EditorAutoBackupService fakeBackupService = new EditorAutoBackupService() {
+            @Override
+            public EditorAutoBackupSettings settings() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public EditorAutoBackupSettings updateSettings(final EditorAutoBackupSettings settings) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<EditorAutoBackupStatus> statuses() {
+                return List.of();
+            }
+
+            @Override
+            public List<BackupArtifactHandle> artifacts() {
+                return List.of();
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<BackupRunResult> backupNow() {
+                return CompletableFuture.completedFuture(new BackupRunResult(1234L, List.of(), List.of()));
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<BackupRunResult> backupAfterSave(
+                    final ProjectContentSnapshot saved) {
+                backedUpSnapshot.set(saved);
+                return CompletableFuture.completedFuture(new BackupRunResult(5678L, List.of(), List.of()));
+            }
+
+            @Override
+            public Registration registerSyncTarget(final BackupSyncTarget target) {
+                return () -> {};
+            }
+        };
+
+        final MutableParameter paramAngleX = new MutableParameter("ParamAngleX", "Angle X", 0.0f, -30.0f, 30.0f, 0.0f);
+        final FakeModel fakeModel = new FakeModel(List.of(paramAngleX), new FakeParts());
+        final CountingTransactionService txService = new CountingTransactionService();
+        final FakeFacade facade = new FakeFacade(fakeModel, txService) {
+            @Override
+            public Optional<ProjectSnapshot> activeProject() {
+                return Optional.of(projectSnapshot);
+            }
+
+            @Override
+            public Optional<DocumentSnapshot> activeDocument() {
+                return Optional.of(animDoc);
+            }
+        };
+
+        final List<String> permissions =
+                List.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(scope)
+                .service(EditorAutoBackupService.class, fakeBackupService)
+                .permissions(permissions.stream()
+                        .map(PythonBridgeProtocolV2ParityTest::perm)
+                        .toList())
+                .build();
+
+        writeScript("host-path-token-roundtrip", "v2.host_path_token_roundtrip", permissions, """
+                from turboism import active_context
+                from turboism._runtime import SdkException
+                from turboism.cubism import DocumentKind, DocumentSnapshot, ProjectContentKind, ProjectContentSnapshot
+                from turboism.cubism.backup import EditorAutoBackupService
+
+                ctx = active_context()
+                doc = ctx.cubism().active_document()
+                assert doc is not None
+                assert isinstance(doc.file_path, str)
+                assert doc.file_path == "anims/idle.can3"
+                assert doc.is_animation_document() is True
+                assert doc.is_model_document() is False
+                assert doc.is_image_document() is False
+                assert doc.animation is not None
+                assert isinstance(doc.animation.file_path, str)
+                assert doc.animation.file_path == "anims/idle.can3"
+
+                project = ctx.cubism().active_project()
+                assert project is not None
+                assert isinstance(project.project_directory, str)
+                assert project.project_directory == "projects/demo"
+                assert len(project.documents) == 3
+                assert project.documents[1].is_model_document() is True
+                assert project.documents[2].is_image_document() is True
+                saved = project.content("content-model-1")
+                assert saved is not None
+                assert isinstance(saved.file_path, str)
+                assert saved.file_path == "models/hero.cmo3"
+
+                backup_svc = ctx.services().require(EditorAutoBackupService)
+                result = backup_svc.backup_after_save(saved).result(timeout=5.0)
+                assert result.completed_at_millis == 5678
+
+                # Tampered path (plain string via concatenation) must fail closed with SecurityException
+                tampered_doc = DocumentSnapshot(
+                    document_id="doc-tampered",
+                    name="Tampered",
+                    relative_path="anims/idle.can3",
+                    file_path=doc.file_path + ".evil",
+                    model=None,
+                    kind=DocumentKind.ANIMATION_SCENE,
+                    content_id=None,
+                    animation=None,
+                )
+                tampered_doc_rejected = False
+                try:
+                    tampered_doc.is_animation_document()
+                except SdkException:
+                    tampered_doc_rejected = True
+                assert tampered_doc_rejected
+
+                forged_saved = ProjectContentSnapshot(
+                    content_id="content-forged",
+                    name="Forged",
+                    kind=ProjectContentKind.MODEL,
+                    file_path="models/forged.cmo3",
+                    document_ids=[],
+                    resources=[],
+                )
+                forged_backup_rejected = False
+                try:
+                    backup_svc.backup_after_save(forged_saved).result(timeout=5.0)
+                except SdkException:
+                    forged_backup_rejected = True
+                assert forged_backup_rejected
+
+                print("HOST_PATH_ROUNDTRIP_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service = new RuntimeScriptService(home, context, scope, host, ignored -> {});
+            final ScriptRunResult result = service.run(
+                            new ScriptRunRequest(new ScriptId("v2.host_path_token_roundtrip"), Map.of()))
+                    .completion()
+                    .toCompletableFuture()
+                    .get(30, TimeUnit.SECONDS);
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Host path token script failed: " + result.failure() + " / " + result.output());
+            assertTrue(result.output().contains("HOST_PATH_ROUNDTRIP_OK"), "output: " + result.output());
+            final ProjectContentSnapshot received = backedUpSnapshot.get();
+            assertNotNull(received);
+            assertEquals(Optional.of(modelFilePath), received.filePath());
+            assertEquals("content-model-1", received.contentId());
+        } finally {
+            scope.close();
+        }
+    }
+
     private void writeScript(
             final String dirName, final String scriptId, final List<String> permissions, final String pythonCode)
             throws Exception {
@@ -1110,7 +1332,7 @@ final class PythonBridgeProtocolV2ParityTest {
         }
     }
 
-    private static final class FakeFacade implements CubismFacade {
+    private static class FakeFacade implements CubismFacade {
         private final CubismModel model;
         private final AuthoringTransactionService txService;
 

@@ -54,6 +54,7 @@ final class RuntimeExportRealHostPatchVerificationTest {
     private static final Set<String> STUB_PREFIXES =
             Set.of("org.jdom.", "org.apache.logging.", "org.apache.commons.", "com.jogamp.");
     private static final String ARCHIVE_WRITER_CLASS = "com/live2d/serialize/archiver/ArchiveWriter";
+    private static final String CARRAY_LIST_CLASS = "com/live2d/type/CArrayList";
     private static final String ATLAS_BUILDER_CLASS = "com/live2d/cubism/doc/model/texture/G";
     private static final String TEXTURE_MANAGER_CLASS = "com/live2d/cubism/doc/model/texture/CTextureManager";
     private static final String IMAGE_RESOURCE_CLASS = "com/live2d/graphics/CImageResource";
@@ -137,6 +138,7 @@ final class RuntimeExportRealHostPatchVerificationTest {
         Files.write(manifest, manifestLines);
         runStrictVerifySubprocess(manifest, manifestLines.size());
         verifyPatchedByteSinkExecution(releaseJars.get(VERSION_5305), tempDir.resolve(VERSION_5305));
+        verifyPatchedCArrayListExecution(releaseJars.get(VERSION_5305), tempDir.resolve(VERSION_5305));
     }
 
     @Test
@@ -157,6 +159,7 @@ final class RuntimeExportRealHostPatchVerificationTest {
     }
 
     private static void assertExpectedReleaseCoverage(final String version, final Set<String> patchedNames) {
+        assertTrue(patchedNames.contains(CARRAY_LIST_CLASS), version + " missing CArrayList");
         assertTrue(patchedNames.contains(ARCHIVE_WRITER_CLASS), version + " missing ArchiveWriter");
         assertTrue(patchedNames.contains(ATLAS_BUILDER_CLASS), version + " missing texture/G");
         assertTrue(patchedNames.contains(TEXTURE_MANAGER_CLASS), version + " missing CTextureManager");
@@ -213,6 +216,43 @@ final class RuntimeExportRealHostPatchVerificationTest {
             writeBytes.invoke(sink, new Object[] {payload});
             assertArrayEquals(
                     payload, (byte[]) toByteArray.invoke(sink), "Patched util/c/b bulk write payload mismatch");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyPatchedCArrayListExecution(final Path jarPath, final Path patchDir) throws Exception {
+        try (PatchedJarLoader loader = new PatchedJarLoader(
+                jarPath, patchDir, RuntimeExportRealHostPatchVerificationTest.class.getClassLoader())) {
+            final Class<?> listClass = Class.forName(CARRAY_LIST_CLASS.replace('/', '.'), true, loader);
+            final List<Object> list =
+                    (List<Object>) listClass.getDeclaredConstructor().newInstance();
+            assertTrue(
+                    list instanceof MutationEpochTracked,
+                    "Patched host CArrayList must implement MutationEpochTracked");
+            final MutationEpochTracked tracked = (MutationEpochTracked) list;
+            assertTrue(tracked.turboism$isMutationEpochTracked());
+
+            final int epoch0 = tracked.turboism$mutationEpoch();
+            list.add("a");
+            list.add("b");
+            list.add("c");
+            final int epochAfterAdd = tracked.turboism$mutationEpoch();
+            assertTrue(epochAfterAdd != epoch0, "add must advance mutationEpoch");
+
+            list.set(1, "b2");
+            final int epochAfterSet = tracked.turboism$mutationEpoch();
+            assertTrue(epochAfterSet != epochAfterAdd, "set must advance mutationEpoch");
+
+            java.util.Collections.swap(list, 0, 2);
+            final int epochAfterSwap = tracked.turboism$mutationEpoch();
+            assertTrue(epochAfterSwap != epochAfterSet, "Collections.swap must advance mutationEpoch");
+
+            list.remove(1);
+            final int epochAfterRemove = tracked.turboism$mutationEpoch();
+            assertTrue(epochAfterRemove != epochAfterSwap, "remove must advance mutationEpoch");
+
+            list.subList(0, 1);
+            assertFalse(tracked.turboism$isMutationEpochTracked(), "subList must fail closed to untracked");
         }
     }
 

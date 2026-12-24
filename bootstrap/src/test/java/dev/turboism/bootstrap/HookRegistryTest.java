@@ -198,4 +198,101 @@ final class HookRegistryTest {
             }
         }
     }
+
+    private static final class RestoreTargetA {}
+
+    private static final class RestoreTargetB {}
+
+    private static final class RestoreTargetC {}
+
+    @Test
+    void closeAllBatchesMultiHookRestoreTargetsIntoOneRetransformCall() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final List<String> events = new ArrayList<>();
+        final java.lang.instrument.Instrumentation instrumentation = recordingInstrumentation(retransformCalls, null);
+        final HookRegistry registry = new HookRegistry();
+
+        registry.enroll(contributor("HOOK_A", true), () -> {
+            events.add("close:A");
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreOrDefer(
+                    instrumentation, List.of(RestoreTargetA.class, RestoreTargetB.class), null, null);
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:A"));
+        });
+        registry.enroll(contributor("HOOK_B", true), () -> {
+            events.add("close:B");
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreBestEffortOrDefer(
+                    instrumentation, List.of(RestoreTargetB.class, RestoreTargetC.class));
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:B"));
+        });
+
+        registry.closeAll(message -> {}, message -> {});
+
+        assertEquals(
+                List.of(List.of(RestoreTargetB.class, RestoreTargetC.class, RestoreTargetA.class)),
+                retransformCalls,
+                "multi-hook close must coalesce deduplicated restore targets into one retransformClasses call");
+        assertEquals(
+                List.of("close:B", "close:A", "restored:B", "restored:A"),
+                events,
+                "afterRestore callbacks must execute after the batched retransform");
+    }
+
+    @Test
+    void closeAllFallsBackPerClassWhenBatchedRestoreFails() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final List<String> events = new ArrayList<>();
+        final List<String> warnings = new ArrayList<>();
+        final java.lang.instrument.Instrumentation instrumentation =
+                recordingInstrumentation(retransformCalls, RestoreTargetB.class);
+        final HookRegistry registry = new HookRegistry();
+
+        registry.enroll(contributor("HOOK_A", true), () -> {
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreOrDefer(
+                    instrumentation, List.of(RestoreTargetA.class), null, null);
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:A"));
+        });
+        registry.enroll(contributor("HOOK_B", true), () -> {
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreOrDefer(
+                    instrumentation, List.of(RestoreTargetB.class, RestoreTargetC.class), null, null);
+            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:B"));
+        });
+
+        registry.closeAll(warnings::add, message -> {});
+
+        assertEquals(
+                List.of(
+                        List.of(RestoreTargetB.class, RestoreTargetC.class, RestoreTargetA.class),
+                        List.of(RestoreTargetB.class),
+                        List.of(RestoreTargetC.class),
+                        List.of(RestoreTargetA.class)),
+                retransformCalls,
+                "batch failure must fall back per class so healthy targets still restore");
+        assertEquals(List.of("restored:B", "restored:A"), events);
+    }
+
+    private static java.lang.instrument.Instrumentation recordingInstrumentation(
+            final List<List<Class<?>>> retransformCalls, final Class<?> failingTarget) {
+        return (java.lang.instrument.Instrumentation) java.lang.reflect.Proxy.newProxyInstance(
+                HookRegistryTest.class.getClassLoader(),
+                new Class<?>[] {java.lang.instrument.Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                    case "retransformClasses" -> {
+                        final Class<?>[] targets = (Class<?>[]) args[0];
+                        retransformCalls.add(List.of(targets));
+                        if (failingTarget != null) {
+                            for (final Class<?> target : targets) {
+                                if (target == failingTarget) {
+                                    throw new IllegalStateException("synthetic restore failure: " + target.getName());
+                                }
+                            }
+                        }
+                        yield null;
+                    }
+                    case "toString" -> "RecordingRestoreInstrumentation";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
 }

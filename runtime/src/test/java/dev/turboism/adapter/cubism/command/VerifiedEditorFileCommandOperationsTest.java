@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -28,13 +29,20 @@ import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -438,6 +446,752 @@ class VerifiedEditorFileCommandOperationsTest {
                     () -> new dev.turboism.sdk.cubism.command.EditorFileCommandRequest(
                             cmd, wrongHandle, EditorOverwritePolicy.REPLACE_EXISTING),
                     "Mismatched UserFileMode must be rejected for " + cmd);
+        }
+    }
+
+    @Test
+    void videoExportWithIncludeAudioCollectsActiveTracksAndFiltersMutedHiddenAndOutOfRange() throws Exception {
+        final Path activeWav = createSyntheticWav(tempDir.resolve("voice.wav"), 1.0, 440.0);
+        final Path mutedWav = createSyntheticWav(tempDir.resolve("muted.wav"), 1.0, 550.0);
+        final Path hiddenWav = createSyntheticWav(tempDir.resolve("hidden.wav"), 1.0, 660.0);
+        final Path nonSoloWav = createSyntheticWav(tempDir.resolve("nonsolo.wav"), 1.0, 770.0);
+        final Path outOfRangeWav = createSyntheticWav(tempDir.resolve("late.wav"), 1.0, 880.0);
+
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                90,
+                List.of(
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, false, true, true, 15, 0, 6, 45, false, -2.0f, -4.0, activeWav.toFile()),
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, true, true, true, 0, 0, 0, 60, false, 0.0f, 0.0, mutedWav.toFile()),
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, false, false, true, 0, 0, 0, 60, false, 0.0f, 0.0, hiddenWav.toFile()),
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, false, true, false, 0, 0, 0, 60, false, 0.0f, 0.0, nonSoloWav.toFile()),
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, false, true, true, 65, 0, 0, 30, false, 0.0f, 0.0, outOfRangeWav.toFile()),
+                        new Object()));
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 10, 59, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("out.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(30.0, staging.fps());
+            assertEquals(10, staging.startFrame());
+            assertEquals(50, staging.totalFrames());
+            assertEquals(1, staging.audioTracks().size());
+            final VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot snapshot =
+                    staging.audioTracks().get(0);
+            assertEquals(activeWav.toAbsolutePath().normalize(), snapshot.sourceFile());
+            assertEquals(15, snapshot.startFrame());
+            assertEquals(6, snapshot.internalOffsetFrames());
+            assertEquals(45, snapshot.durationFrames());
+            assertFalse(snapshot.repeat());
+            assertEquals(-6.0, snapshot.volumeDb(), 1e-6);
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
+    }
+
+    @Test
+    void videoExportWithIncludeAudioFallsBackToVideoOnlyWhenNoActiveAudioTracks() throws Exception {
+        final Path mutedWav = createSyntheticWav(tempDir.resolve("muted-only.wav"), 1.0, 440.0);
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                30,
+                List.of(new VideoExportFakeHost.FakeSoundTrack(
+                        true, true, true, true, 0, 0, 0, 30, false, 0.0f, 0.0, mutedWav.toFile())));
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 29, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("video-only.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertTrue(staging.audioTracks().isEmpty());
+            final List<String> cmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                    staging.tempDir(),
+                    command.file(),
+                    staging.fps(),
+                    staging.startFrame(),
+                    staging.totalFrames(),
+                    staging.options(),
+                    staging.audioTracks());
+            assertFalse(cmd.contains("-filter_complex"));
+            assertFalse(cmd.contains("-map"));
+            assertFalse(cmd.contains("-c:a"));
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
+    }
+
+    @Test
+    void videoExportWithIncludeAudioFailsClosedOnMissingAudioFileAndMissingSelectors() throws Exception {
+        final Path missingWav = tempDir.resolve("does-not-exist.wav");
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                30,
+                List.of(new VideoExportFakeHost.FakeSoundTrack(
+                        true, false, true, true, 0, 0, 0, 30, false, 0.0f, 0.0, missingWav.toFile())));
+
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 29, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("fail.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging missingFileStaging =
+                host.ops("5.3.05", true).renderVideoFramesOnEdt(command);
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                missingFileStaging.immediateResult().status());
+        assertNull(missingFileStaging.tempDir());
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging missingSelectorStaging =
+                host.ops("5.3.05", false).renderVideoFramesOnEdt(command);
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                missingSelectorStaging.immediateResult().status());
+        assertNull(missingSelectorStaging.tempDir());
+    }
+
+    @Test
+    void videoExportBuildsFfmpegCommandForSingleMultipleDelayOffsetRepeatAndContainers() {
+        final Path framesDir = tempDir.resolve("frames");
+        final Path voiceWav = tempDir.resolve("voice.wav").toAbsolutePath().normalize();
+        final Path bgmWav = tempDir.resolve("bgm.wav").toAbsolutePath().normalize();
+
+        final var delayedWithOffset =
+                new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(voiceWav, 30, 15, 45, false, -3.5);
+        final var repeatingBgm =
+                new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(bgmWav, 0, 0, 30, true, -6.0);
+
+        final EditorVideoExportOptions mp4Options = new EditorVideoExportOptions(
+                128, 128, 30.0, 15, 74, false, 85, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final List<String> mp4Cmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                framesDir,
+                tempDir.resolve("out.mp4"),
+                30.0,
+                15,
+                60,
+                mp4Options,
+                List.of(delayedWithOffset, repeatingBgm));
+        assertTrue(mp4Cmd.contains(voiceWav.toString()));
+        assertTrue(mp4Cmd.contains(bgmWav.toString()));
+        assertTrue(mp4Cmd.contains("-map"));
+        assertTrue(mp4Cmd.contains("0:v"));
+        assertTrue(mp4Cmd.contains("[aout]"));
+        assertEquals("aac", mp4Cmd.get(mp4Cmd.indexOf("-c:a") + 1));
+
+        final String filterGraph = mp4Cmd.get(mp4Cmd.indexOf("-filter_complex") + 1);
+        assertTrue(
+                filterGraph.contains(
+                        "[1:a]atrim=start=0.500000:duration=1.500000,asetpts=PTS-STARTPTS,volume=-3.500dB,adelay=500:all=1[a0];"));
+        assertTrue(
+                filterGraph.contains(
+                        "[2:a]atrim=start=0.000000:duration=1.000000,asetpts=PTS-STARTPTS,aloop=loop=-1:size=2147483647,atrim=start=0.500000:duration=2.000000,asetpts=PTS-STARTPTS,volume=-6.000dB[a1];"));
+        assertTrue(
+                filterGraph.contains(
+                        "[a0][a1]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur=2.000000,atrim=duration=2.000000,asetpts=PTS-STARTPTS[aout]"));
+
+        final EditorVideoExportOptions movOptions = new EditorVideoExportOptions(
+                128, 128, 30.0, 0, 59, true, 85, true, EditorVideoExportOptions.VideoFormat.MOV);
+        final List<String> movCmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                framesDir, tempDir.resolve("out.mov"), 30.0, 0, 60, movOptions, List.of(delayedWithOffset));
+        assertEquals("aac", movCmd.get(movCmd.indexOf("-c:a") + 1));
+
+        final EditorVideoExportOptions webmOptions = new EditorVideoExportOptions(
+                128, 128, 30.0, 0, 59, false, 85, true, EditorVideoExportOptions.VideoFormat.WEBM);
+        final List<String> webmCmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                framesDir, tempDir.resolve("out.webm"), 30.0, 0, 60, webmOptions, List.of(delayedWithOffset));
+        assertEquals("libopus", webmCmd.get(webmCmd.indexOf("-c:a") + 1));
+    }
+
+    @Test
+    void videoExportWithRealFfmpegMuxesVideoAndAudioWithinOneFrameDuration() throws Exception {
+        Assumptions.assumeTrue(isToolAvailable("ffmpeg") && isToolAvailable("ffprobe"), "ffmpeg/ffprobe required");
+
+        final Path voiceWav = createSyntheticWav(tempDir.resolve("voice-live.wav"), 0.5, 440.0);
+        final Path bgmWav = createSyntheticWav(tempDir.resolve("bgm-live.wav"), 0.5, 880.0);
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                30,
+                List.of(
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, false, true, true, 6, 0, 0, 15, false, 0.0f, -3.0, voiceWav.toFile()),
+                        new VideoExportFakeHost.FakeSoundTrack(
+                                true, false, true, true, 0, 0, 0, 15, true, 0.0f, -6.0, bgmWav.toFile())));
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final Path outMp4 = tempDir.resolve("mixed.mp4");
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 29, false, 85, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                outMp4,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        assertNull(staging.immediateResult());
+        final Path stagingDir = staging.tempDir();
+        final EditorCommandResult result = ops.encodeRenderedVideoOffEdt(command, staging);
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertFalse(Files.exists(stagingDir), "staging directory must be cleaned up after encoding");
+        assertTrue(Files.isRegularFile(outMp4));
+
+        final String probeOutput = runProcess(
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type,duration",
+                "-of",
+                "default=noprint_wrappers=1",
+                outMp4.toString());
+        assertTrue(probeOutput.contains("codec_type=video"), "expected video stream: " + probeOutput);
+        assertTrue(probeOutput.contains("codec_type=audio"), "expected audio stream: " + probeOutput);
+
+        final double expectedSec = 30.0 / 30.0;
+        final double frameToleranceSec = 1.0 / 30.0;
+        double audioDuration = Double.NaN;
+        boolean inAudio = false;
+        for (String line : probeOutput.split("\\R")) {
+            if (line.equals("codec_type=audio")) {
+                inAudio = true;
+            } else if (line.startsWith("codec_type=")) {
+                inAudio = false;
+            } else if (inAudio && line.startsWith("duration=")) {
+                audioDuration =
+                        Double.parseDouble(line.substring("duration=".length()).trim());
+            }
+        }
+        assertTrue(
+                Double.isFinite(audioDuration) && Math.abs(audioDuration - expectedSec) <= frameToleranceSec,
+                "expected audio duration within 1 frame of " + expectedSec + "s, got " + audioDuration + "s");
+    }
+
+    private static boolean isToolAvailable(final String binary) {
+        try {
+            final Process p = new ProcessBuilder(binary, "-version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            return p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static String runProcess(final String... args) throws Exception {
+        final Process p = new ProcessBuilder(args).redirectErrorStream(true).start();
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        p.getInputStream().transferTo(out);
+        assertTrue(p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(0, p.exitValue(), out.toString(StandardCharsets.UTF_8));
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    private static Path createSyntheticWav(final Path path, final double seconds, final double freqHz)
+            throws IOException {
+        final int sampleRate = 44100;
+        final int numSamples = Math.max(1, (int) Math.round(sampleRate * seconds));
+        final int dataSize = numSamples * 2;
+        final ByteBuffer buf = ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN);
+        buf.put("RIFF".getBytes(StandardCharsets.US_ASCII));
+        buf.putInt(36 + dataSize);
+        buf.put("WAVE".getBytes(StandardCharsets.US_ASCII));
+        buf.put("fmt ".getBytes(StandardCharsets.US_ASCII));
+        buf.putInt(16);
+        buf.putShort((short) 1);
+        buf.putShort((short) 1);
+        buf.putInt(sampleRate);
+        buf.putInt(sampleRate * 2);
+        buf.putShort((short) 2);
+        buf.putShort((short) 16);
+        buf.put("data".getBytes(StandardCharsets.US_ASCII));
+        buf.putInt(dataSize);
+        for (int i = 0; i < numSamples; i++) {
+            final double sample = Math.sin(2.0 * Math.PI * freqHz * i / sampleRate);
+            buf.putShort((short) (sample * 16000));
+        }
+        Files.write(path, buf.array());
+        return path;
+    }
+
+    private static void deleteRecursively(final Path dir) {
+        if (dir == null || !Files.exists(dir)) return;
+        try (var stream = Files.walk(dir)) {
+            stream.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // test cleanup
+                }
+            });
+        } catch (IOException ignored) {
+            // test cleanup
+        }
+    }
+
+    private static final class VideoExportFakeHost {
+        final FakeVideoSceneDoc sceneDoc;
+        final FakeVideoApp app;
+
+        VideoExportFakeHost(final double fps, final int duration, final List<Object> tracks) {
+            this.sceneDoc = new FakeVideoSceneDoc(fps, duration, tracks);
+            this.app = new FakeVideoApp(sceneDoc);
+            FakeVideoApp.INSTANCE = app;
+        }
+
+        VerifiedTypedEditorCommandOperations ops(final String version, final boolean includeAudioSelectors) {
+            final List<StaticSelector> s = new ArrayList<>();
+            s.add(StaticSelector.staticMethod(
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                    EditorTestFixtures.internal(FakeVideoApp.class),
+                    "instance",
+                    "()" + EditorTestFixtures.type(FakeVideoApp.class),
+                    9));
+            s.add(EditorTestFixtures.method(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                    FakeVideoApp.class,
+                    "currentViewContext",
+                    "()Ljava/lang/Object;"));
+            s.add(StaticSelector.classSelector(
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
+                    EditorTestFixtures.internal(FakeVideoSceneDoc.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SCENE_MOVIE_INFO,
+                    FakeVideoSceneDoc.class,
+                    "movieInfo",
+                    "()" + EditorTestFixtures.type(FakeVideoMovieInfo.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MOVIE_INFO_FPS, FakeVideoMovieInfo.class, "fps", "()D"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MOVIE_INFO_DURATION,
+                    FakeVideoMovieInfo.class,
+                    "duration",
+                    "()I"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.MEDIA_APP_CTRL_INSTANCE,
+                    EditorTestFixtures.internal(FakeMediaAppCtrl.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeMediaAppCtrl.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_SCENE_WIDTH, FakeVideoSceneDoc.class, "width", "()I"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_SCENE_HEIGHT, FakeVideoSceneDoc.class, "height", "()I"));
+            s.add(StaticSelector.constructor(
+                    VerifiedEditorFileCommandOperations.MEDIA_FRAME_TIME_CREATE,
+                    EditorTestFixtures.internal(FakeFrameTime.class),
+                    "(I)V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_FRAME_TIME_SET, FakeFrameTime.class, "setFrame", "(I)V"));
+            s.add(StaticSelector.constructor(
+                    VerifiedEditorFileCommandOperations.MEDIA_RENDER_CTX_CREATE,
+                    EditorTestFixtures.internal(FakeRenderCtx.class),
+                    "(" + EditorTestFixtures.type(FakeVideoSceneDoc.class) + "IIZZ)V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_RENDER_CTX_DISPOSE,
+                    FakeRenderCtx.class,
+                    "dispose",
+                    "()V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MEDIA_EXPORT_FRAME_PNG,
+                    FakeMediaAppCtrl.class,
+                    "exportFramePng",
+                    "("
+                            + EditorTestFixtures.type(FakeRenderCtx.class)
+                            + EditorTestFixtures.type(FakeFrameTime.class)
+                            + "Ljava/io/File;Ljava/lang/Object;ZZ)V"));
+
+            if (includeAudioSelectors) {
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.SCENE_ANIMATION,
+                        FakeVideoSceneDoc.class,
+                        "animation",
+                        "()" + EditorTestFixtures.type(FakeVideoAnimation.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CURRENT_SCENE,
+                        FakeVideoAnimation.class,
+                        "currentScene",
+                        "()" + EditorTestFixtures.type(FakeVideoSceneSource.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.SCENE_ALL_TRACKS,
+                        FakeVideoSceneSource.class,
+                        "allTracks",
+                        "()Ljava/util/List;"));
+                s.add(StaticSelector.classSelector(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK,
+                        EditorTestFixtures.internal(FakeSoundTrack.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_DEFAULT_VOLUME,
+                        FakeSoundTrack.class,
+                        "getDefaultVolume",
+                        "()F"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_START_FRAME,
+                        FakeSoundTrack.class,
+                        "getStartFrame",
+                        "()I"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_IS_SOUND_TRACK,
+                        FakeSoundTrack.class,
+                        "isSoundTrack",
+                        "()Z"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_MUTE, FakeSoundTrack.class, "getMute", "()Z"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_VISIBLE_IN_HIERARCHY,
+                        FakeSoundTrack.class,
+                        "getVisibleInHierarchy",
+                        "()Z"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_SOLO_OR_VISIBLE,
+                        FakeSoundTrack.class,
+                        "getSoloOrVisible",
+                        "()Z"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_START,
+                        FakeSoundTrack.class,
+                        "getStart",
+                        "()I"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_INTERNAL_OFFSET,
+                        FakeSoundTrack.class,
+                        "getInternalOffset",
+                        "()I"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_DURATION,
+                        FakeSoundTrack.class,
+                        "getDuration",
+                        "()I"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_IS_REPEAT,
+                        FakeSoundTrack.class,
+                        "isRepeat",
+                        "()Z"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_SOUND_EFFECT,
+                        FakeSoundTrack.class,
+                        "getSoundEffect",
+                        "()" + EditorTestFixtures.type(FakeSoundEffect.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_LINKED_TRACK_RESOURCE_REF,
+                        FakeSoundTrack.class,
+                        "getResourceRef",
+                        "()" + EditorTestFixtures.type(FakeSoundResourceRef.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_RESOURCE_REF_SRC_FILE,
+                        FakeSoundResourceRef.class,
+                        "getSrcFile",
+                        "()Ljava/io/File;"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_EFFECT_ATTR_VOLUME,
+                        FakeSoundEffect.class,
+                        "getAttrVolume",
+                        "()" + EditorTestFixtures.type(FakeVolumeAttr.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_ATTR_VOLUME_DOUBLE_VALUE,
+                        FakeVolumeAttr.class,
+                        "getDoubleValue",
+                        "(I)D"));
+            }
+
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    version,
+                    "adapter.editor-ui.file-commands",
+                    Set.of("cubism.editor-ui.file-commands"),
+                    s,
+                    VideoExportFakeHost.class.getClassLoader());
+            return new VerifiedTypedEditorCommandOperations(
+                    resolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE, null, null, null);
+        }
+
+        public static final class FakeVideoApp {
+            static FakeVideoApp INSTANCE;
+            final Object viewContext;
+
+            FakeVideoApp(final Object viewContext) {
+                this.viewContext = viewContext;
+            }
+
+            public static FakeVideoApp instance() {
+                return INSTANCE;
+            }
+
+            public Object currentViewContext() {
+                return viewContext;
+            }
+        }
+
+        public static final class FakeVideoSceneDoc {
+            final FakeVideoMovieInfo movieInfo;
+            final FakeVideoAnimation animation;
+
+            FakeVideoSceneDoc(final double fps, final int duration, final List<Object> tracks) {
+                this.movieInfo = new FakeVideoMovieInfo(fps, duration);
+                this.animation = new FakeVideoAnimation(new FakeVideoSceneSource(tracks));
+            }
+
+            public int width() {
+                return 64;
+            }
+
+            public int height() {
+                return 64;
+            }
+
+            public FakeVideoMovieInfo movieInfo() {
+                return movieInfo;
+            }
+
+            public FakeVideoAnimation animation() {
+                return animation;
+            }
+        }
+
+        public static final class FakeVideoMovieInfo {
+            final double fps;
+            final int duration;
+
+            FakeVideoMovieInfo(final double fps, final int duration) {
+                this.fps = fps;
+                this.duration = duration;
+            }
+
+            public double fps() {
+                return fps;
+            }
+
+            public int duration() {
+                return duration;
+            }
+        }
+
+        public static final class FakeVideoAnimation {
+            final FakeVideoSceneSource scene;
+
+            FakeVideoAnimation(final FakeVideoSceneSource scene) {
+                this.scene = scene;
+            }
+
+            public FakeVideoSceneSource currentScene() {
+                return scene;
+            }
+        }
+
+        public static final class FakeVideoSceneSource {
+            final List<Object> tracks;
+
+            FakeVideoSceneSource(final List<Object> tracks) {
+                this.tracks = List.copyOf(tracks);
+            }
+
+            public List<Object> allTracks() {
+                return tracks;
+            }
+        }
+
+        public static final class FakeFrameTime {
+            int frame;
+
+            public FakeFrameTime(final int frame) {
+                this.frame = frame;
+            }
+
+            public void setFrame(final int frame) {
+                this.frame = frame;
+            }
+        }
+
+        public static final class FakeRenderCtx {
+            final int width;
+            final int height;
+            boolean disposed;
+
+            public FakeRenderCtx(
+                    final FakeVideoSceneDoc doc,
+                    final int width,
+                    final int height,
+                    final boolean transparent,
+                    final boolean flag) {
+                this.width = width;
+                this.height = height;
+            }
+
+            public void dispose() {
+                disposed = true;
+            }
+        }
+
+        public static final class FakeMediaAppCtrl {
+            public static final FakeMediaAppCtrl INSTANCE = new FakeMediaAppCtrl();
+
+            public void exportFramePng(
+                    final FakeRenderCtx ctx,
+                    final FakeFrameTime frameTime,
+                    final File output,
+                    final Object progress,
+                    final boolean transparent,
+                    final boolean flag) {
+                final BufferedImage img = new BufferedImage(ctx.width, ctx.height, BufferedImage.TYPE_INT_ARGB);
+                try {
+                    ImageIO.write(img, "png", output);
+                } catch (IOException ex) {
+                    throw new RuntimeException(ex);
+                }
+            }
+        }
+
+        public static final class FakeSoundTrack {
+            final boolean soundTrack;
+            final boolean mute;
+            final boolean visibleInHierarchy;
+            final boolean soloOrVisible;
+            final int start;
+            final int startFrame;
+            final int internalOffset;
+            final int duration;
+            final boolean repeat;
+            final float defaultVolume;
+            final FakeSoundEffect soundEffect;
+            final FakeSoundResourceRef resourceRef;
+
+            FakeSoundTrack(
+                    final boolean soundTrack,
+                    final boolean mute,
+                    final boolean visibleInHierarchy,
+                    final boolean soloOrVisible,
+                    final int start,
+                    final int startFrame,
+                    final int internalOffset,
+                    final int duration,
+                    final boolean repeat,
+                    final float defaultVolume,
+                    final double attrVolumeDb,
+                    final File srcFile) {
+                this.soundTrack = soundTrack;
+                this.mute = mute;
+                this.visibleInHierarchy = visibleInHierarchy;
+                this.soloOrVisible = soloOrVisible;
+                this.start = start;
+                this.startFrame = startFrame;
+                this.internalOffset = internalOffset;
+                this.duration = duration;
+                this.repeat = repeat;
+                this.defaultVolume = defaultVolume;
+                this.soundEffect = new FakeSoundEffect(new FakeVolumeAttr(attrVolumeDb));
+                this.resourceRef = new FakeSoundResourceRef(srcFile);
+            }
+
+            public boolean isSoundTrack() {
+                return soundTrack;
+            }
+
+            public boolean getMute() {
+                return mute;
+            }
+
+            public boolean getVisibleInHierarchy() {
+                return visibleInHierarchy;
+            }
+
+            public boolean getSoloOrVisible() {
+                return soloOrVisible;
+            }
+
+            public int getStart() {
+                return start;
+            }
+
+            public int getStartFrame() {
+                return startFrame;
+            }
+
+            public int getInternalOffset() {
+                return internalOffset;
+            }
+
+            public int getDuration() {
+                return duration;
+            }
+
+            public boolean isRepeat() {
+                return repeat;
+            }
+
+            public float getDefaultVolume() {
+                return defaultVolume;
+            }
+
+            public FakeSoundEffect getSoundEffect() {
+                return soundEffect;
+            }
+
+            public FakeSoundResourceRef getResourceRef() {
+                return resourceRef;
+            }
+        }
+
+        public static final class FakeSoundEffect {
+            final FakeVolumeAttr attrVolume;
+
+            FakeSoundEffect(final FakeVolumeAttr attrVolume) {
+                this.attrVolume = attrVolume;
+            }
+
+            public FakeVolumeAttr getAttrVolume() {
+                return attrVolume;
+            }
+        }
+
+        public static final class FakeVolumeAttr {
+            final double volumeDb;
+
+            FakeVolumeAttr(final double volumeDb) {
+                this.volumeDb = volumeDb;
+            }
+
+            public double getDoubleValue(final int frame) {
+                return volumeDb;
+            }
+        }
+
+        public static final class FakeSoundResourceRef {
+            final File srcFile;
+
+            FakeSoundResourceRef(final File srcFile) {
+                this.srcFile = srcFile;
+            }
+
+            public File getSrcFile() {
+                return srcFile;
+            }
         }
     }
 
