@@ -8465,6 +8465,11 @@
               "has_default": true,
               "order": 0
             },
+            "parameter_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3
+            },
             "relative": {
               "annotation": "bool",
               "has_default": true,

@@ -213,6 +213,148 @@ class RuntimeAnimationExporterTest {
     }
 
     @Test
+    void motion3JsonMatchesFadeJsonForNativeAttributeFadesAndExplicitOverrides() {
+        final AnimationAttribute nativeFadeAttr = new AnimationAttribute() {
+            @Override
+            public String id() {
+                return "ParamAngleX";
+            }
+
+            @Override
+            public String name() {
+                return "Angle X";
+            }
+
+            @Override
+            public String guid() {
+                return "attr-motion3-native-fade";
+            }
+
+            @Override
+            public String effectId() {
+                return "Param";
+            }
+
+            @Override
+            public Optional<ParameterId> parameterId() {
+                return Optional.of(new ParameterId("ParamAngleX"));
+            }
+
+            @Override
+            public AnimationAttributeKind kind() {
+                return AnimationAttributeKind.FLOAT;
+            }
+
+            @Override
+            public boolean active() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public List<AnimationKeyframe> keyframes() {
+                return List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 10.0));
+            }
+
+            @Override
+            public java.util.OptionalInt fadeInMillis() {
+                return java.util.OptionalInt.of(250);
+            }
+
+            @Override
+            public java.util.OptionalInt fadeOutMillis() {
+                return java.util.OptionalInt.of(750);
+            }
+        };
+        final AnimationAttribute noFadeAttr = attribute(
+                "ParamAngleY",
+                "Angle Y",
+                "attr-motion3-no-fade",
+                Optional.of(new ParameterId("ParamAngleY")),
+                Optional.empty(),
+                List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 5.0)));
+        final AnimationScene scene = sceneWith(
+                List.of(trackWith("track-motion3-fade", List.of(nativeFadeAttr, noFadeAttr), Map.of())), 0, Map.of());
+
+        // 1) Native fallback path: motion3 curve FadeInTime/FadeOutTime match fade.json for nativeFadeAttr,
+        // and noFadeAttr omits per-curve fade (inheriting Meta.FadeInTime/FadeOutTime == fade.json fallback).
+        final var nativeSettings = new RuntimeAnimationExportSettings(
+                "NativeAlign",
+                Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.FADE),
+                0.5,
+                0.8,
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                Map.of(),
+                Map.of(),
+                List.of());
+        final Map<String, ?> motion3Native =
+                Json.parseObject(RuntimeAnimationExporter.exportMotion3Json(scene, nativeSettings));
+        final Map<String, ?> fadeNative =
+                Json.parseObject(RuntimeAnimationExporter.exportFadeJson(scene, nativeSettings));
+        final List<?> nativeCurves = (List<?>) motion3Native.get("Curves");
+        final Map<?, ?> curveX = (Map<?, ?>) nativeCurves.get(0);
+        final Map<?, ?> curveY = (Map<?, ?>) nativeCurves.get(1);
+        final List<?> fadeNativeIns = (List<?>) fadeNative.get("ParameterFadeInTimes");
+        final List<?> fadeNativeOuts = (List<?>) fadeNative.get("ParameterFadeOutTimes");
+        assertEquals(0.25, ((Number) curveX.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(0.75, ((Number) curveX.get("FadeOutTime")).doubleValue(), 1e-6);
+        assertEquals(
+                ((Number) fadeNativeIns.get(0)).doubleValue(), ((Number) curveX.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(
+                ((Number) fadeNativeOuts.get(0)).doubleValue(),
+                ((Number) curveX.get("FadeOutTime")).doubleValue(),
+                1e-6);
+        assertFalse(curveY.containsKey("FadeInTime"));
+        assertFalse(curveY.containsKey("FadeOutTime"));
+
+        // 2) Explicit override path: settings override takes precedence over native millis identically in both.
+        final var overrideSettings = new RuntimeAnimationExportSettings(
+                "OverrideAlign",
+                Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.FADE),
+                0.5,
+                0.8,
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                Map.of("ParamAngleX", 0.1, "ParamAngleY", 0.4),
+                Map.of("ParamAngleX", 0.2, "ParamAngleY", 0.6),
+                List.of());
+        final Map<String, ?> motion3Override =
+                Json.parseObject(RuntimeAnimationExporter.exportMotion3Json(scene, overrideSettings));
+        final Map<String, ?> fadeOverride =
+                Json.parseObject(RuntimeAnimationExporter.exportFadeJson(scene, overrideSettings));
+        final List<?> overrideCurves = (List<?>) motion3Override.get("Curves");
+        final Map<?, ?> overrideCurveX = (Map<?, ?>) overrideCurves.get(0);
+        final Map<?, ?> overrideCurveY = (Map<?, ?>) overrideCurves.get(1);
+        final List<?> fadeOverrideIns = (List<?>) fadeOverride.get("ParameterFadeInTimes");
+        final List<?> fadeOverrideOuts = (List<?>) fadeOverride.get("ParameterFadeOutTimes");
+        assertEquals(
+                ((Number) fadeOverrideIns.get(0)).doubleValue(),
+                ((Number) overrideCurveX.get("FadeInTime")).doubleValue(),
+                1e-6);
+        assertEquals(
+                ((Number) fadeOverrideOuts.get(0)).doubleValue(),
+                ((Number) overrideCurveX.get("FadeOutTime")).doubleValue(),
+                1e-6);
+        assertEquals(
+                ((Number) fadeOverrideIns.get(1)).doubleValue(),
+                ((Number) overrideCurveY.get("FadeInTime")).doubleValue(),
+                1e-6);
+        assertEquals(
+                ((Number) fadeOverrideOuts.get(1)).doubleValue(),
+                ((Number) overrideCurveY.get("FadeOutTime")).doubleValue(),
+                1e-6);
+    }
+
+    @Test
     void motion3SeparatesMarkersFromUserDataClampsBeziersAndClassifiesByExplicitMetadata() {
         final AnimationAttribute partAttr = attribute(
                 "opaque-attr-id",
