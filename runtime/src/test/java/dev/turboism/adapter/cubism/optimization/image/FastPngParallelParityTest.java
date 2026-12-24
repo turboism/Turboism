@@ -20,11 +20,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
+import java.util.zip.Deflater;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -315,6 +318,87 @@ final class FastPngParallelParityTest {
                 encoded,
                 FastPngEncoder.encodeArgbParallelWithStripRows(pixels, wideWidth, height, height),
                 "Follow-up parallel strip encode after exception must stay bit-identical");
+    }
+
+    @Test
+    void parallelEncodesReuseBoundedRawDeflaterPoolUnderConcurrentCallers() throws Exception {
+        final Random rng = new Random(TEST_SEED + 9);
+        final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final byte[] reference = FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT);
+
+        assertTrue(FastPngEncoder.pooledRawDeflaterCount() >= 1, "Parallel encode must populate raw deflater pool");
+        assertTrue(
+                FastPngEncoder.pooledRawDeflaterCount() <= FastPngEncoder.DEFLATER_POOL_CAPACITY,
+                "Raw deflater pool must not exceed capacity");
+
+        final int callers = Math.max(12, FastPngEncoder.DEFLATER_POOL_CAPACITY * 2);
+        final ExecutorService pool = Executors.newFixedThreadPool(callers);
+        final CyclicBarrier startGate = new CyclicBarrier(callers);
+        try {
+            final List<Future<byte[]>> futures = new ArrayList<>(callers);
+            for (int i = 0; i < callers; i++) {
+                futures.add(pool.submit(() -> {
+                    startGate.await();
+                    return FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT);
+                }));
+            }
+            for (final Future<byte[]> future : futures) {
+                assertArrayEquals(reference, future.get(), "Concurrent parallel encodes must stay bit-identical");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        final int pooledAfterBurst = FastPngEncoder.pooledRawDeflaterCount();
+        assertTrue(pooledAfterBurst >= 1, "Raw deflater pool must retain reusable instances after burst");
+        assertTrue(
+                pooledAfterBurst <= FastPngEncoder.DEFLATER_POOL_CAPACITY,
+                "Raw deflater pool must stay capped at DEFLATER_POOL_CAPACITY");
+    }
+
+    @Test
+    void releaseRawDeflaterEndsExcessAndFailedResetInstances() {
+        for (int i = 0; i < FastPngEncoder.DEFLATER_POOL_CAPACITY; i++) {
+            FastPngEncoder.releaseRawDeflater(new Deflater(Deflater.BEST_SPEED, true));
+        }
+        assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledRawDeflaterCount());
+
+        final AtomicInteger excessResets = new AtomicInteger();
+        final AtomicInteger excessEnds = new AtomicInteger();
+        final Deflater excess = new Deflater(Deflater.BEST_SPEED, true) {
+            @Override
+            public void reset() {
+                excessResets.incrementAndGet();
+                super.reset();
+            }
+
+            @Override
+            public void end() {
+                excessEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        FastPngEncoder.releaseRawDeflater(excess);
+        assertEquals(1, excessResets.get(), "Excess raw deflater must be reset before pool offer");
+        assertEquals(1, excessEnds.get(), "Excess raw deflater must be ended when pool is full");
+        assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledRawDeflaterCount());
+
+        final AtomicInteger failedEnds = new AtomicInteger();
+        final Deflater failingReset = new Deflater(Deflater.BEST_SPEED, true) {
+            @Override
+            public void reset() {
+                throw new IllegalStateException("simulated raw reset failure");
+            }
+
+            @Override
+            public void end() {
+                failedEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> FastPngEncoder.releaseRawDeflater(failingReset));
+        assertEquals(1, failedEnds.get(), "Raw deflater must be ended when reset() throws");
+        assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledRawDeflaterCount());
     }
 
     /**
