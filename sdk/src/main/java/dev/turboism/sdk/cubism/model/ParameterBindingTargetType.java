@@ -14,5 +14,9 @@ public enum ParameterBindingTargetType {
     /** Glue seam relation target. */
     GLUE,
     /** Cubism 5.1+ ArtPath target. */
-    ART_PATH
+    ART_PATH,
+    /** Cubism 5.3+ offscreen Part target. */
+    PART,
+    /** Cubism 5.3+ Model Alias target. */
+    ALIAS
 }

@@ -253,6 +253,10 @@ public enum CubismOperation {
     UPDATE_DESIGN_LAYER("cubism.editor.design-layer.update"),
     /** Updates Swing or legacy sub-editor UI state. */
     UPDATE_EDITOR_UI_STATE("cubism.editor.ui-state.update"),
+    /** Creates or removes Cubism 5.3+ Model Aliases. */
+    MANAGE_ALIASES("cubism.model.alias.manage"),
+    /** Updates Cubism 5.3+ Model Alias properties, compositing, or keyforms. */
+    UPDATE_ALIAS_PROPERTIES("cubism.model.alias.update-properties"),
     /** Changes ArtPath color composition / blend mode. */
     SET_ART_PATH_COLOR_COMPOSITION("cubism.model.art-path.set-color-composition"),
     /** Changes ArtPath multiply (base) color. */

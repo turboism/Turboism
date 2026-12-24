@@ -355,6 +355,8 @@ final class EditSessionOps {
             case ROTATION_DEFORMER -> EditObjectKind.ROTATION_DEFORMER;
             case GLUE -> EditObjectKind.GLUE;
             case ART_PATH -> EditObjectKind.ART_PATH;
+            case ALIAS ->
+                throw new UnsupportedOperationException("Alias objects are managed through CubismModel.aliases().");
         };
     }
 

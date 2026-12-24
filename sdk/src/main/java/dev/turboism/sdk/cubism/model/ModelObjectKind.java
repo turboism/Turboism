@@ -16,5 +16,7 @@ public enum ModelObjectKind {
     /** Glue option. */
     GLUE,
     /** Cubism 5 ArtPath drawable object. */
-    ART_PATH
+    ART_PATH,
+    /** Cubism 5.3+ Model Alias reference object. */
+    ALIAS
 }

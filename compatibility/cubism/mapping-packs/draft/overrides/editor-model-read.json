@@ -34862,6 +34862,628 @@
             "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;"
           },
           {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.part_form_set_draw_order",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.part-form.set-draw-order",
+            "runtime": "setDrawOrder",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartForm"
+            },
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.part_source_alias_list",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.part-source.alias-list",
+            "runtime": "getAliasList",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource"
+            },
+            "descriptor": "()Ljava/util/List;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.model_source_all_aliases",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.model-source.all-aliases",
+            "runtime": "getAllAliases",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource"
+            },
+            "descriptor": "()Ljava/util/List;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.model_source_alias_source_set",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.model-source.alias-source-set",
+            "runtime": "getAliasSourceSet",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/alias/CAliasSourceSet;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.alias_source_set_class",
+            "kind": "class",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source-set.class",
+            "runtime": "com/live2d/cubism/doc/model/alias/CAliasSourceSet",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSourceSet"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_add",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source-set.add",
+            "runtime": "add",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSourceSet"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/alias/CAliasSource;I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_remove",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source-set.remove",
+            "runtime": "remove",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSourceSet"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/alias/CAliasSource;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_update_map",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source-set.update-map",
+            "runtime": "updateMap",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSourceSet"
+            },
+            "descriptor": "()V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_create",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_id",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.set-id",
+            "runtime": "setId",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/id/CAliasId;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_reference_object_guid",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.set-reference-object-guid",
+            "runtime": "setReferenceObjectGuid",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Lcom/live2d/type/CParameterControllableGuid;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_use_offscreen",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.set-use-offscreen",
+            "runtime": "setUseOffscreen",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_invert_clipping_mask",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.set-invert-clipping-mask",
+            "runtime": "setInvertClippingMask",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_color_composition",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.set-color-composition",
+            "runtime": "setColorComposition",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_alpha_composition",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.set-alpha-composition",
+            "runtime": "setAlphaComposition",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/AlphaComposition;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_clip_guid_list",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.clip-guid-list",
+            "runtime": "getClipGuidList",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "()Lcom/live2d/type/CArrayList;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_circulated",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.circulated",
+            "runtime": "getCirculated",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_keyforms",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.keyforms",
+            "runtime": "getKeyforms",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "()Lcom/live2d/type/CArrayList;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_default_key_form",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.default-key-form",
+            "runtime": "getDefaultKeyForm",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/alias/CAliasForm;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_source_handler",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-source.handler",
+            "runtime": "getHandler",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/alias/CAliasHandler;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.alias_class",
+            "kind": "class",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias.class",
+            "runtime": "com/live2d/cubism/doc/model/alias/CAlias",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAlias"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_current_keyform",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias.current-keyform",
+            "runtime": "getCurrentKeyform",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAlias"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/alias/CAliasForm;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.alias_form_class",
+            "kind": "class",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.class",
+            "runtime": "com/live2d/cubism/doc/model/alias/CAliasForm",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_form_draw_order",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.draw-order",
+            "runtime": "getDrawOrder",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            },
+            "descriptor": "()I"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_form_set_draw_order",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.set-draw-order",
+            "runtime": "setDrawOrder",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            },
+            "descriptor": "(I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_form_opacity",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.opacity",
+            "runtime": "getOpacity",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_form_set_opacity",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.set-opacity",
+            "runtime": "setOpacity",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_form_multiply_color",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.multiply-color",
+            "runtime": "getMultiplyColor",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            },
+            "descriptor": "()Lcom/live2d/type/CFloatColor;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_form_screen_color",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-form.screen-color",
+            "runtime": "getScreenColor",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm"
+            },
+            "descriptor": "()Lcom/live2d/type/CFloatColor;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.alias_handler_class",
+            "kind": "class",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-handler.class",
+            "runtime": "com/live2d/cubism/doc/model/alias/CAliasHandler",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasHandler"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_handler_create_undo_for_all_edit",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-handler.create-undo-for-all-edit",
+            "runtime": "createUndo_forAllEdit",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasHandler"
+            },
+            "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.alias_id_class",
+            "kind": "class",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-id.class",
+            "runtime": "com/live2d/cubism/doc/model/id/CAliasId",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/id/CAliasId"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.alias_id_create",
+            "kind": "method",
+            "owner": "editor-model-readwrite",
+            "name": "cubism.editor-model.alias-id.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/id/CAliasId"
+            },
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
             "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_color_composition",
             "kind": "method",
             "owner": "editor-model-read",
@@ -35780,17 +36402,17 @@
       {
         "op": "replace",
         "path": "/metadata/selectorCount",
-        "value": 1919
+        "value": 1952
       },
       {
         "op": "replace",
         "path": "/metadata/capabilityCount",
-        "value": 143
+        "value": 145
       },
       {
         "op": "replace",
         "path": "/metadata/mergedFrom/entryUnionCount",
-        "value": 1830
+        "value": 1952
       },
       {
         "op": "replace",
@@ -35799,6 +36421,7 @@
           "cubism.editor-history.move",
           "cubism.editor-history.read",
           "cubism.editor-history.semantic-read",
+          "cubism.editor-model.alias.write",
           "cubism.editor-model.animation-eval",
           "cubism.editor-model.animation-playback",
           "cubism.editor-model.animation-scene-edit",
@@ -35897,6 +36520,7 @@
           "cubism.editor-model.part-basic-settings.write",
           "cubism.editor-model.part-inspector.id-write",
           "cubism.editor-model.part-inspector.write",
+          "cubism.editor-model.part-keyform.write",
           "cubism.editor-model.part-name.read",
           "cubism.editor-model.part-name.write",
           "cubism.editor-model.part-opacity.read",

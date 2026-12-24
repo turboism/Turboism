@@ -592,6 +592,7 @@ final class SessionPartObjectOps implements PartObjectOps {
             case ROTATION_DEFORMER, WARP_DEFORMER -> CubismOperation.MANAGE_DEFORMERS;
             case GLUE -> CubismOperation.MANAGE_GLUES;
             case ART_PATH -> CubismOperation.DELETE_ART_PATH;
+            case ALIAS -> CubismOperation.MANAGE_ALIASES;
         };
     }
 

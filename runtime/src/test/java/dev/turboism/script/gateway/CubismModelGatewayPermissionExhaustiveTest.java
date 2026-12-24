@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.edit.EditSession;
+import dev.turboism.sdk.cubism.model.Aliases;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
@@ -77,6 +78,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
     private static final Set<String> NON_VOID_MUTATING_METHODS = Set.of(
             AnimationAttribute.class.getName() + "#applyCurveType",
             AnimationAttribute.class.getName() + "#bakeEvaluated",
+            Aliases.class.getName() + "#create",
             AnimationAttribute.class.getName() + "#copyKeyframesFrom",
             AnimationAttribute.class.getName() + "#offsetKeyframes",
             AnimationAttribute.class.getName() + "#quantizeKeyframes",
