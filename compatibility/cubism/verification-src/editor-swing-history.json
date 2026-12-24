@@ -6778,36 +6778,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.playlist-data.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/PlaylistData",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_playlist_data_class"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-swing-history.scene-blending.playlist-data.guid",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/PlaylistData",
@@ -7018,36 +6988,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.playlist-item-data.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/PlaylistItemData",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_playlist_item_data_class"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-swing-history.scene-blending.playlist-item-data.guid",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/PlaylistItemData",
@@ -7133,36 +7073,6 @@
         {
           "versions": "5.0.00-",
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.scene_blending_playlist_item_data_deep_copy"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.scene-group-data.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupData",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_scene_group_data_class"
         }
       ]
     },
@@ -7378,36 +7288,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.scene-group-item-data.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupItemData",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_scene_group_item_data_class"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-swing-history.scene-blending.scene-group-item-data.scene-guid",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupItemData",
@@ -7618,36 +7498,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.scene-group-item-type.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupItemType",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_scene_group_item_type_class"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-swing-history.scene-blending.scene-group-item-type.overwrite",
         "kind": "field",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupItemType",
@@ -7708,13 +7558,13 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.guid.class",
-        "kind": "class",
+        "alias": "cubism.editor-swing-history.scene-blending.guid.uuid-string",
+        "kind": "method",
         "ownerInternalName": "com/live2d/type/Guid",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1025,
-        "forbiddenAccessFlags": 0,
+        "memberName": "getUuidString",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 1032,
         "status": "VERIFIED_STATIC"
       },
       "keyOrder": [
@@ -7732,19 +7582,19 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_guid_class"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.scene_blending_guid_uuid_string"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.scene-guid.class",
-        "kind": "class",
+        "alias": "cubism.editor-swing-history.scene-blending.scene-guid.init",
+        "kind": "method",
         "ownerInternalName": "com/live2d/type/CSceneGuid",
-        "memberName": null,
-        "descriptor": null,
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;)V",
         "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
+        "forbiddenAccessFlags": 1032,
         "status": "VERIFIED_STATIC"
       },
       "keyOrder": [
@@ -7762,19 +7612,19 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_scene_guid_class"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.scene_blending_scene_guid_init"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.scene-group-guid.class",
-        "kind": "class",
+        "alias": "cubism.editor-swing-history.scene-blending.scene-group-guid.init",
+        "kind": "method",
         "ownerInternalName": "com/live2d/type/CSceneGroupGuid",
-        "memberName": null,
-        "descriptor": null,
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;)V",
         "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
+        "forbiddenAccessFlags": 1032,
         "status": "VERIFIED_STATIC"
       },
       "keyOrder": [
@@ -7792,19 +7642,19 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_scene_group_guid_class"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.scene_blending_scene_group_guid_init"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.playlist-guid.class",
-        "kind": "class",
+        "alias": "cubism.editor-swing-history.scene-blending.playlist-guid.init",
+        "kind": "method",
         "ownerInternalName": "com/live2d/type/CPlaylistGuid",
-        "memberName": null,
-        "descriptor": null,
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;)V",
         "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
+        "forbiddenAccessFlags": 1032,
         "status": "VERIFIED_STATIC"
       },
       "keyOrder": [
@@ -7822,19 +7672,19 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_playlist_guid_class"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.scene_blending_playlist_guid_init"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.scene-blending.copy-context.class",
-        "kind": "class",
+        "alias": "cubism.editor-swing-history.scene-blending.copy-context.init",
+        "kind": "method",
         "ownerInternalName": "com/live2d/core/a",
-        "memberName": null,
-        "descriptor": null,
+        "memberName": "<init>",
+        "descriptor": "()V",
         "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
+        "forbiddenAccessFlags": 1032,
         "status": "VERIFIED_STATIC"
       },
       "keyOrder": [
@@ -7852,7 +7702,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.scene_blending_copy_context_class"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.scene_blending_copy_context_init"
         }
       ]
     },
@@ -7883,36 +7733,6 @@
         {
           "versions": "5.0.00-",
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.random_pose_model_source_get_setting"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-swing-history.random-pose.manager.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/model/randomPose/CRandomPoseSettingManager",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.random_pose_manager_class"
         }
       ]
     },
@@ -8063,36 +7883,6 @@
         {
           "versions": "5.0.00-",
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.random_pose_manager_verify"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-swing-history.random-pose.setting.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/model/randomPose/CRandomPoseSetting",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.random_pose_setting_class"
         }
       ]
     },
@@ -8308,36 +8098,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.random-pose.param-data.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/model/randomPose/CRandomPoseSetting$CRandomPoseParamData",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.random_pose_param_data_class"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-swing-history.random-pose.param-data.is-enable",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/randomPose/CRandomPoseSetting$CRandomPoseParamData",
@@ -8393,36 +8153,6 @@
         {
           "versions": "5.0.00-",
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.random_pose_param_data_set_enable"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-swing-history.random-pose.group-data.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/model/randomPose/CRandomPoseSetting$CRandomPoseGroupData",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 1024,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.random_pose_group_data_class"
         }
       ]
     },
@@ -8704,19 +8434,10 @@
         265,
         266,
         267,
-        268,
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     },
     {
@@ -8935,19 +8656,10 @@
         265,
         266,
         267,
-        268,
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     },
     {
@@ -9170,16 +8882,7 @@
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        275,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     },
     {
@@ -9402,16 +9105,7 @@
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        275,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     },
     {
@@ -9634,16 +9328,7 @@
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        275,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     },
     {
@@ -9866,16 +9551,7 @@
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        275,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     },
     {
@@ -10098,16 +9774,7 @@
         269,
         270,
         271,
-        272,
-        273,
-        274,
-        275,
-        276,
-        277,
-        278,
-        279,
-        280,
-        281
+        272
       ]
     }
   ],

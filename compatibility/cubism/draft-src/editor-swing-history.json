@@ -932,12 +932,6 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.random-pose.group-data.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
     "cubism.editor-swing-history.random-pose.group-data.is-expand": [
       {
         "versions": "5.0.00-5.3.05",
@@ -945,12 +939,6 @@
       }
     ],
     "cubism.editor-swing-history.random-pose.group-data.set-expand": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-swing-history.random-pose.manager.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -992,12 +980,6 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.random-pose.param-data.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
     "cubism.editor-swing-history.random-pose.param-data.is-enable": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1005,12 +987,6 @@
       }
     ],
     "cubism.editor-swing-history.random-pose.param-data.set-enable": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-swing-history.random-pose.setting.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1058,19 +1034,13 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.scene-blending.copy-context.class": [
+    "cubism.editor-swing-history.scene-blending.copy-context.init": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.scene-blending.guid.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-swing-history.scene-blending.playlist-data.class": [
+    "cubism.editor-swing-history.scene-blending.guid.uuid-string": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1118,13 +1088,7 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.scene-blending.playlist-guid.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-swing-history.scene-blending.playlist-item-data.class": [
+    "cubism.editor-swing-history.scene-blending.playlist-guid.init": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1143,12 +1107,6 @@
       }
     ],
     "cubism.editor-swing-history.scene-blending.playlist-item-data.set-guid": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-swing-history.scene-blending.scene-group-data.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1196,13 +1154,7 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.scene-blending.scene-group-guid.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-swing-history.scene-blending.scene-group-item-data.class": [
+    "cubism.editor-swing-history.scene-blending.scene-group-guid.init": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1256,19 +1208,13 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.scene-blending.scene-group-item-type.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
     "cubism.editor-swing-history.scene-blending.scene-group-item-type.overwrite": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.scene-blending.scene-guid.class": [
+    "cubism.editor-swing-history.scene-blending.scene-guid.init": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
