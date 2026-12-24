@@ -7,7 +7,10 @@ package dev.turboism.sdk.appearance;
  * choosing a polarity.
  */
 public enum AppearanceBase {
+    /** Native option. */
     NATIVE,
+    /** Light option. */
     LIGHT,
+    /** Dark option. */
     DARK
 }

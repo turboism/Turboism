@@ -84,7 +84,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver;
-    private final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private final ProjectFileCompletionSource projectFileLifecycle;
     private final Set<JComponent> installedHosts = ConcurrentHashMap.newKeySet();
 
     public VerifiedVerticalToolbarHostOperations(
@@ -103,7 +103,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,
             final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver,
-            final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle) {
+            final ProjectFileCompletionSource projectFileLifecycle) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.nativeIconResolver = Objects.requireNonNull(nativeIconResolver, "nativeIconResolver");

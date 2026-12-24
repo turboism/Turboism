@@ -17,6 +17,8 @@ public record TaskProgress(long runCount, Optional<TaskRunOutcome> lastRunOutcom
      * @throws NullPointerException if {@code lastRunOutcome} is {@code null}
      * @throws IllegalArgumentException if {@code runCount} is negative or inconsistent with
      *     {@code lastRunOutcome}
+     * @param runCount the run count
+     * @param lastRunOutcome the last run outcome
      */
     public TaskProgress {
         if (runCount < 0) {

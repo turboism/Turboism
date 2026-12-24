@@ -11,7 +11,10 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum TextureAtlasLayoutQuality {
+    /** Fast option. */
     FAST,
+    /** Balanced option. */
     BALANCED,
+    /** Dense option. */
     DENSE
 }

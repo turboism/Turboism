@@ -13,6 +13,11 @@ import java.util.Objects;
  */
 @CubismEditor
 public record TextureAtlasId(String value) {
+    /**
+     * Creates a new {@code TextureAtlasId} instance.
+     *
+     * @param value the value
+     */
     public TextureAtlasId {
         value = Objects.requireNonNull(value, "value");
     }

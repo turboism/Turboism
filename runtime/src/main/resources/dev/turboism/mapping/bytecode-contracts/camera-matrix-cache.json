@@ -6,9 +6,9 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/graphics3d/GCamera",
+      "method": "getWorldToCameraMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

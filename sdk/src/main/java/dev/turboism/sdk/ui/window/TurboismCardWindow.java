@@ -96,7 +96,14 @@ public final class TurboismCardWindow {
      */
     public record NavigationLabels(
             String closeTooltip, String previousTooltip, String nextTooltip, String finishTooltip) {
-        /** Validates that every navigation label is non-null. */
+        /**
+         * Validates that every navigation label is non-null.
+         *
+         * @param closeTooltip the close tooltip
+         * @param previousTooltip the previous tooltip
+         * @param nextTooltip the next tooltip
+         * @param finishTooltip the finish tooltip
+         */
         public NavigationLabels {
             Objects.requireNonNull(closeTooltip, "closeTooltip");
             Objects.requireNonNull(previousTooltip, "previousTooltip");

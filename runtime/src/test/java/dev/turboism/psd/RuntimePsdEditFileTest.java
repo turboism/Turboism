@@ -209,7 +209,7 @@ class RuntimePsdEditFileTest {
 
     /**
      * Reproduces the service issuance path: register, capture the export baseline, issue it, then
-     * start watching with an inert scheduler so these tests never race a background pass.
+     * start watching with an inert watch hub so these tests never race a background pass.
      */
     private RuntimePsdEditFile handle(
             final PsdEditRegistry registry,
@@ -219,6 +219,7 @@ class RuntimePsdEditFileTest {
             final PsdDefaultApplicationLauncher launcher)
             throws IOException {
         final PsdStableSnapshot.Snapshot baseline = PsdStableSnapshot.capture(allocation.temporary);
+        final PsdWatchHub watchHub = new PsdWatchHub("test.plugin");
         final RuntimePsdEditFile file = new RuntimePsdEditFile(
                 "test.plugin",
                 BINDING,
@@ -229,11 +230,12 @@ class RuntimePsdEditFileTest {
                 Runnable::run,
                 Runnable::run,
                 launcher,
-                (task, delayMillis) -> () -> {},
-                System::nanoTime,
-                baseline.sha256());
+                watchHub,
+                baseline.sha256(),
+                baseline.sourceMetadata());
         registry.register(BINDING, file, allocation.temporary);
         file.beginWatching(registry.issueRevision(BINDING, file, baseline));
+        watchHub.close();
         return file;
     }
 

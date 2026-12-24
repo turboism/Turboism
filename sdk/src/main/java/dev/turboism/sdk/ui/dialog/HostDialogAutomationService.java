@@ -59,6 +59,7 @@ public interface HostDialogAutomationService {
 
     /** Sentinel returned by {@link #unavailable()}: queries report empty results. */
     enum Unavailable implements HostDialogAutomationService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

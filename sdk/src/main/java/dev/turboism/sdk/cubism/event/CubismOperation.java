@@ -63,6 +63,7 @@ public enum CubismOperation {
     SET_DRAWABLE_KEYFORM_POSITIONS_BATCH("cubism.model.art-mesh.keyforms.set-positions"),
     /** Changes only an explicitly selected stored ArtMesh keyform's draw order. */
     SET_DRAWABLE_KEYFORM_DRAW_ORDER("cubism.model.art-mesh.keyform.set-draw-order"),
+    /** Set drawable keyform draw orders batch option. */
     SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH("cubism.model.art-mesh.keyform.set-draw-orders-batch"),
     /** Writes ordinary ArtMesh positions and draw orders together. */
     SET_DRAWABLE_KEYFORMS_BATCH("cubism.model.art-mesh.keyforms.set-values"),
@@ -243,7 +244,11 @@ public enum CubismOperation {
         this.id = id;
     }
 
-    /** Returns the stable Turboism diagnostic identity for this operation. */
+    /**
+     * Returns the stable Turboism diagnostic identity for this operation.
+     *
+     * @return the ID
+     */
     public String id() {
         return id;
     }

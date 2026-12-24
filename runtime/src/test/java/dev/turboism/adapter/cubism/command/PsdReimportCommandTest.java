@@ -29,6 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
@@ -104,6 +108,89 @@ class PsdReimportCommandTest {
             assertEquals(1, host.endEditCount());
             assertTrue(host.lastEndEditCancelled(), "failed import must abort GroupUndo");
             assertFalse(host.documentDirty(), "failed import must not mark document dirty");
+        }
+    }
+
+    @Test
+    void verifiedEditorCommandAdapterDispatchesAddAsNewLayeredImageOffEdtAndMutatesOnEdt() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-adapter-edt"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("adapter-outfit.psd");
+            Files.writeString(psd, "8BPS-adapter-outfit-data");
+
+            final AtomicBoolean edtResponsiveDuringParse = new AtomicBoolean(false);
+            host.setOnParse(() -> {
+                final CountDownLatch probe = new CountDownLatch(1);
+                SwingUtilities.invokeLater(probe::countDown);
+                try {
+                    edtResponsiveDuringParse.set(probe.await(2, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+
+            final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+            final EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertFalse(host.parsedOnEdt(), "CPsdDocument parsing must execute off the Swing EDT");
+            assertFalse(host.constructedOnEdt(), "CLayeredImage construction must execute off the Swing EDT");
+            assertTrue(edtResponsiveDuringParse.get(), "Swing EDT must remain responsive during off-EDT PSD parse");
+            assertTrue(host.beginEditOnEdt(), "GroupUndo beginEdit must execute on the Swing EDT");
+            assertTrue(host.importOnEdt(), "CEPsdImport_Import must execute on the Swing EDT");
+            assertTrue(host.endEditOnEdt(), "GroupUndo endEdit must execute on the Swing EDT");
+            assertTrue(host.markDirtyOnEdt(), "markDirty must execute on the Swing EDT");
+            assertTrue(host.paletteRefreshOnEdt(), "palette refresh must execute on the Swing EDT");
+        }
+    }
+
+    @Test
+    void addAsNewLayeredImageAbortsWithInvalidStateWhenDocumentSwitchesOrEditStartsDuringOffEdtParse()
+            throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-stale-guard"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("stale-guard.psd");
+            Files.writeString(psd, "8BPS-stale-guard-data");
+
+            final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+
+            // Case 1: active document switches while off-EDT parse is running
+            host.setOnParse(host::switchActiveDocument);
+            final EditorCommandResult docSwitchedResult = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, docSwitchedResult.status());
+            assertEquals(0, host.beginEditCount());
+            assertEquals(0, host.importCallCount());
+            assertFalse(host.documentDirty());
+
+            // Restore original document; Case 2: edit starts while off-EDT parse is running
+            host.restoreOriginalDocument();
+            host.setOnParse(() -> {
+                try {
+                    host.setEditing(true);
+                } catch (Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+            final EditorCommandResult editStartedResult = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, editStartedResult.status());
+            assertEquals(0, host.beginEditCount());
+            assertEquals(0, host.importCallCount());
+            assertFalse(host.documentDirty());
         }
     }
 
@@ -273,10 +360,20 @@ class PsdReimportCommandTest {
         sources.put("com/live2d/graphics/psd/CPsdDocument.java", """
                 package com.live2d.graphics.psd;
                 import java.io.File;
+                import javax.swing.SwingUtilities;
                 public class CPsdDocument {
                     public static final Companion a = new Companion();
+                    public static volatile boolean parsedOnEdt;
+                    public static volatile Runnable onParse;
                     public static class Companion {
-                        public CPsdDocument a(File f, boolean b1, boolean b2) { return new CPsdDocument(); }
+                        public CPsdDocument a(File f, boolean b1, boolean b2) {
+                            parsedOnEdt = SwingUtilities.isEventDispatchThread();
+                            final Runnable hook = onParse;
+                            if (hook != null) {
+                                hook.run();
+                            }
+                            return new CPsdDocument();
+                        }
                     }
                 }
                 """);
@@ -284,10 +381,13 @@ class PsdReimportCommandTest {
                 package com.live2d.cubism.doc.resources;
                 import com.live2d.graphics.psd.CPsdDocument;
                 import java.io.File;
+                import javax.swing.SwingUtilities;
                 public class CLayeredImage {
+                    public static volatile boolean constructedOnEdt;
                     public final File file;
                     public final String name;
                     public CLayeredImage(CPsdDocument doc, File file, String name) {
+                        constructedOnEdt = SwingUtilities.isEventDispatchThread();
                         this.file = file;
                         this.name = name;
                     }
@@ -316,14 +416,17 @@ class PsdReimportCommandTest {
                 import com.live2d.cubism.doc.resources.CLayeredImage;
                 import com.live2d.undo.GroupUndo;
                 import java.io.File;
+                import javax.swing.SwingUtilities;
                 public class CEPsdImport_Import {
                     public static final CEPsdImport_Import a = new CEPsdImport_Import();
                     public static int callCount;
                     public static Object lastModelSource;
                     public static Object lastGroupUndo;
                     public static boolean failNext;
+                    public static boolean importOnEdt;
                     public void a(CModelSource src, File f, CLayeredImage img, GroupUndo undo) {
                         callCount++;
+                        importOnEdt = SwingUtilities.isEventDispatchThread();
                         lastModelSource = src;
                         lastGroupUndo = undo;
                         if (failNext) {
@@ -337,9 +440,10 @@ class PsdReimportCommandTest {
                 import com.live2d.cubism.doc.model.CModelSource;
                 import com.live2d.undo.GroupUndo;
                 import java.io.File;
+                import javax.swing.SwingUtilities;
                 public class SyntheticHostApp {
                     public static SyntheticHostApp INSTANCE;
-                    public final SyntheticViewContext viewContext;
+                    public volatile SyntheticViewContext viewContext;
                     public final SyntheticUpdateManager updateManager = new SyntheticUpdateManager();
                     public int openModelDocumentCount;
                     public SyntheticHostApp(SyntheticViewContext vc) { this.viewContext = vc; }
@@ -353,7 +457,11 @@ class PsdReimportCommandTest {
                         public boolean projectUpdated;
                         public boolean partUpdated;
                         public boolean deformerUpdated;
-                        public void updateProject() { projectUpdated = true; }
+                        public boolean updatedOnEdt;
+                        public void updateProject() {
+                            projectUpdated = true;
+                            updatedOnEdt = SwingUtilities.isEventDispatchThread();
+                        }
                         public void updatePart(boolean b) { partUpdated = true; }
                         public void updateDeformer(boolean b) { deformerUpdated = true; }
                     }
@@ -366,26 +474,34 @@ class PsdReimportCommandTest {
                         public final CModelSource modelSource;
                         public final SyntheticEditMode editMode = new SyntheticEditMode();
                         public boolean dirty;
+                        public boolean markDirtyOnEdt;
                         public SyntheticDocument(CModelSource s) { this.modelSource = s; }
                         public CModelSource modelSource() { return modelSource; }
                         public SyntheticEditMode editMode() { return editMode; }
-                        public void markDirty() { dirty = true; }
+                        public void markDirty() {
+                            dirty = true;
+                            markDirtyOnEdt = SwingUtilities.isEventDispatchThread();
+                        }
                     }
                     public static class SyntheticEditMode {
-                        public boolean editing;
+                        public volatile boolean editing;
                         public int beginCount;
                         public int endCount;
                         public boolean lastEndCancelled;
                         public GroupUndo lastGroupUndo;
+                        public boolean beginEditOnEdt;
+                        public boolean endEditOnEdt;
                         public boolean isEditing() { return editing; }
                         public GroupUndo beginEdit(String label) {
                             beginCount++;
+                            beginEditOnEdt = SwingUtilities.isEventDispatchThread();
                             editing = true;
                             lastGroupUndo = new GroupUndo(label);
                             return lastGroupUndo;
                         }
                         public void endEdit(boolean cancel, Object unused) {
                             endCount++;
+                            endEditOnEdt = SwingUtilities.isEventDispatchThread();
                             lastEndCancelled = cancel;
                             editing = false;
                         }
@@ -422,8 +538,11 @@ class PsdReimportCommandTest {
         final Class<?> modelSourceClass;
         final Class<?> groupUndoClass;
         final Class<?> importClass;
+        final Class<?> psdDocClass;
+        final Class<?> layeredImageClass;
         final Object modelSource;
         final Object document;
+        final Object originalViewContext;
         final Object editMode;
         final Object app;
 
@@ -436,15 +555,17 @@ class PsdReimportCommandTest {
             this.modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
             this.groupUndoClass = loader.loadClass("com.live2d.undo.GroupUndo");
             this.importClass = loader.loadClass("com.live2d.cubism.process.psd.CEPsdImport_Import");
+            this.psdDocClass = loader.loadClass("com.live2d.graphics.psd.CPsdDocument");
+            this.layeredImageClass = loader.loadClass("com.live2d.cubism.doc.resources.CLayeredImage");
             this.modelSource = modelSourceClass.getConstructor(String.class).newInstance("ActiveModel");
             this.document = docClass.getConstructor(modelSourceClass).newInstance(modelSource);
             this.editMode = docClass.getMethod("editMode").invoke(document);
-            final Object vc = viewClass.getConstructor(docClass).newInstance(document);
-            this.app = appClass.getConstructor(viewClass).newInstance(vc);
+            this.originalViewContext = viewClass.getConstructor(docClass).newInstance(document);
+            this.app = appClass.getConstructor(viewClass).newInstance(originalViewContext);
             appClass.getField("INSTANCE").set(null, app);
         }
 
-        VerifiedTypedEditorCommandOperations operations(final String version) {
+        VerifiedMemberResolver resolver(final String version) {
             final Map<String, StaticSelector> selectors = new LinkedHashMap<>();
             final String appInternal = appClass.getName().replace('.', '/');
             final String viewInternal = viewClass.getName().replace('.', '/');
@@ -530,14 +651,73 @@ class PsdReimportCommandTest {
                             "()V",
                             StaticSelector.ACCESS_PUBLIC));
 
-            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+            return TestVerifiedResolvers.create(
                     version,
                     "editor-file-commands",
                     Set.of("test.capability"),
                     List.copyOf(selectors.values()),
                     loader);
+        }
+
+        VerifiedTypedEditorCommandOperations operations(final String version) {
+            final VerifiedMemberResolver resolver = resolver(version);
             return new VerifiedTypedEditorCommandOperations(
                     resolver, resolver, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+        }
+
+        VerifiedEditorCommandAdapter adapter(final String version) {
+            final VerifiedMemberResolver resolver = resolver(version);
+            return new VerifiedEditorCommandAdapter(resolver, resolver, resolver);
+        }
+
+        void setOnParse(final Runnable hook) throws Exception {
+            psdDocClass.getField("onParse").set(null, hook);
+        }
+
+        void switchActiveDocument() {
+            try {
+                final Object otherSource =
+                        modelSourceClass.getConstructor(String.class).newInstance("OtherModel");
+                final Object otherDoc =
+                        docClass.getConstructor(modelSourceClass).newInstance(otherSource);
+                final Object otherVc = viewClass.getConstructor(docClass).newInstance(otherDoc);
+                appClass.getField("viewContext").set(app, otherVc);
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
+        }
+
+        void restoreOriginalDocument() throws Exception {
+            appClass.getField("viewContext").set(app, originalViewContext);
+        }
+
+        boolean parsedOnEdt() throws Exception {
+            return psdDocClass.getField("parsedOnEdt").getBoolean(null);
+        }
+
+        boolean constructedOnEdt() throws Exception {
+            return layeredImageClass.getField("constructedOnEdt").getBoolean(null);
+        }
+
+        boolean importOnEdt() throws Exception {
+            return importClass.getField("importOnEdt").getBoolean(null);
+        }
+
+        boolean beginEditOnEdt() throws Exception {
+            return editModeClass.getField("beginEditOnEdt").getBoolean(editMode);
+        }
+
+        boolean endEditOnEdt() throws Exception {
+            return editModeClass.getField("endEditOnEdt").getBoolean(editMode);
+        }
+
+        boolean markDirtyOnEdt() throws Exception {
+            return docClass.getField("markDirtyOnEdt").getBoolean(document);
+        }
+
+        boolean paletteRefreshOnEdt() throws Exception {
+            final Object um = appClass.getMethod("getUpdateManager").invoke(app);
+            return um.getClass().getField("updatedOnEdt").getBoolean(um);
         }
 
         int importCallCount() throws Exception {

@@ -15,7 +15,11 @@ import java.util.Objects;
 public sealed interface ModelUpdateEvent extends TurboismEvent
         permits ModelUpdateEvent.Before, ModelUpdateEvent.On, ModelUpdateEvent.After {
 
-    /** Returns the detached correlation of the {@link CubismOperation#UPDATE_MODEL} operation. */
+    /**
+     * Returns the detached correlation of the {@link CubismOperation#UPDATE_MODEL} operation.
+     *
+     * @return the operation
+     */
     CubismOperationEvent operation();
 
     /**
@@ -24,22 +28,47 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
      * <p>Publishing happens before the invocation, so the observation keeps its place in the
      * mailbox order. Delivery is asynchronous: a subscriber may observe {@code Before} after the
      * host callback already returned, which is why this payload carries no live model.</p>
+     *
+     * @param operation the operation
      */
     record Before(CubismOperationEvent operation) implements ModelUpdateEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param operation the operation
+         */
         public Before {
             operation = requireUpdate(operation);
         }
     }
 
-    /** State published when the update pass runs. */
+    /**
+     * State published when the update pass runs.
+     *
+     * @param operation the operation
+     */
     record On(CubismOperationEvent operation) implements ModelUpdateEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param operation the operation
+         */
         public On {
             operation = requireUpdate(operation);
         }
     }
 
-    /** State published after the update pass finished. */
+    /**
+     * State published after the update pass finished.
+     *
+     * @param operation the operation
+     */
     record After(CubismOperationEvent operation) implements ModelUpdateEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param operation the operation
+         */
         public After {
             operation = requireUpdate(operation);
         }

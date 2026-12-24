@@ -23,7 +23,9 @@ import java.util.function.Consumer;
 public final class PluginConfigStore<K extends Enum<K>> {
     /** Controls whether each edit reaches storage immediately or waits for an explicit flush. */
     public enum WritePolicy {
+        /** Immediate option. */
         IMMEDIATE,
+        /** Deferred option. */
         DEFERRED
     }
 
@@ -39,7 +41,16 @@ public final class PluginConfigStore<K extends Enum<K>> {
     private final Consumer<String> warning;
     private PluginConfigRegistry registry = PluginConfigRegistry.unavailable();
 
-    /** Loads options once. Missing permissions leave the in-memory cache available. */
+    /**
+     * Loads options once. Missing permissions leave the in-memory cache available.
+     *
+     * @param keys the keys
+     * @param config the config
+     * @param scope the scope
+     * @param path the path
+     * @param policy the policy
+     * @param warning the warning
+     */
     public PluginConfigStore(
             Class<K> keys,
             PluginConfigRegistry config,
@@ -66,24 +77,45 @@ public final class PluginConfigStore<K extends Enum<K>> {
         }
     }
 
-    /** Supply a stable plugin-specific project key. Host session IDs expire when the project closes. */
+    /**
+     * Supply a stable plugin-specific project key. Host session IDs expire when the project closes.
+     *
+     * @param projectKey the project key
+     * @return the project path
+     */
     public static String projectPath(String projectKey) {
         final String key = ConfigContracts.requireText(projectKey, PROJECT_KEY);
         return PROJECT_PATH.formatted(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
     }
 
-    /** Returns the latest value, including pending edits. */
+    /**
+     * Returns the latest value, including pending edits.
+     *
+     * @param key the key
+     * @return an optional get
+     */
     public Optional<String> get(K key) {
         return Optional.ofNullable(values.get(key));
     }
 
-    /** Updates a preference. Immediate writes wait for the registry to confirm the change. */
+    /**
+     * Updates a preference. Immediate writes wait for the registry to confirm the change.
+     *
+     * @param key the key
+     * @param value the value
+     */
     public void put(K key, String value) {
         if (!Objects.requireNonNull(value).equals(values.put(key, value))) pending.add(key);
         if (policy == WritePolicy.IMMEDIATE) flush();
     }
 
-    /** Call this from afterSaveModel. Failed saves and saves of other documents must preserve pending edits. */
+    /**
+     * Call this from afterSaveModel. Failed saves and saves of other documents must preserve pending edits.
+     *
+     * @param contentId the content ID
+     * @param result the result
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     @CubismEditor
     public boolean flushAfterModelSave(String contentId, ProjectFileOperationResult result) {
         return result.succeeded()
@@ -96,7 +128,11 @@ public final class PluginConfigStore<K extends Enum<K>> {
                 && flush();
     }
 
-    /** Persists pending changes and retains failures for retry. */
+    /**
+     * Persists pending changes and retains failures for retry.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     public boolean flush() {
         if (!registry.isAvailable()) return pending.isEmpty();
         for (K key : pending.clone()) {

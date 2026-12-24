@@ -20,7 +20,9 @@ on:
       - ".github/workflows/publish-selected-plugins.yml"
       - "build.gradle.kts"
       - "settings.gradle.kts"
+      - "gradle.properties"
       - "gradle/**"
+      - "sdk/**"
   workflow_dispatch:
     inputs:
       project:

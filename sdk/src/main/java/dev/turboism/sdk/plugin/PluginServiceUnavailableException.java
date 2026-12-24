@@ -12,7 +12,9 @@ import java.util.Optional;
  */
 public final class PluginServiceUnavailableException extends UnsupportedOperationException {
 
+    /** Serialized requested service class. */
     private final Class<?> serviceType;
+    /** Serialized unavailable plugin service identifier. */
     private final PluginService service;
 
     /**

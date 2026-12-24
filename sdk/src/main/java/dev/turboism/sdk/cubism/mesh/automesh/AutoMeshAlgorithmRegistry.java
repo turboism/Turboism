@@ -192,6 +192,7 @@ public interface AutoMeshAlgorithmRegistry extends AutoCloseable {
      * UnsupportedOperationException} and reads report empty.
      */
     enum Unavailable implements AutoMeshAlgorithmRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override

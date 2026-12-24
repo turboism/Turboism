@@ -21,6 +21,9 @@ public interface UserFileAccessService {
     /**
      * Reads layer metadata from an authorized 8-bit PSD of at most 1 GiB.
      * The caller must resolve ArtMesh bindings against the active model.
+     *
+     * @param handle the handle
+     * @return the read PSD layers
      */
     default CompletionStage<UserFileReadResult<List<PsdLayerSnapshot>>> readPsdLayers(UserFileHandle handle) {
         return CompletableFuture.completedFuture(new UserFileReadResult<>(
@@ -33,6 +36,9 @@ public interface UserFileAccessService {
     /**
      * Shows the user chooser for {@code request} and completes with the granted handle or the
      * reason none was granted.
+     *
+     * @param request the request
+     * @return the request
      */
     CompletionStage<UserFileRequestResult> request(UserFileRequest request);
 
@@ -60,6 +66,10 @@ public interface UserFileAccessService {
 
     /**
      * Reads up to {@code maxBytes} of the handle's file as UTF-8 text, asynchronously.
+     *
+     * @param handle the handle
+     * @param maxBytes the max bytes
+     * @return the read utf 8
      */
     CompletionStage<UserFileReadResult<String>> readUtf8(UserFileHandle handle, int maxBytes);
 
@@ -67,6 +77,10 @@ public interface UserFileAccessService {
      * Reads at most {@code maxBytes} bytes, with a maximum request of 16 MiB.
      * A larger file returns a bounded value with {@code truncated=true}; a
      * request above this limit returns {@link UserFileErrorCode#SIZE_LIMIT_EXCEEDED}.
+     *
+     * @param handle the handle
+     * @param maxBytes the max bytes
+     * @return the read bytes
      */
     CompletionStage<UserFileReadResult<byte[]>> readBytes(UserFileHandle handle, int maxBytes);
 
@@ -103,11 +117,19 @@ public interface UserFileAccessService {
     /**
      * Atomically replaces the handle's file content with {@code content} as UTF-8,
      * asynchronously.
+     *
+     * @param handle the handle
+     * @param content the content
+     * @return the write utf 8 atomic
      */
     CompletionStage<UserFileWriteResult> writeUtf8Atomic(UserFileHandle handle, String content);
 
     /**
      * Atomically replaces the handle's file content with {@code content}, asynchronously.
+     *
+     * @param handle the handle
+     * @param content the content
+     * @return the write bytes atomic
      */
     CompletionStage<UserFileWriteResult> writeBytesAtomic(UserFileHandle handle, byte[] content);
 
@@ -120,6 +142,11 @@ public interface UserFileAccessService {
      *
      * <p>The compatibility default delegates budgets up to 8 MiB to the original writer;
      * larger budgets fail closed as unsupported. It does not raise the original writer's limit.
+     *
+     * @param handle the handle
+     * @param content the content
+     * @param maxBytes the max bytes
+     * @return the write bytes atomic bounded
      */
     default CompletionStage<UserFileWriteResult> writeBytesAtomicBounded(
             final UserFileHandle handle, final byte[] content, final int maxBytes) {
@@ -159,6 +186,7 @@ public interface UserFileAccessService {
 
     /** Sentinel returned by {@link #unavailable()}: calls that report outcomes complete with the structured unavailability result; and queries report empty results. */
     enum Unavailable implements UserFileAccessService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

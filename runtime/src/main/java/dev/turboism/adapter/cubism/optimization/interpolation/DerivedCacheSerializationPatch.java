@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.*;
 
 /** Used only after exact artifact admission and target-class scoping by MeshInterpolationTransformer. */
@@ -83,23 +85,27 @@ final class DerivedCacheSerializationPatch {
     }
 
     /** Preserve all official document/image/archive processing; bypass only XML String materialization. */
-    private static MethodVisitor streamArchive(MethodVisitor original) {
+    private static MethodVisitor streamArchive(
+            MethodVisitor original, BytecodeContractTable.MethodContract contract, DynamicLocalAllocator allocator) {
+        final int compressOptionSlot = contract.hostSlot("compressOption");
+        final int xmlWriterSlot = contract.hostSlot("xmlWriter");
+        final int documentSlot = contract.hostSlot("document");
+        final int xmlStringSlot = contract.hostSlot("xmlString");
+        if (xmlStringSlot >= allocator.maxLocals()) {
+            throw new IllegalArgumentException(
+                    "archive host xmlString slot " + xmlStringSlot + " exceeds maxLocals " + allocator.maxLocals());
+        }
+        final int preJoinLen = Math.max(Math.max(compressOptionSlot, xmlWriterSlot), documentSlot) + 1;
+        final Object[] locals = new Object[preJoinLen];
+        java.util.Arrays.fill(locals, Opcodes.TOP);
+        locals[compressOptionSlot] = "com/live2d/serialize/CompressOption";
+        locals[xmlWriterSlot] = "com/live2d/serialize/XmlWriter";
+        locals[documentSlot] = "org/jdom/Document";
+
         return new MethodVisitor(Opcodes.ASM9, original) {
             int xmlCalls;
             boolean guard, joinPending, joinVisited;
             final Label join = new Label();
-            final Object[] locals = {
-                Opcodes.TOP,
-                Opcodes.TOP,
-                Opcodes.TOP,
-                "com/live2d/serialize/CompressOption",
-                Opcodes.TOP,
-                Opcodes.TOP,
-                Opcodes.TOP,
-                Opcodes.TOP,
-                "com/live2d/serialize/XmlWriter",
-                "org/jdom/Document"
-            };
 
             @Override
             public void visitFieldInsn(int opcode, String owner, String name, String desc) {
@@ -108,9 +114,9 @@ final class DerivedCacheSerializationPatch {
                         && name.equals(OptimizationHostNames.DERIVED_CACHE_SERIALIZATION_PATCH_METHOD_A)
                         && ++xmlCalls == 2) {
                     Label official = new Label();
-                    super.visitVarInsn(Opcodes.ALOAD, 8);
-                    super.visitVarInsn(Opcodes.ALOAD, 9);
-                    super.visitVarInsn(Opcodes.ALOAD, 3);
+                    super.visitVarInsn(Opcodes.ALOAD, xmlWriterSlot);
+                    super.visitVarInsn(Opcodes.ALOAD, documentSlot);
+                    super.visitVarInsn(Opcodes.ALOAD, compressOptionSlot);
                     super.visitMethodInsn(
                             Opcodes.INVOKESTATIC,
                             "dev/turboism/adapter/cubism/optimization/interpolation/NativeXmlStreamingBridge",
@@ -119,7 +125,7 @@ final class DerivedCacheSerializationPatch {
                             false);
                     super.visitJumpInsn(Opcodes.IFEQ, official);
                     super.visitInsn(Opcodes.ACONST_NULL);
-                    super.visitVarInsn(Opcodes.ASTORE, 10);
+                    super.visitVarInsn(Opcodes.ASTORE, xmlStringSlot);
                     super.visitJumpInsn(Opcodes.GOTO, join);
                     super.visitLabel(official);
                     super.visitFrame(Opcodes.F_NEW, locals.length, locals, 0, new Object[0]);
@@ -142,9 +148,13 @@ final class DerivedCacheSerializationPatch {
                     if (opcode != Opcodes.POP) throw new IllegalArgumentException("archive join shape");
                     super.visitLabel(join);
                     joinVisited = true;
-                    Object[] complete = java.util.Arrays.copyOf(locals, 11);
-                    complete[9] = Opcodes.TOP;
-                    complete[10] = "java/lang/String";
+                    final int joinLen = Math.max(locals.length, xmlStringSlot + 1);
+                    Object[] complete = java.util.Arrays.copyOf(locals, joinLen);
+                    for (int i = locals.length; i < joinLen; i++) {
+                        complete[i] = Opcodes.TOP;
+                    }
+                    complete[documentSlot] = Opcodes.TOP;
+                    complete[xmlStringSlot] = "java/lang/String";
                     super.visitFrame(Opcodes.F_NEW, complete.length, complete, 0, new Object[0]);
                     joinPending = false;
                 }
@@ -160,6 +170,9 @@ final class DerivedCacheSerializationPatch {
     }
 
     static byte[] serializer(byte[] bytes) {
+        final BytecodeContractTable.MethodContract serializeExeContract = BytecodeContractTable.load(
+                        MeshInterpolationTransformer.CONTRACT_ID)
+                .method("serializeExe");
         ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("serializer owner");
         // Skip duplicate archive-streaming weave when StreamingXmlArchivePatcher already owns serialize_exe.
@@ -180,7 +193,12 @@ final class DerivedCacheSerializationPatch {
                                     access | Opcodes.ACC_SYNTHETIC, ORIGINAL, desc, signature, exceptions);
                         }
                         MethodVisitor visitor = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (SERIALIZE_EXE.equals(name) && !archiveAlreadyStreamed) return streamArchive(visitor);
+                        if (SERIALIZE_EXE.equals(name) && !archiveAlreadyStreamed) {
+                            final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(bytes, name, desc);
+                            final DynamicLocalAllocator allocator =
+                                    DynamicLocalAllocator.above(hostMaxLocals, serializeExeContract.scratchSlots());
+                            return streamArchive(visitor, serializeExeContract, allocator);
+                        }
                         return visitor;
                     }
 

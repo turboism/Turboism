@@ -30,13 +30,25 @@ import java.util.concurrent.CompletionStage;
 @CubismEditor(from = "5.0.00")
 public interface ModelTextures {
 
-    /** Raw layered images registered on the model. */
+    /**
+     * Raw layered images registered on the model.
+     *
+     * @return the raw images
+     */
     List<RawTexture> rawImages();
 
-    /** Model image groups (texture slots used by art meshes). */
+    /**
+     * Model image groups (texture slots used by art meshes).
+     *
+     * @return the model image groups
+     */
     List<ModelImageGroup> modelImageGroups();
 
-    /** Texture atlas documents. */
+    /**
+     * Texture atlas documents.
+     *
+     * @return the texture atlases
+     */
     List<AtlasTexture> textureAtlases();
 
     /**
@@ -55,6 +67,8 @@ public interface ModelTextures {
      * Reads the immutable raw-image/model-image/ArtMesh texture relation graph when the exact
      * Editor relationship selectors are available. Unsupported implementations return a typed
      * unavailable value rather than an available empty graph.
+     *
+     * @return the relations
      */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
@@ -69,6 +83,9 @@ public interface ModelTextures {
      * relation graph. Empty queries read binding metadata only. Providers may enumerate shallow
      * identity indexes; this is not a constant-time guarantee. Unsupported providers never fall
      * back to {@link #relations()}.
+     *
+     * @param query the query
+     * @return the sources
      */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
@@ -90,6 +107,9 @@ public interface ModelTextures {
      * <p>Implementations that do not own the native PSD service return a completed typed
      * {@link PsdExportResult.Status#UNAVAILABLE} result. The default never invokes a file
      * handle or accepts a caller-supplied path.</p>
+     *
+     * @param source the source
+     * @return the export raw image PSD
      */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
@@ -115,6 +135,11 @@ public interface ModelTextures {
      * <p>Implementations that do not own the native PSD service return a completed typed
      * {@link PsdReplaceResult.Status#UNAVAILABLE} result. The default does not inspect or
      * invoke either opaque argument.</p>
+     *
+     * @param target the target
+     * @param file the file
+     * @param revision the revision
+     * @return the replace raw image PSD
      */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
@@ -139,6 +164,8 @@ public interface ModelTextures {
      *
      * <p>Editor {@code CModelImageGroup} carries no stable guid, so the group is
      * located afterwards through {@link #modelImageGroups()} by group name.</p>
+     *
+     * @param name the name
      */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
@@ -146,21 +173,36 @@ public interface ModelTextures {
     })
     void addModelImageGroup(String name);
 
-    /** Removes one model image by id. */
+    /**
+     * Removes one model image by id.
+     *
+     * @param id the ID
+     */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
         "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"
     })
     void removeModelImage(ModelImageId id);
 
-    /** Creates a new texture atlas with the given canvas size and returns its id. */
+    /**
+     * Creates a new texture atlas with the given canvas size and returns its id.
+     *
+     * @param name the name
+     * @param widthPixels the width pixels
+     * @param heightPixels the height pixels
+     * @return the add texture atlas
+     */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
         "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"
     })
     TextureAtlasId addTextureAtlas(String name, int widthPixels, int heightPixels);
 
-    /** Removes one texture atlas by id. */
+    /**
+     * Removes one texture atlas by id.
+     *
+     * @param id the ID
+     */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
         "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"
@@ -190,6 +232,8 @@ public interface ModelTextures {
      * Removes one raw layered image and its layer inputs by id, retaining the model images,
      * ArtMeshes and texture atlases. The 5.0–5.2 routes compose exact native Undo factories;
      * the 5.3 routes use the native non-cascading handler. No confirmation dialog is opened.
+     *
+     * @param id the ID
      */
     @CubismEditor({
         "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03",
@@ -208,6 +252,8 @@ public interface ModelTextures {
      * untouched.</p>
      *
      * @return the detached registration/binding handle
+     * @param image the image
+     * @param target the target
      */
     @CubismEditor(from = "5.0.00")
     default ModelImageBinding registerImageAndBind(final AuthorizedImageContent image, final ArtMeshId target) {
@@ -239,6 +285,8 @@ public interface ModelTextures {
      * not created by this slice, is rejected.</p>
      *
      * @return the detached binding handle
+     * @param image the image
+     * @param target the target
      */
     @CubismEditor(from = "5.0.00")
     default ModelImageBinding bindModelImage(final ModelImageId image, final ArtMeshId target) {
@@ -256,6 +304,9 @@ public interface ModelTextures {
      * resource, or an unknown input kind fails instead of reporting unbound. This
      * is authoring binding identity, not a render texture index and not proof of
      * sampling.</p>
+     *
+     * @param target the target
+     * @return an optional texture input
      */
     @CubismEditor(from = "5.0.00")
     default Optional<ArtMeshTextureInput> textureInput(final ArtMeshId target) {

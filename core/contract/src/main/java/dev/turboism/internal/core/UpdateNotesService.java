@@ -21,7 +21,13 @@ public interface UpdateNotesService {
      * @param localizedNotes Markdown release notes keyed by language or locale tag
      */
     record ReleaseNotes(String version, Optional<String> previousVersion, Map<String, String> localizedNotes) {
-        /** Validates and freezes release-notes components. */
+        /**
+         * Validates and freezes release-notes components.
+         *
+         * @param version the version
+         * @param previousVersion the previous version
+         * @param localizedNotes the localized notes
+         */
         public ReleaseNotes {
             version = Objects.requireNonNull(version, "version");
             previousVersion = Objects.requireNonNull(previousVersion, "previousVersion");
@@ -76,6 +82,7 @@ public interface UpdateNotesService {
 
     /** Inert sentinel returned by {@link #unavailable()}. */
     enum Unavailable implements UpdateNotesService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

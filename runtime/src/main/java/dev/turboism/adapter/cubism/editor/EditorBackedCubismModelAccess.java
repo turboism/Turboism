@@ -1446,6 +1446,12 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public ReadScope openReadScope() {
+            current();
+            return objectReadAccess.openReadSnapshotScope();
+        }
+
+        @Override
         public void update() {
             current();
             HostReadEpoch.noteHostWrite();

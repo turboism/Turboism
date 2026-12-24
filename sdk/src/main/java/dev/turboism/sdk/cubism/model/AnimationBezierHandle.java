@@ -12,6 +12,13 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public record AnimationBezierHandle(float frame, double value, boolean corner) {
 
+    /**
+     * Creates a new {@code AnimationBezierHandle} instance.
+     *
+     * @param frame the frame
+     * @param value the value
+     * @param corner the corner
+     */
     public AnimationBezierHandle {
         if (!Float.isFinite(frame)) {
             throw new IllegalArgumentException("frame must be finite");

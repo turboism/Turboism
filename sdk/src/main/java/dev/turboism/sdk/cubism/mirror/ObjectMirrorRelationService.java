@@ -120,6 +120,7 @@ public interface ObjectMirrorRelationService {
 
     /** Fail-closed sentinel returned when Mirror Relation runtime support is unavailable. */
     enum Unavailable implements ObjectMirrorRelationService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

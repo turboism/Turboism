@@ -9,9 +9,20 @@ import java.util.Optional;
 /**
  * Immutable PSD resource snapshot with the clipping relationship data needed
  * for clip-mask planning, associated with this Editor model.
+ *
+ * @param documentId the document ID
+ * @param relativePath the relative path
+ * @param layers the layers
  */
 @CubismEditor
 public record PsdClipMaskDocumentSnapshot(String documentId, String relativePath, List<PsdLayerSnapshot> layers) {
+    /**
+     * Creates a new {@code PsdClipMaskDocumentSnapshot} instance.
+     *
+     * @param documentId the document ID
+     * @param relativePath the relative path
+     * @param layers the layers
+     */
     public PsdClipMaskDocumentSnapshot {
         if (documentId == null || documentId.isBlank()) {
             throw new IllegalArgumentException("documentId must not be null or blank");
@@ -59,6 +70,13 @@ public record PsdClipMaskDocumentSnapshot(String documentId, String relativePath
          *
          * @throws IllegalArgumentException if a required string is blank, or if a non-clipping layer
          *     declares a clipping base layer
+         * @param layerId the layer ID
+         * @param name the name
+         * @param visible the visible
+         * @param clipping the clipping
+         * @param artMeshIds the art mesh IDs
+         * @param clippingBaseLayerId the clipping base layer ID
+         * @param children the children
          */
         public PsdLayerSnapshot {
             if (layerId == null || layerId.isBlank()) {
@@ -83,6 +101,13 @@ public record PsdClipMaskDocumentSnapshot(String documentId, String relativePath
         /**
          * Convenience constructor deriving the explicit clipping state from the
          * presence of a clipping base layer (legacy behavior).
+         *
+         * @param layerId the layer ID
+         * @param name the name
+         * @param visible the visible
+         * @param artMeshIds the art mesh IDs
+         * @param clippingBaseLayerId the clipping base layer ID
+         * @param children the children
          */
         public PsdLayerSnapshot(
                 final String layerId,

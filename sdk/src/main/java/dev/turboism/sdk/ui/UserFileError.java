@@ -17,6 +17,8 @@ public record UserFileError(UserFileErrorCode code, String message) {
      * @throws NullPointerException when {@code code} is {@code null}
      * @throws IllegalArgumentException when {@code message} is blank, too long, or
      *     contains a control character
+     * @param code the code
+     * @param message the detail message
      */
     public UserFileError {
         code = Objects.requireNonNull(code, "code");

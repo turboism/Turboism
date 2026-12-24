@@ -220,7 +220,25 @@ public record CubismMocExportSettings(
                 false);
     }
 
-    /** Validates that origin and scale are finite and {@code pixelsPerUnit} is positive. */
+    /**
+     * Validates that origin and scale are finite and {@code pixelsPerUnit} is positive.
+     *
+     * @param originX the origin x
+     * @param originY the origin y
+     * @param pixelsPerUnit the pixels per unit
+     * @param includeInvisibleParts the include invisible parts
+     * @param includeSketchParts the include sketch parts
+     * @param includeInvisibleMeshes the include invisible meshes
+     * @param includeInvisibleAliases the include invisible aliases
+     * @param extendEdgeColors the extend edge colors
+     * @param includeArtMeshDisplayInfo the include art mesh display info
+     * @param targetFormat the target format
+     * @param includeModelJson the include model JSON
+     * @param includePhysicsJson the include physics JSON
+     * @param includeMotionSyncJson the include motion sync JSON
+     * @param includeUserDataJson the include user data JSON
+     * @param includeHitAreas the include hit areas
+     */
     public CubismMocExportSettings {
         Objects.requireNonNull(targetFormat, "targetFormat");
         if (!Float.isFinite(originX)

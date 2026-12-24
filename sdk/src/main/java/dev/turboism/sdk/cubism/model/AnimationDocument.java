@@ -8,16 +8,32 @@ import java.util.Optional;
 @CubismEditor
 public interface AnimationDocument {
 
-    /** Returns the animation file's display name. */
+    /**
+     * Returns the animation file's display name.
+     *
+     * @return the animation name
+     */
     String animationName();
 
-    /** Returns the number of scenes in this animation. */
+    /**
+     * Returns the number of scenes in this animation.
+     *
+     * @return the scene count
+     */
     int sceneCount();
 
-    /** Returns the name of the animation's current scene, when one is selected. */
+    /**
+     * Returns the name of the animation's current scene, when one is selected.
+     *
+     * @return an optional current scene name
+     */
     Optional<String> currentSceneName();
 
-    /** Returns every scene name in scene order. */
+    /**
+     * Returns every scene name in scene order.
+     *
+     * @return the scene names
+     */
     List<String> sceneNames();
 
     /**
@@ -25,6 +41,7 @@ public interface AnimationDocument {
      * animation's scene order. The default rejects the deep read when the
      * active provider lacks exact animation-timeline host mapping.
      * @throws UnsupportedOperationException when the provider lacks exact animation-timeline host mapping
+     * @return the scenes
      */
     default List<AnimationScene> scenes() {
         throw new UnsupportedOperationException(

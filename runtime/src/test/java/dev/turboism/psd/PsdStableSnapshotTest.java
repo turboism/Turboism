@@ -100,4 +100,31 @@ class PsdStableSnapshotTest {
         assertTrue(Files.exists(first.path()));
         assertTrue(Files.exists(second.path()));
     }
+
+    @Test
+    void digestIfMetadataChangedSkipsFileReadsWhenMetadataIsUnchanged() throws Exception {
+        final PsdTemporaryFile allocation = PsdTemporaryFile.createIn(root);
+        Files.writeString(allocation.validatedPath(), "baseline fixture");
+        final var baseline = PsdStableSnapshot.capture(allocation);
+        assertNotNull(baseline.sourceMetadata());
+        assertEquals(PsdStableSnapshot.metadataOf(allocation), baseline.sourceMetadata());
+
+        final var reads = new java.util.concurrent.atomic.AtomicInteger();
+        assertTrue(
+                PsdStableSnapshot.digestIfMetadataChanged(allocation, baseline.sourceMetadata(), reads::incrementAndGet)
+                        .isEmpty());
+        assertEquals(0, reads.get(), "unchanged metadata must skip FileChannel reads and SHA-256");
+
+        Files.writeString(allocation.validatedPath(), "updated fixture with different size");
+        final var verified = PsdStableSnapshot.digestIfMetadataChanged(
+                        allocation, baseline.sourceMetadata(), reads::incrementAndGet)
+                .orElseThrow();
+        assertEquals(1, reads.get(), "changed metadata must compute SHA-256 exactly once");
+        assertNotEquals(baseline.sha256(), verified.sha256());
+        assertEquals(PsdStableSnapshot.digestOf(allocation), verified.sha256());
+
+        assertTrue(PsdStableSnapshot.digestIfMetadataChanged(allocation, verified.metadata(), reads::incrementAndGet)
+                .isEmpty());
+        assertEquals(1, reads.get(), "re-checking with updated metadata must again skip hashing");
+    }
 }

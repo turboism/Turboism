@@ -39,7 +39,11 @@ public enum ModelTargetVersion {
         this.versionNumber = versionNumber;
     }
 
-    /** Returns Cubism Editor's numeric identifier for this target version. */
+    /**
+     * Returns Cubism Editor's numeric identifier for this target version.
+     *
+     * @return the version number
+     */
     public int versionNumber() {
         return versionNumber;
     }

@@ -28,6 +28,11 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      *     {@code backupAfterSave}
      */
     record Before(String trigger) implements BackupLifecycleEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param trigger the trigger
+         */
         public Before {
             Objects.requireNonNull(trigger, "trigger");
             if (trigger.isBlank()) {
@@ -42,6 +47,11 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      * @param discoveredArtifacts the detached artifact metadata, never {@code null}
      */
     record On(List<BackupArtifact> discoveredArtifacts) implements BackupLifecycleEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param discoveredArtifacts the discovered artifacts
+         */
         public On {
             discoveredArtifacts = List.copyOf(Objects.requireNonNull(discoveredArtifacts, "discoveredArtifacts"));
         }
@@ -53,6 +63,11 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      * @param completion the settled completion observation
      */
     record After(BackupCompletedEvent completion) implements BackupLifecycleEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param completion the completion
+         */
         public After {
             completion = Objects.requireNonNull(completion, "completion");
         }

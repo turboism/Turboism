@@ -1,6 +1,7 @@
 package dev.turboism.ui.filter;
 
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.host.LogPaletteHostStructure;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
@@ -8,10 +9,12 @@ import java.awt.Color;
 import java.awt.Container;
 import java.awt.FlowLayout;
 import java.awt.LayoutManager;
+import java.beans.PropertyChangeListener;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -20,7 +23,9 @@ import javax.swing.JTable;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.tree.TreeModel;
@@ -109,13 +114,18 @@ final class PaletteLogFilter {
                 state.showInfo, state.showWarn, state.showError, state.filterText));
     }
 
-    static final Color LOG_INFO_ON = new Color(60, 146, 72);
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
 
-    static final Color LOG_WARN_ON = new Color(208, 165, 45);
-
-    static final Color LOG_ERROR_ON = new Color(184, 64, 64);
-
-    static final Color LOG_OFF = new Color(150, 150, 150);
+    static Color logLevelColor(final LogLevel level, final boolean active, final boolean dark) {
+        if (!active) {
+            return TurboismThemeTokens.textMuted(dark);
+        }
+        return switch (level) {
+            case INFO -> TurboismThemeTokens.successForeground(dark);
+            case WARN -> TurboismThemeTokens.warningForeground(dark);
+            case ERROR -> TurboismThemeTokens.errorForeground(dark);
+        };
+    }
 
     static void ensureLogToolbar(
             final PaletteFilterHostOperations host,
@@ -144,19 +154,19 @@ final class PaletteLogFilter {
                 state.levelPanel.setOpaque(false);
             }
             if (state.infoButton == null) {
-                state.infoButton = createLogLevelButton("info", LOG_INFO_ON, () -> {
+                state.infoButton = createLogLevelButton("info", LogLevel.INFO, () -> state.showInfo, () -> {
                     state.showInfo = !state.showInfo;
                     refreshLogLevelButtons(state);
                     refreshFilteredLogText(state);
                     publishLogFilter(host, state);
                 });
-                state.warnButton = createLogLevelButton("warn", LOG_WARN_ON, () -> {
+                state.warnButton = createLogLevelButton("warn", LogLevel.WARN, () -> state.showWarn, () -> {
                     state.showWarn = !state.showWarn;
                     refreshLogLevelButtons(state);
                     refreshFilteredLogText(state);
                     publishLogFilter(host, state);
                 });
-                state.errorButton = createLogLevelButton("error", LOG_ERROR_ON, () -> {
+                state.errorButton = createLogLevelButton("error", LogLevel.ERROR, () -> state.showError, () -> {
                     state.showError = !state.showError;
                     refreshLogLevelButtons(state);
                     refreshFilteredLogText(state);
@@ -192,30 +202,76 @@ final class PaletteLogFilter {
         state.wrapper = wrapper;
     }
 
-    static JButton createLogLevelButton(final String text, final Color activeColor, final Runnable action) {
-        final JButton button = new JButton(text);
+    static JButton createLogLevelButton(
+            final String text, final LogLevel level, final BooleanSupplier activeSupplier, final Runnable action) {
+        final JButton button = new JButton(text) {
+            private final PropertyChangeListener lookAndFeelListener = event -> {
+                if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
+                    if (SwingUtilities.isEventDispatchThread()) {
+                        applyLevelColor();
+                    } else {
+                        SwingUtilities.invokeLater(this::applyLevelColor);
+                    }
+                }
+            };
+            private boolean listenerRegistered;
+
+            private void applyLevelColor() {
+                setForeground(logLevelColor(level, activeSupplier.getAsBoolean(), TurboismThemeTokens.isDark()));
+                repaint();
+            }
+
+            @Override
+            public void updateUI() {
+                super.updateUI();
+                if (level != null && activeSupplier != null) {
+                    applyLevelColor();
+                }
+            }
+
+            @Override
+            public void addNotify() {
+                super.addNotify();
+                if (!listenerRegistered) {
+                    UIManager.addPropertyChangeListener(lookAndFeelListener);
+                    listenerRegistered = true;
+                }
+                applyLevelColor();
+            }
+
+            @Override
+            public void removeNotify() {
+                if (listenerRegistered) {
+                    listenerRegistered = false;
+                    UIManager.removePropertyChangeListener(lookAndFeelListener);
+                }
+                super.removeNotify();
+            }
+        };
         button.setFocusable(false);
         button.setOpaque(false);
         button.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
         button.setContentAreaFilled(false);
         button.setBorderPainted(false);
         button.setFocusPainted(false);
-        button.setForeground(activeColor);
+        button.setForeground(logLevelColor(level, activeSupplier.getAsBoolean(), TurboismThemeTokens.isDark()));
         button.addActionListener(event -> action.run());
         return button;
     }
 
     static void refreshLogLevelButtons(final PaletteFilterState state) {
-        refreshLogLevelButton(state.infoButton, state.showInfo, LOG_INFO_ON);
-        refreshLogLevelButton(state.warnButton, state.showWarn, LOG_WARN_ON);
-        refreshLogLevelButton(state.errorButton, state.showError, LOG_ERROR_ON);
+        final boolean dark = TurboismThemeTokens.isDark();
+        refreshLogLevelButton(state.infoButton, LogLevel.INFO, state.showInfo, dark);
+        refreshLogLevelButton(state.warnButton, LogLevel.WARN, state.showWarn, dark);
+        refreshLogLevelButton(state.errorButton, LogLevel.ERROR, state.showError, dark);
     }
 
-    static void refreshLogLevelButton(final JButton button, final boolean active, final Color activeColor) {
+    static void refreshLogLevelButton(
+            final JButton button, final LogLevel level, final boolean active, final boolean dark) {
         if (button == null) {
             return;
         }
-        button.setForeground(active ? activeColor : LOG_OFF);
+        button.setForeground(logLevelColor(level, active, dark));
         button.repaint();
     }
 

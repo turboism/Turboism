@@ -3,9 +3,20 @@ package dev.turboism.sdk.cubism.command;
 import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 
-/** Sanitized result of one semantic Editor command invocation. */
+/**
+ * Sanitized result of one semantic Editor command invocation.
+ *
+ * @param status the status
+ * @param commandId the command ID
+ */
 @CubismEditor
 public record EditorCommandResult(Status status, String commandId) {
+    /**
+     * Creates a new {@code EditorCommandResult} instance.
+     *
+     * @param status the status
+     * @param commandId the command ID
+     */
     public EditorCommandResult {
         status = Objects.requireNonNull(status, "status");
         commandId = requireText(commandId, "commandId");
@@ -28,12 +39,19 @@ public record EditorCommandResult(Status status, String commandId) {
      */
     @CubismEditor
     public enum Status {
+        /** Executed option. */
         EXECUTED,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Invalid state option. */
         INVALID_STATE,
+        /** Unsupported version option. */
         UNSUPPORTED_VERSION,
+        /** Permission denied option. */
         PERMISSION_DENIED,
+        /** Rejected option. */
         REJECTED,
+        /** Failed option. */
         FAILED
     }
 

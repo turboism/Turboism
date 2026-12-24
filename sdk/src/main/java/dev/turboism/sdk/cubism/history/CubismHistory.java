@@ -11,7 +11,11 @@ import java.util.Optional;
 })
 public interface CubismHistory {
 
-    /** Returns the current immutable state of the active document's native Undo history. */
+    /**
+     * Returns the current immutable state of the active document's native Undo history.
+     *
+     * @return the snapshot
+     */
     HistorySnapshot snapshot();
 
     /**
@@ -28,6 +32,10 @@ public interface CubismHistory {
     /**
      * Moves to {@code position}, using {@code expected}'s generation and revision.
      * Implementations with native document/Undo-manager binding checks should override this method.
+     *
+     * @param expected the expected
+     * @param position the position
+     * @return the move to
      */
     default HistoryMoveResult moveTo(final HistorySnapshot expected, final int position) {
         Objects.requireNonNull(expected, "expected");
@@ -38,6 +46,9 @@ public interface CubismHistory {
      * Returns whether this history provider is still bound to the document and native Undo manager
      * identified by {@code snapshot}. Providers that cannot expose a native binding identity fail
      * closed and return {@code false}.
+     *
+     * @param snapshot the snapshot
+     * @return {@code true} if is current binding, otherwise {@code false}
      */
     default boolean isCurrentBinding(final HistorySnapshot snapshot) {
         return false;
@@ -47,6 +58,9 @@ public interface CubismHistory {
      * Undoes {@code steps} entries in one call (PS-style multi-step undo).
      * The undone entries stay available for {@link #redo(int)} until a new
      * write forks the history. {@code steps <= 0} is a no-op.
+     *
+     * @param steps the steps
+     * @return the undo
      */
     default HistoryMoveResult undo(final int steps) {
         if (steps <= 0) {
@@ -62,6 +76,9 @@ public interface CubismHistory {
     /**
      * Redoes {@code steps} undone entries in one call. {@code steps <= 0}
      * is a no-op.
+     *
+     * @param steps the steps
+     * @return the redo
      */
     default HistoryMoveResult redo(final int steps) {
         if (steps <= 0) {
@@ -79,13 +96,18 @@ public interface CubismHistory {
                 HistoryMoveResult.Outcome.NO_CHANGE, HistorySnapshot.unavailable(), Optional.of(diagnosticId));
     }
 
-    /** Returns the fail-closed history whose snapshot and moves all report unavailable. */
+    /**
+     * Returns the fail-closed history whose snapshot and moves all report unavailable.
+     *
+     * @return the unavailable
+     */
     static CubismHistory unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements CubismHistory {
+        /** Instance option. */
         INSTANCE;
 
         @Override

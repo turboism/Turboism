@@ -1,5 +1,6 @@
 package dev.turboism.ui.table;
 
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -64,13 +65,44 @@ final class SceneTableDragSupport {
         private static final int SHADOW_OFFSET_X = 4;
         private static final int SHADOW_OFFSET_Y = 5;
         private static final int BORDER_INSET = 1;
-        private static final Color SOURCE_FILL_COLOR = new Color(245, 245, 245, 235);
-        private static final Color SOURCE_BORDER_COLOR = new Color(220, 220, 220, 255);
-        private static final Color TARGET_FILL_COLOR = new Color(120, 160, 220, 70);
-        private static final Color TARGET_BORDER_COLOR = new Color(120, 160, 220, 180);
-        private static final Color GHOST_SHADOW_COLOR = new Color(0, 0, 0, 28);
-        private static final Color GHOST_FILL_COLOR = new Color(255, 255, 255, 245);
-        private static final Color GHOST_BORDER_COLOR = new Color(150, 150, 150, 110);
+        private static final int SOURCE_FILL_ALPHA = 235;
+        private static final int TARGET_FILL_ALPHA = 70;
+        private static final int TARGET_BORDER_ALPHA = 180;
+        private static final int GHOST_SHADOW_ALPHA_LIGHT = 28;
+        private static final int GHOST_SHADOW_ALPHA_DARK = 96;
+        private static final int GHOST_FILL_ALPHA = 245;
+        private static final int GHOST_BORDER_ALPHA_LIGHT = 140;
+        private static final int GHOST_BORDER_ALPHA_DARK = 180;
+
+        record OverlayColors(
+                Color sourceFill,
+                Color sourceBorder,
+                Color targetFill,
+                Color targetBorder,
+                Color ghostShadow,
+                Color ghostFill,
+                Color ghostBorder) {}
+
+        static OverlayColors resolveColors(final boolean dark) {
+            final Color targetAccent = TurboismThemeTokens.infoBanner(dark).border();
+            final Color border = TurboismThemeTokens.borderColor(dark);
+            return new OverlayColors(
+                    withAlpha(TurboismThemeTokens.surfaceSubtleBackground(dark), SOURCE_FILL_ALPHA),
+                    border,
+                    withAlpha(targetAccent, TARGET_FILL_ALPHA),
+                    withAlpha(targetAccent, TARGET_BORDER_ALPHA),
+                    new Color(0, 0, 0, dark ? GHOST_SHADOW_ALPHA_DARK : GHOST_SHADOW_ALPHA_LIGHT),
+                    withAlpha(TurboismThemeTokens.surfaceBackground(dark), GHOST_FILL_ALPHA),
+                    withAlpha(border, dark ? GHOST_BORDER_ALPHA_DARK : GHOST_BORDER_ALPHA_LIGHT));
+        }
+
+        private static Color withAlpha(final Color base, final int alpha) {
+            return new Color(base.getRed(), base.getGreen(), base.getBlue(), alpha);
+        }
+
+        OverlayColors resolveColors() {
+            return resolveColors(TurboismThemeTokens.isDark(table));
+        }
 
         private final JTable table;
         private final Timer timer = new Timer(FRAME_INTERVAL_MILLIS, ignored -> animateStep());
@@ -176,12 +208,13 @@ final class SceneTableDragSupport {
             final Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                final OverlayColors colors = resolveColors();
                 final Rectangle source = convert(getRowBounds(table, sourceRow));
                 final Rectangle target = convert(getRowBounds(table, targetRow));
                 if (source != null) {
-                    g.setColor(SOURCE_FILL_COLOR);
+                    g.setColor(colors.sourceFill());
                     g.fillRoundRect(source.x, source.y, source.width, source.height, ROW_CORNER_ARC, ROW_CORNER_ARC);
-                    g.setColor(SOURCE_BORDER_COLOR);
+                    g.setColor(colors.sourceBorder());
                     g.drawRoundRect(
                             source.x,
                             source.y,
@@ -191,7 +224,7 @@ final class SceneTableDragSupport {
                             ROW_CORNER_ARC);
                 }
                 if (target != null && targetRow != sourceRow) {
-                    g.setColor(TARGET_FILL_COLOR);
+                    g.setColor(colors.targetFill());
                     g.fillRoundRect(
                             target.x + TARGET_INSET,
                             target.y + TARGET_INSET,
@@ -199,7 +232,7 @@ final class SceneTableDragSupport {
                             target.height - TARGET_FILL_INSET_SPAN,
                             ROW_CORNER_ARC,
                             ROW_CORNER_ARC);
-                    g.setColor(TARGET_BORDER_COLOR);
+                    g.setColor(colors.targetBorder());
                     g.drawRoundRect(
                             target.x + TARGET_INSET,
                             target.y + TARGET_INSET,
@@ -211,7 +244,7 @@ final class SceneTableDragSupport {
                 final Rectangle ghost = source == null
                         ? new Rectangle(0, Math.round(currentGhostY), ghostImage.getWidth(), ghostImage.getHeight())
                         : new Rectangle(source.x, Math.round(currentGhostY), source.width, source.height);
-                g.setColor(GHOST_SHADOW_COLOR);
+                g.setColor(colors.ghostShadow());
                 g.fillRoundRect(
                         ghost.x + SHADOW_OFFSET_X,
                         ghost.y + SHADOW_OFFSET_Y,
@@ -219,10 +252,10 @@ final class SceneTableDragSupport {
                         ghost.height,
                         GHOST_CORNER_ARC,
                         GHOST_CORNER_ARC);
-                g.setColor(GHOST_FILL_COLOR);
+                g.setColor(colors.ghostFill());
                 g.fillRoundRect(ghost.x, ghost.y, ghost.width, ghost.height, GHOST_CORNER_ARC, GHOST_CORNER_ARC);
                 g.drawImage(ghostImage, ghost.x, ghost.y, ghost.width, ghost.height, null);
-                g.setColor(GHOST_BORDER_COLOR);
+                g.setColor(colors.ghostBorder());
                 g.drawRoundRect(
                         ghost.x,
                         ghost.y,

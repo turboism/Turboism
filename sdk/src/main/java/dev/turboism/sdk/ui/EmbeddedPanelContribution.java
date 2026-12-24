@@ -13,10 +13,27 @@ package dev.turboism.sdk.ui;
  */
 public record EmbeddedPanelContribution(
         String id, String title, String placement, int priority, PanelView content, boolean floatingByDefault) {
+    /**
+     * Creates a new {@code EmbeddedPanelContribution} instance.
+     *
+     * @param id the ID
+     * @param title the title
+     * @param placement the placement
+     * @param priority the priority
+     */
     public EmbeddedPanelContribution(final String id, final String title, final String placement, final int priority) {
         this(id, title, placement, priority, PanelView.column(PanelView.text("Content is not available yet.")), false);
     }
 
+    /**
+     * Creates a new {@code EmbeddedPanelContribution} instance.
+     *
+     * @param id the ID
+     * @param title the title
+     * @param placement the placement
+     * @param priority the priority
+     * @param content the content
+     */
     public EmbeddedPanelContribution(
             final String id, final String title, final String placement, final int priority, final PanelView content) {
         this(id, title, placement, priority, content, false);
@@ -27,6 +44,12 @@ public record EmbeddedPanelContribution(
      *
      * @throws IllegalArgumentException when {@code id}, {@code title}, or
      *     {@code placement} is null or blank, or {@code content} is {@code null}
+     * @param id the ID
+     * @param title the title
+     * @param placement the placement
+     * @param priority the priority
+     * @param content the content
+     * @param floatingByDefault the floating by default
      */
     public EmbeddedPanelContribution {
         if (id == null || id.isBlank()) {

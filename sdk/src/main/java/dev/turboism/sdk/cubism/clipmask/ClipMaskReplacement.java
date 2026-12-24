@@ -6,7 +6,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
-/** One conditional ArtMesh clip-mask replacement in an all-or-nothing batch. */
+/**
+ * One conditional ArtMesh clip-mask replacement in an all-or-nothing batch.
+ *
+ * @param targetArtMeshId the target art mesh ID
+ * @param expectedMaskArtMeshIds the expected mask art mesh IDs
+ * @param expectedInverted the expected inverted
+ * @param replacementMaskArtMeshIds the replacement mask art mesh IDs
+ * @param replacementInverted the replacement inverted
+ */
 @CubismEditor
 public record ClipMaskReplacement(
         ArtMeshId targetArtMeshId,
@@ -14,6 +22,15 @@ public record ClipMaskReplacement(
         boolean expectedInverted,
         List<ArtMeshId> replacementMaskArtMeshIds,
         boolean replacementInverted) {
+    /**
+     * Creates a new {@code ClipMaskReplacement} instance.
+     *
+     * @param targetArtMeshId the target art mesh ID
+     * @param expectedMaskArtMeshIds the expected mask art mesh IDs
+     * @param expectedInverted the expected inverted
+     * @param replacementMaskArtMeshIds the replacement mask art mesh IDs
+     * @param replacementInverted the replacement inverted
+     */
     public ClipMaskReplacement {
         targetArtMeshId = Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
         expectedMaskArtMeshIds = List.copyOf(Objects.requireNonNull(expectedMaskArtMeshIds, "expectedMaskArtMeshIds"));

@@ -48,6 +48,9 @@ public final class TurboismAgent {
      * Entry point used when attached at JVM startup. This is the supported
      * mode: it runs before Cubism's own classes load, so transformers can
      * still see them.
+     *
+     * @param options the options
+     * @param instrumentation the instrumentation
      */
     public static void premain(final String options, final Instrumentation instrumentation) {
         enableSystemProxiesByDefault();
@@ -70,6 +73,9 @@ public final class TurboismAgent {
      * Entry point used when attached to an already-running JVM. Classes the
      * host has already loaded are past the transformers, so this mode starts
      * the runtime with a reduced set of hooks.
+     *
+     * @param options the options
+     * @param instrumentation the instrumentation
      */
     public static void agentmain(final String options, final Instrumentation instrumentation) {
         // A dynamic attach carries no managed-launch token; it registers an independent USING claim before

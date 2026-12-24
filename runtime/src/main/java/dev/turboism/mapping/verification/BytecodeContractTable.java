@@ -305,12 +305,21 @@ public final class BytecodeContractTable {
             throw new IllegalStateException("bytecode contract methods must not be empty in " + source);
         }
         final Map<String, MethodContract> methods = new LinkedHashMap<>();
+        boolean hasNonVacuousMethod = false;
         for (final Map.Entry<String, Object> entry : methodsRaw.entrySet()) {
             if (entry.getKey().isBlank()) {
                 throw new IllegalStateException("blank method key in " + source);
             }
             final Map<String, Object> methodObj = asObject(entry.getValue(), "methods." + entry.getKey(), source);
-            methods.put(entry.getKey(), toMethodContract(entry.getKey(), methodObj, source));
+            final MethodContract methodContract = toMethodContract(entry.getKey(), methodObj, source);
+            if (!isVacuous(methodContract)) {
+                hasNonVacuousMethod = true;
+            }
+            methods.put(entry.getKey(), methodContract);
+        }
+        if (!hasNonVacuousMethod) {
+            throw new IllegalStateException(
+                    "verified bytecode contract must not consist solely of vacuous wildcard methods in " + source);
         }
         final Map<String, String> metadata = new LinkedHashMap<>();
         if (root.containsKey("metadata") && root.get("metadata") != null) {
@@ -357,6 +366,36 @@ public final class BytecodeContractTable {
             }
         }
         return new MethodContract(id, owner, method, descriptor, hostSlots, scratchSlots, expectedShape, overrides);
+    }
+
+    static boolean isVacuous(final MethodContract method) {
+        if (!isWildcardOrNull(method.owner())
+                || !isWildcardOrNull(method.method())
+                || !isWildcardOrNull(method.descriptor())
+                || !method.hostSlots().isEmpty()
+                || method.scratchSlots().budget() > 0
+                || !method.scratchSlots().slotGroups().isEmpty()
+                || method.hasExpectedShape()) {
+            return false;
+        }
+        for (final MethodOverride override : method.overrides().values()) {
+            if (!isWildcardOrNull(override.owner())
+                    || !isWildcardOrNull(override.method())
+                    || !isWildcardOrNull(override.descriptor())
+                    || (override.hostSlots() != null && !override.hostSlots().isEmpty())
+                    || (override.scratchSlots() != null
+                            && (override.scratchSlots().budget() > 0
+                                    || !override.scratchSlots().slotGroups().isEmpty()))
+                    || (override.expectedShape() != null
+                            && !override.expectedShape().isEmpty())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isWildcardOrNull(final String value) {
+        return value == null || WILDCARD.equals(value);
     }
 
     private static Map<String, Integer> parseHostSlots(final Object value, final String context, final String source) {

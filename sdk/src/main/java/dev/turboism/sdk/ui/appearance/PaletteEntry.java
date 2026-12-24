@@ -9,29 +9,44 @@ public interface PaletteEntry {
     /**
      * Applies a font-size override, in points. Closing the returned {@link Registration}
      * removes the override.
+     *
+     * @param points the points
+     * @return the override font size
      */
     Registration overrideFontSize(float points);
 
     /**
      * Applies a bold override. Closing the returned {@link Registration} removes the override.
+     *
+     * @param bold the bold
+     * @return the override bold
      */
     Registration overrideBold(boolean bold);
 
     /**
      * Applies an italic override. Closing the returned {@link Registration} removes the
      * override.
+     *
+     * @param italic the italic
+     * @return the override italic
      */
     Registration overrideItalic(boolean italic);
 
     /**
      * Applies a text-color override. Closing the returned {@link Registration} removes the
      * override.
+     *
+     * @param color the color
+     * @return the override text color
      */
     Registration overrideTextColor(UiColor color);
 
     /**
      * Applies a background-color override. Closing the returned {@link Registration} removes
      * the override.
+     *
+     * @param color the color
+     * @return the override background color
      */
     Registration overrideBackgroundColor(UiColor color);
 
@@ -39,19 +54,34 @@ public interface PaletteEntry {
      * Installs a leading icon action on this parameter or parameter-group row.
      * The action is scoped to the live model and plugin; closing the registration restores
      * the original native label. Other palettes may reject this operation.
+     *
+     * @param action the action
+     * @return the override leading action
      */
     default Registration overrideLeadingAction(final PaletteRowAction action) {
         java.util.Objects.requireNonNull(action, "action");
         throw new UnsupportedOperationException("Palette row actions are unavailable");
     }
 
-    /** Framework-resolved transient overrides, independent of renderer state. */
+    /**
+     * Framework-resolved transient overrides, independent of renderer state.
+     *
+     * @return the resolved
+     */
     PaletteEntryState resolved();
 
-    /** Renderer state observed when a verified renderer exposes this entry. */
+    /**
+     * Renderer state observed when a verified renderer exposes this entry.
+     *
+     * @return an optional actual
+     */
     Optional<PaletteEntryState> actual();
 
-    /** Returns a fail-closed entry: overrides throw and no state is reported. */
+    /**
+     * Returns a fail-closed entry: overrides throw and no state is reported.
+     *
+     * @return the unavailable
+     */
     static PaletteEntry unavailable() {
         return new PaletteEntry() {
             @Override

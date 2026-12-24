@@ -7,8 +7,8 @@
   "methods": {
     "default": {
       "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "method": "contains",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[I)Z",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

@@ -21,6 +21,13 @@ import java.util.Optional;
 public record EditSessionCloseResult(
         EditSessionCloseOutcome outcome, Optional<CancelSource> cancelSource, Optional<String> diagnosticId) {
 
+    /**
+     * Creates a new {@code EditSessionCloseResult} instance.
+     *
+     * @param outcome the outcome
+     * @param cancelSource the cancel source
+     * @param diagnosticId the diagnostic ID
+     */
     public EditSessionCloseResult {
         Objects.requireNonNull(outcome, "outcome");
         Objects.requireNonNull(cancelSource, "cancelSource");
@@ -46,12 +53,21 @@ public record EditSessionCloseResult(
         }
     }
 
-    /** Returns a committed close result. */
+    /**
+     * Returns a committed close result.
+     *
+     * @return the committed
+     */
     public static EditSessionCloseResult committed() {
         return new EditSessionCloseResult(EditSessionCloseOutcome.COMMITTED, Optional.empty(), Optional.empty());
     }
 
-    /** Returns a cancelled close result recording who cancelled the session. */
+    /**
+     * Returns a cancelled close result recording who cancelled the session.
+     *
+     * @param source the source
+     * @return the cancelled
+     */
     public static EditSessionCloseResult cancelled(final CancelSource source) {
         return new EditSessionCloseResult(
                 EditSessionCloseOutcome.CANCELLED,
@@ -59,7 +75,12 @@ public record EditSessionCloseResult(
                 Optional.empty());
     }
 
-    /** Returns a failed close result carrying a stable diagnostic id. */
+    /**
+     * Returns a failed close result carrying a stable diagnostic id.
+     *
+     * @param diagnosticId the diagnostic ID
+     * @return the failed
+     */
     public static EditSessionCloseResult failed(final String diagnosticId) {
         return new EditSessionCloseResult(
                 EditSessionCloseOutcome.FAILED,

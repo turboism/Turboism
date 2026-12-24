@@ -16,6 +16,10 @@ public record PluginTaskRequest(TaskId id, PluginTaskKind kind, PluginTaskPriori
      * Validates the record components.
      *
      * @throws NullPointerException if any component is {@code null}
+     * @param id the ID
+     * @param kind the kind
+     * @param priority the priority
+     * @param action the action
      */
     public PluginTaskRequest {
         id = Objects.requireNonNull(id, "id");

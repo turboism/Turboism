@@ -25,27 +25,42 @@ public interface UiHostCapabilityService {
     /**
      * Registers a canvas overlay contribution. Closing the returned {@link Registration}
      * removes the overlay.
+     *
+     * @param contribution the contribution
+     * @return the contribute overlay
      */
     Registration contributeOverlay(OverlayContribution contribution);
 
     /**
      * Registers a bounding-box overlay button contribution. Closing the returned
      * {@link Registration} removes the button.
+     *
+     * @param contribution the contribution
+     * @return the contribute bounding box overlay button
      */
     Registration contributeBoundingBoxOverlayButton(BoundingBoxOverlayButton contribution);
 
     /**
      * Returns a snapshot of the typed source context that a host context-menu or UI
      * invocation is currently attached to.
+     *
+     * @return the context source
      */
     ContextSourceSnapshot contextSource();
 
-    /** Returns an immutable reading of the modeling viewport at call time. */
+    /**
+     * Returns an immutable reading of the modeling viewport at call time.
+     *
+     * @return the viewport
+     */
     ViewportSnapshot viewport();
 
     /**
      * Opens a bounded runtime-rendered dialog described by {@code request}. Closing the
      * returned {@link Registration} dismisses the dialog.
+     *
+     * @param request the request
+     * @return the open dialog
      */
     Registration openDialog(DialogRequest request);
 
@@ -55,6 +70,9 @@ public interface UiHostCapabilityService {
      * <p>Implementations must perform the same permission checks as
      * {@link #openDialog(DialogRequest)} and must not expose host widgets.
      * Returning {@code false} means the user declined or the host cancelled.</p>
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     boolean confirmDialog(DialogRequest request);
 
@@ -65,6 +83,8 @@ public interface UiHostCapabilityService {
      * listener receives the selected option id and the secondary action id (or
      * {@code null}s for accept/cancel) once the user closes the dialog.</p>
      * @throws UnsupportedOperationException on implementations without a verified choice-dialog surface
+     * @param request the request
+     * @param listener the listener
      */
     default void openChoiceDialog(final ChoiceDialogRequest request, final ChoiceDialogResultListener listener) {
         throw new UnsupportedOperationException("async choice dialogs are not available");
@@ -73,6 +93,8 @@ public interface UiHostCapabilityService {
     /**
      * Opens a bounded runtime-rendered single-choice dialog.
      * @throws UnsupportedOperationException on implementations without a verified choice-dialog surface
+     * @param request the request
+     * @return an optional choose
      */
     default Optional<String> choose(final ChoiceDialogRequest request) {
         throw new UnsupportedOperationException("choice dialogs are not available");
@@ -82,6 +104,9 @@ public interface UiHostCapabilityService {
      * Contributes a runtime-rendered panel owned by the calling plugin. Control action IDs
      * resolve through that plugin's {@code ActionRegistry}; closing the returned
      * {@link Registration} removes the panel.
+     *
+     * @param contribution the contribution
+     * @return the contribute embedded panel
      */
     Registration contributeEmbeddedPanel(EmbeddedPanelContribution contribution);
 
@@ -119,6 +144,8 @@ public interface UiHostCapabilityService {
      * Requires {@code turboism.ui.settings.contribute}; the registration is owned
      * by the calling plugin's disposable scope.
      * @throws UnsupportedOperationException on implementations without a verified settings surface
+     * @param contribution the contribution
+     * @return the contribute settings
      */
     default Registration contributeSettings(final dev.turboism.sdk.ui.settings.SettingsContribution contribution) {
         Objects.requireNonNull(contribution, "contribution");
@@ -130,6 +157,7 @@ public interface UiHostCapabilityService {
      *
      * <p>Hosts that do not provide a verified panel surface fail closed.</p>
      * @throws UnsupportedOperationException on implementations without a verified embedded-panel surface
+     * @param panelId the panel ID
      */
     default void activateEmbeddedPanel(final EmbeddedPanelId panelId) {
         throw new UnsupportedOperationException("embedded-panel activation is unavailable");
@@ -139,6 +167,8 @@ public interface UiHostCapabilityService {
      * Activates an embedded panel owned by the calling plugin as a floating
      * window (Photoshop-style popup). Hosts that do not provide a verified
      * floating surface fail closed to plain activation.
+     *
+     * @param panelId the panel ID
      */
     default void activateEmbeddedPanelFloating(final EmbeddedPanelId panelId) {
         activateEmbeddedPanel(panelId);
@@ -148,6 +178,8 @@ public interface UiHostCapabilityService {
      * Returns the live native and custom palette tabs docked in the current workspace.
      *
      * <p>Hosts without a verified dock surface return an empty list.</p>
+     *
+     * @return the list palette tabs
      */
     default List<PaletteTabInfo> listPaletteTabs() {
         return List.of();
@@ -161,6 +193,8 @@ public interface UiHostCapabilityService {
      * same flyout window.</p>
      *
      * @throws UnsupportedOperationException when the host has no verified palette-flyout surface
+     * @param request the request
+     * @return the open palette flyout
      */
     default Registration openPaletteFlyout(final PaletteFlyoutRequest request) {
         Objects.requireNonNull(request, "request");
@@ -175,6 +209,8 @@ public interface UiHostCapabilityService {
      * render synthesis and ordered by {@code order} then {@code sectionId}.
      * Hosts that do not provide a verified panel surface fail closed.</p>
      * @throws UnsupportedOperationException on implementations without a verified embedded-panel surface
+     * @param contribution the contribution
+     * @return the contribute collapsible section
      */
     default Registration contributeCollapsibleSection(final CollapsibleSectionContribution contribution) {
         throw new UnsupportedOperationException("collapsible-section contribution is unavailable");
@@ -183,6 +219,9 @@ public interface UiHostCapabilityService {
     /**
      * Shows the host file-selection dialog described by {@code request} and returns the chosen
      * path text, or empty when the user cancelled.
+     *
+     * @param request the request
+     * @return an optional request file
      */
     Optional<String> requestFile(FileChooserRequest request);
 
@@ -221,6 +260,8 @@ public interface UiHostCapabilityService {
     /**
      * Reports the host's active color theme mode (Cubism light/dark). Used by
      * plugins to filter base-compatible options such as theme packages.
+     *
+     * @return the current color mode
      */
     default UiHostColorMode currentColorMode() {
         return UiHostColorMode.LIGHT;
@@ -269,6 +310,7 @@ public interface UiHostCapabilityService {
      * Implementations must confine the resolved directory to the plugin's
      * storage roots and fail closed when the host cannot open directories.
      * @throws UnsupportedOperationException on implementations that cannot open directories
+     * @param directory the directory
      */
     default void openDirectory(final dev.turboism.sdk.storage.StoragePath directory) {
         throw new UnsupportedOperationException("open-directory is not available");
@@ -280,6 +322,8 @@ public interface UiHostCapabilityService {
      * the user accepts, a secondary action id when one is pressed, or an empty
      * map on cancel.
      * @throws UnsupportedOperationException on implementations without a verified form-dialog surface
+     * @param request the request
+     * @param listener the listener
      */
     default void openFormDialog(final FormDialogRequest request, final FormDialogResultListener listener) {
         throw new UnsupportedOperationException("form dialogs are not available");
@@ -289,6 +333,10 @@ public interface UiHostCapabilityService {
      * Opens a non-blocking preview table with runtime-resolved native icons. Requires
      * {@code turboism.ui.dialog.contribute}. Closing the returned registration cancels the dialog.
      * The runtime owns all widgets; result values contain only stable row identities.
+     *
+     * @param request the request
+     * @param listener the listener
+     * @return the open selection table dialog
      */
     default Registration openSelectionTableDialog(
             final SelectionTableDialogRequest request, final SelectionTableDialogResultListener listener) {
@@ -323,6 +371,10 @@ public interface UiHostCapabilityService {
      * {@code initialColorHex} may be {@code null} or a canonical {@code #RRGGBB}
      * value; invalid values fall back to the picker default.
      * @throws UnsupportedOperationException on implementations without a verified color-picker surface
+     * @param id the ID
+     * @param title the title
+     * @param initialColorHex the initial color hex
+     * @param listener the listener
      */
     default void openColorPicker(
             final String id,
@@ -414,18 +466,27 @@ public interface UiHostCapabilityService {
     /**
      * Contributes one context-menu entry. Closing the returned {@link Registration} removes
      * the entry; see {@link ContextMenuRegistry#contribute}.
+     *
+     * @param contribution the contribution
+     * @return the contribute context menu
      */
     Registration contributeContextMenu(ContextMenuRegistry.ContextMenuContribution contribution);
 
     /**
      * Contributes one main-toolbar item. Closing the returned {@link Registration} removes
      * the item.
+     *
+     * @param contribution the contribution
+     * @return the contribute main toolbar
      */
     Registration contributeMainToolbar(MainToolbarRegistry.MainToolbarContribution contribution);
 
     /**
      * Contributes one palette-toolbar item. Closing the returned {@link Registration} removes
      * the item.
+     *
+     * @param contribution the contribution
+     * @return the contribute palette toolbar
      */
     Registration contributePaletteToolbar(PaletteToolbarRegistry.PaletteToolbarContribution contribution);
 
@@ -434,6 +495,8 @@ public interface UiHostCapabilityService {
      * modeling canvas. Hosts that do not provide a verified surface fail
      * closed.
      * @throws UnsupportedOperationException on implementations without a verified toolbar surface
+     * @param contribution the contribution
+     * @return the contribute vertical toolbar
      */
     default Registration contributeVerticalToolbar(final VerticalToolbarContribution contribution) {
         Objects.requireNonNull(contribution, "contribution");
@@ -444,6 +507,8 @@ public interface UiHostCapabilityService {
      * Contributes a horizontal icon tool strip above or below the modeling
      * canvas. Hosts that do not provide a verified surface fail closed.
      * @throws UnsupportedOperationException on implementations without a verified toolbar surface
+     * @param contribution the contribution
+     * @return the contribute horizontal toolbar
      */
     default Registration contributeHorizontalToolbar(final HorizontalToolbarContribution contribution) {
         Objects.requireNonNull(contribution, "contribution");
@@ -456,6 +521,8 @@ public interface UiHostCapabilityService {
      * <p>Hosts that do not provide a verified palette filter surface fail
      * closed with {@link UnsupportedOperationException}.</p>
      * @throws UnsupportedOperationException on implementations without a verified palette-filter surface
+     * @param contribution the contribution
+     * @return the contribute palette filter
      */
     default Registration contributePaletteFilter(PaletteFilterRegistry.PaletteFilterContribution contribution) {
         throw new UnsupportedOperationException("palette filter contribution is unavailable");
@@ -481,6 +548,7 @@ public interface UiHostCapabilityService {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}; and queries report empty results. */
     enum Unavailable implements UiHostCapabilityService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

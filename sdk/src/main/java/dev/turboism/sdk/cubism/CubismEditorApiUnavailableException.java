@@ -15,8 +15,11 @@ import java.util.Optional;
 @CubismEditor
 public final class CubismEditorApiUnavailableException extends UnsupportedOperationException {
 
+    /** Serialized unavailable API identifier. */
     private final String apiId;
+    /** Serialized active Cubism Editor version, if known. */
     private final Optional<String> activeVersion;
+    /** Serialized list of supported Cubism Editor versions. */
     private final List<String> supportedVersions;
 
     /**

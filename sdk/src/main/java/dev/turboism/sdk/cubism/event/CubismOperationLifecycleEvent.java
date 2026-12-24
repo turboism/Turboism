@@ -11,26 +11,57 @@ public sealed interface CubismOperationLifecycleEvent extends TurboismEvent
                 CubismOperationLifecycleEvent.On,
                 CubismOperationLifecycleEvent.After {
 
-    /** Returns the semantic operation this lifecycle event describes. */
+    /**
+     * Returns the semantic operation this lifecycle event describes.
+     *
+     * @return the operation
+     */
     CubismOperationEvent operation();
 
     /** Observation published when the operation starts; delivered asynchronously through the
-     *  subscriber mailbox, so subscribers cannot veto or mutate the operation. */
+     *
+     * @param operation the operation
+     */
     record Before(CubismOperationEvent operation) implements CubismOperationLifecycleEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param operation the operation
+         */
         public Before {
             operation = Objects.requireNonNull(operation, "operation");
         }
     }
 
-    /** State published when the operation runs. */
+    /**
+     * State published when the operation runs.
+     *
+     * @param operation the operation
+     */
     record On(CubismOperationEvent operation) implements CubismOperationLifecycleEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param operation the operation
+         */
         public On {
             operation = Objects.requireNonNull(operation, "operation");
         }
     }
 
-    /** State published after the operation resolved; {@code confirmed} reports Runtime confirmation. */
+    /**
+     * State published after the operation resolved; {@code confirmed} reports Runtime confirmation.
+     *
+     * @param operation the operation
+     * @param confirmed the confirmed
+     */
     record After(CubismOperationEvent operation, boolean confirmed) implements CubismOperationLifecycleEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param operation the operation
+         * @param confirmed the confirmed
+         */
         public After {
             operation = Objects.requireNonNull(operation, "operation");
         }

@@ -10,6 +10,21 @@ import java.util.Optional;
 /**
  * Read payload of a {@link EditObjectKind#PART} object, matching the official {@code Part} data
  * block of {@code GetObject}.
+ *
+ * @param name the name
+ * @param parentId the parent ID
+ * @param grouped the grouped
+ * @param guidImage the guid image
+ * @param offscreen the offscreen
+ * @param clippingIds the clipping IDs
+ * @param reverseMask the reverse mask
+ * @param drawOrder the draw order
+ * @param opacity the opacity
+ * @param multiplyColor the multiply color
+ * @param screenColor the screen color
+ * @param colorBlend the color blend
+ * @param alphaBlend the alpha blend
+ * @param labelColor the label color
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditPartData(
@@ -29,6 +44,24 @@ public record EditPartData(
         EditLabelColor labelColor)
         implements EditObjectData {
 
+    /**
+     * Creates a new {@code EditPartData} instance.
+     *
+     * @param name the name
+     * @param parentId the parent ID
+     * @param grouped the grouped
+     * @param guidImage the guid image
+     * @param offscreen the offscreen
+     * @param clippingIds the clipping IDs
+     * @param reverseMask the reverse mask
+     * @param drawOrder the draw order
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param colorBlend the color blend
+     * @param alphaBlend the alpha blend
+     * @param labelColor the label color
+     */
     public EditPartData {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");

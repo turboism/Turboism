@@ -89,6 +89,27 @@ class BytecodeContractTableTest {
                 }
                 """;
         assertThrows(IllegalStateException.class, () -> BytecodeContractTable.parse(wrongVersionJson, "wrong-version"));
+
+        final String vacuousVerifiedJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "vacuous-verified",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "scratchSlots": { "budget": 0, "safetyMargin": 0 }
+                    }
+                  }
+                }
+                """;
+        assertThrows(
+                IllegalStateException.class,
+                () -> BytecodeContractTable.parse(vacuousVerifiedJson, "vacuous-verified"));
     }
 
     @Test
@@ -114,10 +135,24 @@ class BytecodeContractTableTest {
             final JsonNode root = MAPPER.readTree(file.toFile());
             final List<SchemaValidationError> errors = validator.validate(root, file.toString());
             assertTrue(errors.isEmpty(), "Schema validation failed for " + fileName + ": " + errors);
-            final BytecodeContractTable.BytecodeContract loaded = BytecodeContractTable.load(contractId);
-            assertEquals(contractId, loaded.contractId());
-            assertEquals("VERIFIED", loaded.status());
-            assertFalse(loaded.methods().isEmpty());
+            final String declaredStatus = root.path("status").asText("");
+            if (BytecodeContractTable.VERIFIED_STATUS.equals(declaredStatus)) {
+                final BytecodeContractTable.BytecodeContract loaded = BytecodeContractTable.load(contractId);
+                assertEquals(contractId, loaded.contractId());
+                assertEquals(BytecodeContractTable.VERIFIED_STATUS, loaded.status());
+                assertFalse(loaded.methods().isEmpty());
+                final boolean hasConcreteOrConstrained =
+                        loaded.methods().values().stream().anyMatch(m -> !BytecodeContractTable.isVacuous(m));
+                assertTrue(
+                        hasConcreteOrConstrained,
+                        "VERIFIED contract " + fileName
+                                + " must declare at least one concrete target signature or explicit slot constraint");
+            } else {
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> BytecodeContractTable.load(contractId),
+                        "Non-VERIFIED contract " + fileName + " must fail closed when loaded");
+            }
         }
     }
 }

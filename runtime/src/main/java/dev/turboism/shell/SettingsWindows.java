@@ -70,11 +70,10 @@ final class SettingsWindows {
     private static final String SKIP_INFORMATION_KEY = "settings.skip-information";
     private static final String WINDOW_SETTINGS_TITLE_KEY = "window.settings.title";
     private static final String COMMON_TURBOISM_KEY = "common.turboism";
-    private static final String COMMON_OK_KEY = "common.ok";
-    private static final String COMMON_CANCEL_KEY = "common.cancel";
     private static final String SETTINGS_SAVED_KEY = "settings.saved";
     private static final String SETTINGS_SAVED_IMMEDIATE_KEY = "settings.saved.immediate";
     private static final String SETTINGS_SAVE_FAILED_KEY = "settings.save-failed";
+    private static final String SETTINGS_VALIDATION_FAILED_KEY = "plugin-settings.validation-failed";
     private static final String SETTINGS_SAFE_MODE_KEY = "settings.safe-mode";
     private static final String SETTINGS_LOG_LEVEL_KEY = "settings.log-level";
     private static final String SETTINGS_MAX_LOG_STORAGE_KEY = "settings.max-log-storage-mib";
@@ -185,37 +184,48 @@ final class SettingsWindows {
         final RenderedSettings rendered = createSettingsContent(dialog);
         final JTabbedPane tabs = rendered.tabs();
 
-        final JButton ok = new JButton(text(COMMON_OK_KEY));
-        final JButton cancel = new JButton(text(COMMON_CANCEL_KEY));
-        final BooleanSupplier save = () -> {
-            try {
-                final SaveOutcome outcome = rendered.saveOutcome().get();
-                if (outcome == SaveOutcome.REJECTED) {
-                    return false;
-                }
-                if (outcome == SaveOutcome.SAVED_IMMEDIATE) {
-                    showMessage(dialog, text(COMMON_TURBOISM_KEY), text(SETTINGS_SAVED_IMMEDIATE_KEY));
-                } else if (outcome == SaveOutcome.SAVED_RESTART_REQUIRED) {
-                    showMessage(dialog, text(COMMON_TURBOISM_KEY), text(SETTINGS_SAVED_KEY));
-                }
-                return true;
-            } catch (RuntimeException failure) {
-                final String message =
-                        failure.getMessage() != null && !failure.getMessage().isBlank()
-                                ? failure.getMessage()
-                                : text(SETTINGS_SAVE_FAILED_KEY);
-                showMessage(dialog, text(COMMON_TURBOISM_KEY), message);
+        final ActionFeedback feedback = new ActionFeedback(i18n);
+        feedback.showIdle("");
+        final BooleanSupplier applySave = () -> commitSettings(dialog, rendered, feedback, false);
+        final BooleanSupplier okSave = () -> commitSettings(dialog, rendered, feedback, true);
+        final SettingsFooterPanel footer =
+                new SettingsFooterPanel(dialog, i18n, feedback, applySave, okSave, () -> dialog.setVisible(false));
+        dialog.add(tabs, BorderLayout.CENTER);
+        dialog.add(footer, BorderLayout.SOUTH);
+        return dialog;
+    }
+
+    private boolean commitSettings(
+            final JDialog dialog,
+            final RenderedSettings rendered,
+            final ActionFeedback feedback,
+            final boolean closing) {
+        try {
+            final SaveOutcome outcome = rendered.saveOutcome().get();
+            if (outcome == SaveOutcome.REJECTED) {
+                feedback.showError(text(SETTINGS_VALIDATION_FAILED_KEY), null);
                 return false;
             }
-        };
-        ok.addActionListener(ignored -> saveAndClose(save, () -> dialog.setVisible(false)));
-        cancel.addActionListener(ignored -> dialog.setVisible(false));
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        buttons.add(ok);
-        buttons.add(cancel);
-        dialog.add(tabs, BorderLayout.CENTER);
-        dialog.add(buttons, BorderLayout.SOUTH);
-        return dialog;
+            if (outcome == SaveOutcome.SAVED_IMMEDIATE) {
+                feedback.showSuccess(text(SETTINGS_SAVED_IMMEDIATE_KEY));
+            } else if (outcome == SaveOutcome.SAVED_RESTART_REQUIRED) {
+                feedback.showSuccess(text(SETTINGS_SAVED_KEY));
+                if (closing) {
+                    showMessage(dialog, text(COMMON_TURBOISM_KEY), text(SETTINGS_SAVED_KEY));
+                }
+            } else if (!closing) {
+                feedback.showIdle("");
+            }
+            return true;
+        } catch (RuntimeException failure) {
+            final String message =
+                    failure.getMessage() != null && !failure.getMessage().isBlank()
+                            ? failure.getMessage()
+                            : text(SETTINGS_SAVE_FAILED_KEY);
+            feedback.showError(message, null);
+            showError(dialog, text(COMMON_TURBOISM_KEY), message);
+            return false;
+        }
     }
 
     RenderedSettings createSettingsContent(final JDialog owner) {
@@ -436,6 +446,7 @@ final class SettingsWindows {
                 if (STARTUP_TAB_ID.equals(tab.id())
                         && CoreUpdateSettingsContribution.CHANNEL_CONTRIBUTION_ID.equals(control.id())) {
                     saves.add(new ContributedSaver(
+                            tab.id(),
                             controlRenderer.renderControlWithStatus(
                                     owner, outer, STARTUP_CHANNEL_ROW, control, null, null),
                             false));
@@ -454,7 +465,7 @@ final class SettingsWindows {
                             control,
                             toggleCoordinator,
                             activeSection != null ? activeSection.toggles() : null);
-                    final ContributedSaver contributed = new ContributedSaver(save, tabRequiresRestart);
+                    final ContributedSaver contributed = new ContributedSaver(tab.id(), save, tabRequiresRestart);
                     if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(control.id())) {
                         cubismJvmSave = contributed;
                     } else {
@@ -481,6 +492,7 @@ final class SettingsWindows {
                         .ifPresent(startupTab -> {
                             final int row = ShellWindowHost.nextFormRow(startupTab.panel());
                             saves.add(new ContributedSaver(
+                                    STARTUP_TAB_ID,
                                     controlRenderer.renderControlWithStatus(
                                             owner,
                                             startupTab.panel(),
@@ -496,18 +508,26 @@ final class SettingsWindows {
         renderedTabs.sort(Comparator.comparingInt(RenderedTab::index).thenComparing(RenderedTab::id));
         final JTabbedPane tabs = new JTabbedPane();
         tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
+        final Map<String, Integer> tabIndices = new LinkedHashMap<>();
         for (RenderedTab tab : renderedTabs) {
             ShellWindowHost.finishForm(tab.panel());
             tab.panel().getAccessibleContext().setAccessibleName(tab.title());
+            tabIndices.put(tab.id(), tabs.getTabCount());
             tabs.addTab(tab.title(), new SettingsPageScrollPane(tab.panel()));
         }
         final Supplier<SaveOutcome> saveOutcome = () -> {
             boolean anySaved = false;
             boolean restartRequired = false;
             for (ContributedSaver save : saves) {
-                final SettingsControlRenderer.ControlSaveStatus status =
-                        save.saver().save();
+                final SettingsControlRenderer.ControlSaveStatus status;
+                try {
+                    status = save.saver().save();
+                } catch (RuntimeException failure) {
+                    focusFailingControl(tabs, tabIndices, save);
+                    throw failure;
+                }
                 if (status == SettingsControlRenderer.ControlSaveStatus.REJECTED) {
+                    focusFailingControl(tabs, tabIndices, save);
                     return SaveOutcome.REJECTED;
                 }
                 if (status == SettingsControlRenderer.ControlSaveStatus.SAVED) {
@@ -547,6 +567,15 @@ final class SettingsWindows {
         ShellWindowHost.addFormSection(outer, ShellWindowHost.nextFormRow(outer), section);
     }
 
+    private static void focusFailingControl(
+            final JTabbedPane tabs, final Map<String, Integer> tabIndices, final ContributedSaver save) {
+        final Integer tabIndex = tabIndices.get(save.tabId());
+        if (tabIndex != null && tabIndex >= 0 && tabIndex < tabs.getTabCount()) {
+            tabs.setSelectedIndex(tabIndex);
+        }
+        SettingsControlRenderer.focusControl(save.saver().focusTarget());
+    }
+
     private void showMessage(final JDialog owner, final String title, final String message) {
         final MessageDisplayer displayer = testMessageDisplayer;
         if (displayer != null) {
@@ -554,6 +583,15 @@ final class SettingsWindows {
             return;
         }
         CoreDialogs.message(owner, title, message);
+    }
+
+    private void showError(final JDialog owner, final String title, final String message) {
+        final MessageDisplayer displayer = testMessageDisplayer;
+        if (displayer != null) {
+            displayer.show(owner, title, message);
+            return;
+        }
+        CoreDialogs.error(owner, title, message);
     }
 
     private String text(final String key) {
@@ -564,7 +602,8 @@ final class SettingsWindows {
 
     private record RenderedTab(String id, String title, int index, JPanel panel) {}
 
-    private record ContributedSaver(SettingsControlRenderer.ControlSaver saver, boolean requiresRestart) {}
+    private record ContributedSaver(
+            String tabId, SettingsControlRenderer.ControlSaver saver, boolean requiresRestart) {}
 
     record RenderedSettings(JTabbedPane tabs, BooleanSupplier save, Supplier<SaveOutcome> saveOutcome) {}
 

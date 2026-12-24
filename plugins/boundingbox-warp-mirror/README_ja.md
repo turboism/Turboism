@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, warp, editing, symmetry, boundingbox
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.4` |
+| バージョン | `0.68.5` |
 | プラグイン ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | カテゴリ | `modeling` |
 | タグ | deformer, warp, editing, symmetry, boundingbox |
@@ -38,7 +38,7 @@ interface: none
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.0,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - Turboism ランタイム上で動作する Cubism Editor セッションが必要です。
 - 検証済みの Editor モデルスライスが必要です。非対応ホストバージョンではサービスが `UNAVAILABLE` を返します。
 - 方向ラベルは実際のミラー結果を表します（旧実装の左右反転は修正されています）。

@@ -59,6 +59,7 @@ public interface MeshEditContributionSurface {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements MeshEditContributionSurface {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -81,7 +82,17 @@ public interface MeshEditContributionSurface {
         }
     }
 
-    /** Definition of one contributed mirror-axis angle control; degrees bound the range. */
+    /**
+     * Definition of one contributed mirror-axis angle control; degrees bound the range.
+     *
+     * @param contributionId the contribution ID
+     * @param label the label
+     * @param resetToolTip the reset tool tip
+     * @param minimumDegrees the minimum degrees
+     * @param maximumDegrees the maximum degrees
+     * @param stepDegrees the step degrees
+     * @param onAngleChanged the on angle changed
+     */
     record MirrorAxisAngleControl(
             String contributionId,
             String label,
@@ -90,6 +101,17 @@ public interface MeshEditContributionSurface {
             float maximumDegrees,
             float stepDegrees,
             Consumer<Float> onAngleChanged) {
+        /**
+         * Creates a new {@code MirrorAxisAngleControl} instance.
+         *
+         * @param contributionId the contribution ID
+         * @param label the label
+         * @param resetToolTip the reset tool tip
+         * @param minimumDegrees the minimum degrees
+         * @param maximumDegrees the maximum degrees
+         * @param stepDegrees the step degrees
+         * @param onAngleChanged the on angle changed
+         */
         public MirrorAxisAngleControl {
             if (contributionId == null || contributionId.isBlank()) {
                 throw new IllegalArgumentException("contributionId must not be blank");

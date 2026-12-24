@@ -126,7 +126,7 @@ class SettingsUxPolishTest {
             });
             assertTrue(messages.isEmpty(), "Expected no modal when settings are unchanged, got: " + messages);
 
-            // 2. Immediate-only change (Log level) -> shows immediate saved message without restart notice
+            // 2. Immediate-only change (Log level) -> closes silently without confirmation modal
             SwingUtilities.invokeAndWait(() -> {
                 final JDialog dialog = windows.createSettingsDialog();
                 try {
@@ -139,8 +139,25 @@ class SettingsUxPolishTest {
                 }
             });
             assertEquals("DEBUG", stored.get().logLevel());
-            assertEquals(List.of(i18n.text("settings.saved.immediate")), messages);
-            messages.clear();
+            assertTrue(messages.isEmpty(), "Expected no blocking modal on immediate save, got: " + messages);
+
+            // 2b. Clicking Apply updates inline ActionFeedback without closing or showing a modal
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createSettingsDialog();
+                try {
+                    final JComboBox<String> logLevelCombo = findComboWithItem(dialog, "WARN");
+                    assertNotNull(logLevelCombo);
+                    logLevelCombo.setSelectedItem("WARN");
+                    clickButton(dialog, i18n.text("common.apply"));
+                    final ActionFeedback feedback = findFirstOfType(dialog, ActionFeedback.class);
+                    assertNotNull(feedback, "Expected shared ActionFeedback bar in SettingsWindows");
+                    assertEquals(i18n.text("settings.saved.immediate"), feedback.statusText());
+                } finally {
+                    dialog.dispose();
+                }
+            });
+            assertEquals("WARN", stored.get().logLevel());
+            assertTrue(messages.isEmpty(), "Expected no modal on Apply, got: " + messages);
 
             // 3. Restart-requiring change (Safe Mode) -> shows restart notice
             SwingUtilities.invokeAndWait(() -> {
@@ -199,7 +216,7 @@ class SettingsUxPolishTest {
             final SettingsWindows windows = new SettingsWindows(
                     host, i18n, service, store::snapshot, emptyPlugins(), KeybindingService.unavailable(), () -> {});
 
-            // Startup update toggle is immediate -> non-restart confirmation
+            // Startup update toggle is immediate -> closes silently without confirmation modal
             SwingUtilities.invokeAndWait(() -> {
                 final JDialog dialog = windows.createSettingsDialog();
                 try {
@@ -212,8 +229,7 @@ class SettingsUxPolishTest {
                 }
             });
             assertTrue(autoUpdate[0]);
-            assertEquals(List.of(i18n.text("settings.saved.immediate")), messages);
-            messages.clear();
+            assertTrue(messages.isEmpty(), "Expected no modal for immediate contributed toggle, got: " + messages);
 
             // Performance tab toggle requires restart -> restart confirmation
             SwingUtilities.invokeAndWait(() -> {

@@ -50,9 +50,6 @@ import java.util.jar.JarFile;
  * loaded host.</p>
  */
 public final class ReviewedHostContract {
-
-    private static final String CONTRACT_ID = "reviewed-host-contract";
-
     /** Bindings retained for one process; a launch resolves a fixed set of hook contracts. */
     private static final int MAX_CACHED_RESOLUTIONS = 128;
 
@@ -636,8 +633,7 @@ public final class ReviewedHostContract {
             }
             final List<String> observed;
             try {
-                observed = ReviewedMethodShape.readObserved(
-                        CONTRACT_ID, "default", bytes, shape.owner(), shape.method(), shape.descriptor());
+                observed = ReviewedMethodShape.read(bytes, shape.owner(), shape.method(), shape.descriptor());
             } catch (RuntimeException failure) {
                 return shape.owner() + " method shape unreadable";
             }

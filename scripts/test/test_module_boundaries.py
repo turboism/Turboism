@@ -39,10 +39,14 @@ def write_buildsrc(root: Path) -> None:
         shutil.copy2(source, boundary / source.name)
 
 
-def write_project(project: Path, source: str = "") -> None:
+def write_project(project: Path, source: str = "", extra_src_dirs: tuple[str, ...] = ()) -> None:
     project.mkdir(parents=True, exist_ok=True)
+    extra_block = ""
+    if extra_src_dirs:
+        lines = "\n".join(f'    java.srcDir("{src_dir}")' for src_dir in extra_src_dirs)
+        extra_block = f"\nsourceSets.main {{\n{lines}\n}}\n"
     (project / "build.gradle.kts").write_text(
-        "plugins {\n    `java-library`\n}\n",
+        "plugins {\n    `java-library`\n}\n" + extra_block,
         encoding="utf-8",
     )
     if source:
@@ -67,6 +71,7 @@ def write_fixture_build(
     plugin_source: str,
     resource_source: str,
     runtime_sources: tuple[tuple[str, str], ...] = (),
+    shared_plugin_sources: tuple[tuple[str, str], ...] = (),
 ) -> None:
     policy = root / "gradle/module-boundaries.gradle.kts"
     policy.parent.mkdir()
@@ -104,7 +109,12 @@ def write_fixture_build(
         "final class Fixture { boolean admits(final String version) { return "
         'version != null && version.equals("5.3.02"); } }\n',
     )
-    write_project(root / "plugins/fixture", plugin_source)
+    extra_src_dirs = ("../shared/helper/src/main/java",) if shared_plugin_sources else ()
+    write_project(root / "plugins/fixture", plugin_source, extra_src_dirs=extra_src_dirs)
+    for relative, source in shared_plugin_sources:
+        shared_file = root / "plugins/shared/helper/src/main/java" / relative
+        shared_file.parent.mkdir(parents=True, exist_ok=True)
+        shared_file.write_text(source, encoding="utf-8")
     for relative, source in runtime_sources:
         write_runtime_source(root, relative, source)
     if resource_source:
@@ -120,11 +130,12 @@ def run_gradle(
     expected: str = "",
     resource_source: str = "",
     runtime_sources: tuple[tuple[str, str], ...] = (),
+    shared_plugin_sources: tuple[tuple[str, str], ...] = (),
 ) -> None:
     """Run one fixture build; ``expected`` empty means the boundary task must pass."""
     with tempfile.TemporaryDirectory(prefix=f"turboism-boundary-{name}-") as directory:
         root = Path(directory)
-        write_fixture_build(root, plugin_source, resource_source, runtime_sources)
+        write_fixture_build(root, plugin_source, resource_source, runtime_sources, shared_plugin_sources)
         result = subprocess.run(
             [str(GRADLEW), "-p", str(root), "--offline", "--no-daemon", "checkModuleBoundaries", "--console=plain"],
             cwd=ROOT,
@@ -524,6 +535,80 @@ def main() -> None:
                 ),
             ),
             expected="Stale runtimeSubPackageWaivers entry for runtime/.../adapter/cubism/mesh/MeshToolCoordinator.java -> ui/mesh/",
+        ),
+        # Inline fully-qualified references in :runtime must be caught across top-package,
+        # bytecode, and sub-package rules, while comments/strings stay ignored.
+        lambda: run_gradle(
+            "runtime-inline-fqn-layering-violation",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/host/Fixture.java",
+                    "package dev.turboism.adapter.host;\n\n"
+                    "final class Fixture {\n"
+                    "    void run() { dev.turboism.kernel.RecentPreviewDiagnostics.emit(\"x\"); }\n"
+                    "}\n",
+                ),
+            ),
+            expected="Runtime layering violation in runtime/.../adapter/host/Fixture.java:4",
+        ),
+        lambda: run_gradle(
+            "runtime-inline-fqn-bytecode-violation",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "ui/Fixture.java",
+                    "package dev.turboism.ui;\n\n"
+                    "final class Fixture {\n"
+                    "    Object cw() { return new org.objectweb.asm.ClassWriter(0); }\n"
+                    "}\n",
+                ),
+            ),
+            expected="Runtime bytecode boundary violation in runtime/.../ui/Fixture.java:4",
+        ),
+        lambda: run_gradle(
+            "runtime-inline-fqn-subpackage-violation",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/optimization/startup/Fixture.java",
+                    "package dev.turboism.adapter.cubism.optimization.startup;\n\n"
+                    "final class Fixture {\n"
+                    "    Object o() { return dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle.ownedBy(null); }\n"
+                    "}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/optimization/startup/Fixture.java:4",
+        ),
+        lambda: run_gradle(
+            "runtime-inline-fqn-comment-and-string-ok",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "ui/Fixture.java",
+                    "package dev.turboism.ui;\n\n"
+                    "/** dev.turboism.adapter.host.HostSession */\n"
+                    "final class Fixture {\n"
+                    "    // org.objectweb.asm.ClassWriter\n"
+                    "    String note = \"dev.turboism.kernel.RecentPreviewDiagnostics\";\n"
+                    "}\n",
+                ),
+            ),
+        ),
+        # Shared plugin sources attached via java.srcDir must be scanned by checkModuleBoundaries.
+        lambda: run_gradle(
+            "shared-plugin-srcdir-violation",
+            "class Fixture {}\n",
+            shared_plugin_sources=(
+                (
+                    "dev/turboism/plugin/helper/SharedHelper.java",
+                    "package dev.turboism.plugin.helper;\n\n"
+                    "final class SharedHelper {\n"
+                    "    Object bad() { return dev.turboism.core.mesh.MeshOps.apply(); }\n"
+                    "}\n",
+                ),
+            ),
+            expected="Forbidden fully-qualified reference 'dev.turboism.core.mesh.MeshOps.apply'",
         ),
         # Positive cases: excluded source prefixes, allowed target prefixes, shared root
         # optimization imports, and active waivers must all pass cleanly.

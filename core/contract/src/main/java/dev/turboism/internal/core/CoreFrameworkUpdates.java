@@ -14,12 +14,19 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
      * {@code UNAVAILABLE} means this installation cannot use framework self-update.
      */
     enum Phase {
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Idle option. */
         IDLE,
+        /** Downloading option. */
         DOWNLOADING,
+        /** Staged option. */
         STAGED,
+        /** Apply pending option. */
         APPLY_PENDING,
+        /** Cancelled option. */
         CANCELLED,
+        /** Failed option. */
         FAILED
     }
 
@@ -42,6 +49,15 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
             long downloadedBytes,
             long downloadTotalBytes,
             String detail) {
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param phase the phase
+         * @param version the version
+         * @param verifiedBytes the verified bytes
+         * @param totalBytes the total bytes
+         * @param detail the detail
+         */
         public Snapshot(
                 final Phase phase,
                 final String version,
@@ -51,6 +67,17 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
             this(phase, version, verifiedBytes, totalBytes, verifiedBytes, totalBytes, detail);
         }
 
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param phase the phase
+         * @param version the version
+         * @param verifiedBytes the verified bytes
+         * @param totalBytes the total bytes
+         * @param downloadedBytes the downloaded bytes
+         * @param downloadTotalBytes the download total bytes
+         * @param detail the detail
+         */
         public Snapshot {
             Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(version, "version");
@@ -101,7 +128,11 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
 
     /** Requests cancellation of an active download without closing Cubism or changing installed files. */
     void cancel();
-    /** Schedules application after a user-controlled exit. Must never close Cubism or discard unsaved work. */
+    /**
+     * Schedules application after a user-controlled exit. Must never close Cubism or discard unsaved work.
+     *
+     * @return the install on exit
+     */
     CompletionStage<Snapshot> installOnExit();
 
     /**

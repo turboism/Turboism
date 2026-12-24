@@ -14,6 +14,11 @@ import java.util.Objects;
  * operates on the existing binding without changing its parameter. {@code transferMorphClamped} consumers move every Morph Target setting unchanged,
  * negating each key value when inversion is requested. Ordinary {@code transfer}
  * consumers retain their existing native reversal semantics.
+ *
+ * @param sourceParameterId the source parameter ID
+ * @param targetParameterId the target parameter ID
+ * @param targets the targets
+ * @param invertAfterTransfer the invert after transfer
  */
 @CubismEditor
 public record ParameterBindingTransferPlan(
@@ -21,6 +26,14 @@ public record ParameterBindingTransferPlan(
         ParameterId targetParameterId,
         List<ParameterBindingTarget> targets,
         boolean invertAfterTransfer) {
+    /**
+     * Creates a new {@code ParameterBindingTransferPlan} instance.
+     *
+     * @param sourceParameterId the source parameter ID
+     * @param targetParameterId the target parameter ID
+     * @param targets the targets
+     * @param invertAfterTransfer the invert after transfer
+     */
     public ParameterBindingTransferPlan {
         sourceParameterId = Objects.requireNonNull(sourceParameterId, "sourceParameterId");
         targetParameterId = Objects.requireNonNull(targetParameterId, "targetParameterId");

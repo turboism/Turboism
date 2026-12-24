@@ -8,7 +8,7 @@
     "default": {
       "owner": "*",
       "method": "*",
-      "descriptor": "*",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/graphics/psd/blend/ACBlend;",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
