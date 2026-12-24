@@ -76,6 +76,12 @@ public final class SwingUndoDecoderRegistry {
     private final SwingSceneBlendingUndoDecoder sceneBlending = new SwingSceneBlendingUndoDecoder();
     private final SwingAtlasEditorUndoDecoder atlas = new SwingAtlasEditorUndoDecoder();
     private final SwingMovieTrackUndoDecoder movie = new SwingMovieTrackUndoDecoder();
+    private final SwingMovieEditorUndoDecoder movieEditor = new SwingMovieEditorUndoDecoder();
+    private final SwingMorphEditorUndoDecoder morphEditor = new SwingMorphEditorUndoDecoder();
+    private final SwingDesignLayerUndoDecoder designLayer = new SwingDesignLayerUndoDecoder();
+    private final SwingAnimeUndoDecoder anime = new SwingAnimeUndoDecoder();
+    private final SwingUiCoreUndoDecoder uiCore = new SwingUiCoreUndoDecoder();
+    private final SwingLegacyUiUndoDecoder legacyUi = new SwingLegacyUiUndoDecoder();
 
     /**
      * Decodes one Swing {@link UndoableEdit} using Tier-2 decoders when matched and Tier-1
@@ -94,9 +100,9 @@ public final class SwingUndoDecoderRegistry {
 
     private SwingDecodeResult decodeInternal(
             final VerifiedMemberResolver resolver, final Object edit, final DecodeBudget budget, final int depth) {
-        final String label = presentationName(edit);
         final boolean significant = isSignificant(edit);
         final String domain = SwingUndoDomainClassifier.classify(resolver, edit);
+        final String label = normalizedSummary(domain);
 
         if (!budget.enter(edit, depth)) {
             return new SwingDecodeResult(
@@ -152,7 +158,38 @@ public final class SwingUndoDecoderRegistry {
         if (decoded.isPresent()) {
             return decoded;
         }
-        return movie.decode(resolver, edit, label);
+        decoded = movie.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = movieEditor.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = morphEditor.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = designLayer.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = anime.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = uiCore.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        return legacyUi.decode(resolver, edit, label);
+    }
+
+    static String normalizedSummary(final String domain) {
+        if (domain != null && !domain.isBlank() && !SwingUndoDomainClassifier.UNKNOWN_DOMAIN.equals(domain)) {
+            return domain;
+        }
+        return SwingUndoDomainClassifier.UNKNOWN_DOMAIN;
     }
 
     private Optional<HistoryEntryDetail> decodeCompound(

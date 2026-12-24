@@ -103,7 +103,10 @@ final class SwingUndoDecoderRegistryTest {
             }
         };
         final SwingUndoDecoderRegistry.SwingDecodeResult result = registry.decode(resolver, genericEdit);
-        assertEquals("Generic Sub-Editor Action", result.label());
+        assertEquals("SWING.UNKNOWN", result.label());
+        assertFalse(
+                result.label().contains("Generic Sub-Editor Action"),
+                "raw getPresentationName() must not leak into decoded summary");
         assertFalse(result.significant());
         assertFalse(result.tier2());
         assertEquals(HistoryAction.DetailLevel.PARTIAL, result.detail().detailLevel());
@@ -502,6 +505,218 @@ final class SwingUndoDecoderRegistryTest {
         }
     }
 
+    @Test
+    void allSixNewTier2DecodersProduceStructuredFullAndPartialPayloads() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // 1) SwingMovieEditorUndoDecoder: Group Reorder (FULL + PARTIAL when indices are null/unpopulated? int is
+        // primitive, so test Text Track for FULL & PARTIAL)
+        final StaticSelector textTrackClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.class");
+        final StaticSelector textTrackTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.track");
+        final StaticSelector textTrackBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.before");
+        final StaticSelector textTrackAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.after");
+        final Class<?> textLayerType =
+                defineToStringBean(loader, internalFromDescriptor(textTrackBeforeSel.descriptor()), "TextLayerState");
+        final Class<?> textTrackEditClass = defineUndoEditWithFields(
+                loader,
+                textTrackClassSel.ownerInternalName(),
+                "Raw Japanese Text Edit",
+                List.of(textTrackTargetSel, textTrackBeforeSel, textTrackAfterSel));
+        final Object textTrackFull = textTrackEditClass.getDeclaredConstructor().newInstance();
+        setField(
+                textTrackFull,
+                textTrackBeforeSel.memberName(),
+                textLayerType.getDeclaredConstructor().newInstance());
+        setField(
+                textTrackFull,
+                textTrackAfterSel.memberName(),
+                textLayerType.getDeclaredConstructor().newInstance());
+        final SwingUndoDecoderRegistry.SwingDecodeResult movieFull = registry.decode(resolver, textTrackFull);
+        assertTrue(movieFull.tier2());
+        assertEquals("SWING.MOVIE_EDITOR", movieFull.domain());
+        assertEquals("SWING.MOVIE_EDITOR", movieFull.label());
+        assertEquals(HistoryAction.DetailLevel.FULL, movieFull.detail().detailLevel());
+        assertEquals("MOVIE_TRACK", movieFull.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("TextLayerState"),
+                movieFull.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("TextLayerState"),
+                movieFull.detail().changes().get(0).after());
+
+        final Object textTrackPartial =
+                textTrackEditClass.getDeclaredConstructor().newInstance();
+        final SwingUndoDecoderRegistry.SwingDecodeResult moviePartial = registry.decode(resolver, textTrackPartial);
+        assertTrue(moviePartial.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, moviePartial.detail().detailLevel());
+
+        // 2) SwingMorphEditorUndoDecoder: Texture Create (FULL) & Texture Membership (PARTIAL on null)
+        final StaticSelector morphReorderClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-c.class");
+        final StaticSelector morphReorderTexSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-c.texture");
+        final StaticSelector morphReorderBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-c.before-index");
+        final StaticSelector morphReorderAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-c.after-index");
+        final Class<?> morphReorderClass = defineUndoEditWithFields(
+                loader,
+                morphReorderClassSel.ownerInternalName(),
+                "Raw Morph Reorder",
+                List.of(morphReorderTexSel, morphReorderBeforeSel, morphReorderAfterSel));
+        final Object morphEdit = morphReorderClass.getDeclaredConstructor().newInstance();
+        setField(morphEdit, morphReorderBeforeSel.memberName(), 0);
+        setField(morphEdit, morphReorderAfterSel.memberName(), 2);
+        final SwingUndoDecoderRegistry.SwingDecodeResult morphResult = registry.decode(resolver, morphEdit);
+        assertTrue(morphResult.tier2());
+        assertEquals("SWING.MORPH_EDITOR", morphResult.domain());
+        assertEquals("SWING.MORPH_EDITOR", morphResult.label());
+        assertEquals(HistoryAction.DetailLevel.FULL, morphResult.detail().detailLevel());
+        assertEquals("MORPH_TEXTURE", morphResult.detail().targets().get(0).type());
+        assertEquals(Optional.of("0"), morphResult.detail().changes().get(0).before());
+        assertEquals(Optional.of("2"), morphResult.detail().changes().get(0).after());
+
+        // 3) SwingDesignLayerUndoDecoder: Layer State Change (FULL + PARTIAL on null)
+        final StaticSelector dlClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.class");
+        final StaticSelector dlTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.target");
+        final StaticSelector dlBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.before");
+        final StaticSelector dlAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.after");
+        final Class<?> dlStateType =
+                defineToStringBean(loader, internalFromDescriptor(dlBeforeSel.descriptor()), "LayerState");
+        final Class<?> dlClass = defineUndoEditWithFields(
+                loader,
+                dlClassSel.ownerInternalName(),
+                "Raw Design Layer Edit",
+                List.of(dlTargetSel, dlBeforeSel, dlAfterSel));
+        final Object dlFull = dlClass.getDeclaredConstructor().newInstance();
+        setField(
+                dlFull,
+                dlBeforeSel.memberName(),
+                dlStateType.getDeclaredConstructor().newInstance());
+        setField(
+                dlFull,
+                dlAfterSel.memberName(),
+                dlStateType.getDeclaredConstructor().newInstance());
+        final SwingUndoDecoderRegistry.SwingDecodeResult dlFullResult = registry.decode(resolver, dlFull);
+        assertTrue(dlFullResult.tier2());
+        assertEquals("SWING.DESIGN_LAYER", dlFullResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, dlFullResult.detail().detailLevel());
+        assertEquals("DESIGN_LAYER", dlFullResult.detail().targets().get(0).type());
+
+        final Object dlPartial = dlClass.getDeclaredConstructor().newInstance();
+        final SwingUndoDecoderRegistry.SwingDecodeResult dlPartialResult = registry.decode(resolver, dlPartial);
+        assertTrue(dlPartialResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, dlPartialResult.detail().detailLevel());
+
+        // 4) SwingAnimeUndoDecoder: Scene Frame Range (FULL)
+        final StaticSelector animeSceneClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.class");
+        final StaticSelector animeSceneTargetSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.scene");
+        final StaticSelector animeBsSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-start");
+        final StaticSelector animeBeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-end");
+        final StaticSelector animeAsSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-start");
+        final StaticSelector animeAeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end");
+        final Class<?> animeSceneClass = defineUndoEditWithFields(
+                loader,
+                animeSceneClassSel.ownerInternalName(),
+                "Raw Anime Scene Range",
+                List.of(animeSceneTargetSel, animeBsSel, animeBeSel, animeAsSel, animeAeSel));
+        final Object animeEdit = animeSceneClass.getDeclaredConstructor().newInstance();
+        setField(animeEdit, animeBsSel.memberName(), 0);
+        setField(animeEdit, animeBeSel.memberName(), 60);
+        setField(animeEdit, animeAsSel.memberName(), 10);
+        setField(animeEdit, animeAeSel.memberName(), 120);
+        final SwingUndoDecoderRegistry.SwingDecodeResult animeResult = registry.decode(resolver, animeEdit);
+        assertTrue(animeResult.tier2());
+        assertEquals("SWING.ANIME", animeResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, animeResult.detail().detailLevel());
+        assertEquals("ANIME_SCENE", animeResult.detail().targets().get(0).type());
+        assertEquals(Optional.of("0..60"), animeResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("10..120"), animeResult.detail().changes().get(0).after());
+
+        // 5) SwingUiCoreUndoDecoder: Table Cell Edit (FULL + PARTIAL on null)
+        final StaticSelector cellClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class");
+        final StaticSelector cellRowSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.row");
+        final StaticSelector cellColSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.column");
+        final StaticSelector cellBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.before");
+        final StaticSelector cellAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.after");
+        final Class<?> cellClass = defineUndoEditWithFields(
+                loader,
+                cellClassSel.ownerInternalName(),
+                "Raw Table Cell",
+                List.of(cellRowSel, cellColSel, cellBeforeSel, cellAfterSel));
+        final Object cellFull = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellFull, cellRowSel.memberName(), 3);
+        setField(cellFull, cellColSel.memberName(), 1);
+        setField(cellFull, cellBeforeSel.memberName(), "OldVal");
+        setField(cellFull, cellAfterSel.memberName(), "NewVal");
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellResult = registry.decode(resolver, cellFull);
+        assertTrue(cellResult.tier2());
+        assertEquals("SWING.SWING_UI", cellResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, cellResult.detail().detailLevel());
+        assertEquals("SWING_TABLE_CELL", cellResult.detail().targets().get(0).type());
+        assertEquals(Optional.of("3:1"), cellResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("OldVal"), cellResult.detail().changes().get(0).before());
+        assertEquals(Optional.of("NewVal"), cellResult.detail().changes().get(0).after());
+
+        final Object cellPartial = cellClass.getDeclaredConstructor().newInstance();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellPartialResult = registry.decode(resolver, cellPartial);
+        assertTrue(cellPartialResult.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, cellPartialResult.detail().detailLevel());
+
+        // 6) SwingLegacyUiUndoDecoder: verify all 41 legacy-ui edit classes have verified field selectors
+        // and decode cleanly to Tier-2 (FULL when populated, PARTIAL when all reference fields are null)
+        final List<StaticSelector> legacyClassSelectors = resolver.verifiedSelectors().stream()
+                .filter(s -> s.kind() == StaticSelector.Kind.CLASS)
+                .filter(s -> s.alias().startsWith("cubism.editor-swing-history.domain.legacy-ui."))
+                .toList();
+        assertEquals(41, legacyClassSelectors.size(), "must have all 41 legacy-ui edit classes");
+        for (final StaticSelector legacyClassSel : legacyClassSelectors) {
+            final String prefix =
+                    legacyClassSel.alias().substring(0, legacyClassSel.alias().length() - ".class".length())
+                            + ".field-";
+            final List<StaticSelector> fieldSels = resolver.verifiedSelectors().stream()
+                    .filter(s ->
+                            s.kind() == StaticSelector.Kind.FIELD && s.alias().startsWith(prefix))
+                    .toList();
+            assertFalse(
+                    fieldSels.isEmpty(),
+                    "legacy-ui class must have verified field selectors: " + legacyClassSel.alias());
+            final Class<?> legacyEditClass =
+                    defineUndoEditWithFields(loader, legacyClassSel.ownerInternalName(), "Raw Legacy Edit", fieldSels);
+            final Object legacyInstance =
+                    legacyEditClass.getDeclaredConstructor().newInstance();
+            final SwingUndoDecoderRegistry.SwingDecodeResult legacyResult = registry.decode(resolver, legacyInstance);
+            assertTrue(legacyResult.tier2(), "legacy-ui class must decode via Tier-2: " + legacyClassSel.alias());
+            assertEquals("SWING.LEGACY_UI", legacyResult.domain());
+            assertEquals("SWING.LEGACY_UI", legacyResult.label());
+            assertEquals(
+                    "LEGACY_UI_EDIT", legacyResult.detail().targets().get(0).type());
+        }
+    }
+
     private static String returnDescriptor(final String methodDescriptor) {
         return methodDescriptor.substring(methodDescriptor.indexOf(')') + 1);
     }
@@ -590,6 +805,9 @@ final class SwingUndoDecoderRegistryTest {
             final String internalName,
             final String presentationName,
             final List<StaticSelector> fields) {
+        for (final StaticSelector field : fields) {
+            ensureDescriptorTypeDefined(loader, field.descriptor());
+        }
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "javax/swing/undo/AbstractUndoableEdit", null);
         emitDefaultCtor(cw, "javax/swing/undo/AbstractUndoableEdit");
@@ -607,6 +825,30 @@ final class SwingUndoDecoderRegistryTest {
         mv.visitEnd();
         cw.visitEnd();
         return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static void ensureDescriptorTypeDefined(final DynamicClassLoader loader, final String descriptor) {
+        String desc = descriptor;
+        while (desc.startsWith("[")) {
+            desc = desc.substring(1);
+        }
+        if (!desc.startsWith("L") || !desc.endsWith(";")) {
+            return;
+        }
+        final String internalName = desc.substring(1, desc.length() - 1);
+        if (internalName.startsWith("java/") || internalName.startsWith("javax/")) {
+            return;
+        }
+        final String binaryName = internalName.replace('/', '.');
+        try {
+            loader.loadClass(binaryName);
+        } catch (ClassNotFoundException missing) {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            cw.visitEnd();
+            loader.define(binaryName, cw.toByteArray());
+        }
     }
 
     private static void emitDefaultCtor(final ClassWriter cw, final String superName) {

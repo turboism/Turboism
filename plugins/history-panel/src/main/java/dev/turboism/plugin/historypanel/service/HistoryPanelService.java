@@ -78,6 +78,7 @@ public final class HistoryPanelService {
     private volatile Registration panel;
     private volatile String fingerprint = "";
     private volatile HistorySnapshot renderedSnapshot;
+    private volatile List<HistorySnapshot> renderedSubEditorSnapshots = List.of();
 
     public HistoryPanelService(
             final CubismHistory history,
@@ -163,26 +164,38 @@ public final class HistoryPanelService {
     private void refresh() {
         try {
             final HistorySnapshot snapshot = history.snapshot();
+            final List<HistorySnapshot> subSnapshots = safeSubEditorSnapshots();
             // The verified provider hands back the identical immutable snapshot while the host
             // history is unchanged; that identity check skips re-hashing every entry and detail.
-            if (snapshot == renderedSnapshot) {
+            if (snapshot == renderedSnapshot && subSnapshots.equals(renderedSubEditorSnapshots)) {
                 return;
             }
-            final String nextFingerprint = fingerprint(snapshot);
+            final String nextFingerprint = fingerprint(snapshot, subSnapshots);
             if (nextFingerprint.equals(fingerprint)) {
                 return;
             }
-            replacePanel(render(snapshot));
+            replacePanel(render(snapshot, subSnapshots));
             // Only advance the fingerprint after the panel was re-contributed
             // successfully, so a transient EDT failure retries next poll.
             fingerprint = nextFingerprint;
             renderedSnapshot = snapshot;
+            renderedSubEditorSnapshots = subSnapshots;
             onRefresh.run();
             logger.info("History panel refreshed: " + nextFingerprint
                     + " entries=" + snapshot.entries().size()
+                    + " subEditors=" + subSnapshots.size()
                     + " position=" + snapshot.position());
         } catch (RuntimeException failure) {
             logger.warn("History panel refresh failed safely: " + failure.getMessage());
+        }
+    }
+
+    private List<HistorySnapshot> safeSubEditorSnapshots() {
+        try {
+            final List<HistorySnapshot> raw = history.subEditorSnapshots();
+            return raw == null ? List.of() : List.copyOf(raw);
+        } catch (RuntimeException failure) {
+            return List.of();
         }
     }
 
@@ -192,48 +205,102 @@ public final class HistoryPanelService {
                 PANEL_ID, localization.text(PANEL_TITLE_KEY), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
     }
 
-    private static String fingerprint(final HistorySnapshot snapshot) {
+    private static String fingerprint(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+        final StringBuilder fp = new StringBuilder();
         if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
-            return "unavailable";
+            fp.append("unavailable");
+        } else {
+            fp.append(snapshot.generation())
+                    .append(':')
+                    .append(snapshot.revision())
+                    .append(':')
+                    .append(snapshot.entries().hashCode());
         }
-        return snapshot.generation() + ":" + snapshot.revision() + ":"
-                + snapshot.entries().hashCode();
+        for (final HistorySnapshot sub : subSnapshots) {
+            if (sub == null || sub.availability() != HistorySnapshot.Availability.AVAILABLE) {
+                continue;
+            }
+            fp.append("|sub:")
+                    .append(sub.managerBindingId())
+                    .append(':')
+                    .append(sub.generation())
+                    .append(':')
+                    .append(sub.revision())
+                    .append(':')
+                    .append(sub.position())
+                    .append(':')
+                    .append(sub.entries().hashCode());
+        }
+        return fp.toString();
     }
 
     PanelView render(final HistorySnapshot snapshot) {
-        final PanelView status = PanelView.spaceBetween(
-                PanelView.text(localization.text(PANEL_TITLE_KEY)),
-                PanelView.text(
-                        localization.format(PANEL_COUNT_KEY, snapshot.entries().size())));
-        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot)));
+        return render(snapshot, List.of());
     }
 
-    private PanelView renderRows(final HistorySnapshot snapshot) {
-        if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
+    PanelView render(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+        final int totalEntries = snapshot.entries().size()
+                + subSnapshots.stream()
+                        .filter(s -> s != null && s.availability() == HistorySnapshot.Availability.AVAILABLE)
+                        .mapToInt(s -> s.entries().size())
+                        .sum();
+        final PanelView status = PanelView.spaceBetween(
+                PanelView.text(localization.text(PANEL_TITLE_KEY)),
+                PanelView.text(localization.format(PANEL_COUNT_KEY, totalEntries)));
+        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot, subSnapshots)));
+    }
+
+    private PanelView renderRows(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+        final List<HistorySnapshot> activeSubs = subSnapshots.stream()
+                .filter(s -> s != null
+                        && s.availability() == HistorySnapshot.Availability.AVAILABLE
+                        && !s.entries().isEmpty())
+                .toList();
+        if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE && activeSubs.isEmpty()) {
             return PanelView.column(
                     PanelView.text(localization.text("history.panel.unavailable")),
                     PanelView.text(localization.text("history.panel.unavailable.detail")));
         }
         final List<PanelView> children = new ArrayList<>();
-        if (snapshot.entries().isEmpty()) {
-            children.add(PanelView.text(localization.text("history.panel.empty")));
+        if (snapshot.availability() == HistorySnapshot.Availability.AVAILABLE) {
+            if (snapshot.entries().isEmpty() && activeSubs.isEmpty()) {
+                children.add(PanelView.text(localization.text("history.panel.empty")));
+            }
+            boolean first = true;
+            for (final HistoryEntry entry : snapshot.entries()) {
+                // Two-pixel row separator between adjacent entries only; the last
+                // entry gets no trailing separator.
+                if (!first) {
+                    children.add(PanelView.separator());
+                }
+                first = false;
+                // Forked entries (neither undoable nor redoable) never appear in
+                // the snapshot's reachable set (SDK contract: contiguous from zero),
+                // so they are removed from the list by construction.
+                children.add(renderEntry(snapshot.position(), entry));
+            }
         }
-        boolean first = true;
-        for (final HistoryEntry entry : snapshot.entries()) {
-            // Two-pixel row separator between adjacent entries only; the last
-            // entry gets no trailing separator.
-            if (!first) {
+        for (final HistorySnapshot sub : activeSubs) {
+            if (!children.isEmpty()) {
                 children.add(PanelView.separator());
             }
-            first = false;
-            // Forked entries (neither undoable nor redoable) never appear in
-            // the snapshot's reachable set (SDK contract: contiguous from zero),
-            // so they are removed from the list by construction.
-            children.add(renderEntry(snapshot.position(), entry));
+            children.add(PanelView.text(localization.format(
+                    "history.panel.sub-editor.header", sub.entries().size())));
+            for (final HistoryEntry entry : sub.entries()) {
+                children.add(PanelView.separator());
+                children.add(renderSubEditorEntry(entry));
+            }
         }
         // The whole undo/redo list lives inside a scroll view; rows are
         // compact with no vertical padding between them.
         return PanelView.column(children.toArray(PanelView[]::new));
+    }
+
+    private PanelView renderSubEditorEntry(final HistoryEntry entry) {
+        final RowPresentation presentation = rowPresentation(entry.detail(), "");
+        final String label =
+                presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
+        return PanelView.text(label);
     }
 
     /** Returns the localized action label for a navigable history entry. */
@@ -831,6 +898,76 @@ public final class HistoryPanelService {
                     case "sliderValue" -> "history.property.slider-value";
                     case "config" -> "history.property.config";
                     case "genericUndo" -> "history.property.generic-undo";
+                    case "invertClippingMask" -> "history.property.invert-clipping-mask";
+                    case "affineMatrix" -> "history.property.affine-matrix";
+                    case "atlasIndex" -> "history.property.atlas-index";
+                    case "atlasSize" -> "history.property.atlas-size";
+                    case "attrValue" -> "history.property.attr-value";
+                    case "effectIndex" -> "history.property.effect-index";
+                    case "effectSettings" -> "history.property.effect-settings";
+                    case "frameRange" -> "history.property.frame-range";
+                    case "layerIndex" -> "history.property.layer-index";
+                    case "layerOrder" -> "history.property.layer-order";
+                    case "layerState" -> "history.property.layer-state";
+                    case "legacyUiState" -> "history.property.legacy-ui-state";
+                    case "morphEditorState" -> "history.property.morph-editor-state";
+                    case "movieAttr" -> "history.property.movie-attr";
+                    case "movieEditorState" -> "history.property.movie-editor-state";
+                    case "physicsPreset" -> "history.property.physics-preset";
+                    case "physicsSettings" -> "history.property.physics-settings";
+                    case "physicsSettingsSet" -> "history.property.physics-settings-set";
+                    case "relocatorIndex" -> "history.property.relocator-index";
+                    case "sceneBlendingSettings" -> "history.property.scene-blending-settings";
+                    case "sceneBounds" -> "history.property.scene-bounds";
+                    case "state" -> "history.property.state";
+                    case "tabIndex" -> "history.property.tab-index";
+                    case "tableCell" -> "history.property.table-cell";
+                    case "tableEdits" -> "history.property.table-edits";
+                    case "textLayer" -> "history.property.text-layer";
+                    case "textureIndex" -> "history.property.texture-index";
+                    case "textureOrder" -> "history.property.texture-order";
+                    case "trackBounds" -> "history.property.track-bounds";
+                    case "trackDuration" -> "history.property.track-duration";
+                    case "trackIndex" -> "history.property.track-index";
+                    case "trackMarker" -> "history.property.track-marker";
+                    case "trackName" -> "history.property.track-name";
+                    case "trackOrder" -> "history.property.track-order";
+                    case "trackStart" -> "history.property.track-start";
+                    case "absoluteRangeEnd" -> "history.property.absolute-range-end";
+                    case "absoluteRangeStart" -> "history.property.absolute-range-start";
+                    case "alphaComposition" -> "history.property.alpha-composition";
+                    case "closed" -> "history.property.closed";
+                    case "colorComposition" -> "history.property.color-composition";
+                    case "currentFramePos" -> "history.property.current-frame-pos";
+                    case "defaultParameterCurveType" -> "history.property.default-parameter-curve-type";
+                    case "defaultPartCurveType" -> "history.property.default-part-curve-type";
+                    case "divNum" -> "history.property.div-num";
+                    case "dragOn" -> "history.property.drag-on";
+                    case "drawingCurveType" -> "history.property.drawing-curve-type";
+                    case "duration" -> "history.property.duration";
+                    case "editable" -> "history.property.editable";
+                    case "exportMotionFile" -> "history.property.export-motion-file";
+                    case "fixAspect" -> "history.property.fix-aspect";
+                    case "formAnimation" -> "history.property.form-animation";
+                    case "guide" -> "history.property.guide";
+                    case "internalOffset" -> "history.property.internal-offset";
+                    case "lineAlgorithm" -> "history.property.line-algorithm";
+                    case "lineAlignment" -> "history.property.line-alignment";
+                    case "lockMarker" -> "history.property.lock-marker";
+                    case "lockOnionSkinMarker" -> "history.property.lock-onion-skin-marker";
+                    case "mute" -> "history.property.mute";
+                    case "previousFramePos" -> "history.property.previous-frame-pos";
+                    case "referenceObjectGuid" -> "history.property.reference-object-guid";
+                    case "selectEndFrame" -> "history.property.select-end-frame";
+                    case "selectEndRow" -> "history.property.select-end-row";
+                    case "selectStartFrame" -> "history.property.select-start-frame";
+                    case "selectStartRow" -> "history.property.select-start-row";
+                    case "selectedTrack" -> "history.property.selected-track";
+                    case "start" -> "history.property.start";
+                    case "tag" -> "history.property.tag";
+                    case "targetVersion" -> "history.property.target-version";
+                    case "useOffscreen" -> "history.property.use-offscreen";
+                    case "widthCoefficient" -> "history.property.width-coefficient";
                     case PROPERTY_SELECTION -> "history.property.selection";
                     default -> null;
                 };
@@ -856,6 +993,48 @@ public final class HistoryPanelService {
                     case "AUTO_FACE_DEFORMER" -> "history.target.auto-face-deformer";
                     case "AUTO_YURE" -> "history.target.auto-yure";
                     case "PARAMETER_GROUP" -> "history.target.parameter-group";
+                    case "PHYSICS_SETTINGS" -> "history.target.physics-settings";
+                    case "PHYSICS_PRESET" -> "history.target.physics-preset";
+                    case "PHYSICS_SETTINGS_SET" -> "history.target.physics-settings-set";
+                    case "ATLAS_ITEM" -> "history.target.atlas-item";
+                    case "ATLAS_LAYER" -> "history.target.atlas-layer";
+                    case "ATLAS_CANVAS" -> "history.target.atlas-canvas";
+                    case "ATLAS_TAB" -> "history.target.atlas-tab";
+                    case "MOVIE_TRACK" -> "history.target.movie-track";
+                    case "MOVIE_ATTR" -> "history.target.movie-attr";
+                    case "MOVIE_SCENE" -> "history.target.movie-scene";
+                    case "MOVIE_EFFECT" -> "history.target.movie-effect";
+                    case "SCENE_BLENDING_SETTINGS" -> "history.target.scene-blending-settings";
+                    case "TEMPLATE_TRANSFORM" -> "history.target.template-transform";
+                    case "DESIGN_LAYER" -> "history.target.design-layer";
+                    case "MORPH_TEXTURE" -> "history.target.morph-texture";
+                    case "MORPH_RELOCATOR" -> "history.target.morph-relocator";
+                    case "MORPH_TAB" -> "history.target.morph-tab";
+                    case "ANIME_ATTR" -> "history.target.anime-attr";
+                    case "ANIME_SCENE" -> "history.target.anime-scene";
+                    case "SWING_TABLE_CELL" -> "history.target.swing-table-cell";
+                    case "SWING_TABLE" -> "history.target.swing-table";
+                    case "SWING_STATE" -> "history.target.swing-state";
+                    case "LEGACY_UI_EDIT" -> "history.target.legacy-ui-edit";
+                    case "SWING.PHYSICS" -> "history.target.swing-physics";
+                    case "SWING.TEMPLATE" -> "history.target.swing-template";
+                    case "SWING.SCENE_BLENDING" -> "history.target.swing-scene-blending";
+                    case "SWING.ATLAS_EDITOR" -> "history.target.swing-atlas-editor";
+                    case "SWING.MOVIE_TRACK" -> "history.target.swing-movie-track";
+                    case "SWING.MOVIE_EDITOR" -> "history.target.swing-movie-editor";
+                    case "SWING.MORPH_EDITOR" -> "history.target.swing-morph-editor";
+                    case "SWING.DESIGN_LAYER" -> "history.target.swing-design-layer";
+                    case "SWING.ANIME" -> "history.target.swing-anime";
+                    case "SWING.SWING_UI" -> "history.target.swing-ui";
+                    case "SWING.SWING_CORE" -> "history.target.swing-core";
+                    case "SWING.LEGACY_UI" -> "history.target.swing-legacy-ui";
+                    case "SWING.COMPOUND" -> "history.target.swing-compound";
+                    case "SWING.BRIDGE" -> "history.target.swing-bridge";
+                    case "ALIAS" -> "history.target.alias";
+                    case "ART_PATH_BRUSH" -> "history.target.art-path-brush";
+                    case "SCENE" -> "history.target.scene";
+                    case "TRACK" -> "history.target.track";
+                    case "SWING.UNKNOWN" -> "history.target.swing-unknown";
                     default -> null;
                 };
         if (key == null) {

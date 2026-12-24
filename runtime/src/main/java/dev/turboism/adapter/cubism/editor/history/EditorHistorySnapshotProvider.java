@@ -35,6 +35,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     private final Supplier<Optional<VerifiedMemberResolver>> resolver;
     private final LongSupplier generation;
+    private final Supplier<Optional<VerifiedMemberResolver>> swingResolver;
     private final Object revisionLock = new Object();
     private final BindingIdentityTracker documentIdentities;
     private final NativeHistoryDecoderRegistry nativeDecoders = new NativeHistoryDecoderRegistry();
@@ -51,9 +52,17 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     public EditorHistorySnapshotProvider(
             final Supplier<Optional<VerifiedMemberResolver>> resolver, final LongSupplier generation) {
+        this(resolver, generation, Optional::empty);
+    }
+
+    public EditorHistorySnapshotProvider(
+            final Supplier<Optional<VerifiedMemberResolver>> resolver,
+            final LongSupplier generation,
+            final Supplier<Optional<VerifiedMemberResolver>> swingResolver) {
         this(
                 resolver,
                 generation,
+                swingResolver,
                 new BindingIdentityTracker("history-document-"),
                 new BindingIdentityTracker("history-manager-"));
     }
@@ -63,10 +72,38 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final LongSupplier generation,
             final BindingIdentityTracker documentIdentities,
             final BindingIdentityTracker managerIdentities) {
+        this(resolver, generation, Optional::empty, documentIdentities, managerIdentities);
+    }
+
+    EditorHistorySnapshotProvider(
+            final Supplier<Optional<VerifiedMemberResolver>> resolver,
+            final LongSupplier generation,
+            final Supplier<Optional<VerifiedMemberResolver>> swingResolver,
+            final BindingIdentityTracker documentIdentities,
+            final BindingIdentityTracker managerIdentities) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.generation = Objects.requireNonNull(generation, "generation");
+        this.swingResolver = Objects.requireNonNull(swingResolver, "swingResolver");
         this.documentIdentities = Objects.requireNonNull(documentIdentities, "documentIdentities");
         this.managerIdentities = Objects.requireNonNull(managerIdentities, "managerIdentities");
+    }
+
+    @Override
+    public List<HistorySnapshot> subEditorSnapshots() {
+        final Optional<VerifiedMemberResolver> activeSwingResolver;
+        try {
+            activeSwingResolver = Objects.requireNonNull(swingResolver.get(), "swingResolver.get()");
+        } catch (RuntimeException unavailable) {
+            return List.of();
+        }
+        if (activeSwingResolver.isEmpty()) {
+            return List.of();
+        }
+        try {
+            return onEdt(() -> swingSnapshots(activeSwingResolver.orElseThrow()));
+        } catch (Exception unavailable) {
+            return List.of();
+        }
     }
 
     /** Attaches the session broker used for runtime-owned history observations. */

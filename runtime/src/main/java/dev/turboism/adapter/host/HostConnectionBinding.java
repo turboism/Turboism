@@ -37,6 +37,7 @@ final class HostConnectionBinding {
     private static final String EDITOR_UI_INSTALL_THREW = "Editor UI provider install threw";
     private static final String PRESENTATION_REFRESH_FAILED = "Host presentation refresh failed safely";
     private static final String NATIVE_EDIT_INGRESS_UNBINDABLE = "Native edit ingress could not bind: ";
+    private static final String SWING_UNDO_INGRESS_UNBINDABLE = "Swing undo ingress could not bind: ";
     private static final String FAILURE_SEPARATOR = ": ";
 
     private final HostSessionCoordinators coordinators;
@@ -51,6 +52,9 @@ final class HostConnectionBinding {
     private dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler objectContextMenuHandler;
     private dev.turboism.ui.context.NativeParameterPointContextMenuBridge.Handler parameterPointMenuHandler;
     private dev.turboism.ui.workspace.layout.WorkspaceLayoutCoordinator workspaceLayoutCoordinator;
+    private dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider historySnapshotProvider;
+    private dev.turboism.adapter.cubism.editor.history.SwingUndoIngress activeSwingUndoIngress;
+    private VerifiedMemberResolver activeSwingHistoryResolver;
 
     /**
      * @param coordinators the session-owned coordinators every connection binds into
@@ -100,6 +104,7 @@ final class HostConnectionBinding {
         coordinators.paletteAppearanceCoordinator().replaceHostGeneration(editorUiGeneration);
         bindTextureAtlasEditorSession(editorUiGeneration, candidate);
         bindNativeEditIngress(editorUiGeneration, candidate);
+        bindSwingUndoIngress(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
         coordinators.dynamicEditorCommands().connect(candidate.editorCommands());
         coordinators
@@ -234,7 +239,8 @@ final class HostConnectionBinding {
      */
     HostSessionCoordinators.Outcome release() {
         dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
-        final HostSessionCoordinators.Outcome detached = coordinators.detachHostSurfaces();
+        HostSessionCoordinators.Outcome swingOutcome = detachSwingUndoIngress();
+        final HostSessionCoordinators.Outcome detached = swingOutcome.combine(coordinators.detachHostSurfaces());
         final HostAdapterConnection connection;
         final dev.turboism.ui.workspace.WorkspaceHostProvider workspaceProvider;
         synchronized (monitor) {
@@ -482,6 +488,83 @@ final class HostConnectionBinding {
         synchronized (monitor) {
             return workspaceLayoutCoordinator;
         }
+    }
+
+    void bindHistorySnapshotProvider(
+            final dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider provider) {
+        synchronized (monitor) {
+            this.historySnapshotProvider = Objects.requireNonNull(provider, "provider");
+        }
+    }
+
+    Optional<VerifiedMemberResolver> optionalSwingHistoryResolver() {
+        synchronized (monitor) {
+            return Optional.ofNullable(activeSwingHistoryResolver);
+        }
+    }
+
+    Optional<dev.turboism.adapter.cubism.editor.history.SwingUndoIngress> activeSwingUndoIngressForTesting() {
+        synchronized (monitor) {
+            return Optional.ofNullable(activeSwingUndoIngress);
+        }
+    }
+
+    /**
+     * Binds the sub-editor Swing undo ingress for this connection, symmetric to
+     * {@link #bindNativeEditIngress(long, HostAdapterConnection)}.
+     *
+     * <p>An unavailable {@code editor-swing-history} slice or missing model resolver leaves the
+     * Swing ingress inactive without failing the host session connection.</p>
+     */
+    private void bindSwingUndoIngress(final long generation, final HostAdapterConnection connection) {
+        detachSwingUndoIngress();
+        final dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider provider;
+        synchronized (monitor) {
+            provider = this.historySnapshotProvider;
+        }
+        if (provider == null) {
+            return;
+        }
+        try {
+            final Optional<VerifiedMemberResolver> resolved =
+                    dev.turboism.mapping.verification.EditorSwingHistorySliceLoader.resolveFor(
+                            connection.editorModelResolver());
+            if (resolved.isEmpty()) {
+                return;
+            }
+            final VerifiedMemberResolver swingResolver = resolved.orElseThrow();
+            final dev.turboism.adapter.cubism.editor.history.SwingUndoIngress ingress =
+                    new dev.turboism.adapter.cubism.editor.history.SwingUndoIngress(
+                            swingResolver,
+                            provider,
+                            coordinators.editorObjectLifecycle().semantic()::publishObserved,
+                            javax.swing.SwingUtilities::invokeLater);
+            ingress.attach();
+            synchronized (monitor) {
+                activeSwingHistoryResolver = swingResolver;
+                activeSwingUndoIngress = ingress;
+            }
+        } catch (RuntimeException unavailable) {
+            detachSwingUndoIngress();
+            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                    HOST_SESSION_DIAGNOSTIC,
+                    SWING_UNDO_INGRESS_UNBINDABLE
+                            + unavailable.getClass().getName()
+                            + (unavailable.getMessage() == null ? "" : FAILURE_SEPARATOR + unavailable.getMessage()));
+        }
+    }
+
+    private HostSessionCoordinators.Outcome detachSwingUndoIngress() {
+        final dev.turboism.adapter.cubism.editor.history.SwingUndoIngress previous;
+        synchronized (monitor) {
+            previous = activeSwingUndoIngress;
+            activeSwingUndoIngress = null;
+            activeSwingHistoryResolver = null;
+        }
+        if (previous == null) {
+            return HostSessionCoordinators.Outcome.success();
+        }
+        return HostSessionCoordinators.Outcome.attempt(previous::close);
     }
 
     /**

@@ -118,6 +118,13 @@ final class CubismFacadeAdapters {
             }
 
             @Override
+            public List<dev.turboism.sdk.cubism.history.HistorySnapshot> subEditorSnapshots() {
+                facade.requireActiveScope();
+                facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "history.subEditorSnapshots");
+                return delegate.subEditorSnapshots();
+            }
+
+            @Override
             public dev.turboism.sdk.cubism.history.HistoryMoveResult moveTo(
                     final long expectedGeneration, final long expectedRevision, final int position) {
                 facade.requireActiveScope();

@@ -136,9 +136,13 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         this.connector = Objects.requireNonNull(
                 Objects.requireNonNull(connectorFactory, "connectorFactory").apply(this.coordinators), "connector");
         this.binding = new HostConnectionBinding(coordinators, lifecycleMonitor);
-        this.history = new dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider(
-                binding::optionalEditorModelResolver,
-                () -> coordinators.editorUiLifecycle().snapshot().generation());
+        final dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider historyProvider =
+                new dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider(
+                        binding::optionalEditorModelResolver,
+                        () -> coordinators.editorUiLifecycle().snapshot().generation(),
+                        binding::optionalSwingHistoryResolver);
+        this.binding.bindHistorySnapshotProvider(historyProvider);
+        this.history = historyProvider;
         coordinators.dynamic().onOutermostAdapterCallComplete(this::completeDeferredClose);
     }
 
