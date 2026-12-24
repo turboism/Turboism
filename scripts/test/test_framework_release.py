@@ -902,6 +902,15 @@ class WorkflowContractTest(unittest.TestCase):
             },
         )
         self.assertIn("vars.PYPI_PUBLISH_ENABLED == 'true'", pypi_job["if"])
+        self.assertIn("needs.publish.result == 'success'", pypi_job["if"])
+        self.assertIn(
+            "startsWith(needs.publish.outputs.artifact_name, 'turboism-release-candidate-')",
+            pypi_job["if"],
+        )
+        self.assertEqual(pypi_job["needs"], ["publish"])
+        release_document = __import__("yaml").safe_load(self.text("release.yml"))
+        self.assertNotIn("publish-pypi", release_document["jobs"])
+        self.assertNotIn("gh-action-pypi-publish", self.text("release.yml"))
         job = document["jobs"]["publish"]
         self.assertEqual(job["environment"], "production-release")
         self.assertEqual(
