@@ -1579,16 +1579,6 @@ class DeclarativeSettingsRendererTest {
             }
 
             @Override
-            public boolean zgc() {
-                return zgc[0];
-            }
-
-            @Override
-            public boolean saveZgc(final boolean value) {
-                return zgc[0] = value;
-            }
-
-            @Override
             public MemoryProfile memoryProfile() {
                 return memProfile[0];
             }

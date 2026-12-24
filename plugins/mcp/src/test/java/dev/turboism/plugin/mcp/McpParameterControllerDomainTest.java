@@ -239,6 +239,160 @@ final class McpParameterControllerDomainTest {
                 errorCode(unwrap(deniedDomain.tools().call(McpParameterControllerDomain.READ, Map.of()))));
     }
 
+    @Test
+    void lineOperationsCalculationOrderAndPreviewBakeWorkHeadlessly() {
+        final AtomicLong revision = new AtomicLong(1L);
+        final AtomicReference<List<ParameterControllers.CalculationOrderEntry>> calcOrder =
+                new AtomicReference<>(List.of(
+                        new ParameterControllers.CalculationOrderEntry("track-a", "head-a", List.of("head-a"), true),
+                        new ParameterControllers.CalculationOrderEntry("track-b", "head-b", List.of("head-b"), false)));
+
+        final ParameterControllers handle = new ParameterControllers() {
+            @Override
+            public List<ParameterControllerMarker> controllers() {
+                return List.of();
+            }
+
+            @Override
+            public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
+                revision.incrementAndGet();
+                return "line-" + startControllerGuid + "-" + endControllerGuid;
+            }
+
+            @Override
+            public List<String> splitLineController(final String lineControllerGuid) {
+                revision.incrementAndGet();
+                return List.of(lineControllerGuid + "-s1", lineControllerGuid + "-s2");
+            }
+
+            @Override
+            public String reverseLineControllerDirection(final String lineControllerGuid) {
+                revision.incrementAndGet();
+                return lineControllerGuid + "-rev";
+            }
+
+            @Override
+            public List<CalculationOrderEntry> calculationOrder() {
+                return calcOrder.get();
+            }
+
+            @Override
+            public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
+                calcOrder.set(order.stream()
+                        .map(u -> new CalculationOrderEntry(
+                                "track-" + u.headControllerGuid(),
+                                u.headControllerGuid(),
+                                List.of(u.headControllerGuid()),
+                                u.enabled()))
+                        .toList());
+                revision.incrementAndGet();
+            }
+
+            @Override
+            public PreviewBakeResult previewBake() {
+                revision.incrementAndGet();
+                return new PreviewBakeResult(2, List.of("head-a", "head-b"), true);
+            }
+        };
+
+        final McpParameterControllerDomain domain =
+                new McpParameterControllerDomain(DIRECT, () -> context(modelWithControllers(handle), revision.get()));
+        final McpToolCatalog catalog = domain.tools();
+
+        // Read with includeCalculationOrder=true
+        final Map<String, Object> readResp =
+                unwrap(catalog.call(McpParameterControllerDomain.READ, Map.of("includeCalculationOrder", true)));
+        assertEquals(Boolean.TRUE, readResp.get("ok"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> orderList = (List<Map<String, Object>>) readResp.get("calculationOrder");
+        assertEquals(2, orderList.size());
+        assertEquals("track-a", orderList.get(0).get("trackGuid"));
+        assertEquals("head-a", orderList.get(0).get("headControllerGuid"));
+        assertEquals(Boolean.TRUE, orderList.get(0).get("enabled"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s1 = (Map<String, Object>) readResp.get("state");
+
+        // convert_to_line
+        final Map<String, Object> convResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s1,
+                        "operation",
+                        McpParameterControllerDomain.OP_CONVERT_TO_LINE,
+                        "startControllerGuid",
+                        "p1",
+                        "endControllerGuid",
+                        "p2")));
+        assertEquals(Boolean.TRUE, convResp.get("ok"));
+        assertEquals("line-p1-p2", convResp.get("createdControllerGuid"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s2 = (Map<String, Object>) convResp.get("state");
+
+        // split_line
+        final Map<String, Object> splitResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s2,
+                        "operation",
+                        McpParameterControllerDomain.OP_SPLIT_LINE,
+                        "lineControllerGuid",
+                        "line-p1-p2")));
+        assertEquals(Boolean.TRUE, splitResp.get("ok"));
+        assertEquals(List.of("line-p1-p2-s1", "line-p1-p2-s2"), splitResp.get("createdControllerGuids"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s3 = (Map<String, Object>) splitResp.get("state");
+
+        // reverse_line_direction
+        final Map<String, Object> revResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s3,
+                        "operation",
+                        McpParameterControllerDomain.OP_REVERSE_LINE_DIRECTION,
+                        "lineControllerGuid",
+                        "line-p1-p2")));
+        assertEquals(Boolean.TRUE, revResp.get("ok"));
+        assertEquals("line-p1-p2-rev", revResp.get("createdControllerGuid"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s4 = (Map<String, Object>) revResp.get("state");
+
+        // set_calculation_order
+        final Map<String, Object> orderResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s4,
+                        "operation",
+                        McpParameterControllerDomain.OP_SET_CALCULATION_ORDER,
+                        "calculationOrder",
+                        List.of(
+                                Map.of("headControllerGuid", "head-b", "enabled", true),
+                                Map.of("headControllerGuid", "head-a", "enabled", false)))));
+        assertEquals(Boolean.TRUE, orderResp.get("ok"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> updatedOrder = (List<Map<String, Object>>) orderResp.get("calculationOrder");
+        assertEquals(2, updatedOrder.size());
+        assertEquals("head-b", updatedOrder.get(0).get("headControllerGuid"));
+        assertEquals(Boolean.TRUE, updatedOrder.get(0).get("enabled"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s5 = (Map<String, Object>) orderResp.get("state");
+
+        // preview_bake
+        final Map<String, Object> bakeResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of("expectedState", s5, "operation", McpParameterControllerDomain.OP_PREVIEW_BAKE)));
+        assertEquals(Boolean.TRUE, bakeResp.get("ok"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> bakeObj = (Map<String, Object>) bakeResp.get("previewBake");
+        assertEquals(2, ((Number) bakeObj.get("bakedGroupCount")).intValue());
+        assertEquals(List.of("head-a", "head-b"), bakeObj.get("bakedHeadControllerGuids"));
+        assertEquals(Boolean.TRUE, bakeObj.get("succeeded"));
+        assertEquals("STANDALONE_NATIVE_UNDO", bakeResp.get("undoEnvelope"));
+    }
+
     private static CubismModel modelWithControllers(final ParameterControllers controllers) {
         return (CubismModel) Proxy.newProxyInstance(
                 CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {

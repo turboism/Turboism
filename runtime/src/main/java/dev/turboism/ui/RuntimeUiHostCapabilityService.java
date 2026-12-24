@@ -741,6 +741,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
      * @param notification validated native canvas-hint request
      * @return the live hint handle
      */
+    @Override
     public CanvasHintHandle notifyCanvasHint(final CanvasHintNotification notification) {
         Objects.requireNonNull(notification, "notification");
         permissionChecker.check(UI_CANVAS_HINT, "ui.canvas.hint");

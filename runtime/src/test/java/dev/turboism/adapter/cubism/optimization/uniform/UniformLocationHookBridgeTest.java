@@ -1006,4 +1006,49 @@ class UniformLocationHookBridgeTest {
             assertEquals(1L, bridge.statistics().get("deferredThrows"));
         }
     }
+
+    @Test
+    void deferredReportsConsumesCleanlyAndDoesNotStronglyRetainTerminatedThreads() throws Throwable {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Logger.a.messages.clear();
+        Context context = new Context();
+        GL gl = new GL(context);
+        current = context;
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.install();
+            var reportsField = UniformLocationHookBridge.class.getDeclaredField("deferredReports");
+            reportsField.setAccessible(true);
+            var reportsMap = (java.util.Map<?, ?>) reportsField.get(bridge);
+
+            // Normal-return consumeReport() clears deferredReports.
+            long scope = bridge.begin(new Frame(gl));
+            assertEquals(0, bridge.deferQuery(gl, "shader-draw", true));
+            gl.error = 1282;
+            bridge.end(scope);
+            Throwable armed = (Throwable) bridge.consumeReport();
+            assertInstanceOf(GLException.class, armed);
+            assertNull(bridge.consumeReport());
+            assertTrue(reportsMap.isEmpty(), "deferredReports must be empty after consumeReport()");
+
+            // An unconsumed report left by a terminated thread must not strongly retain the Thread key.
+            var workerRef = new java.util.concurrent.atomic.AtomicReference<java.lang.ref.WeakReference<Thread>>();
+            Thread worker = new Thread(() -> {
+                long workerScope = bridge.begin(new Frame(gl));
+                assertEquals(0, bridge.deferQuery(gl, "aborted-worker", true));
+                gl.error = 1282;
+                bridge.end(workerScope);
+            });
+            workerRef.set(new java.lang.ref.WeakReference<>(worker));
+            worker.start();
+            worker.join(5_000L);
+            worker = null;
+            for (int attempt = 0; attempt < 50 && workerRef.get().get() != null; attempt++) {
+                System.gc();
+                Thread.sleep(10L);
+            }
+            assertNull(workerRef.get().get(), "terminated thread must not be strongly retained by deferredReports");
+            assertNull(bridge.consumeReport());
+            assertTrue(reportsMap.isEmpty(), "expired weak thread entry must be cleared");
+        }
+    }
 }

@@ -30,7 +30,10 @@ final class PaletteComponentFinder {
     private static final String FLYOUT_WINDOW_PROPERTY = "turboism.verticalToolbar.flyoutWindow";
 
     static boolean isInVisibleCubismWindow(final Component component) {
-        final Window window = SwingUtilities.getWindowAncestor(component);
+        return isVisibleCubismWindow(SwingUtilities.getWindowAncestor(component));
+    }
+
+    static boolean isVisibleCubismWindow(final Window window) {
         if (window == null || !window.isVisible()) {
             return false;
         }

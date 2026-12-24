@@ -20,7 +20,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 final class NativePhysicsBakeBridgeTest {
@@ -124,14 +135,18 @@ final class NativePhysicsBakeBridgeTest {
     }
 
     @Test
-    void partialRangeBakePreservesOutOfRangeKeyframes() {
+    void partialRangeBakePreservesOutOfRangeKeyframesAndOptimizesInDetachedSequence() {
         final FakeHost host = new FakeHost();
         host.movieInfo.startFrame = 0;
         host.movieInfo.duration = 31;
         host.movieInfo.loopMotion = true;
         host.hairAttr.sequence.points.put(2, 0.25);
+        host.hairAttr.sequence.handles.put(2, "handle-in-2:handle-out-2");
+        host.hairAttr.sequence.curveTypes.put(2, "BEZIER_CUSTOM");
         host.hairAttr.sequence.points.put(12, 9.5);
         host.hairAttr.sequence.points.put(25, -0.75);
+        host.hairAttr.sequence.handles.put(25, "handle-in-25:handle-out-25");
+        host.hairAttr.sequence.curveTypes.put(25, "STEP");
         final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
 
         final var request = new PhysicsSettings.PhysicsBakeRequest(
@@ -148,15 +163,172 @@ final class NativePhysicsBakeBridgeTest {
         final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
                 resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
 
+        // Target sequence was neither cleared nor optimized in place; optimization ran on a detached sequence.
         assertEquals(0, host.hairAttr.sequence.clearCount);
         assertEquals(0, host.hairAttr.sequence.optimizeCount);
+        assertEquals(1, FakeMutableSequence.detachedInstances.size());
+        assertEquals(1, FakeMutableSequence.detachedInstances.get(0).optimizeCount);
+
+        // Out-of-range keyframes, curve types, and Bezier handles remain byte-for-byte identical.
         assertEquals(0.25, host.hairAttr.sequence.points.get(2));
+        assertEquals("handle-in-2:handle-out-2", host.hairAttr.sequence.handles.get(2));
+        assertEquals("BEZIER_CUSTOM", host.hairAttr.sequence.curveTypes.get(2));
         assertEquals(-0.75, host.hairAttr.sequence.points.get(25));
+        assertEquals("handle-in-25:handle-out-25", host.hairAttr.sequence.handles.get(25));
+        assertEquals("STEP", host.hairAttr.sequence.curveTypes.get(25));
+
+        // In-range segment [10..15] was reduced from 6 dense frames to 3 optimized keyframes.
         assertTrue(host.hairAttr.sequence.points.containsKey(10));
         assertTrue(host.hairAttr.sequence.points.containsKey(15));
         assertFalse(Double.valueOf(9.5).equals(host.hairAttr.sequence.points.get(12)));
-        assertEquals(6, result.keyframeCountsByParameter().get(new ParameterId("ParamHairFront")));
-        assertEquals(6, result.totalKeyframesWritten());
+        assertEquals(3, result.keyframeCountsByParameter().get(new ParameterId("ParamHairFront")));
+        assertEquals(3, result.totalKeyframesWritten());
+        // Total points in target sequence: 2 out-of-range + 3 optimized in-range = 5.
+        assertEquals(5, host.hairAttr.sequence.points.size());
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+    }
+
+    @Test
+    void simulationNeverRunsOnSwingEdtWhenCalledFromBackgroundOrEdt() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var request = defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false);
+
+        // 1. Background caller: Stage 2 runs on the calling background thread, never on EDT.
+        NativePhysicsBakeBridge.bake(resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+        assertFalse(FakePhysicsControllerCompanion.steppedOnEdt.get());
+        assertTrue(FakePhysicsControllerCompanion.stepCalls > 0);
+
+        // 2. Async caller from EDT: Stage 2 runs on worker thread, Stage 3 commits on EDT via invokeLater.
+        final FakeHost asyncHost = new FakeHost();
+        asyncHost.movieInfo.loopMotion = true;
+        final VerifiedMemberResolver asyncResolver =
+                asyncHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final AtomicReference<CompletableFuture<PhysicsSettings.PhysicsBakeResult>> futureRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> futureRef.set(NativePhysicsBakeBridge.bakeAsync(
+                asyncResolver, (id, m) -> {}, null, "model-1", asyncHost.modelSource, asyncHost.model, request)));
+        final PhysicsSettings.PhysicsBakeResult asyncResult = futureRef.get().get(10, TimeUnit.SECONDS);
+
+        assertFalse(FakePhysicsControllerCompanion.steppedOnEdt.get());
+        assertTrue(asyncResult.totalKeyframesWritten() > 0);
+        assertEquals(1, asyncHost.editMode.beginCount);
+        assertEquals(1, asyncHost.editMode.endCount);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(1, asyncHost.sceneTime.setFrameCalls);
+        assertEquals(1, asyncHost.simModel.loadParamsCalls);
+    }
+
+    @Test
+    void stage3RevalidatesModelGuardAndRestoresStateWhenModelBecomesStaleDuringSimulation() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.sceneTime.frame = 19;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final AtomicInteger guardChecks = new AtomicInteger();
+        final EditorParameterCombinedAccess.ModelGuard staleAfterSnapshotGuard = (id, m) -> {
+            if (guardChecks.incrementAndGet() > 1) {
+                throw new IllegalStateException("model closed during simulation");
+            }
+        };
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver,
+                        staleAfterSnapshotGuard,
+                        null,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false)));
+
+        assertEquals(2, guardChecks.get());
+        assertEquals(0, host.editMode.beginCount);
+        assertEquals(19, host.sceneTime.frame);
+        assertEquals(1, host.sceneTime.setFrameCalls);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(1, host.simModel.loadParamsCalls);
+    }
+
+    @Test
+    void asyncCancellationRestoresPlayheadAndBakingSessionWithoutCommitting() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.sceneTime.frame = 33;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final CountDownLatch simulationStarted = new CountDownLatch(1);
+        final CountDownLatch allowSimulationFinish = new CountDownLatch(1);
+        FakePhysicsControllerCompanion.onStep = () -> {
+            simulationStarted.countDown();
+            try {
+                allowSimulationFinish.await(5, TimeUnit.SECONDS);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            final CompletableFuture<PhysicsSettings.PhysicsBakeResult> future = NativePhysicsBakeBridge.bakeAsync(
+                    resolver,
+                    (id, m) -> {},
+                    null,
+                    "model-1",
+                    host.modelSource,
+                    host.model,
+                    defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false),
+                    worker);
+            assertTrue(simulationStarted.await(5, TimeUnit.SECONDS));
+            assertTrue(future.cancel(false));
+            allowSimulationFinish.countDown();
+
+            assertThrows(CancellationException.class, () -> future.get(5, TimeUnit.SECONDS));
+            // Flush EDT queue so invokeLater cleanup completes deterministically.
+            SwingUtilities.invokeAndWait(() -> {});
+        } finally {
+            FakePhysicsControllerCompanion.onStep = null;
+            worker.shutdownNow();
+        }
+
+        assertEquals(0, host.editMode.beginCount);
+        assertEquals(33, host.sceneTime.frame);
+        assertEquals(1, host.sceneTime.setFrameCalls);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(1, host.simModel.loadParamsCalls);
+    }
+
+    @Test
+    void asyncSimulationFailurePropagatesCauseAndRestoresState() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.sceneTime.frame = 27;
+        FakePhysicsControllerCompanion.failOnStep = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        try {
+            final CompletableFuture<PhysicsSettings.PhysicsBakeResult> future = NativePhysicsBakeBridge.bakeAsync(
+                    resolver,
+                    (id, m) -> {},
+                    null,
+                    "model-1",
+                    host.modelSource,
+                    host.model,
+                    defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false));
+            final ExecutionException ex = assertThrows(ExecutionException.class, () -> future.get(5, TimeUnit.SECONDS));
+            assertTrue(ex.getCause() instanceof RuntimeException);
+            assertEquals(0, FakePhysicsControllerCompanion.stepCalls);
+            SwingUtilities.invokeAndWait(() -> {});
+        } finally {
+            FakePhysicsControllerCompanion.failOnStep = false;
+        }
+
+        assertEquals(0, host.editMode.beginCount);
+        assertEquals(27, host.sceneTime.frame);
+        assertEquals(1, host.sceneTime.setFrameCalls);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(1, host.simModel.loadParamsCalls);
     }
 
     @Test
@@ -254,6 +426,8 @@ final class NativePhysicsBakeBridgeTest {
         public static final FakePhysicsControllerCompanion INSTANCE = new FakePhysicsControllerCompanion();
         static int stepCalls;
         static boolean failOnStep;
+        static final AtomicBoolean steppedOnEdt = new AtomicBoolean(false);
+        static volatile Runnable onStep;
 
         public void step(
                 final FakePhysicsEngine engine,
@@ -266,6 +440,13 @@ final class NativePhysicsBakeBridgeTest {
                 final boolean flag,
                 final HashMap<?, ?> outputMap,
                 final Object viewer) {
+            if (SwingUtilities.isEventDispatchThread()) {
+                steppedOnEdt.set(true);
+            }
+            final Runnable hook = onStep;
+            if (hook != null) {
+                hook.run();
+            }
             if (failOnStep) {
                 throw new IllegalStateException("simulated physics failure");
             }
@@ -281,35 +462,75 @@ final class NativePhysicsBakeBridgeTest {
         }
     }
 
+    public static final class FakeBezierPt {
+        final int pos;
+        final double value;
+
+        FakeBezierPt(final int pos, final double value) {
+            this.pos = pos;
+            this.value = value;
+        }
+
+        public int getPos() {
+            return pos;
+        }
+
+        public Object getValue() {
+            return value;
+        }
+    }
+
     public static final class FakeMutableSequenceCompanion {
         public static final FakeMutableSequenceCompanion INSTANCE = new FakeMutableSequenceCompanion();
 
         public void optimize(final FakeMutableSequence sequence, final Object progress) {
             sequence.optimizeCount++;
             if (sequence.points.size() > 3) {
+                final var entries = new ArrayList<>(sequence.points.entrySet());
                 final var reduced = new LinkedHashMap<Integer, Double>();
-                int count = 0;
-                for (final var entry : sequence.points.entrySet()) {
-                    if (count < 3) {
-                        reduced.put(entry.getKey(), entry.getValue());
-                    }
-                    count++;
-                }
+                final var first = entries.get(0);
+                final var middle = entries.get(entries.size() / 2);
+                final var last = entries.get(entries.size() - 1);
+                reduced.put(first.getKey(), first.getValue());
+                reduced.put(middle.getKey(), middle.getValue());
+                reduced.put(last.getKey(), last.getValue());
                 sequence.points.clear();
                 sequence.points.putAll(reduced);
+                for (final Integer frame : reduced.keySet()) {
+                    sequence.curveTypes.put(frame, "SMOOTH");
+                }
             }
         }
     }
 
     public static final class FakeMutableSequence {
+        static final List<FakeMutableSequence> detachedInstances = new CopyOnWriteArrayList<>();
+
         final Map<Integer, Double> points = new LinkedHashMap<>();
+        final Map<Integer, String> curveTypes = new LinkedHashMap<>();
+        final Map<Integer, String> handles = new LinkedHashMap<>();
+        final FakeAttrF ownerAttr;
+        final double baseValue;
         int clearCount;
         int optimizeCount;
         int forceUpdateCount;
 
+        FakeMutableSequence() {
+            this.ownerAttr = null;
+            this.baseValue = 0.0;
+        }
+
+        public FakeMutableSequence(final FakeAttrF attr, final double baseValue) {
+            this.ownerAttr = attr;
+            this.baseValue = baseValue;
+            detachedInstances.add(this);
+        }
+
         public void clear() {
             clearCount++;
             points.clear();
+            curveTypes.clear();
+            handles.clear();
         }
 
         public double getDoubleValue(final int frame) {
@@ -320,8 +541,21 @@ final class NativePhysicsBakeBridgeTest {
             points.put(frame, value);
         }
 
+        public String getCurveType(final int frame) {
+            return curveTypes.getOrDefault(frame, "LINEAR");
+        }
+
+        public void setCurveType(final int frame, final String curveType) {
+            curveTypes.put(frame, curveType);
+        }
+
         public Object[] getPoints() {
-            return points.keySet().toArray();
+            final FakeBezierPt[] result = new FakeBezierPt[points.size()];
+            int i = 0;
+            for (final var entry : points.entrySet()) {
+                result[i++] = new FakeBezierPt(entry.getKey(), entry.getValue());
+            }
+            return result;
         }
 
         public void forceUpdate() {
@@ -884,6 +1118,9 @@ final class NativePhysicsBakeBridgeTest {
         FakeHost() {
             FakePhysicsControllerCompanion.stepCalls = 0;
             FakePhysicsControllerCompanion.failOnStep = false;
+            FakePhysicsControllerCompanion.steppedOnEdt.set(false);
+            FakePhysicsControllerCompanion.onStep = null;
+            FakeMutableSequence.detachedInstances.clear();
             final FakeTrack modelTrack = new FakeTrack(
                     "track-1",
                     new FakeEffectManager(new FakeEffectParameter(angleAttr, hairAttr, ribbonAttr, breathAttr)),
@@ -1278,6 +1515,44 @@ final class NativePhysicsBakeBridgeTest {
                             internal(FakeMutableSequence.class),
                             1,
                             0));
+            selectors.put(
+                    "cubism.editor-model.mutable-sequence.create",
+                    constructor(
+                            "cubism.editor-model.mutable-sequence.create",
+                            FakeMutableSequence.class,
+                            "(L" + internal(FakeAttrF.class) + ";D)V",
+                            1,
+                            0));
+            selectors.put(
+                    "cubism.editor-model.mutable-sequence.curve-type",
+                    method(
+                            "cubism.editor-model.mutable-sequence.curve-type",
+                            FakeMutableSequence.class,
+                            "getCurveType",
+                            "(I)Ljava/lang/String;",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.mutable-sequence.set-curve-type",
+                    method(
+                            "cubism.editor-model.mutable-sequence.set-curve-type",
+                            FakeMutableSequence.class,
+                            "setCurveType",
+                            "(ILjava/lang/String;)V",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.bezier-point.pos",
+                    method("cubism.editor-model.bezier-point.pos", FakeBezierPt.class, "getPos", "()I", 1, 8));
+            selectors.put(
+                    "cubism.editor-model.bezier-point.value",
+                    method(
+                            "cubism.editor-model.bezier-point.value",
+                            FakeBezierPt.class,
+                            "getValue",
+                            "()Ljava/lang/Object;",
+                            1,
+                            8));
             selectors.put(
                     "cubism.editor-model.mutable-sequence.companion",
                     field(

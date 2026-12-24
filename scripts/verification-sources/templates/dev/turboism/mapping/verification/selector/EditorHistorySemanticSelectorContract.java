@@ -292,6 +292,7 @@ public final class EditorHistorySemanticSelectorContract {
         KEYFORM_GRID_REQUIRED_ALIASES
     );
 
+    @SafeVarargs
     private static Set<String> unionAll(
         final Set<String> first,
         final Set<String>... rest

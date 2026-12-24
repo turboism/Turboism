@@ -155,16 +155,6 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
     }
 
     @Override
-    public boolean zgc() {
-        return gcMode() == GcMode.ZGC;
-    }
-
-    @Override
-    public boolean saveZgc(final boolean value) {
-        return saveGcMode(value ? GcMode.ZGC : GcMode.G1) == GcMode.ZGC;
-    }
-
-    @Override
     public MemoryProfile memoryProfile() {
         // The repository already drops an unsupported persisted value on read
         // (RUNTIME_CONFIG_BAD_MEMORY_PROFILE diagnostic); the lenient parse is

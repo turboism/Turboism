@@ -36,7 +36,7 @@ final class CoreUpdateSettingsContribution {
                 new SettingsControl.Toggle(
                         CONTRIBUTION_ID,
                         i18n.text("settings.updates.automatic"),
-                        SettingsBinding.of(updates::automaticChecksEnabled, enabled -> {
+                        SettingsBinding.of(() -> updates.preferences().automaticChecksEnabled(), enabled -> {
                             final CoreUpdateService.PreferenceSaveResult result =
                                     updates.saveAutomaticChecksEnabled(enabled);
                             if (!result.saved()) {

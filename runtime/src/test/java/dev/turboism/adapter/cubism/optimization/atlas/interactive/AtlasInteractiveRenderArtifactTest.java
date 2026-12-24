@@ -30,6 +30,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
+import java.lang.ref.SoftReference;
 import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -63,7 +64,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies exact-artifact admission, fail-closed rejection, {@code f$c.c} bake preservation,
  * and interactive overlay/drag/camera bridge behavior across all reviewed Cubism releases.
  */
-class AtlasInteractiveRenderArtifactTest {
+public class AtlasInteractiveRenderArtifactTest {
 
     /**
      * Reviewed generation matrix captured from the pre-refactor Java enum rows. Every reviewed
@@ -1291,6 +1292,239 @@ class AtlasInteractiveRenderArtifactTest {
         rect.setRect(15.0d, 55.0d, 30.0d, 30.0d);
         renderRawCacheOverlay(cache, primitives, identity, fill, stroke, metrics, true);
         assertEquals(5L, metrics.spriteBuilds);
+    }
+
+    @Test
+    void clearedSoftReferencesDrainViaQueueAndKeepEstimatedBytesExact() throws Exception {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final ArrayList<Path2D> shapes = new ArrayList<>(List.of(buildRectPath(10.0f, 10.0f, 100.0f, 100.0f)));
+
+        final AffineTransform tx1 = AffineTransform.getScaleInstance(1.0d, 1.0d);
+        final AffineTransform tx2 = AffineTransform.getScaleInstance(1.25d, 1.25d);
+        final AffineTransform tx3 = AffineTransform.getScaleInstance(1.5d, 1.5d);
+
+        renderCacheOverlay(cache, shapes, tx1, fill, stroke, metrics);
+        final long cost1 = cache.estimatedBytes();
+        renderCacheOverlay(cache, shapes, tx2, fill, stroke, metrics);
+        final long cost2 = cache.estimatedBytes() - cost1;
+        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
+        final long cost3 = cache.estimatedBytes() - cost1 - cost2;
+
+        assertEquals(3, cache.cachedSpriteCount());
+        assertEquals(cost1 + cost2 + cost3, cache.estimatedBytes());
+
+        // Simulate GC clearing and enqueuing the first two sprites.
+        final List<SoftReference<?>> refs = snapshotSpriteRefs(cache);
+        assertEquals(3, refs.size());
+        refs.get(0).clear();
+        assertTrue(refs.get(0).enqueue(), "first sprite ref should enqueue onto ReferenceQueue");
+        refs.get(1).clear();
+        assertTrue(refs.get(1).enqueue(), "second sprite ref should enqueue onto ReferenceQueue");
+
+        // Next lookup on the remaining live sprite must drain the queue and subtract cleared bytes.
+        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
+        assertEquals(1L, metrics.spriteHits);
+        assertEquals(1, cache.cachedSpriteCount());
+        assertEquals(cost3, cache.estimatedBytes());
+
+        // Clear and enqueue the remaining sprite, then insert a new sprite; bytes must match only the new sprite.
+        refs.get(2).clear();
+        assertTrue(refs.get(2).enqueue(), "third sprite ref should enqueue onto ReferenceQueue");
+        final AffineTransform tx4 = AffineTransform.getScaleInstance(1.75d, 1.75d);
+        renderCacheOverlay(cache, shapes, tx4, fill, stroke, metrics);
+        assertEquals(1, cache.cachedSpriteCount());
+        final List<SoftReference<?>> afterInsertRefs = snapshotSpriteRefs(cache);
+        assertEquals(1, afterInsertRefs.size());
+        assertEquals(spriteRefByteCost(afterInsertRefs.get(0)), cache.estimatedBytes());
+    }
+
+    @Test
+    void insertingAfterSoftReferenceClearsDoesNotTriggerSpuriousLruEviction() throws Exception {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        // 1900x1900 shape => ~14.5 MiB per sprite; 4 sprites (~58 MiB) fit under 64 MiB, 5 (~72.5 MiB) exceed it.
+        final ArrayList<Path2D> shapes = new ArrayList<>(List.of(buildRectPath(0.0f, 0.0f, 1900.0f, 1900.0f)));
+
+        final AffineTransform tx1 = AffineTransform.getScaleInstance(1.000d, 1.000d);
+        final AffineTransform tx2 = AffineTransform.getScaleInstance(1.001d, 1.001d);
+        final AffineTransform tx3 = AffineTransform.getScaleInstance(1.002d, 1.002d);
+        final AffineTransform tx4 = AffineTransform.getScaleInstance(1.003d, 1.003d);
+
+        renderCacheOverlay(cache, shapes, tx1, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, tx2, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, tx4, fill, stroke, metrics);
+        assertEquals(4, cache.cachedSpriteCount());
+        assertEquals(4L, metrics.spriteBuilds);
+
+        // Clear and enqueue the two oldest sprites, then insert two new ~14.5 MiB sprites.
+        final List<SoftReference<?>> initialRefs = snapshotSpriteRefs(cache);
+        assertEquals(4, initialRefs.size());
+        initialRefs.get(0).clear();
+        assertTrue(initialRefs.get(0).enqueue());
+        initialRefs.get(1).clear();
+        assertTrue(initialRefs.get(1).enqueue());
+
+        final AffineTransform tx5 = AffineTransform.getScaleInstance(1.004d, 1.004d);
+        final AffineTransform tx6 = AffineTransform.getScaleInstance(1.005d, 1.005d);
+        renderCacheOverlay(cache, shapes, tx5, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, tx6, fill, stroke, metrics);
+
+        assertEquals(4, cache.cachedSpriteCount());
+        assertEquals(sumLiveSpriteRefBytes(cache), cache.estimatedBytes());
+
+        // Both previously live sprites (tx3, tx4) must still hit without spurious LRU eviction.
+        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, tx4, fill, stroke, metrics);
+        assertEquals(2L, metrics.spriteHits, "live sprites must not be evicted after queued soft-ref clears");
+        assertEquals(6L, metrics.spriteBuilds);
+
+        // Now simulate a cleared soft reference that has not yet been enqueued when evictIfNeeded() runs.
+        final List<SoftReference<?>> midRefs = snapshotSpriteRefs(cache);
+        final SoftReference<?> unenqueuedCleared = midRefs.get(0);
+        unenqueuedCleared.clear();
+
+        final AffineTransform tx7 = AffineTransform.getScaleInstance(1.006d, 1.006d);
+        renderCacheOverlay(cache, shapes, tx7, fill, stroke, metrics);
+
+        assertEquals(4, cache.cachedSpriteCount());
+        assertEquals(sumLiveSpriteRefBytes(cache), cache.estimatedBytes());
+
+        // Enqueuing the already-evicted reference afterwards must not double-subtract from totalEstimatedBytes.
+        assertTrue(unenqueuedCleared.enqueue());
+        final long expectedBytes = cache.estimatedBytes();
+        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
+        assertEquals(expectedBytes, cache.estimatedBytes());
+        assertEquals(4, cache.cachedSpriteCount());
+    }
+
+    @Test
+    void releaseRetainedStateClearsSpriteCacheAndRebuildsCleanly() throws Exception {
+        try (SyntheticBridgeSession session = openSyntheticBridge()) {
+            session.renderOverlay();
+            assertEquals(1L, session.spriteBuilds());
+            assertEquals(0L, session.spriteHits());
+            assertEquals(1, session.compiledOverlayCount());
+            assertEquals(1, session.cachedSpriteCount());
+            assertTrue(session.estimatedBytes() > 0L);
+
+            AtlasInteractiveRenderBridge.releaseRetainedState();
+
+            assertEquals(0, session.compiledOverlayCount());
+            assertEquals(0, session.cachedSpriteCount());
+            assertEquals(0L, session.estimatedBytes());
+
+            // Subsequent renders rebuild cleanly and resume cache hits.
+            session.renderOverlay();
+            assertEquals(2L, session.spriteBuilds());
+            assertEquals(0L, session.spriteHits());
+            session.renderOverlay();
+            assertEquals(2L, session.spriteBuilds());
+            assertEquals(1L, session.spriteHits());
+        }
+    }
+
+    /** Opens an installed synthetic {@link AtlasInteractiveRenderBridge} for cross-package lifecycle tests. */
+    @SuppressWarnings("unchecked")
+    public static SyntheticBridgeSession openSyntheticBridge() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader = new InMemoryDefiningLoader(
+                AtlasInteractiveRenderArtifactTest.class.getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+        final AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target);
+        bridge.install();
+        final Predicate<Object[]> overlaySlot =
+                (Predicate<Object[]>) System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+        final Class<?> editLayerClass =
+                Class.forName(AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+        final Object editLayer = editLayerClass.getDeclaredConstructor().newInstance();
+        setField(editLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, buildTriangleGridShapes());
+        return new SyntheticBridgeSession(bridge, overlaySlot, editLayer);
+    }
+
+    /** Test handle for an installed synthetic {@link AtlasInteractiveRenderBridge}. */
+    public static final class SyntheticBridgeSession implements AutoCloseable {
+        private final AtlasInteractiveRenderBridge bridge;
+        private final Predicate<Object[]> overlaySlot;
+        private final Object editLayer;
+        private final AffineTransform transform = AffineTransform.getTranslateInstance(16.0d, 16.0d);
+
+        private SyntheticBridgeSession(
+                final AtlasInteractiveRenderBridge bridge,
+                final Predicate<Object[]> overlaySlot,
+                final Object editLayer) {
+            this.bridge = bridge;
+            this.overlaySlot = overlaySlot;
+            this.editLayer = editLayer;
+        }
+
+        /** Renders the synthetic overlay through the installed bridge slot. */
+        public void renderOverlay() {
+            renderSyntheticOverlay(overlaySlot, editLayer, transform);
+        }
+
+        /** Returns the number of sprite builds recorded by the bridge. */
+        public long spriteBuilds() {
+            return bridge.snapshot().get("overlaySpriteBuilds");
+        }
+
+        /** Returns the number of sprite cache hits recorded by the bridge. */
+        public long spriteHits() {
+            return bridge.snapshot().get("overlaySpriteHits");
+        }
+
+        /** Returns the number of live compiled overlays in the bridge sprite cache. */
+        public int compiledOverlayCount() {
+            return bridge.spriteCache().compiledOverlayCount();
+        }
+
+        /** Returns the number of entries in the bridge sprite map. */
+        public int cachedSpriteCount() {
+            return bridge.spriteCache().cachedSpriteCount();
+        }
+
+        /** Returns the tracked estimated byte total in the bridge sprite cache. */
+        public long estimatedBytes() {
+            return bridge.spriteCache().estimatedBytes();
+        }
+
+        @Override
+        public void close() {
+            bridge.close();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<SoftReference<?>> snapshotSpriteRefs(final AtlasInteractiveRenderSpriteCache cache)
+            throws Exception {
+        final Field mapField = AtlasInteractiveRenderSpriteCache.class.getDeclaredField("spritesByKey");
+        mapField.setAccessible(true);
+        final Map<?, SoftReference<?>> map = (Map<?, SoftReference<?>>) mapField.get(cache);
+        synchronized (map) {
+            return new ArrayList<>(map.values());
+        }
+    }
+
+    private static long spriteRefByteCost(final SoftReference<?> ref) throws Exception {
+        final Field costField = ref.getClass().getDeclaredField("byteCost");
+        costField.setAccessible(true);
+        return costField.getLong(ref);
+    }
+
+    private static long sumLiveSpriteRefBytes(final AtlasInteractiveRenderSpriteCache cache) throws Exception {
+        long sum = 0L;
+        for (final SoftReference<?> ref : snapshotSpriteRefs(cache)) {
+            if (ref.get() != null) {
+                sum += spriteRefByteCost(ref);
+            }
+        }
+        return sum;
     }
 
     private static BufferedImage renderRawCacheOverlay(

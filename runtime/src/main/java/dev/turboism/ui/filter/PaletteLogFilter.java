@@ -74,6 +74,8 @@ final class PaletteFilterState {
     volatile String lastFiltered = "";
     volatile DocumentListener sourceDocumentListener;
     volatile boolean mirroringToSource;
+    volatile boolean attached;
+    volatile long appliedContributionVersion = -1L;
 
     PaletteFilterState(final PaletteFilterHostOperations.PaletteKind kind) {
         this.kind = Objects.requireNonNull(kind, "kind");

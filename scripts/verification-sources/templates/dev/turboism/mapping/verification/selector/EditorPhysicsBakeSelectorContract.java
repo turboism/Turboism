@@ -35,7 +35,10 @@ public final class EditorPhysicsBakeSelectorContract {
         "cubism.editor-model.mutable-sequence.clear",
         "cubism.editor-model.mutable-sequence.double-value",
         "cubism.editor-model.mutable-sequence.set-double-value-auto",
-        "cubism.editor-model.mutable-sequence.points"
+        "cubism.editor-model.mutable-sequence.points",
+        "cubism.editor-model.mutable-sequence.create",
+        "cubism.editor-model.bezier-point.pos",
+        "cubism.editor-model.bezier-point.value"
     );
 
     /** Verified selector aliases required by {@link #CAPABILITY_ID}. */
@@ -69,6 +72,7 @@ public final class EditorPhysicsBakeSelectorContract {
             "cubism.editor-model.attr.remove-value-auto",
             "cubism.editor-model.mutable-sequence.class",
             "cubism.editor-model.mutable-sequence.force-update",
+            "cubism.editor-model.mutable-sequence.set-curve-type",
             "cubism.editor-model.movie-info.fps",
             "cubism.editor-model.movie-info.loop-motion",
             "cubism.editor-model.scene-source.scene-instances",

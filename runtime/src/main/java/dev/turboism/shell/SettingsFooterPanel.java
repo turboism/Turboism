@@ -48,7 +48,9 @@ final class SettingsFooterPanel extends JPanel {
         this.cancelButton = new JButton(i18n.text("common.cancel"));
         stylePrimaryConfirmButton(target, okButton);
 
-        applyButton.addActionListener(ignored -> onApply.getAsBoolean());
+        applyButton.addActionListener(ignored -> {
+            final boolean unused = onApply.getAsBoolean();
+        });
         okButton.addActionListener(ignored -> {
             if (onOk.getAsBoolean()) {
                 onDismiss.run();

@@ -548,6 +548,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                 final int exceptionLocal = deferredLocal + 2;
                 super.visitVarInsn(Opcodes.ASTORE, exceptionLocal);
                 endScope();
+                emitSuppressedReport(exceptionLocal);
                 super.visitVarInsn(Opcodes.ALOAD, exceptionLocal);
                 super.visitInsn(Opcodes.ATHROW);
                 for (final Handler handler : originalHandlers) {
@@ -568,6 +569,43 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                     END_DESCRIPTOR,
                     () -> super.visitVarInsn(Opcodes.LLOAD, deferredLocal),
                     () -> {},
+                    () -> {});
+        }
+
+        /**
+         * Emits a guarded {@code consumeReport()} consult on exceptional frame
+         * exit: any distinct armed {@link Throwable} is attached to the
+         * propagating exception via {@link Throwable#addSuppressed(Throwable)}
+         * before rethrow; missing/failed callbacks, self-suppression, or
+         * suppression errors leave the original exception unchanged.
+         */
+        private void emitSuppressedReport(final int exceptionLocal) {
+            guardedCallback(
+                    UniformLocationHookBridge.DEFER_REPORT_PROPERTY,
+                    "()Ljava/lang/Object;",
+                    () -> {},
+                    () -> {
+                        final Label skip = new Label(), doneConsume = new Label();
+                        super.visitInsn(Opcodes.DUP);
+                        super.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/Throwable");
+                        super.visitJumpInsn(Opcodes.IFEQ, skip);
+                        super.visitInsn(Opcodes.DUP);
+                        super.visitVarInsn(Opcodes.ALOAD, exceptionLocal);
+                        super.visitJumpInsn(Opcodes.IF_ACMPEQ, skip);
+                        super.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Throwable");
+                        super.visitVarInsn(Opcodes.ALOAD, exceptionLocal);
+                        super.visitInsn(Opcodes.SWAP);
+                        super.visitMethodInsn(
+                                Opcodes.INVOKEVIRTUAL,
+                                "java/lang/Throwable",
+                                "addSuppressed",
+                                "(Ljava/lang/Throwable;)V",
+                                false);
+                        super.visitJumpInsn(Opcodes.GOTO, doneConsume);
+                        super.visitLabel(skip);
+                        super.visitInsn(Opcodes.POP);
+                        super.visitLabel(doneConsume);
+                    },
                     () -> {});
         }
 

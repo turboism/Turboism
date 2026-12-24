@@ -72,8 +72,12 @@ preset.square
 preset.tetrahedron
 preset.torus
 preset.triangle
+progress.cancelling
 progress.mesh
+progress.normalizing
 progress.preparing
+progress.preparing-geometry
+progress.reading
 progress.step
 progress.title
 progress.writing

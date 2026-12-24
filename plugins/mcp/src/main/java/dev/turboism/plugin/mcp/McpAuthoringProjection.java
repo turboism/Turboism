@@ -67,6 +67,50 @@ final class McpAuthoringProjection {
         return rows.finish();
     }
 
+    static List<Map<String, Object>> artPath(ArtPathAuthoringSnapshot snapshot) {
+        var rows = new Rows();
+        McpKeyformWritePlan.eligibility(snapshot).forEach(rows::add);
+        var sourceRow = new LinkedHashMap<String, Object>();
+        sourceRow.put("kind", "art_path_source");
+        sourceRow.put("closed", snapshot.closed());
+        sourceRow.put("brushGuid", snapshot.brushGuid().orElse(null));
+        sourceRow.put("curveType", snapshot.curveType().orElse(null));
+        rows.add(java.util.Collections.unmodifiableMap(sourceRow));
+        for (var axis : snapshot.axes())
+            rows.add(axis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys()));
+        for (var cell : snapshot.cells())
+            rows.add(cell(
+                    cell.formGuid(),
+                    cell.coordinates().stream()
+                            .map(c -> coordinate(c.parameterGuid(), c.value()))
+                            .toList()));
+        for (var form : snapshot.forms()) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "art_path_form");
+            row.put("formGuid", form.formGuid());
+            row.put("drawOrder", form.drawOrder());
+            row.put("pointCount", form.controlPoints().size());
+            row.put("opacity", form.opacity().orElse(null));
+            rows.add(java.util.Collections.unmodifiableMap(row));
+            artPathPoints(rows, form.formGuid(), form.controlPoints());
+        }
+        for (var morph : snapshot.morphKeys()) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "morph_key");
+            row.put("parameterGuid", morph.parameterGuid());
+            row.put("formGuid", morph.formGuid());
+            row.put("keyValue", morph.keyValue().orElse(null));
+            rows.add(java.util.Collections.unmodifiableMap(row));
+        }
+        return rows.finish();
+    }
+
     static List<Map<String, Object>> warp(WarpAuthoringSnapshot snapshot) {
         var rows = new Rows();
         McpKeyformWritePlan.eligibility(snapshot).forEach(rows::add);
@@ -174,6 +218,36 @@ final class McpAuthoringProjection {
     private static Map<String, Object> cell(String guid, List<Map<String, Object>> coordinates) {
         if (coordinates.size() > 64) throw new BudgetExceeded("Cell axis budget exceeded");
         return Map.of("kind", "cell", "formGuid", guid, "coordinates", coordinates);
+    }
+
+    private static void artPathPoints(Rows rows, String guid, List<ArtPathPoint> points) {
+        if ((long) rows.values.size() + points.size() > MAX_ROWS)
+            throw new BudgetExceeded("Snapshot row budget exceeded");
+        for (int index = 0; index < points.size(); index++) {
+            var point = points.get(index);
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "art_path_form_point");
+            row.put("formGuid", guid);
+            row.put("index", index);
+            row.put("pointId", point.pointId().orElse(null));
+            row.put("x", point.position().x());
+            row.put("y", point.position().y());
+            row.put("width", point.width());
+            row.put("opacity", point.opacity());
+            row.put(
+                    "color",
+                    Map.of(
+                            "r",
+                            point.color().red(),
+                            "g",
+                            point.color().green(),
+                            "b",
+                            point.color().blue(),
+                            "a",
+                            point.color().alpha()));
+            row.put("corner", point.corner());
+            rows.add(java.util.Collections.unmodifiableMap(row));
+        }
     }
 
     private static void points(Rows rows, String kind, String guid, List<Point2> points) {
@@ -297,6 +371,39 @@ final class McpAuthoringProjection {
                         nonNegativeInteger(),
                         "opacity",
                         Map.of("type", List.of("number", "null")))));
+        alternatives.add(row(
+                "art_path_source",
+                Map.of(
+                        "closed",
+                        Map.of("type", "boolean"),
+                        "brushGuid",
+                        Map.of("type", List.of("string", "null")),
+                        "curveType",
+                        Map.of("type", List.of("string", "null")))));
+        alternatives.add(row(
+                "art_path_form",
+                Map.of(
+                        "formGuid",
+                        id(),
+                        "drawOrder",
+                        Map.of("type", "integer"),
+                        "pointCount",
+                        nonNegativeInteger(),
+                        "opacity",
+                        Map.of("type", List.of("number", "null")))));
+        var artPathPointFields = new LinkedHashMap<String, Object>();
+        artPathPointFields.put("formGuid", id());
+        artPathPointFields.put("index", nonNegativeInteger());
+        artPathPointFields.put("pointId", Map.of("type", List.of("string", "null")));
+        artPathPointFields.put("x", numberSchema());
+        artPathPointFields.put("y", numberSchema());
+        artPathPointFields.put("width", numberSchema());
+        artPathPointFields.put("opacity", numberSchema());
+        artPathPointFields.put(
+                "color",
+                object(Map.of("r", numberSchema(), "g", numberSchema(), "b", numberSchema(), "a", numberSchema())));
+        artPathPointFields.put("corner", Map.of("type", "boolean"));
+        alternatives.add(row("art_path_form_point", artPathPointFields));
         alternatives.add(row("warp_form", Map.of("formGuid", id(), "pointCount", nonNegativeInteger())));
         alternatives.add(row(
                 "warp_grid",

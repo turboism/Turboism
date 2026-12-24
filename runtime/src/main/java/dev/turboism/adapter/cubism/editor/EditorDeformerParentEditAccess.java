@@ -58,7 +58,7 @@ final class EditorDeformerParentEditAccess {
                         },
                         update,
                         () -> {
-                            storedAuthoring.get();
+                            final var unused = storedAuthoring.get();
                             return parent.get() == expectedParent;
                         },
                         () -> {

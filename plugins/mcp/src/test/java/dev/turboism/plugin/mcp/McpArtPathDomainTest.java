@@ -22,6 +22,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
@@ -74,6 +75,36 @@ final class McpArtPathDomainTest {
                 domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "get", "id", "ArtPathHair")));
         assertTrue((Boolean) getOutput.get("ok"));
         assertEquals("ArtPathHair", object(getOutput.get("result")).get("id"));
+    }
+
+    @Test
+    void brushesOperationPagesReadOnlyCatalogAndFailsClosedWhenUnavailable() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+
+        final Map<String, Object> page1 = output(domain.tools()
+                .call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "brushes", "offset", 0, "limit", 1)));
+        assertTrue((Boolean) page1.get("ok"), page1.toString());
+        assertEquals("brushes", page1.get("operation"));
+        final Map<String, Object> result1 = object(page1.get("result"));
+        assertEquals(2, result1.get("total"));
+        assertEquals(1, result1.get("nextOffset"));
+        final Map<String, Object> firstBrush =
+                object(array(result1.get("items")).get(0));
+        assertEquals("brush-1", firstBrush.get("guid"));
+        assertEquals("Ink Pen", firstBrush.get("name"));
+        assertEquals("BrushInk", firstBrush.get("id"));
+        assertEquals("CUBIC", firstBrush.get("curveType"));
+        assertEquals(1.5F, ((Number) firstBrush.get("widthCoefficient")).floatValue());
+
+        final Map<String, Object> page2 = output(domain.tools()
+                .call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "brushes", "offset", 1, "limit", 1)));
+        assertTrue((Boolean) page2.get("ok"), page2.toString());
+        final Map<String, Object> result2 = object(page2.get("result"));
+        assertNull(result2.get("nextOffset"));
+        assertEquals("brush-2", object(array(result2.get("items")).get(0)).get("guid"));
     }
 
     @Test
@@ -513,6 +544,15 @@ final class McpArtPathDomainTest {
                 @Override
                 public Optional<String> providerVersion() {
                     return Optional.ofNullable(providerVersion);
+                }
+
+                @Override
+                public List<ArtPathBrushPreset> brushes() {
+                    return List.of(
+                            new ArtPathBrushPreset(
+                                    "brush-1", "Ink Pen", Optional.of("BrushInk"), Optional.of("CUBIC"), 1.5F),
+                            new ArtPathBrushPreset(
+                                    "brush-2", "Soft Hair", Optional.of("BrushHair"), Optional.of("LINEAR"), 0.8F));
                 }
             };
         }

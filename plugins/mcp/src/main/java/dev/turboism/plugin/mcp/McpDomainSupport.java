@@ -1,12 +1,15 @@
 package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Shared wire primitives for the transactional MCP domains: state-token comparison, encoded-size
@@ -120,6 +123,153 @@ final class McpDomainSupport {
         if (failure instanceof UnsupportedOperationException) return "UNAVAILABLE";
         if (failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
         return fallback;
+    }
+
+    /** Validates that {@code raw} is a JSON object whose keys all belong to {@code allowedKeys}. */
+    static Map<String, Object> requireObject(final Object raw, final String label, final Set<String> allowedKeys) {
+        if (!(raw instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException(label + " must be an object");
+        }
+        final Map<String, Object> result = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
+            if (!(entry.getKey() instanceof String key) || !allowedKeys.contains(key)) {
+                throw new IllegalArgumentException("Unknown field in " + label + ": " + entry.getKey());
+            }
+            result.put(key, entry.getValue());
+        }
+        return result;
+    }
+
+    /** Returns a required non-blank string up to 256 characters from {@code map}. */
+    static String requiredText(final Map<String, Object> map, final String key) {
+        return requiredText(map, key, 256);
+    }
+
+    /** Returns a required non-blank string up to {@code maxLength} characters from {@code map}. */
+    static String requiredText(final Map<String, Object> map, final String key, final int maxLength) {
+        final Object raw = map.get(key);
+        if (!(raw instanceof String value) || value.isBlank() || value.length() > maxLength) {
+            throw new IllegalArgumentException(key + " must be a non-blank string up to " + maxLength + " chars");
+        }
+        return value;
+    }
+
+    /** Returns an optional non-blank string up to 256 characters from {@code map}, or {@code null} when absent. */
+    static String optionalText(final Map<String, Object> map, final String key) {
+        if (!map.containsKey(key) || map.get(key) == null) {
+            return null;
+        }
+        return requiredText(map, key);
+    }
+
+    /** Returns a required non-negative integer value as {@code long} from {@code map}. */
+    static long requiredLong(final Map<String, Object> map, final String key) {
+        final Object raw = map.get(key);
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be an integer");
+        }
+        final double asDouble = number.doubleValue();
+        if (!Double.isFinite(asDouble) || Math.rint(asDouble) != asDouble || number.longValue() < 0L) {
+            throw new IllegalArgumentException(key + " must be a non-negative integer");
+        }
+        return number.longValue();
+    }
+
+    /** Returns a required finite {@code float} from {@code map} with an owner-prefixed error message. */
+    static float requiredFiniteFloat(final Map<String, Object> map, final String key, final String owner) {
+        final Object raw = map.get(key);
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(owner + "." + key + " must be a finite number");
+        }
+        final float value = number.floatValue();
+        if (!Float.isFinite(value)) {
+            throw new IllegalArgumentException(owner + "." + key + " must be finite");
+        }
+        return value;
+    }
+
+    /** Returns an optional {@code boolean} from {@code map}, falling back to {@code fallback} when absent or null. */
+    static boolean optionalBoolean(final Map<String, Object> map, final String key, final boolean fallback) {
+        final Object raw = map.get(key);
+        if (raw == null) {
+            return fallback;
+        }
+        if (!(raw instanceof Boolean flag)) {
+            throw new IllegalArgumentException(key + " must be a boolean");
+        }
+        return flag;
+    }
+
+    /** Returns the failure message when non-blank, otherwise {@code fallback}. */
+    static String messageOf(final RuntimeException failure, final String fallback) {
+        final String msg = failure.getMessage();
+        return msg == null || msg.isBlank() ? fallback : msg;
+    }
+
+    /** Wraps a Wave 1 authoring error payload in {@link McpWriteResults#envelope(Map)}. */
+    static Map<String, Object> wave1Error(final String code, final String message) {
+        return McpWriteResults.envelope(Map.of("ok", false, "error", code, "message", message));
+    }
+
+    /**
+     * Maps Wave 1 authoring domain exceptions to wire error envelopes using {@code UNAVAILABLE} and
+     * {@code WRITE_FAILED} codes and domain-specific fallback messages.
+     */
+    static Map<String, Object> wave1Error(
+            final RuntimeException failure,
+            final String notFoundFallback,
+            final String unavailableFallback,
+            final String invalidArgumentFallback,
+            final String writeFailedFallback) {
+        if (failure instanceof McpStoredAuthoringDomain.NoModel) {
+            return wave1Error("NO_ACTIVE_MODEL", "No active model document");
+        }
+        if (failure instanceof Stale) {
+            return wave1Error("STALE_STATE", "Document, model, or history state changed; rediscover.");
+        }
+        if (failure instanceof NoSuchElementException) {
+            return wave1Error("NOT_FOUND", messageOf(failure, notFoundFallback));
+        }
+        if (failure instanceof SecurityException || failure instanceof CubismPermissionException) {
+            return wave1Error("PERMISSION_DENIED", "Model read/write permission is required");
+        }
+        if (failure instanceof UnsupportedOperationException) {
+            return wave1Error("UNAVAILABLE", messageOf(failure, unavailableFallback));
+        }
+        if (failure instanceof IllegalArgumentException) {
+            return wave1Error("INVALID_ARGUMENT", messageOf(failure, invalidArgumentFallback));
+        }
+        return wave1Error("WRITE_FAILED", messageOf(failure, writeFailedFallback));
+    }
+
+    /** Wraps an error payload using {@link McpWriteResults#toolResult(Map, boolean)}. */
+    static Map<String, Object> unsupportedError(final String code, final String message) {
+        return McpWriteResults.toolResult(
+                McpSchemas.linked(
+                        McpSchemas.entry("ok", false),
+                        McpSchemas.entry("error", code),
+                        McpSchemas.entry("message", message)),
+                true);
+    }
+
+    /**
+     * Maps Wave 1 authoring exceptions for MotionSync and EffectParameterGroups using
+     * {@code UNSUPPORTED} and {@code FAILED} codes.
+     */
+    static Map<String, Object> unsupportedError(final RuntimeException failure) {
+        final String code;
+        if (failure instanceof CubismPermissionException) {
+            code = "PERMISSION_DENIED";
+        } else if (failure instanceof UnsupportedOperationException) {
+            code = "UNSUPPORTED";
+        } else if (failure instanceof NoSuchElementException) {
+            code = "NOT_FOUND";
+        } else if (failure instanceof IllegalArgumentException) {
+            code = "INVALID_ARGUMENT";
+        } else {
+            code = "FAILED";
+        }
+        return unsupportedError(code, McpJsonSupport.safeMessage(failure));
     }
 
     /** Signals that a document, model, history revision, or retained snapshot changed. */

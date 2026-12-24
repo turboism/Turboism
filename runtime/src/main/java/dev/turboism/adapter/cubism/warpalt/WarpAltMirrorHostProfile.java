@@ -98,6 +98,7 @@ public record WarpAltMirrorHostProfile(
     }
 
     /** Native Bezier drag delta; 5.3.04 moved this vector accessor from aH to aK. */
+    @Override
     public String greenDeltaMethod() {
         return greenDeltaMethod;
     }
@@ -107,6 +108,7 @@ public record WarpAltMirrorHostProfile(
      * In 5.0.00–5.2.03 (stripMountMethod="L"), this field is "E".
      * In 5.3.00–5.3.04 (stripMountMethod="R"), this field is "H".
      */
+    @Override
     public String stripGroupField() {
         return stripGroupField;
     }

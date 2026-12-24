@@ -607,6 +607,252 @@ class SdkFuture(Generic[_T]):
         self.assertEqual(len(violations), 2)
         self.assertTrue(all(v.code == "PY_METHOD_SIGNATURE_CHANGED" for v in violations))
 
+    def test_stale_pyi_stub_cannot_mask_removed_runtime_symbols(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            pkg = tmp / "turboism"
+            pkg.mkdir()
+            py_base = """from __future__ import annotations
+from turboism._runtime import active_context
+
+SDK_VERSION: int = 1
+
+def helper(x: int) -> int:
+    return x
+
+class Alpha:
+    value: int = 0
+    def ping(self) -> str:
+        return "ok"
+
+class _Nested__Alpha__Inner(Alpha):
+    def inner_ping(self) -> str:
+        return "inner"
+
+Alpha.Inner = _Nested__Alpha__Inner
+del _Nested__Alpha__Inner
+
+class Beta:
+    pass
+"""
+            pyi_base = """from __future__ import annotations
+from turboism._runtime import active_context as active_context
+
+SDK_VERSION: int
+
+def helper(x: int) -> int: ...
+
+class Alpha:
+    value: int = ...
+    class Inner(Alpha):
+        def inner_ping(self) -> str: ...
+    def ping(self) -> str: ...
+
+class Beta:
+    pass
+"""
+            (pkg / "__init__.py").write_text(py_base, encoding="utf-8")
+            (pkg / "__init__.pyi").write_text(pyi_base, encoding="utf-8")
+            (pkg / "_runtime.py").write_text(BASE_PYTHON_MODULE, encoding="utf-8")
+
+            baseline = extract_python_package_surface(pkg)
+            self.assertIn("Alpha.Inner", baseline["modules"]["turboism"]["classes"])
+
+            # Drop symbols from __init__.py ONLY while leaving __init__.pyi completely unchanged (stale).
+            (pkg / "__init__.py").write_text(
+                """from __future__ import annotations
+
+class Alpha:
+    pass
+""",
+                encoding="utf-8",
+            )
+            current = extract_python_package_surface(pkg)
+            violations = check_python_compatibility(baseline, current)
+            by_code = {(v.code, v.symbol) for v in violations}
+            self.assertIn(("PY_EXPORT_REMOVED", "turboism.active_context"), by_code)
+            self.assertIn(("PY_CONSTANT_REMOVED", "turboism.SDK_VERSION"), by_code)
+            self.assertIn(("PY_FUNCTION_REMOVED", "turboism.helper"), by_code)
+            self.assertIn(("PY_CLASS_REMOVED", "turboism.Beta"), by_code)
+            self.assertIn(("PY_CLASS_REMOVED", "turboism.Alpha.Inner"), by_code)
+            self.assertIn(("PY_METHOD_REMOVED", "turboism.Alpha.ping"), by_code)
+            self.assertIn(("PY_FIELD_REMOVED", "turboism.Alpha.value"), by_code)
+
+    def test_dataclass_field_order_defaults_and_required_fields(self) -> None:
+        base_src = """from __future__ import annotations
+from dataclasses import dataclass
+from typing import ClassVar
+
+@dataclass(frozen=True)
+class Vec2:
+    x: int
+    y: int = 0
+
+class PlainConfig:
+    first: int = 1
+    second: int = 2
+
+class Color:
+    RED = "red"
+    GREEN = "green"
+"""
+        baseline = extract_python_module_from_source("turboism.geom", base_src)
+
+        # Compatible: append optional dataclass field, add ClassVar, reorder non-dataclass/enum fields.
+        compatible_src = """from __future__ import annotations
+from dataclasses import dataclass
+from typing import ClassVar
+
+@dataclass(frozen=True)
+class Vec2:
+    VERSION: ClassVar[int]
+    x: int
+    y: int = 0
+    z: int = 0
+
+class PlainConfig:
+    second: int = 2
+    first: int = 1
+    third: int
+
+class Color:
+    GREEN = "green"
+    RED = "red"
+    BLUE = "blue"
+"""
+        compatible_current = extract_python_module_from_source("turboism.geom", compatible_src)
+        self.assertEqual(check_python_compatibility(baseline, compatible_current), [])
+
+        # Breaking 1: reorder positional dataclass fields.
+        reordered_src = """from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Vec2:
+    y: int = 0
+    x: int = 0
+
+class PlainConfig:
+    first: int = 1
+    second: int = 2
+
+class Color:
+    RED = "red"
+    GREEN = "green"
+"""
+        reordered_violations = check_python_compatibility(
+            baseline,
+            extract_python_module_from_source("turboism.geom", reordered_src),
+        )
+        reordered_codes = {(v.code, v.symbol) for v in reordered_violations}
+        self.assertIn(("PY_DATACLASS_FIELD_REORDERED", "turboism.geom.Vec2.x"), reordered_codes)
+        self.assertIn(("PY_DATACLASS_FIELD_REORDERED", "turboism.geom.Vec2.y"), reordered_codes)
+        self.assertTrue(all(v.remediation for v in reordered_violations))
+
+        # Breaking 2: drop default value and add new required field without default.
+        defaults_broken_src = """from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Vec2:
+    x: int
+    y: int
+    z: int
+
+class PlainConfig:
+    first: int = 1
+    second: int = 2
+
+class Color:
+    RED = "red"
+    GREEN = "green"
+"""
+        default_violations = check_python_compatibility(
+            baseline,
+            extract_python_module_from_source("turboism.geom", defaults_broken_src),
+        )
+        default_codes = {(v.code, v.symbol) for v in default_violations}
+        self.assertIn(("PY_DATACLASS_FIELD_DEFAULT_REMOVED", "turboism.geom.Vec2.y"), default_codes)
+        self.assertIn(("PY_DATACLASS_REQUIRED_FIELD_ADDED", "turboism.geom.Vec2.z"), default_codes)
+        self.assertTrue(all(v.remediation for v in default_violations))
+
+    def test_verify_python_current_cli_passes_and_detects_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            pkg = tmp / "turboism"
+            pkg.mkdir()
+            (pkg / "__init__.py").write_text(
+                "class Alpha:\n    def ping(self) -> str:\n        return 'ok'\n",
+                encoding="utf-8",
+            )
+            (pkg / "__init__.pyi").write_text(
+                "class Alpha:\n    def ping(self) -> str: ...\n",
+                encoding="utf-8",
+            )
+            snapshot = tmp / "python-current.json"
+
+            # Missing snapshot fails with update instructions.
+            out_missing = io.StringIO()
+            err_missing = io.StringIO()
+            with redirect_stdout(out_missing), redirect_stderr(err_missing):
+                rc_missing = compat_cli_main([
+                    "verify-python-current",
+                    "--python-sdk-dir",
+                    str(pkg),
+                    "--current",
+                    str(snapshot),
+                ])
+            self.assertEqual(rc_missing, 1)
+            self.assertIn("updatePythonSdkApiCurrent", err_missing.getvalue())
+
+            # Dump snapshot, then verify exact match exits 0.
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                rc_dump = compat_cli_main([
+                    "dump-python",
+                    "--python-sdk-dir",
+                    str(pkg),
+                    "--output",
+                    str(snapshot),
+                ])
+            self.assertEqual(rc_dump, 0)
+
+            out_ok = io.StringIO()
+            err_ok = io.StringIO()
+            with redirect_stdout(out_ok), redirect_stderr(err_ok):
+                rc_ok = compat_cli_main([
+                    "verify-python-current",
+                    "--python-sdk-dir",
+                    str(pkg),
+                    "--current",
+                    str(snapshot),
+                ])
+            self.assertEqual(rc_ok, 0, err_ok.getvalue())
+            self.assertIn("matches", out_ok.getvalue())
+
+            # Add a compatible method without refreshing snapshot -> verify-python-current must fail with diff.
+            (pkg / "__init__.py").write_text(
+                "class Alpha:\n    def ping(self) -> str:\n        return 'ok'\n    def pong(self) -> str:\n        return 'ok'\n",
+                encoding="utf-8",
+            )
+            (pkg / "__init__.pyi").write_text(
+                "class Alpha:\n    def ping(self) -> str: ...\n    def pong(self) -> str: ...\n",
+                encoding="utf-8",
+            )
+            out_drift = io.StringIO()
+            err_drift = io.StringIO()
+            with redirect_stdout(out_drift), redirect_stderr(err_drift):
+                rc_drift = compat_cli_main([
+                    "verify-python-current",
+                    "--python-sdk-dir",
+                    str(pkg),
+                    "--current",
+                    str(snapshot),
+                ])
+            self.assertEqual(rc_drift, 1)
+            self.assertIn("differs", err_drift.getvalue())
+            self.assertIn("pong", err_drift.getvalue())
+            self.assertIn("./gradlew updatePythonSdkApiCurrent", err_drift.getvalue())
+
     def test_committed_python_snapshot_has_valid_schema(self) -> None:
         snapshot_path = ROOT / "sdk" / "api-contracts" / "python-current.json"
         if snapshot_path.is_file():

@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Part;
@@ -110,6 +111,10 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ModelTextures.class.getName() + "#bindModelImage",
             ModelTextures.class.getName() + "#registerImageAndBind",
             ModelTextures.class.getName() + "#replaceRawImagePsd",
+            ParameterControllers.class.getName() + "#convertToLineController",
+            ParameterControllers.class.getName() + "#previewBake",
+            ParameterControllers.class.getName() + "#reverseLineControllerDirection",
+            ParameterControllers.class.getName() + "#splitLineController",
             ParameterGroups.class.getName() + "#addGroup",
             Parameters.class.getName() + "#copy",
             Parameters.class.getName() + "#create",

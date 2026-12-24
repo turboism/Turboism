@@ -20,6 +20,7 @@ import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.ui.BoundingBoxOverlayButton;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -211,6 +212,10 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
     }
 
     private void showMessage(final String message, final int severity) {
-        JOptionPane.showMessageDialog(null, message, context.localization().text("dialog.title"), severity);
+        JOptionPane.showMessageDialog(
+                TurboismWindowFactory.editorOwner(),
+                message,
+                context.localization().text("dialog.title"),
+                severity);
     }
 }

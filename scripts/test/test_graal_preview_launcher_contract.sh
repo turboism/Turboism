@@ -87,4 +87,12 @@ PY
 printf '%s\n' "$probe_block" | grep -Fq 'Test-PreviewSdkLibrary' || fail 'ProbeOnly does not validate packaged SDK library'
 printf '%s\n' "$probe_block" | grep -Fq 'host readiness was not checked' || fail 'ProbeOnly still implies host readiness'
 
+param_launcher="$repo_root/scripts/preview/launch-cubism-parameter-validation.ps1"
+probe_main_source="$repo_root/bootstrap/src/main/java/dev/turboism/bootstrap/KernelAgentProbeMain.java"
+[ -f "$probe_main_source" ] || fail "missing probe main source: $probe_main_source"
+for ps_launcher in "$launcher" "$param_launcher"; do
+  grep -Fq -- 'dev.turboism.bootstrap.KernelAgentProbeMain' "$ps_launcher" || fail "launcher missing KernelAgentProbeMain: $ps_launcher"
+  grep -Fq -- 'PreviewAgentProbeMain' "$ps_launcher" && fail "launcher still references deleted PreviewAgentProbeMain: $ps_launcher"
+done
+
 echo 'PASS: Graal preview launcher contract'

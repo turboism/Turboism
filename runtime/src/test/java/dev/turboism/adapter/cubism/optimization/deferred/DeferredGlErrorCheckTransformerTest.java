@@ -888,6 +888,337 @@ class DeferredGlErrorCheckTransformerTest {
         }
     }
 
+    @Test
+    void standaloneExceptionalExitConsumesArmedReportAsSuppressedAndPreservesNormalReturnThrows() throws Exception {
+        final String priorEnabled = System.getProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+        System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "true");
+        try {
+            final var nextCode = new java.util.concurrent.atomic.AtomicInteger(0);
+            final var loader = new Loader();
+
+            final ClassWriter glInterface = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            glInterface.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT,
+                    "com/jogamp/opengl/GL",
+                    null,
+                    "java/lang/Object",
+                    null);
+            glInterface
+                    .visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "glGetError", "()I", null, null)
+                    .visitEnd();
+            glInterface.visitEnd();
+            final Class<?> glType = loader.define("com/jogamp/opengl/GL", glInterface.toByteArray());
+            final Object gl =
+                    Proxy.newProxyInstance(loader, new Class<?>[] {glType}, (proxy, method, args) -> nextCode.get());
+
+            final ClassWriter frameArgWriter = empty("com/live2d/graphics3d/a");
+            frameArgWriter.visitEnd();
+            final Class<?> frameArgType = loader.define("com/live2d/graphics3d/a", frameArgWriter.toByteArray());
+            final Object frameArg = frameArgType.getDeclaredConstructor().newInstance();
+
+            final ClassWriter errorWriter = empty(DeferredGlErrorCheckTarget.ERROR_OWNER);
+            final MethodVisitor errorMv = errorWriter.visitMethod(
+                    Opcodes.ACC_PUBLIC, "a", DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR, null, null);
+            errorMv.visitCode();
+            errorMv.visitVarInsn(Opcodes.ALOAD, 1);
+            errorMv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "com/jogamp/opengl/GL", "glGetError", "()I", true);
+            errorMv.visitInsn(Opcodes.IRETURN);
+            errorMv.visitMaxs(0, 0);
+            errorMv.visitEnd();
+            errorWriter.visitEnd();
+            final byte[] errorRef = errorWriter.toByteArray();
+
+            final ClassWriter frameWriter = empty(DeferredGlErrorCheckTarget.FRAME_OWNER);
+            frameWriter
+                    .visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "errorOwner", "Ljava/lang/Object;", null, null)
+                    .visitEnd();
+            frameWriter
+                    .visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "glInstance", "Ljava/lang/Object;", null, null)
+                    .visitEnd();
+            frameWriter
+                    .visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                            "failureToThrow",
+                            "Ljava/lang/RuntimeException;",
+                            null,
+                            null)
+                    .visitEnd();
+            final MethodVisitor frameMv = frameWriter.visitMethod(
+                    Opcodes.ACC_PUBLIC, "render3d", DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR, null, null);
+            frameMv.visitCode();
+            frameMv.visitFieldInsn(
+                    Opcodes.GETSTATIC, DeferredGlErrorCheckTarget.FRAME_OWNER, "errorOwner", "Ljava/lang/Object;");
+            frameMv.visitTypeInsn(Opcodes.CHECKCAST, DeferredGlErrorCheckTarget.ERROR_OWNER);
+            frameMv.visitFieldInsn(
+                    Opcodes.GETSTATIC, DeferredGlErrorCheckTarget.FRAME_OWNER, "glInstance", "Ljava/lang/Object;");
+            frameMv.visitTypeInsn(Opcodes.CHECKCAST, "com/jogamp/opengl/GL");
+            frameMv.visitLdcInsn("draw-0");
+            frameMv.visitInsn(Opcodes.ICONST_1);
+            frameMv.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    DeferredGlErrorCheckTarget.ERROR_OWNER,
+                    "a",
+                    DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR,
+                    false);
+            frameMv.visitInsn(Opcodes.POP);
+            final var normalReturn = new org.objectweb.asm.Label();
+            frameMv.visitFieldInsn(
+                    Opcodes.GETSTATIC,
+                    DeferredGlErrorCheckTarget.FRAME_OWNER,
+                    "failureToThrow",
+                    "Ljava/lang/RuntimeException;");
+            frameMv.visitInsn(Opcodes.DUP);
+            frameMv.visitJumpInsn(Opcodes.IFNULL, normalReturn);
+            frameMv.visitInsn(Opcodes.ATHROW);
+            frameMv.visitLabel(normalReturn);
+            frameMv.visitInsn(Opcodes.POP);
+            frameMv.visitInsn(Opcodes.RETURN);
+            frameMv.visitMaxs(0, 0);
+            frameMv.visitEnd();
+            frameWriter.visitEnd();
+            final byte[] frameRef = frameWriter.toByteArray();
+
+            final ProtectionDomain domain =
+                    new ProtectionDomain(new CodeSource(ARTIFACT.toUri().toURL(), (Certificate[]) null), null);
+            final var target = DeferredGlErrorCheckTarget.of(ReviewedHostArtifacts.CUBISM_5_3_03)
+                    .orElseThrow();
+            final var transformer =
+                    new DeferredGlErrorCheckTransformer(loader, ARTIFACT, errorRef, frameRef, target, true);
+            final Class<?> errorClass = loader.define(
+                    DeferredGlErrorCheckTarget.ERROR_OWNER,
+                    transformer.transform(
+                            null, loader, DeferredGlErrorCheckTarget.ERROR_OWNER, null, domain, errorRef));
+            final Class<?> frameClass = loader.define(
+                    DeferredGlErrorCheckTarget.FRAME_OWNER,
+                    transformer.transform(
+                            null, loader, DeferredGlErrorCheckTarget.FRAME_OWNER, null, domain, frameRef));
+            frameClass
+                    .getField("errorOwner")
+                    .set(null, errorClass.getDeclaredConstructor().newInstance());
+            frameClass.getField("glInstance").set(null, gl);
+            final Object frameInstance = frameClass.getDeclaredConstructor().newInstance();
+
+            final Object context = new Object();
+            final var frameAccessors =
+                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, gl), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, context), 0, Object.class),
+                            MethodHandles.constant(Object.class, context),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
+            final var logged = new java.util.ArrayList<String>();
+            final var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+                    MethodHandles.lookup()
+                            .findVirtual(glType, "glGetError", MethodType.methodType(int.class))
+                            .asType(MethodType.methodType(int.class, Object.class)),
+                    new Object(),
+                    MethodHandles.dropArguments(
+                                    MethodHandles.dropArguments(
+                                            MethodHandles.insertArguments(
+                                                    MethodHandles.lookup()
+                                                            .findVirtual(
+                                                                    java.util.List.class,
+                                                                    "add",
+                                                                    MethodType.methodType(boolean.class, Object.class)),
+                                                    0,
+                                                    logged),
+                                            0,
+                                            Object.class),
+                                    2,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)
+                            .asType(MethodType.methodType(
+                                    void.class,
+                                    Object.class,
+                                    Object.class,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)),
+                    null);
+
+            try (var bridge = new DeferredGlErrorCheckBridge(frameAccessors, deferredAccessors, null)) {
+                bridge.install();
+                final var render3d = frameClass.getMethod("render3d", frameArgType);
+                final var reportsField = DeferredGlErrorCheckBridge.class.getDeclaredField("deferredReports");
+                reportsField.setAccessible(true);
+                final var reportsMap = (java.util.Map<?, ?>) reportsField.get(bridge);
+
+                // Exceptional exit with an armed GL error consumes the report and attaches it as suppressed.
+                final RuntimeException renderAbort = new IllegalStateException("render aborted");
+                frameClass.getField("failureToThrow").set(null, renderAbort);
+                nextCode.set(1282);
+                final var aborted =
+                        assertThrows(InvocationTargetException.class, () -> render3d.invoke(frameInstance, frameArg));
+                assertSame(renderAbort, aborted.getCause(), "original exception must propagate unchanged");
+                assertEquals(1, renderAbort.getSuppressed().length, "armed GL report must attach as suppressed");
+                assertTrue(
+                        renderAbort.getSuppressed()[0].getMessage().contains("draw-0: glError GL_INVALID_OPERATION"));
+                assertNull(bridge.consumeReport(), "exceptional exit must consume the armed report");
+                assertTrue(reportsMap.isEmpty(), "deferredReports must be empty after exceptional exit");
+
+                // Normal return error throw remains unchanged.
+                frameClass.getField("failureToThrow").set(null, null);
+                nextCode.set(1282);
+                final var normalThrown =
+                        assertThrows(InvocationTargetException.class, () -> render3d.invoke(frameInstance, frameArg));
+                assertTrue(normalThrown.getCause().getMessage().contains("draw-0: glError GL_INVALID_OPERATION"));
+                assertEquals(0, normalThrown.getCause().getSuppressed().length);
+                assertTrue(reportsMap.isEmpty(), "deferredReports must be empty after normal error throw");
+
+                // Unconsumed report from a terminated thread must not strongly retain the Thread key.
+                final var threadRef =
+                        new java.util.concurrent.atomic.AtomicReference<java.lang.ref.WeakReference<Thread>>();
+                Thread worker = new Thread(() -> {
+                    final long scope = bridge.begin(frameArg);
+                    assertEquals(0, bridge.deferQuery(gl, "aborted-worker", true));
+                    nextCode.set(1282);
+                    bridge.end(scope);
+                });
+                threadRef.set(new java.lang.ref.WeakReference<>(worker));
+                worker.start();
+                worker.join(5_000L);
+                worker = null;
+                for (int attempt = 0; attempt < 50 && threadRef.get().get() != null; attempt++) {
+                    System.gc();
+                    Thread.sleep(10L);
+                }
+                assertNull(threadRef.get().get(), "terminated thread must not be strongly retained by deferredReports");
+                assertNull(bridge.consumeReport());
+                assertTrue(reportsMap.isEmpty(), "expired weak thread entry must be cleared");
+            }
+        } finally {
+            if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+            else System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, priorEnabled);
+        }
+    }
+
+    @Test
+    void standaloneExceptionalExitGuardsSelfSuppressionAndCallbackFailure() throws Exception {
+        deferredCallbacks();
+        System.getProperties()
+                .put(
+                        UniformLocationHookBridge.BEGIN_PROPERTY,
+                        MethodHandles.dropArguments(MethodHandles.constant(long.class, 1L), 0, Object.class));
+        System.getProperties()
+                .put(
+                        UniformLocationHookBridge.END_PROPERTY,
+                        MethodHandles.dropArguments(
+                                MethodHandles.empty(MethodType.methodType(void.class)), 0, long.class));
+        try {
+            final var loader = new Loader();
+            final ClassWriter glInterface = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            glInterface.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT,
+                    "com/jogamp/opengl/GL",
+                    null,
+                    "java/lang/Object",
+                    null);
+            glInterface
+                    .visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "glGetError", "()I", null, null)
+                    .visitEnd();
+            glInterface.visitEnd();
+            loader.define("com/jogamp/opengl/GL", glInterface.toByteArray());
+
+            final ClassWriter frameArgWriter = empty("com/live2d/graphics3d/a");
+            frameArgWriter.visitEnd();
+            final Class<?> frameArgType = loader.define("com/live2d/graphics3d/a", frameArgWriter.toByteArray());
+
+            final ClassWriter errorWriter = empty(DeferredGlErrorCheckTarget.ERROR_OWNER);
+            final MethodVisitor errorMv = errorWriter.visitMethod(
+                    Opcodes.ACC_PUBLIC, "a", DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR, null, null);
+            errorMv.visitCode();
+            errorMv.visitVarInsn(Opcodes.ALOAD, 1);
+            errorMv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "com/jogamp/opengl/GL", "glGetError", "()I", true);
+            errorMv.visitInsn(Opcodes.IRETURN);
+            errorMv.visitMaxs(0, 0);
+            errorMv.visitEnd();
+            errorWriter.visitEnd();
+            final byte[] errorRef = errorWriter.toByteArray();
+
+            final ClassWriter frameWriter = empty(DeferredGlErrorCheckTarget.FRAME_OWNER);
+            frameWriter
+                    .visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                            "failureToThrow",
+                            "Ljava/lang/RuntimeException;",
+                            null,
+                            null)
+                    .visitEnd();
+            final MethodVisitor frameMv = frameWriter.visitMethod(
+                    Opcodes.ACC_PUBLIC, "render3d", DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR, null, null);
+            frameMv.visitCode();
+            final var normalReturn = new org.objectweb.asm.Label();
+            frameMv.visitFieldInsn(
+                    Opcodes.GETSTATIC,
+                    DeferredGlErrorCheckTarget.FRAME_OWNER,
+                    "failureToThrow",
+                    "Ljava/lang/RuntimeException;");
+            frameMv.visitInsn(Opcodes.DUP);
+            frameMv.visitJumpInsn(Opcodes.IFNULL, normalReturn);
+            frameMv.visitInsn(Opcodes.ATHROW);
+            frameMv.visitLabel(normalReturn);
+            frameMv.visitInsn(Opcodes.POP);
+            frameMv.visitInsn(Opcodes.RETURN);
+            frameMv.visitMaxs(0, 0);
+            frameMv.visitEnd();
+            frameWriter.visitEnd();
+            final byte[] frameRef = frameWriter.toByteArray();
+
+            final ProtectionDomain domain =
+                    new ProtectionDomain(new CodeSource(ARTIFACT.toUri().toURL(), (Certificate[]) null), null);
+            final var target = DeferredGlErrorCheckTarget.of(ReviewedHostArtifacts.CUBISM_5_3_03)
+                    .orElseThrow();
+            final var transformer =
+                    new DeferredGlErrorCheckTransformer(loader, ARTIFACT, errorRef, frameRef, target, true);
+            final Class<?> frameClass = loader.define(
+                    DeferredGlErrorCheckTarget.FRAME_OWNER,
+                    transformer.transform(
+                            null, loader, DeferredGlErrorCheckTarget.FRAME_OWNER, null, domain, frameRef));
+            final Object frameInstance = frameClass.getDeclaredConstructor().newInstance();
+            final var render3d = frameClass.getMethod("render3d", frameArgType);
+
+            // Self-suppression: consumeReport() returning the same Throwable instance must not throw IAE.
+            final RuntimeException sameInstance = new IllegalStateException("same-instance");
+            frameClass.getField("failureToThrow").set(null, sameInstance);
+            report = sameInstance;
+            final var selfThrown = assertThrows(
+                    InvocationTargetException.class, () -> render3d.invoke(frameInstance, new Object[] {null}));
+            assertSame(sameInstance, selfThrown.getCause());
+            assertEquals(0, sameInstance.getSuppressed().length, "self-suppression must be skipped");
+            assertEquals(1, reportConsults);
+
+            // Callback failure: consumeReport() throwing must leave original exception unchanged.
+            final RuntimeException callbackErrorCase = new IllegalStateException("callback-failure");
+            frameClass.getField("failureToThrow").set(null, callbackErrorCase);
+            failCallbacks = true;
+            report = new RuntimeException("never-attached");
+            final var failedCallbackThrown = assertThrows(
+                    InvocationTargetException.class, () -> render3d.invoke(frameInstance, new Object[] {null}));
+            assertSame(callbackErrorCase, failedCallbackThrown.getCause());
+            assertEquals(0, callbackErrorCase.getSuppressed().length);
+            assertEquals(2, reportConsults);
+
+            // Non-Throwable report value must be ignored without masking original exception.
+            final RuntimeException nonThrowableCase = new IllegalStateException("non-throwable");
+            frameClass.getField("failureToThrow").set(null, nonThrowableCase);
+            failCallbacks = false;
+            report = "not-a-throwable";
+            final var nonThrowableThrown = assertThrows(
+                    InvocationTargetException.class, () -> render3d.invoke(frameInstance, new Object[] {null}));
+            assertSame(nonThrowableCase, nonThrowableThrown.getCause());
+            assertEquals(0, nonThrowableCase.getSuppressed().length);
+            assertEquals(3, reportConsults);
+        } finally {
+            System.getProperties().remove(UniformLocationHookBridge.BEGIN_PROPERTY);
+            System.getProperties().remove(UniformLocationHookBridge.END_PROPERTY);
+        }
+    }
+
     private static int countFallbackDeferQuery(
             final java.util.concurrent.atomic.AtomicInteger counter,
             final Object gl,

@@ -1,9 +1,10 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpArtPathGlueSupport.NoActiveModel;
+import static dev.turboism.plugin.mcp.McpArtPathGlueSupport.page;
+import static dev.turboism.plugin.mcp.McpDomainSupport.envelope;
 import static dev.turboism.plugin.mcp.McpJsonSupport.safeMessage;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpSchemas.entry;
-import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -11,13 +12,15 @@ import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.edit.EditArtPathData;
 import dev.turboism.sdk.cubism.edit.EditLabelColor;
 import dev.turboism.sdk.cubism.edit.EditLabelColorType;
-import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Color;
@@ -28,7 +31,6 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
-import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -54,6 +56,8 @@ final class McpArtPathDomain {
     private static final int MAX_CLIPPING_MASKS = 256;
     private static final List<String> WRITE_OPERATIONS =
             List.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete");
+    private static final McpArtPathGlueSupport SUPPORT = new McpArtPathGlueSupport(
+            ART_PATH_CAPABILITY_ID, SUPPORTED_VERSIONS, "art_path", artPathSchema(), MAX_LIMIT);
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -84,92 +88,33 @@ final class McpArtPathDomain {
     }
 
     private static McpVersionSupport readVersionSupport() {
-        return McpVersionSupport.exact(
-                "cubism.editor-model.objects.read",
-                SUPPORTED_VERSIONS,
+        return SUPPORT.readVersionSupport(
+                "Exact-version Cubism 5.1+ Editor ArtPath collection projection.",
+                "Exact-version Cubism 5.1+ Editor ArtPath lookup and inspection projection.",
                 List.of(
-                        McpVersionSupport.OperationSupport.available(
-                                "list",
-                                McpOperationEffect.READ,
-                                true,
-                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                SUPPORTED_VERSIONS,
-                                "Exact-version Cubism 5.1+ Editor ArtPath collection projection."),
-                        McpVersionSupport.OperationSupport.available(
-                                "get",
-                                McpOperationEffect.READ,
-                                true,
-                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                SUPPORTED_VERSIONS,
-                                "Exact-version Cubism 5.1+ Editor ArtPath lookup and inspection projection.")));
+                        Map.entry(
+                                "brushes",
+                                "Exact-version Cubism 5.1+ Editor ArtPath brush preset catalog read-only projection."),
+                        Map.entry(
+                                "keyform",
+                                "Exact-version Cubism 5.1+ Editor ArtPath single stored ordinary keyform lookup.")));
     }
 
     private static McpVersionSupport writeVersionSupport() {
-        final ArrayList<McpVersionSupport.OperationSupport> operations = new ArrayList<>();
-        for (String operation : WRITE_OPERATIONS) {
-            operations.add(McpVersionSupport.OperationSupport.available(
-                    operation,
-                    McpOperationEffect.UNDOABLE_WRITE,
-                    true,
-                    McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                    SUPPORTED_VERSIONS,
-                    "Verified Cubism 5.1+ ArtPath selector contracts plus Runtime native Undo envelope."));
-        }
-        return McpVersionSupport.exact(ART_PATH_CAPABILITY_ID, SUPPORTED_VERSIONS, List.copyOf(operations));
+        return SUPPORT.writeVersionSupport(
+                WRITE_OPERATIONS, "Verified Cubism 5.1+ ArtPath selector contracts plus Runtime native Undo envelope.");
     }
 
     private Map<String, Object> read(final Map<String, Object> arguments) {
-        String operation = "unknown";
-        try {
-            final Map<String, Object> checked = copyObject(arguments, "arguments");
-            operation = requiredString(checked, "operation");
-            return envelope(
-                    switch (operation) {
-                        case "list" -> list(checked);
-                        case "get" -> get(checked);
-                        default ->
-                            readFailure(
-                                    operation,
-                                    "AVAILABLE",
-                                    "INVALID_ARGUMENT",
-                                    "operation must be list or get",
-                                    safeStateToken());
-                    });
-        } catch (NoActiveModel failure) {
-            return envelope(
-                    readFailure(operation, "UNAVAILABLE", "NO_ACTIVE_MODEL", "No active Cubism model document", null));
-        } catch (NoSuchElementException failure) {
-            final Map<String, Object> state = safeStateToken();
-            return envelope(readFailure(
-                    operation,
-                    state == null ? "UNAVAILABLE" : "AVAILABLE",
-                    "ART_PATH_NOT_FOUND",
-                    "The requested ArtPath is absent from the active model",
-                    state));
-        } catch (dev.turboism.sdk.permission.CubismPermissionException | SecurityException failure) {
-            return envelope(readFailure(
-                    operation,
-                    "UNAVAILABLE",
-                    "PERMISSION_DENIED",
-                    "The MCP plugin is not permitted to read the active Cubism model",
-                    null));
-        } catch (UnsupportedOperationException failure) {
-            return envelope(readFailure(
-                    operation,
-                    "UNAVAILABLE",
-                    "NO_VERIFIED_PROVIDER",
-                    "The active Cubism version has no admitted ArtPath reader",
-                    null));
-        } catch (IllegalArgumentException failure) {
-            return envelope(readFailure(
-                    operation,
-                    safeStateToken() == null ? "UNAVAILABLE" : "AVAILABLE",
-                    "INVALID_ARGUMENT",
-                    safeMessage(failure),
-                    safeStateToken()));
-        } catch (RuntimeException failure) {
-            return envelope(readFailure(operation, "UNAVAILABLE", errorCode(failure), safeMessage(failure), null));
-        }
+        return SUPPORT.dispatchRead(
+                arguments,
+                () -> SUPPORT.safeStateToken(this::context),
+                Map.of("list", this::list, "get", this::get, "brushes", this::brushes, "keyform", this::keyform),
+                "operation must be list, get, brushes, or keyform",
+                "ART_PATH_NOT_FOUND",
+                "The requested ArtPath is absent from the active model",
+                "The active Cubism version has no admitted ArtPath reader",
+                McpArtPathDomain::errorCode);
     }
 
     private Map<String, Object> list(final Map<String, Object> arguments) {
@@ -177,30 +122,84 @@ final class McpArtPathDomain {
         final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
         final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
-        final List<ArtPath> all = context.artPaths().all();
-        final int from = Math.min(offset, all.size());
-        final int to = Math.min(all.size(), from + limit);
-        final ArrayList<Map<String, Object>> items = new ArrayList<>(to - from);
-        for (int index = from; index < to; index++) {
-            items.add(artPath(all.get(index)));
-        }
-        final Integer nextOffset = to < all.size() ? to : null;
-        return success(
-                "list",
-                context,
-                linked(
-                        entry("items", List.copyOf(items)),
-                        entry("offset", offset),
-                        entry("limit", limit),
-                        entry("total", all.size()),
-                        entry("nextOffset", nextOffset)));
+        return SUPPORT.success(
+                "list", context, page(context.artPaths().all(), offset, limit, McpArtPathDomain::artPath));
     }
 
     private Map<String, Object> get(final Map<String, Object> arguments) {
         only(arguments, "operation", "id");
         final Context context = context();
         final ArtPath value = context.artPaths().find(new ArtPathId(requiredString(arguments, "id")));
-        return success("get", context, artPath(value));
+        return SUPPORT.success("get", context, artPath(value));
+    }
+
+    private Map<String, Object> brushes(final Map<String, Object> arguments) {
+        only(arguments, "operation", "offset", "limit");
+        final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
+        final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
+        final Context context = context();
+        return SUPPORT.success(
+                "brushes", context, page(context.artPaths().brushes(), offset, limit, McpArtPathDomain::brushPreset));
+    }
+
+    private Map<String, Object> keyform(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "coordinates");
+        final Context context = context();
+        final ArtPath value = context.artPaths().find(new ArtPathId(requiredString(arguments, "id")));
+        final List<ArtPathAuthoringSnapshot.Coordinate> coordinates = parseCoordinates(arguments.get("coordinates"));
+        final ArtPathKeyform keyform = value.ordinaryKeyform(coordinates);
+        final ArtPathAuthoringSnapshot.Form form = keyform.snapshot();
+        return SUPPORT.success(
+                "keyform",
+                context,
+                linked(
+                        entry(
+                                "coordinates",
+                                keyform.coordinates().stream()
+                                        .map(c -> linked(
+                                                entry("parameterGuid", c.parameterGuid()), entry("value", c.value())))
+                                        .toList()),
+                        entry("defaultKeyform", keyform.defaultKeyform()),
+                        entry("formGuid", form.formGuid()),
+                        entry("drawOrder", form.drawOrder()),
+                        entry("opacity", form.opacity()),
+                        entry(
+                                "controlPoints",
+                                form.controlPoints().stream()
+                                        .map(McpArtPathDomain::controlPoint)
+                                        .toList())));
+    }
+
+    private static List<ArtPathAuthoringSnapshot.Coordinate> parseCoordinates(final Object raw) {
+        if (!(raw instanceof List<?> items) || items.isEmpty()) {
+            throw new IllegalArgumentException("coordinates must be a non-empty array");
+        }
+        final List<ArtPathAuthoringSnapshot.Coordinate> out = new ArrayList<>(items.size());
+        for (int index = 0; index < items.size(); index++) {
+            final Object item = items.get(index);
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("coordinates[" + index + "] must be an object");
+            }
+            final Object rawGuid = map.get("parameterGuid");
+            if (!(rawGuid instanceof String guid) || guid.isBlank()) {
+                throw new IllegalArgumentException("coordinates[" + index + "].parameterGuid must be non-blank");
+            }
+            final Object rawValue = map.get("value");
+            if (!(rawValue instanceof Number n) || !Float.isFinite(n.floatValue())) {
+                throw new IllegalArgumentException("coordinates[" + index + "].value must be a finite number");
+            }
+            out.add(new ArtPathAuthoringSnapshot.Coordinate(guid, n.floatValue()));
+        }
+        return List.copyOf(out);
+    }
+
+    private static Map<String, Object> brushPreset(final ArtPathBrushPreset preset) {
+        return linked(
+                entry("guid", preset.guid()),
+                entry("name", preset.name()),
+                entry("id", preset.id().orElse(null)),
+                entry("curveType", preset.drawingCurveType().orElse(null)),
+                entry("widthCoefficient", preset.widthCoefficient()));
     }
 
     private Map<String, Object> write(final Map<String, Object> arguments) {
@@ -217,7 +216,7 @@ final class McpArtPathDomain {
                         case "set_brush" -> setBrush(checked);
                         case "delete" -> delete(checked);
                         default ->
-                            writeFailure(
+                            SUPPORT.writeFailure(
                                     operation,
                                     "NOT_APPLIED",
                                     "INVALID_ARGUMENT",
@@ -225,60 +224,65 @@ final class McpArtPathDomain {
                                     null,
                                     null);
                     });
-        } catch (StaleState failure) {
-            return envelope(writeFailure(
-                    operation, "REJECTED_STALE", "STALE_STATE", failure.getMessage(), null, safeStateToken()));
+        } catch (McpDomainSupport.Stale failure) {
+            return envelope(SUPPORT.writeFailure(
+                    operation,
+                    "REJECTED_STALE",
+                    "STALE_STATE",
+                    failure.getMessage(),
+                    null,
+                    SUPPORT.safeStateToken(this::context)));
         } catch (NoSuchElementException failure) {
-            return envelope(writeFailure(
+            return envelope(SUPPORT.writeFailure(
                     operation,
                     "NOT_APPLIED",
                     "ART_PATH_NOT_FOUND",
                     "The requested ArtPath is absent from the active model",
-                    target(arguments.get("id")),
-                    safeStateToken()));
+                    SUPPORT.target(arguments.get("id")),
+                    SUPPORT.safeStateToken(this::context)));
         } catch (dev.turboism.sdk.permission.CubismPermissionException | SecurityException failure) {
-            return envelope(writeFailure(
+            return envelope(SUPPORT.writeFailure(
                     operation,
                     "NOT_APPLIED",
                     "PERMISSION_DENIED",
                     "The MCP plugin is not permitted to modify the active Cubism model",
-                    target(arguments.get("id")),
-                    safeStateToken()));
+                    SUPPORT.target(arguments.get("id")),
+                    SUPPORT.safeStateToken(this::context)));
         } catch (UnsupportedOperationException failure) {
-            return envelope(writeFailure(
+            return envelope(SUPPORT.writeFailure(
                     operation,
                     "UNAVAILABLE",
                     "NO_VERIFIED_PROVIDER",
                     "The active Cubism version has no admitted ArtPath writer",
-                    target(arguments.get("id")),
-                    safeStateToken()));
+                    SUPPORT.target(arguments.get("id")),
+                    SUPPORT.safeStateToken(this::context)));
         } catch (IllegalArgumentException failure) {
-            return envelope(writeFailure(
+            return envelope(SUPPORT.writeFailure(
                     operation,
                     "NOT_APPLIED",
                     "INVALID_ARGUMENT",
                     safeMessage(failure),
-                    target(arguments.get("id")),
-                    safeStateToken()));
+                    SUPPORT.target(arguments.get("id")),
+                    SUPPORT.safeStateToken(this::context)));
         } catch (IllegalStateException failure) {
             final boolean stale = safeMessage(failure).toLowerCase(Locale.ROOT).contains("stale");
-            return envelope(writeFailure(
+            return envelope(SUPPORT.writeFailure(
                     operation,
                     stale ? "REJECTED_STALE" : "OUTCOME_UNKNOWN",
                     stale ? "STALE_REFERENCE" : "WRITE_FAILED",
                     stale
                             ? "The ArtPath reference became stale before the write completed"
                             : "The ArtPath write outcome could not be proven",
-                    target(arguments.get("id")),
-                    safeStateToken()));
+                    SUPPORT.target(arguments.get("id")),
+                    SUPPORT.safeStateToken(this::context)));
         } catch (RuntimeException failure) {
-            return envelope(writeFailure(
+            return envelope(SUPPORT.writeFailure(
                     operation,
                     "OUTCOME_UNKNOWN",
                     "WRITE_FAILED",
                     "The ArtPath write outcome could not be proven",
-                    target(arguments.get("id")),
-                    safeStateToken()));
+                    SUPPORT.target(arguments.get("id")),
+                    SUPPORT.safeStateToken(this::context)));
         }
     }
 
@@ -294,7 +298,7 @@ final class McpArtPathDomain {
                 "parent",
                 "expectedState");
         final Context beforeContext = context();
-        requireExpectedState(arguments.get("expectedState"), beforeContext);
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
         final String name = requiredBoundedString(arguments, "name", 1, 1024);
         final List<ArtPathPoint> controlPoints = parseControlPoints(arguments.get("controlPoints"));
         final boolean closed = arguments.containsKey("closed")
@@ -307,8 +311,8 @@ final class McpArtPathDomain {
         final ArtPath created = beforeContext.artPaths().create(name, parent, geometry);
         final Context afterContext = context();
         final Map<String, Object> after = artPath(afterContext.artPaths().find(created.id()));
-        return writeSuccess(
-                "create", "APPLIED", target(created.id().value()), null, after, beforeContext, afterContext);
+        return SUPPORT.writeSuccess(
+                "create", "APPLIED", SUPPORT.target(created.id().value()), null, after, beforeContext, afterContext);
     }
 
     private Map<String, Object> setGeometry(final Map<String, Object> arguments) {
@@ -432,14 +436,14 @@ final class McpArtPathDomain {
     private Map<String, Object> delete(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "expectedState");
         final Context beforeContext = context();
-        requireExpectedState(arguments.get("expectedState"), beforeContext);
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
         final String id = requiredString(arguments, "id");
         final ArtPathId artPathId = new ArtPathId(id);
         final ArtPath value = beforeContext.artPaths().find(artPathId);
         final Map<String, Object> before = artPath(value);
         beforeContext.artPaths().remove(artPathId);
         final Context afterContext = context();
-        return writeSuccess("delete", "APPLIED", target(id), before, null, beforeContext, afterContext);
+        return SUPPORT.writeSuccess("delete", "APPLIED", SUPPORT.target(id), before, null, beforeContext, afterContext);
     }
 
     private Map<String, Object> mutate(
@@ -448,7 +452,7 @@ final class McpArtPathDomain {
             final String readbackId,
             final java.util.function.BiConsumer<CubismModel, ArtPath> mutation) {
         final Context beforeContext = context();
-        requireExpectedState(arguments.get("expectedState"), beforeContext);
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
         final String originalId = requiredString(arguments, "id");
         final ArtPath value = beforeContext.artPaths().find(new ArtPathId(originalId));
         final Map<String, Object> before = artPath(value);
@@ -471,7 +475,8 @@ final class McpArtPathDomain {
         final Context afterContext = context();
         final Map<String, Object> after = artPath(afterContext.artPaths().find(new ArtPathId(readbackId)));
         final String outcome = before.equals(after) ? "NO_CHANGE" : "APPLIED";
-        return writeSuccess(operation, outcome, target(originalId), before, after, beforeContext, afterContext);
+        return SUPPORT.writeSuccess(
+                operation, outcome, SUPPORT.target(originalId), before, after, beforeContext, afterContext);
     }
 
     private Map<String, Object> mutationFailure(
@@ -484,23 +489,23 @@ final class McpArtPathDomain {
             final ArtPath current = findAfterFailure(afterContext.artPaths(), originalId, readbackId);
             final Map<String, Object> readback = artPath(current);
             final boolean restored = before.equals(readback);
-            return writeFailure(
+            return SUPPORT.writeFailure(
                     operation,
                     restored ? "ROLLED_BACK" : "OUTCOME_UNKNOWN",
                     restored ? "WRITE_ROLLED_BACK" : "WRITE_FAILED",
                     restored
                             ? "The ArtPath write failed and restoration was verified"
                             : "The ArtPath write failed and restoration could not be verified",
-                    target(originalId),
-                    stateToken(afterContext));
+                    SUPPORT.target(originalId),
+                    SUPPORT.stateToken(afterContext));
         } catch (RuntimeException readbackFailure) {
-            return writeFailure(
+            return SUPPORT.writeFailure(
                     operation,
                     "OUTCOME_UNKNOWN",
                     "WRITE_FAILED",
                     "The ArtPath write failed and the resulting state could not be read",
-                    target(originalId),
-                    safeStateToken());
+                    SUPPORT.target(originalId),
+                    SUPPORT.safeStateToken(this::context));
         }
     }
 
@@ -511,122 +516,6 @@ final class McpArtPathDomain {
             if (readbackId.equals(originalId)) throw absentAtReadbackId;
             return artPaths.find(new ArtPathId(originalId));
         }
-    }
-
-    private static void requireExpectedState(final Object expectedValue, final Context actual) {
-        if (expectedValue == null) return;
-        final Map<String, Object> expected = copyObject(expectedValue, "expectedState");
-        only(
-                expected,
-                "documentId",
-                "modelId",
-                "historyAvailability",
-                "historyGeneration",
-                "historyRevision",
-                "providerVersion");
-        final Map<String, Object> current = stateToken(actual);
-        for (String field : List.of(
-                "documentId",
-                "modelId",
-                "historyAvailability",
-                "historyGeneration",
-                "historyRevision",
-                "providerVersion")) {
-            if (!Objects.equals(expected.get(field), current.get(field))) {
-                throw new StaleState("expectedState does not match current " + field);
-            }
-        }
-    }
-
-    private Map<String, Object> safeStateToken() {
-        try {
-            return stateToken(context());
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    private static Map<String, Object> writeSuccess(
-            final String operation,
-            final String outcome,
-            final Map<String, Object> target,
-            final Map<String, Object> before,
-            final Map<String, Object> after,
-            final Context beforeContext,
-            final Context afterContext) {
-        return linked(
-                entry("ok", true),
-                entry("operation", operation),
-                entry("outcome", outcome),
-                entry("target", target),
-                entry("provider", provider(afterContext.providerVersion())),
-                entry("result", linked(entry("before", before), entry("after", after), entry("readback", after))),
-                entry("history", history(beforeContext.history(), afterContext.history())),
-                entry("stateToken", stateToken(afterContext)));
-    }
-
-    private static Map<String, Object> writeFailure(
-            final String operation,
-            final String outcome,
-            final String code,
-            final String message,
-            final Map<String, Object> target,
-            final Map<String, Object> stateToken) {
-        return linked(
-                entry("ok", false),
-                entry("operation", operation),
-                entry("outcome", outcome),
-                entry("target", target),
-                entry("provider", providerForState(stateToken)),
-                entry("stateToken", stateToken),
-                entry("error", linked(entry("code", code), entry("message", message))));
-    }
-
-    private static Map<String, Object> history(final HistorySnapshot before, final HistorySnapshot after) {
-        final HistoryEntry appended = newHistoryEntry(before, after);
-        final int entriesAdded = appended == null ? 0 : 1;
-        final String label = appended == null ? null : appended.label();
-        return linked(
-                entry("availability", after.availability().name()),
-                entry("generation", after.generation()),
-                entry("revisionBefore", before.revision()),
-                entry("revisionAfter", after.revision()),
-                entry("positionBefore", before.position()),
-                entry("positionAfter", after.position()),
-                entry("entriesAdded", entriesAdded),
-                entry(
-                        "entryId",
-                        appended == null
-                                ? null
-                                : appended.entryId().map(id -> id.value()).orElse(null)),
-                entry(
-                        "transactionId",
-                        appended == null ? null : appended.transactionId().orElse(null)),
-                entry("label", label));
-    }
-
-    private static HistoryEntry newHistoryEntry(final HistorySnapshot before, final HistorySnapshot after) {
-        if (before.availability() != HistorySnapshot.Availability.AVAILABLE
-                || after.availability() != HistorySnapshot.Availability.AVAILABLE
-                || before.generation() != after.generation()
-                || after.revision() <= before.revision()
-                || !before.documentBindingId().equals(after.documentBindingId())
-                || !before.managerBindingId().equals(after.managerBindingId())) {
-            return null;
-        }
-        if (after.entries().isEmpty() || after.entries().size() != after.position()) return null;
-        final int index = after.position() - 1;
-        if (index == before.position()) {
-            if (!before.entries().subList(0, index).equals(after.entries().subList(0, index))) return null;
-        } else {
-            return null;
-        }
-        return after.entries().get(index);
-    }
-
-    private static Map<String, Object> target(final Object id) {
-        if (!(id instanceof String text) || text.isBlank()) return null;
-        return linked(entry("kind", "art_path"), entry("id", text));
     }
 
     private Context context() {
@@ -708,96 +597,66 @@ final class McpArtPathDomain {
                 entry("corner", point.corner()));
     }
 
-    private static Map<String, Object> success(final String operation, final Context context, final Object result) {
-        return linked(
-                entry("ok", true),
-                entry("operation", operation),
-                entry("availability", "AVAILABLE"),
-                entry("provider", provider(context.providerVersion())),
-                entry("stateToken", stateToken(context)),
-                entry("result", result));
-    }
-
-    private static Map<String, Object> readFailure(
-            final String operation,
-            final String availability,
-            final String code,
-            final String message,
-            final Map<String, Object> stateToken) {
-        return linked(
-                entry("ok", false),
-                entry("operation", operation),
-                entry("availability", availability),
-                entry("provider", providerForState(stateToken)),
-                entry("stateToken", stateToken),
-                entry("error", linked(entry("code", code), entry("message", message))));
-    }
-
-    private static Map<String, Object> provider() {
-        return provider(null);
-    }
-
-    private static Map<String, Object> provider(final String activeVersion) {
-        return linked(
-                entry("capabilityId", ART_PATH_CAPABILITY_ID),
-                entry("supportedVersions", SUPPORTED_VERSIONS),
-                entry("activeVersion", activeVersion));
-    }
-
-    private static Map<String, Object> providerForState(final Map<String, Object> stateToken) {
-        if (stateToken != null
-                && stateToken.get("providerVersion") instanceof String version
-                && SUPPORTED_VERSIONS.contains(version)) {
-            return provider(version);
-        }
-        return provider();
-    }
-
-    private static Map<String, Object> stateToken(final Context context) {
-        return linked(
-                entry("documentId", context.document().documentId()),
-                entry("modelId", context.modelSnapshot().modelId()),
-                entry("historyAvailability", context.history().availability().name()),
-                entry("historyGeneration", context.history().generation()),
-                entry("historyRevision", context.history().revision()),
-                entry("providerVersion", context.providerVersion()));
-    }
-
-    private static Map<String, Object> envelope(final Map<String, Object> output) {
-        final Map<String, Object> safe = McpJsonSupport.encodable(output);
-        return linked(
-                entry("content", List.of(linked(entry("type", "text"), entry("text", Json.stringify(safe))))),
-                entry("structuredContent", safe),
-                entry("isError", !Boolean.TRUE.equals(safe.get("ok"))));
-    }
-
     private static Map<String, Object> readDefinition() {
         return linked(
                 entry("name", ART_PATHS_READ),
                 entry("title", "Read Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Reads Cubism 5.1+ ArtPath objects from the active modeling document (operation: list or get). "
-                                + "Exposes ID, name, parent part/deformer, visibility/lock flags, opacity, draw order, "
-                                + "brush GUID, curve type, control points, closed flag, and clipping mask metadata."),
+                        "Reads Cubism 5.1+ ArtPath objects and brush presets from the active modeling document "
+                                + "(operation: list, get, or brushes). Exposes ID, name, parent part/deformer, "
+                                + "visibility/lock flags, opacity, draw order, brush GUID, curve type, control points, "
+                                + "closed flag, clipping mask metadata, and read-only brush catalog presets."),
                 entry(
                         "inputSchema",
                         object(
                                 properties(
-                                        entry("operation", enumSchema("Read operation.", List.of("list", "get"))),
-                                        entry("id", stringSchema("ArtPath ID (required for get).", 1, 256)),
+                                        entry(
+                                                "operation",
+                                                enumSchema(
+                                                        "Read operation.",
+                                                        List.of("list", "get", "brushes", "keyform"))),
+                                        entry("id", stringSchema("ArtPath ID (required for get and keyform).", 1, 256)),
+                                        entry(
+                                                "coordinates",
+                                                linked(
+                                                        entry("type", "array"),
+                                                        entry(
+                                                                "description",
+                                                                "Complete parameter-GUID coordinate tuple (required for keyform)."),
+                                                        entry("minItems", 1),
+                                                        entry("maxItems", 32),
+                                                        entry(
+                                                                "items",
+                                                                object(
+                                                                        properties(
+                                                                                entry(
+                                                                                        "parameterGuid",
+                                                                                        stringSchema(
+                                                                                                "Parameter GUID.",
+                                                                                                1,
+                                                                                                256)),
+                                                                                entry(
+                                                                                        "value",
+                                                                                        Map.of("type", "number"))),
+                                                                        List.of("parameterGuid", "value"))))),
                                         entry(
                                                 "offset",
                                                 integerSchema(
-                                                        "Zero-based list offset (list only).", 0, Integer.MAX_VALUE)),
+                                                        "Zero-based list offset (list or brushes).",
+                                                        0,
+                                                        Integer.MAX_VALUE)),
                                         entry(
                                                 "limit",
                                                 integerSchema(
-                                                        "Maximum ArtPaths to return (list only, 1..200).",
+                                                        "Maximum items to return (list or brushes, 1..200).",
                                                         1,
                                                         MAX_LIMIT))),
                                 List.of("operation"))),
-                entry("outputSchema", readOutputSchema()),
+                entry(
+                        "outputSchema",
+                        SUPPORT.readOutputSchema(List.of(
+                                Map.entry("brushes", brushPageSchema()), Map.entry("keyform", keyformResultSchema())))),
                 entry(
                         "annotations",
                         linked(
@@ -925,7 +784,7 @@ final class McpArtPathDomain {
                                                                 entry("providerVersion", Map.of("type", "string"))),
                                                         List.of()))),
                                 List.of("operation"))),
-                entry("outputSchema", writeOutputSchema()),
+                entry("outputSchema", SUPPORT.writeOutputSchema(WRITE_OPERATIONS)),
                 entry(
                         "annotations",
                         linked(
@@ -934,113 +793,41 @@ final class McpArtPathDomain {
                                 entry("idempotentHint", false))));
     }
 
-    private static Map<String, Object> readOutputSchema() {
-        return linked(
-                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry(
-                        "oneOf",
-                        List.of(
-                                object(
-                                        linked(
-                                                entry("ok", constant(true)),
-                                                entry("operation", constant("list")),
-                                                entry("availability", constant("AVAILABLE")),
-                                                entry("provider", providerSchema()),
-                                                entry("stateToken", stateTokenSchema()),
-                                                entry("result", pageSchema())),
-                                        List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
-                                object(
-                                        linked(
-                                                entry("ok", constant(true)),
-                                                entry("operation", constant("get")),
-                                                entry("availability", constant("AVAILABLE")),
-                                                entry("provider", providerSchema()),
-                                                entry("stateToken", stateTokenSchema()),
-                                                entry("result", artPathSchema())),
-                                        List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
-                                failureSchema())));
-    }
-
-    private static Map<String, Object> writeOutputSchema() {
-        return linked(
-                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry(
-                        "oneOf",
-                        List.of(
-                                object(
-                                        linked(
-                                                entry("ok", constant(true)),
-                                                entry("operation", enumSchema(WRITE_OPERATIONS)),
-                                                entry("outcome", enumSchema(List.of("APPLIED", "NO_CHANGE"))),
-                                                entry("target", targetSchema()),
-                                                entry("provider", providerSchema()),
-                                                entry("result", writeResultSchema()),
-                                                entry("history", historySchema()),
-                                                entry("stateToken", stateTokenSchema())),
-                                        List.of(
-                                                "ok",
-                                                "operation",
-                                                "outcome",
-                                                "target",
-                                                "provider",
-                                                "result",
-                                                "history",
-                                                "stateToken")),
-                                object(
-                                        linked(
-                                                entry("ok", constant(false)),
-                                                entry("operation", stringSchema()),
-                                                entry(
-                                                        "outcome",
-                                                        enumSchema(List.of(
-                                                                "NOT_APPLIED",
-                                                                "REJECTED_STALE",
-                                                                "UNAVAILABLE",
-                                                                "ROLLED_BACK",
-                                                                "RECOVERY_FAILED",
-                                                                "OUTCOME_UNKNOWN"))),
-                                                entry("target", nullableObjectSchema(targetSchema())),
-                                                entry("provider", providerSchema()),
-                                                entry("stateToken", nullableObjectSchema(stateTokenSchema())),
-                                                entry(
-                                                        "error",
-                                                        object(
-                                                                linked(
-                                                                        entry("code", stringSchema()),
-                                                                        entry("message", stringSchema())),
-                                                                List.of("code", "message")))),
-                                        List.of(
-                                                "ok",
-                                                "operation",
-                                                "outcome",
-                                                "target",
-                                                "provider",
-                                                "stateToken",
-                                                "error")))));
-    }
-
-    private static Map<String, Object> writeResultSchema() {
+    private static Map<String, Object> keyformResultSchema() {
         return object(
                 linked(
-                        entry("before", nullableObjectSchema(artPathSchema())),
-                        entry("after", nullableObjectSchema(artPathSchema())),
-                        entry("readback", nullableObjectSchema(artPathSchema()))),
-                List.of("before", "after", "readback"));
+                        entry(
+                                "coordinates",
+                                linked(
+                                        entry("type", "array"),
+                                        entry(
+                                                "items",
+                                                object(
+                                                        linked(
+                                                                entry("parameterGuid", Map.of("type", "string")),
+                                                                entry("value", Map.of("type", "number"))),
+                                                        List.of("parameterGuid", "value"))))),
+                        entry("defaultKeyform", Map.of("type", "boolean")),
+                        entry("formGuid", Map.of("type", "string")),
+                        entry("drawOrder", Map.of("type", "integer")),
+                        entry("opacity", Map.of("type", "number")),
+                        entry("controlPoints", linked(entry("type", "array"), entry("items", controlPointSchema())))),
+                List.of("coordinates", "defaultKeyform", "formGuid", "drawOrder", "opacity", "controlPoints"));
     }
 
-    private static Map<String, Object> targetSchema() {
-        return object(linked(entry("kind", constant("art_path")), entry("id", stringSchema())), List.of("kind", "id"));
+    private static Map<String, Object> brushPageSchema() {
+        return SUPPORT.pageSchema(brushPresetSchema());
     }
 
-    private static Map<String, Object> pageSchema() {
+    private static Map<String, Object> brushPresetSchema() {
         return object(
                 linked(
-                        entry("items", arraySchema(artPathSchema())),
-                        entry("offset", integerSchema(0, null)),
-                        entry("limit", integerSchema(1, MAX_LIMIT)),
-                        entry("total", integerSchema(0, null)),
-                        entry("nextOffset", nullableIntegerSchema(0))),
-                List.of("items", "offset", "limit", "total", "nextOffset"));
+                        entry("guid", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("id", nullableString()),
+                        entry("curveType", nullableString()),
+                        entry("widthCoefficient", numberSchema())),
+                List.of("guid", "name", "id", "curveType", "widthCoefficient"));
     }
 
     private static Map<String, Object> artPathSchema() {
@@ -1048,22 +835,22 @@ final class McpArtPathDomain {
                 linked(
                         entry("id", stringSchema()),
                         entry("name", stringSchema()),
-                        entry("index", integerSchema(0, null)),
-                        entry("parentPartId", nullableStringSchema()),
-                        entry("parentDeformerId", nullableStringSchema()),
-                        entry("visible", Map.of("type", "boolean")),
-                        entry("locked", Map.of("type", "boolean")),
-                        entry("visibleInHierarchy", Map.of("type", "boolean")),
-                        entry("lockedInHierarchy", Map.of("type", "boolean")),
+                        entry("index", nonNegativeInteger()),
+                        entry("parentPartId", nullableString()),
+                        entry("parentDeformerId", nullableString()),
+                        entry("visible", booleanSchema()),
+                        entry("locked", booleanSchema()),
+                        entry("visibleInHierarchy", booleanSchema()),
+                        entry("lockedInHierarchy", booleanSchema()),
                         entry("opacity", numberSchema()),
-                        entry("drawOrder", integerSchema(null, null)),
-                        entry("brushGuid", nullableStringSchema()),
-                        entry("curveType", nullableStringSchema()),
-                        entry("controlPointCount", integerSchema(0, null)),
-                        entry("controlPoints", arraySchema(controlPointSchema())),
-                        entry("closed", Map.of("type", "boolean")),
-                        entry("clippingMaskIds", arraySchema(stringSchema())),
-                        entry("invertClippingMask", Map.of("type", "boolean")),
+                        entry("drawOrder", integerSchema()),
+                        entry("brushGuid", nullableString()),
+                        entry("curveType", nullableString()),
+                        entry("controlPointCount", nonNegativeInteger()),
+                        entry("controlPoints", array(controlPointSchema())),
+                        entry("closed", booleanSchema()),
+                        entry("clippingMaskIds", array(stringSchema())),
+                        entry("invertClippingMask", booleanSchema()),
                         entry("availability", constant("AVAILABLE"))),
                 List.of(
                         "id",
@@ -1090,26 +877,26 @@ final class McpArtPathDomain {
     private static Map<String, Object> controlPointSchema() {
         return object(
                 linked(
-                        entry("pointId", nullableStringSchema()),
+                        entry("pointId", nullableString()),
                         entry("x", numberSchema()),
                         entry("y", numberSchema()),
                         entry("width", numberSchema()),
                         entry("opacity", numberSchema()),
                         entry("color", colorSchema()),
-                        entry("corner", Map.of("type", "boolean"))),
+                        entry("corner", booleanSchema())),
                 List.of("pointId", "x", "y", "width", "opacity", "color", "corner"));
     }
 
     private static Map<String, Object> controlPointInputSchema() {
         return object(
                 linked(
-                        entry("pointId", nullableStringSchema()),
+                        entry("pointId", nullableString()),
                         entry("x", numberSchema()),
                         entry("y", numberSchema()),
                         entry("width", linked(entry("type", "number"), entry("minimum", 0.0))),
                         entry("opacity", linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0))),
                         entry("color", colorSchema()),
-                        entry("corner", Map.of("type", "boolean"))),
+                        entry("corner", booleanSchema())),
                 List.of("x", "y"));
     }
 
@@ -1119,90 +906,6 @@ final class McpArtPathDomain {
         return object(
                 linked(entry("red", channel), entry("green", channel), entry("blue", channel), entry("alpha", channel)),
                 List.of("red", "green", "blue", "alpha"));
-    }
-
-    private static Map<String, Object> historySchema() {
-        return object(
-                linked(
-                        entry("availability", enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
-                        entry("generation", integerSchema(0, null)),
-                        entry("revisionBefore", integerSchema(0, null)),
-                        entry("revisionAfter", integerSchema(0, null)),
-                        entry("positionBefore", integerSchema(0, null)),
-                        entry("positionAfter", integerSchema(0, null)),
-                        entry("entriesAdded", integerSchema(0, null)),
-                        entry("entryId", nullableStringSchema()),
-                        entry("transactionId", nullableStringSchema()),
-                        entry("label", nullableStringSchema())),
-                List.of(
-                        "availability",
-                        "generation",
-                        "revisionBefore",
-                        "revisionAfter",
-                        "positionBefore",
-                        "positionAfter",
-                        "entriesAdded",
-                        "entryId",
-                        "transactionId",
-                        "label"));
-    }
-
-    private static Map<String, Object> providerSchema() {
-        return object(
-                linked(
-                        entry("capabilityId", constant(ART_PATH_CAPABILITY_ID)),
-                        entry(
-                                "supportedVersions",
-                                linked(
-                                        entry("type", "array"),
-                                        entry("items", enumSchema(SUPPORTED_VERSIONS)),
-                                        entry("minItems", SUPPORTED_VERSIONS.size()),
-                                        entry("maxItems", SUPPORTED_VERSIONS.size()))),
-                        entry(
-                                "activeVersion",
-                                linked(
-                                        entry("type", List.of("string", "null")),
-                                        entry(
-                                                "enum",
-                                                java.util.stream.Stream.concat(
-                                                                SUPPORTED_VERSIONS.stream(),
-                                                                java.util.stream.Stream.of((String) null))
-                                                        .toList())))),
-                List.of("capabilityId", "supportedVersions", "activeVersion"));
-    }
-
-    private static Map<String, Object> stateTokenSchema() {
-        return object(
-                linked(
-                        entry("documentId", stringSchema()),
-                        entry("modelId", stringSchema()),
-                        entry("historyAvailability", enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
-                        entry("historyGeneration", integerSchema(0, null)),
-                        entry("historyRevision", integerSchema(0, null)),
-                        entry("providerVersion", enumSchema(SUPPORTED_VERSIONS))),
-                List.of(
-                        "documentId",
-                        "modelId",
-                        "historyAvailability",
-                        "historyGeneration",
-                        "historyRevision",
-                        "providerVersion"));
-    }
-
-    private static Map<String, Object> failureSchema() {
-        return object(
-                linked(
-                        entry("ok", constant(false)),
-                        entry("operation", stringSchema()),
-                        entry("availability", enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
-                        entry("provider", providerSchema()),
-                        entry("stateToken", nullableObjectSchema(stateTokenSchema())),
-                        entry(
-                                "error",
-                                object(
-                                        linked(entry("code", stringSchema()), entry("message", stringSchema())),
-                                        List.of("code", "message")))),
-                List.of("ok", "operation", "availability", "provider", "stateToken", "error"));
     }
 
     private static Map<String, Object> copyObject(final Object raw, final String label) {
@@ -1391,83 +1094,12 @@ final class McpArtPathDomain {
         return "HOST_UNAVAILABLE";
     }
 
-    private static Map<String, Object> enumSchema(final String description, final List<String> values) {
-        return immutableMap(entry("type", "string"), entry("description", description), entry("enum", values));
-    }
-
-    private static Map<String, Object> enumSchema(final List<String> values) {
-        return linked(entry("type", "string"), entry("enum", values));
-    }
-
-    private static Map<String, Object> stringSchema() {
-        return Map.of("type", "string");
-    }
-
-    private static Map<String, Object> nullableStringSchema() {
-        return Map.of("type", List.of("string", "null"));
-    }
-
-    private static Map<String, Object> stringSchema(final String description, final int min, final int max) {
-        return immutableMap(
-                entry("type", "string"),
-                entry("description", description),
-                entry("minLength", min),
-                entry("maxLength", max));
-    }
-
-    private static Map<String, Object> numberSchema() {
-        return Map.of("type", "number");
-    }
-
-    private static Map<String, Object> integerSchema(final Integer minimum, final Integer maximum) {
-        final LinkedHashMap<String, Object> schema = new LinkedHashMap<>();
-        schema.put("type", "integer");
-        if (minimum != null) schema.put("minimum", minimum);
-        if (maximum != null) schema.put("maximum", maximum);
-        return Collections.unmodifiableMap(schema);
-    }
-
-    private static Map<String, Object> integerSchema(final String description, final int min, final int max) {
-        return immutableMap(
-                entry("type", "integer"),
-                entry("description", description),
-                entry("minimum", min),
-                entry("maximum", max));
-    }
-
-    private static Map<String, Object> nullableObjectSchema(final Map<String, Object> schema) {
-        return linked(entry("oneOf", List.of(schema, Map.of("type", "null"))));
-    }
-
-    private static Map<String, Object> nullableIntegerSchema(final int minimum) {
-        return linked(entry("type", List.of("integer", "null")), entry("minimum", minimum));
-    }
-
-    private static Map<String, Object> arraySchema(final Map<String, Object> items) {
-        return linked(entry("type", "array"), entry("items", items));
-    }
-
-    private static Map<String, Object> constant(final Object value) {
-        return Map.of("const", value);
-    }
-
     private record Context(
             DocumentSnapshot document,
             ModelSnapshot modelSnapshot,
             CubismModel model,
             ArtPaths artPaths,
             String providerVersion,
-            HistorySnapshot history) {}
-
-    private static final class NoActiveModel extends RuntimeException {
-        NoActiveModel(final String message) {
-            super(message);
-        }
-    }
-
-    private static final class StaleState extends RuntimeException {
-        StaleState(final String message) {
-            super(message);
-        }
-    }
+            HistorySnapshot history)
+            implements McpArtPathGlueSupport.StateView {}
 }

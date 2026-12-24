@@ -1004,7 +1004,7 @@ public final class NativeWarpAltMirrorBridge {
                     greenSkip("BAD_COLUMN col=" + counterpartCol);
                     return;
                 }
-                final Object[] counterpartColumnList = (Object[]) columns[counterpartCol];
+                final Object[] counterpartColumnList = columns[counterpartCol];
                 if (counterpartRow < 0 || counterpartRow >= counterpartColumnList.length) {
                     greenSkip("BAD_ROW row=" + counterpartRow + " len=" + counterpartColumnList.length);
                     return;
