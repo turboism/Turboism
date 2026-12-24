@@ -155,7 +155,23 @@ final class McpSdkCoverageGuardTest {
                                 McpMirrorDomain.APPLY,
                                 Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW)),
                         Map.entry(McpEffectParameterGroupsDomain.APPLY, Set.of("replace")),
-                        Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace")));
+                        Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace")),
+                        Map.entry(
+                                McpRotate3DDomain.APPLY,
+                                Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING)),
+                        Map.entry(
+                                McpParameterControllerDomain.APPLY,
+                                Set.of(
+                                        McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                        McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
+                                        McpParameterControllerDomain.OP_IMPORT_JSON,
+                                        McpParameterControllerDomain.OP_CONVERT_TO_LINE,
+                                        McpParameterControllerDomain.OP_SPLIT_LINE,
+                                        McpParameterControllerDomain.OP_REVERSE_LINE_DIRECTION,
+                                        McpParameterControllerDomain.OP_SET_CALCULATION_ORDER)),
+                        Map.entry(
+                                McpAutoFaceDomain.APPLY,
+                                Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION)));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -168,15 +184,8 @@ final class McpSdkCoverageGuardTest {
                 assertFalse(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedStandalone = Map.of(
-                        McpRotate3DDomain.APPLY,
-                        Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING),
                         McpParameterControllerDomain.APPLY,
-                        Set.of(
-                                McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
-                                McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
-                                McpParameterControllerDomain.OP_IMPORT_JSON),
-                        McpAutoFaceDomain.APPLY,
-                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION),
+                        Set.of(McpParameterControllerDomain.OP_PREVIEW_BAKE),
                         McpMotionSyncDomain.APPLY,
                         Set.of("bake"),
                         McpAnimationDomain.BAKE,

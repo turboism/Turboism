@@ -882,6 +882,105 @@ final class EditorObjectWriteAccess {
                         }));
     }
 
+    void writeArtPathProperty(
+            final UndoKind undoKind,
+            final Object modelSource,
+            final Object objectSource,
+            final String property,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier applied,
+            final Runnable compensation,
+            final BooleanSupplier restored) {
+        EditorHostThread.requireHostThread("Cubism ArtPath property write");
+        if (authoringCoordinator == null
+                || !resolver.authorizesFeature(
+                        "adapter.editor-model.readwrite",
+                        "cubism.editor-history.read",
+                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+            writeEnvelope(
+                    undoKind,
+                    Kind.ART_MESH,
+                    modelSource,
+                    List.of(objectSource),
+                    label,
+                    mutation,
+                    undoKind != UndoKind.ALL_EDIT);
+            return;
+        }
+        final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
+        final String operationId = "cubism.art-path.set-" + property;
+        final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), operationId);
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                label,
+                HistoryAction.DetailLevel.PARTIAL,
+                origin,
+                List.of(new HistoryTarget("ART_PATH", Optional.of(core.objectId(objectSource)), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        Optional.empty(),
+                        Optional.empty())),
+                Optional.empty(),
+                Optional.empty());
+        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Runnable update = () -> {
+            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
+        };
+        final boolean deferPanels = "keyformValuesBatch".equals(property)
+                || "keyformControlPoints".equals(property)
+                || "drawOrder".equals(property)
+                || (OPACITY_PROPERTY.equals(property) && authoringCoordinator.sourceBatchActive());
+        final EnumSet<EditorRefreshRequirement> refreshRequirements = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
+        if (deferPanels) {
+            refreshRequirements.add(EditorRefreshRequirement.PART_PALETTE);
+            refreshRequirements.add(EditorRefreshRequirement.CANVAS);
+            if (undoKind != UndoKind.ALL_EDIT) refreshRequirements.add(EditorRefreshRequirement.DEFORMER_PALETTE);
+        }
+        authoringCoordinator.mutate(
+                binding,
+                new EditorUndoContribution(
+                        operationId,
+                        binding.modelIdentity() + ":artpath:" + core.objectId(objectSource),
+                        label,
+                        (edit, transactionLabel) -> {
+                            final Object handler = resolver.invoke(
+                                    "cubism.editor-model.parameter-controllable-source.handler", objectSource);
+                            final Object undo = resolver.invoke(undoAlias(undoKind), handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(
+                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                                throw new IllegalStateException("ArtPath Undo admission failed");
+                            }
+                            final Object listener = resolver.createFunctionalProxy(
+                                    "cubism.editor-model.undo-listener.class", ignored -> {
+                                        update.run();
+                                        return null;
+                                    });
+                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                        },
+                        () -> {
+                            mutation.run();
+                            if (deferPanels)
+                                authoringCoordinator.evaluateStoredSource(
+                                        binding,
+                                        modelSource,
+                                        () -> resolver.invoke(
+                                                "cubism.editor-model.model-source.update-instances", modelSource));
+                            else update.run();
+                        },
+                        applied,
+                        () -> {
+                            compensation.run();
+                            update.run();
+                        },
+                        () -> authoringCoordinator.isCreatedTargetRestored(binding, objectSource)
+                                || restored.getAsBoolean(),
+                        refreshRequirements,
+                        detail));
+    }
+
     void writeWarpKeyforms(
             final Object modelSource,
             final Object objectSource,

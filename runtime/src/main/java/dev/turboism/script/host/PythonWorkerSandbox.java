@@ -31,23 +31,26 @@ import java.util.function.Consumer;
  * <p>Platform strategies:
  * <ul>
  *   <li>macOS: wraps worker launch in {@code /usr/bin/sandbox-exec} with a generated Seatbelt SBPL
- *       profile confining filesystem writes to the worker workspace, IPC socket directory, and any
- *       declared {@code plugin_write_root} unless {@code turboism.file.write} is declared, and
- *       blocking external outbound network access unless {@code turboism.network.fetch} is
- *       declared.</li>
+ *       profile stored outside the worker write root, confining filesystem writes to the isolated
+ *       per-worker directory, IPC socket directory, and any declared {@code extraWriteRoots} while
+ *       explicitly denying writes to {@code sdkDir}, blocking sibling worker reads under
+ *       {@code workersRoot}, blocking external outbound network access unless
+ *       {@code turboism.network.fetch} is declared, and denying {@code process-fork} and
+ *       {@code process-exec} unless {@code turboism.process.run} is declared.</li>
  *   <li>Linux: enforces kernel Landlock + {@code PR_SET_NO_NEW_PRIVS} in {@code turboism._runtime}
- *       bootstrap or wraps with {@code bwrap} (binding {@code plugin_write_root} read-write,
- *       granting writable mounts for {@code turboism.file.write}, and omitting {@code --unshare-net}
- *       when {@code turboism.network.fetch} is declared or IPC uses loopback TCP). When Landlock
- *       ABI is older than v4 (no TCP restriction) and network isolation is required, prefers
- *       {@code bwrap} if installed or logs an explicit security warning.</li>
- *   <li>Windows: restricts workspace ACLs to the current user via {@link AclFileAttributeView} and
- *       enforces a Win32 Job Object ({@code JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE} and
- *       {@code JOB_OBJECT_LIMIT_ACTIVE_PROCESS=1} unless {@code turboism.process.run} is declared)
- *       during worker bootstrap. Note: Windows Job Objects restrict child processes and process-tree
- *       lifetimes, not arbitrary same-user filesystem writes; owner-only workspace ACLs and the
- *       hardened PEP 578 audit hook (including {@code ctypes.dlopen}/{@code ctypes.dlsym} blocking)
- *       remain active for filesystem and native-escape defense-in-depth.</li>
+ *       or wraps with {@code bwrap} (hiding sibling workers under {@code workersRoot}, mounting
+ *       {@code sdkDir} read-only, binding only the isolated per-worker directory and declared
+ *       {@code extraWriteRoots} read-write, and passing {@code --unshare-net} for Unix domain
+ *       socket IPC when {@code turboism.network.fetch} is absent). Reports {@code osConfined=false}
+ *       whenever outbound network access remains open without {@code turboism.network.fetch} (such
+ *       as Landlock ABI &lt; v4 without {@code bwrap} or loopback TCP fallback without Landlock
+ *       ABI &gt;= v4 port-scoped TCP rules).</li>
+ *   <li>Windows: restricts per-worker directory ACLs to the current user via
+ *       {@link AclFileAttributeView} and attaches the worker to a host-owned Win32 Job Object
+ *       ({@code JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE} and {@code JOB_OBJECT_LIMIT_ACTIVE_PROCESS=1}
+ *       unless {@code turboism.process.run} is declared). Because AppContainer / Restricted Token
+ *       OS filesystem and network isolation is not available, reports {@code osConfined=false} and
+ *       aborts startup when {@code failClosed} is enabled.</li>
  * </ul>
  */
 final class PythonWorkerSandbox {
@@ -57,6 +60,7 @@ final class PythonWorkerSandbox {
     static final String ENV_OS_SANDBOX_BACKEND = "TURBOISM_PYTHON_OS_SANDBOX";
     static final String ENV_SANDBOX_FAIL_CLOSED = "TURBOISM_PYTHON_SANDBOX_FAIL_CLOSED";
     static final String ENV_SANDBOX_PERMISSIONS = "TURBOISM_PYTHON_SANDBOX_PERMISSIONS";
+    static final String ENV_WORKERS_ROOT = "TURBOISM_PYTHON_WORKERS_ROOT";
 
     static final String PERM_FILE_WRITE = "turboism.file.write";
     static final String PERM_NETWORK_FETCH = "turboism.network.fetch";
@@ -134,7 +138,20 @@ final class PythonWorkerSandbox {
         }
     }
 
-    record PreparedLaunch(List<String> command, Map<String, String> environment, String backend, boolean osConfined) {}
+    record PreparedLaunch(
+            List<String> command,
+            Map<String, String> environment,
+            String backend,
+            boolean osConfined,
+            Path seatbeltProfile) {
+        PreparedLaunch(
+                final List<String> command,
+                final Map<String, String> environment,
+                final String backend,
+                final boolean osConfined) {
+            this(command, environment, backend, osConfined, null);
+        }
+    }
 
     private PythonWorkerSandbox() {}
 
@@ -153,6 +170,8 @@ final class PythonWorkerSandbox {
                 workspace,
                 sdkDir,
                 unixSocketDir,
+                null,
+                null,
                 endpointUri,
                 failClosed,
                 SandboxPolicy.LEAST_PRIVILEGE,
@@ -175,6 +194,34 @@ final class PythonWorkerSandbox {
                 workspace,
                 sdkDir,
                 unixSocketDir,
+                null,
+                null,
+                endpointUri,
+                failClosed,
+                policy,
+                diagnostics);
+    }
+
+    static PreparedLaunch prepare(
+            final Path pythonExecutable,
+            final Path workspace,
+            final Path sdkDir,
+            final Path unixSocketDir,
+            final Path workersRoot,
+            final Path profileDir,
+            final String endpointUri,
+            final boolean failClosed,
+            final SandboxPolicy policy,
+            final Consumer<String> diagnostics)
+            throws IOException {
+        return prepare(
+                OsFamily.current(),
+                pythonExecutable,
+                workspace,
+                sdkDir,
+                unixSocketDir,
+                workersRoot,
+                profileDir,
                 endpointUri,
                 failClosed,
                 policy,
@@ -197,6 +244,8 @@ final class PythonWorkerSandbox {
                 workspace,
                 sdkDir,
                 unixSocketDir,
+                null,
+                null,
                 endpointUri,
                 failClosed,
                 SandboxPolicy.LEAST_PRIVILEGE,
@@ -209,6 +258,33 @@ final class PythonWorkerSandbox {
             final Path workspace,
             final Path sdkDir,
             final Path unixSocketDir,
+            final String endpointUri,
+            final boolean failClosed,
+            final SandboxPolicy policy,
+            final Consumer<String> diagnostics)
+            throws IOException {
+        return prepare(
+                os,
+                pythonExecutable,
+                workspace,
+                sdkDir,
+                unixSocketDir,
+                null,
+                null,
+                endpointUri,
+                failClosed,
+                policy,
+                diagnostics);
+    }
+
+    static PreparedLaunch prepare(
+            final OsFamily os,
+            final Path pythonExecutable,
+            final Path workspace,
+            final Path sdkDir,
+            final Path unixSocketDir,
+            final Path workersRoot,
+            final Path profileDir,
             final String endpointUri,
             final boolean failClosed,
             final SandboxPolicy policy,
@@ -236,11 +312,24 @@ final class PythonWorkerSandbox {
         env.put(ENV_ALLOWED_WRITE_ROOTS, joinPaths(List.copyOf(writeRoots)));
         env.put(ENV_SANDBOX_FAIL_CLOSED, failClosed ? "1" : "0");
         env.put(ENV_SANDBOX_PERMISSIONS, effectivePolicy.serializeOsPermissions());
+        if (workersRoot != null) {
+            env.put(ENV_WORKERS_ROOT, workersRoot.toAbsolutePath().normalize().toString());
+        }
 
         return switch (os) {
             case MACOS ->
                 prepareMacOs(
-                        baseCommand, env, workspace, sdkDir, unixSocketDir, effectivePolicy, failClosed, diagnostics);
+                        pythonExecutable,
+                        baseCommand,
+                        env,
+                        workspace,
+                        sdkDir,
+                        unixSocketDir,
+                        workersRoot,
+                        profileDir,
+                        effectivePolicy,
+                        failClosed,
+                        diagnostics);
             case LINUX ->
                 prepareLinux(
                         baseCommand,
@@ -248,6 +337,7 @@ final class PythonWorkerSandbox {
                         workspace,
                         sdkDir,
                         unixSocketDir,
+                        workersRoot,
                         endpointUri,
                         effectivePolicy,
                         failClosed,
@@ -263,11 +353,14 @@ final class PythonWorkerSandbox {
     }
 
     private static PreparedLaunch prepareMacOs(
+            final Path pythonExecutable,
             final List<String> baseCommand,
             final Map<String, String> env,
             final Path workspace,
             final Path sdkDir,
             final Path unixSocketDir,
+            final Path workersRoot,
+            final Path profileDir,
             final SandboxPolicy policy,
             final boolean failClosed,
             final Consumer<String> diagnostics)
@@ -276,35 +369,108 @@ final class PythonWorkerSandbox {
             return handleUnavailable(
                     baseCommand, env, "macOS sandbox-exec binary is unavailable", failClosed, diagnostics);
         }
-        final Path profile = workspace.resolve("worker-sandbox-" + UUID.randomUUID() + ".sb");
-        Files.writeString(
-                profile, buildMacOsSeatbeltProfile(workspace, sdkDir, unixSocketDir, policy), StandardCharsets.UTF_8);
+        final Path resolvedProfileDir = resolveProfileDirectory(workspace, profileDir);
+        final Path profile = writeMacOsSeatbeltProfile(
+                resolvedProfileDir, workspace, sdkDir, unixSocketDir, workersRoot, policy, pythonExecutable);
         final List<String> wrapped = new ArrayList<>();
         wrapped.add(MACOS_SANDBOX_EXEC.toString());
         wrapped.add("-f");
         wrapped.add(profile.toAbsolutePath().normalize().toString());
         wrapped.addAll(baseCommand);
         env.put(ENV_OS_SANDBOX_BACKEND, "macos-seatbelt");
-        return new PreparedLaunch(List.copyOf(wrapped), Map.copyOf(env), "macos-seatbelt", true);
+        return new PreparedLaunch(List.copyOf(wrapped), Map.copyOf(env), "macos-seatbelt", true, profile);
+    }
+
+    static Path resolveProfileDirectory(final Path workspace, final Path explicitProfileDir) {
+        final Path normalizedWorkspace = workspace.toAbsolutePath().normalize();
+        if (explicitProfileDir != null) {
+            final Path normalizedProfileDir =
+                    explicitProfileDir.toAbsolutePath().normalize();
+            if (!normalizedProfileDir.startsWith(normalizedWorkspace)) {
+                return normalizedProfileDir;
+            }
+        }
+        final Path parent = normalizedWorkspace.getParent();
+        if (parent != null) {
+            return parent.resolve("sandbox-profiles").toAbsolutePath().normalize();
+        }
+        return Path.of(System.getProperty("java.io.tmpdir", "/tmp"))
+                .resolve("turboism-sandbox-profiles")
+                .toAbsolutePath()
+                .normalize();
+    }
+
+    static Path writeMacOsSeatbeltProfile(
+            final Path profileDir,
+            final Path workspace,
+            final Path sdkDir,
+            final Path unixSocketDir,
+            final Path workersRoot,
+            final SandboxPolicy policy,
+            final Path pythonExecutable)
+            throws IOException {
+        final Path normalizedWorkspace = workspace.toAbsolutePath().normalize();
+        final Path normalizedProfileDir = profileDir.toAbsolutePath().normalize();
+        if (normalizedProfileDir.startsWith(normalizedWorkspace)) {
+            throw new IOException("Seatbelt profile directory must be outside worker write root: " + profileDir);
+        }
+        Files.createDirectories(normalizedProfileDir);
+        final Path profile = normalizedProfileDir.resolve("worker-sandbox-" + UUID.randomUUID() + ".sb");
+        Files.writeString(
+                profile,
+                buildMacOsSeatbeltProfile(workspace, sdkDir, unixSocketDir, workersRoot, policy, pythonExecutable),
+                StandardCharsets.UTF_8);
+        return profile;
+    }
+
+    static void registerProfileCleanupOnExit(final Process process, final Path seatbeltProfile) {
+        if (process == null || seatbeltProfile == null) {
+            return;
+        }
+        process.onExit().whenComplete((ignoredProc, ignoredErr) -> deleteProfileQuietly(seatbeltProfile));
+    }
+
+    static void deleteProfileQuietly(final Path seatbeltProfile) {
+        if (seatbeltProfile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(seatbeltProfile);
+        } catch (IOException ignored) {
+            // Best-effort profile cleanup
+        }
     }
 
     static String buildMacOsSeatbeltProfile(final Path workspace, final Path sdkDir, final Path unixSocketDir) {
-        return buildMacOsSeatbeltProfile(workspace, sdkDir, unixSocketDir, SandboxPolicy.LEAST_PRIVILEGE);
+        return buildMacOsSeatbeltProfile(workspace, sdkDir, unixSocketDir, null, SandboxPolicy.LEAST_PRIVILEGE, null);
     }
 
     static String buildMacOsSeatbeltProfile(
             final Path workspace, final Path sdkDir, final Path unixSocketDir, final SandboxPolicy policy) {
+        return buildMacOsSeatbeltProfile(workspace, sdkDir, unixSocketDir, null, policy, null);
+    }
+
+    static String buildMacOsSeatbeltProfile(
+            final Path workspace,
+            final Path sdkDir,
+            final Path unixSocketDir,
+            final Path workersRoot,
+            final SandboxPolicy policy,
+            final Path pythonExecutable) {
         final SandboxPolicy effective = policy == null ? SandboxPolicy.LEAST_PRIVILEGE : policy;
+        final Path normalizedWorkspace = workspace.toAbsolutePath().normalize();
+        final Path normalizedSdkDir = sdkDir.toAbsolutePath().normalize();
         final StringBuilder sb = new StringBuilder();
         sb.append("(version 1)\n");
         sb.append("(allow default)\n");
         if (effective.allowFileWrite()) {
             sb.append("(allow file-write*)\n");
         } else {
-            // Deny arbitrary filesystem writes outside workspace, IPC socket dir, plugin_write_root, and /dev/null
+            // Deny arbitrary filesystem writes outside the per-worker directory, IPC socket dir,
+            // declared extraWriteRoots, and /dev/null.
             sb.append("(deny file-write*)\n");
             final LinkedHashSet<Path> allowedDirs = new LinkedHashSet<>();
-            allowedDirs.add(workspace.toAbsolutePath().normalize());
+            allowedDirs.add(normalizedWorkspace);
             if (unixSocketDir != null) {
                 allowedDirs.add(unixSocketDir.toAbsolutePath().normalize());
             }
@@ -316,17 +482,50 @@ final class PythonWorkerSandbox {
             }
             sb.append("(allow file-write* (literal \"/dev/null\"))\n");
         }
-        // Ensure SDK directory remains readable
-        sb.append("(allow file-read* (subpath \"")
-                .append(escapeSeatbeltPath(sdkDir))
+        // Explicitly deny writes to the host-owned SDK package even if file-write is declared.
+        sb.append("(deny file-write* (subpath \"")
+                .append(escapeSeatbeltPath(normalizedSdkDir))
                 .append("\"))\n");
+        // Ensure SDK directory remains readable.
+        sb.append("(allow file-read* (subpath \"")
+                .append(escapeSeatbeltPath(normalizedSdkDir))
+                .append("\"))\n");
+        if (workersRoot != null) {
+            final Path normalizedWorkersRoot = workersRoot.toAbsolutePath().normalize();
+            // Prevent reading sibling workers' SharedMemoryArena backing files while allowing own dir.
+            sb.append("(deny file-read* (subpath \"")
+                    .append(escapeSeatbeltPath(normalizedWorkersRoot))
+                    .append("\"))\n");
+            sb.append("(allow file-read* (subpath \"")
+                    .append(escapeSeatbeltPath(normalizedWorkspace))
+                    .append("\"))\n");
+        }
         if (effective.allowNetworkFetch()) {
             sb.append("(allow network-outbound)\n");
         } else {
-            // Deny outbound network except loopback/unix IPC
+            // Deny outbound network except loopback/unix IPC.
             sb.append("(deny network-outbound)\n");
             sb.append("(allow network-outbound (local unix-socket))\n");
             sb.append("(allow network-outbound (remote ip \"localhost:*\"))\n");
+        }
+        if (!effective.allowProcessRun()) {
+            sb.append("(deny process-fork)\n");
+            sb.append("(deny process-exec)\n");
+            if (pythonExecutable != null) {
+                final LinkedHashSet<Path> execLiterals = new LinkedHashSet<>();
+                final Path normalizedPython = pythonExecutable.toAbsolutePath().normalize();
+                execLiterals.add(normalizedPython);
+                try {
+                    execLiterals.add(normalizedPython.toRealPath());
+                } catch (IOException ignored) {
+                    // Best-effort symlink resolution when path does not exist on non-macOS test hosts
+                }
+                for (Path literal : execLiterals) {
+                    sb.append("(allow process-exec (literal \"")
+                            .append(escapeSeatbeltPath(literal))
+                            .append("\"))\n");
+                }
+            }
         }
         return sb.toString();
     }
@@ -345,29 +544,127 @@ final class PythonWorkerSandbox {
             final Optional<Path> bwrap,
             final Consumer<String> diagnostics)
             throws IOException {
-        final SandboxPolicy effective = policy == null ? SandboxPolicy.LEAST_PRIVILEGE : policy;
-        final boolean networkIsolationRequired = !effective.allowNetworkFetch() && !isLoopbackTcpEndpoint(endpointUri);
+        return prepareLinux(
+                baseCommand,
+                env,
+                workspace,
+                sdkDir,
+                unixSocketDir,
+                null,
+                endpointUri,
+                policy,
+                failClosed,
+                landlockListed,
+                landlockSupportsNetwork,
+                bwrap,
+                diagnostics);
+    }
 
-        if (landlockListed) {
-            if (networkIsolationRequired && !landlockSupportsNetwork) {
-                if (bwrap.isPresent()) {
-                    final List<String> wrapped = buildLinuxBwrapCommand(
-                            bwrap.get(), baseCommand, workspace, sdkDir, unixSocketDir, endpointUri, effective);
-                    env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
-                    return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", true);
-                }
-                diagnostics.accept(
-                        "SECURITY WARNING: Linux Landlock ABI < v4 does not restrict TCP connections and bwrap is unavailable; "
-                                + "enforcing Landlock filesystem confinement with PEP 578 audit hook for network isolation.");
+    static PreparedLaunch prepareLinux(
+            final List<String> baseCommand,
+            final Map<String, String> env,
+            final Path workspace,
+            final Path sdkDir,
+            final Path unixSocketDir,
+            final Path workersRoot,
+            final String endpointUri,
+            final SandboxPolicy policy,
+            final boolean failClosed,
+            final boolean landlockListed,
+            final boolean landlockSupportsNetwork,
+            final Optional<Path> bwrap,
+            final Consumer<String> diagnostics)
+            throws IOException {
+        final SandboxPolicy effective = policy == null ? SandboxPolicy.LEAST_PRIVILEGE : policy;
+        final boolean loopbackTcp = isLoopbackTcpEndpoint(endpointUri);
+        final boolean networkIsolationRequired = !effective.allowNetworkFetch();
+
+        if (!networkIsolationRequired) {
+            if (landlockListed) {
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
             }
+            if (bwrap.isPresent()) {
+                final List<String> wrapped = buildLinuxBwrapCommand(
+                        bwrap.get(),
+                        baseCommand,
+                        workspace,
+                        sdkDir,
+                        unixSocketDir,
+                        workersRoot,
+                        endpointUri,
+                        effective);
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
+                return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", true);
+            }
+            return handleUnavailable(
+                    baseCommand,
+                    env,
+                    "Linux Landlock LSM and bubblewrap (bwrap) are unavailable on this kernel/environment",
+                    failClosed,
+                    diagnostics);
+        }
+
+        // Network isolation IS required (turboism.network.fetch is absent).
+        if (loopbackTcp) {
+            // Loopback TCP cannot use bwrap --unshare-net; only Landlock ABI >= v4 port-scoped TCP
+            // rules provide OS-level outbound network confinement for loopback TCP IPC.
+            if (landlockListed && landlockSupportsNetwork) {
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
+            }
+            final String reason =
+                    "Linux loopback TCP IPC fallback leaves outbound network open without Landlock ABI >= v4";
+            if (failClosed) {
+                diagnostics.accept("SECURITY WARNING: " + reason + " — aborting due to fail-closed policy.");
+                throw new IOException(reason + " and fail-closed policy is enabled");
+            }
+            diagnostics.accept(
+                    "SECURITY WARNING: " + reason
+                            + "; enforcing available filesystem confinement with PEP 578 audit hook and reporting osConfined=false.");
+            if (landlockListed) {
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", false);
+            }
+            if (bwrap.isPresent()) {
+                final List<String> wrapped = buildLinuxBwrapCommand(
+                        bwrap.get(),
+                        baseCommand,
+                        workspace,
+                        sdkDir,
+                        unixSocketDir,
+                        workersRoot,
+                        endpointUri,
+                        effective);
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
+                return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", false);
+            }
+            env.put(ENV_OS_SANDBOX_BACKEND, "audit-hook-only");
+            return new PreparedLaunch(baseCommand, Map.copyOf(env), "audit-hook-only", false);
+        }
+
+        // Unix domain socket IPC with network isolation required.
+        if (landlockListed && landlockSupportsNetwork) {
             env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
             return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
         }
         if (bwrap.isPresent()) {
             final List<String> wrapped = buildLinuxBwrapCommand(
-                    bwrap.get(), baseCommand, workspace, sdkDir, unixSocketDir, endpointUri, effective);
+                    bwrap.get(), baseCommand, workspace, sdkDir, unixSocketDir, workersRoot, endpointUri, effective);
             env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
             return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", true);
+        }
+        if (landlockListed) {
+            final String reason = "Linux Landlock ABI < v4 does not restrict TCP connections and bwrap is unavailable";
+            if (failClosed) {
+                diagnostics.accept("SECURITY WARNING: " + reason + " — aborting due to fail-closed policy.");
+                throw new IOException(reason + " and fail-closed policy is enabled");
+            }
+            diagnostics.accept(
+                    "SECURITY WARNING: " + reason
+                            + "; enforcing Landlock filesystem confinement with PEP 578 audit hook for network isolation and reporting osConfined=false.");
+            env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+            return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", false);
         }
         return handleUnavailable(
                 baseCommand,
@@ -383,6 +680,19 @@ final class PythonWorkerSandbox {
             final Path workspace,
             final Path sdkDir,
             final Path unixSocketDir,
+            final String endpointUri,
+            final SandboxPolicy policy) {
+        return buildLinuxBwrapCommand(
+                bwrapExecutable, baseCommand, workspace, sdkDir, unixSocketDir, null, endpointUri, policy);
+    }
+
+    static List<String> buildLinuxBwrapCommand(
+            final Path bwrapExecutable,
+            final List<String> baseCommand,
+            final Path workspace,
+            final Path sdkDir,
+            final Path unixSocketDir,
+            final Path workersRoot,
             final String endpointUri,
             final SandboxPolicy policy) {
         final SandboxPolicy effective = policy == null ? SandboxPolicy.LEAST_PRIVILEGE : policy;
@@ -401,6 +711,11 @@ final class PythonWorkerSandbox {
         wrapped.add("/dev");
         wrapped.add("--proc");
         wrapped.add("/proc");
+        if (workersRoot != null) {
+            // Hide sibling worker directories and SharedMemoryArena files before binding this worker's directory.
+            wrapped.add("--tmpfs");
+            wrapped.add(workersRoot.toAbsolutePath().normalize().toString());
+        }
         if (!effective.allowFileWrite()) {
             final LinkedHashSet<Path> writableDirs = new LinkedHashSet<>();
             writableDirs.add(workspace.toAbsolutePath().normalize());
@@ -414,6 +729,11 @@ final class PythonWorkerSandbox {
                 wrapped.add(dirStr);
                 wrapped.add(dirStr);
             }
+        } else if (workersRoot != null) {
+            final String workerStr = workspace.toAbsolutePath().normalize().toString();
+            wrapped.add("--bind");
+            wrapped.add(workerStr);
+            wrapped.add(workerStr);
         }
         final String sdkStr = sdkDir.toAbsolutePath().normalize().toString();
         wrapped.add("--ro-bind");
@@ -432,7 +752,7 @@ final class PythonWorkerSandbox {
         return endpointUri != null && endpointUri.startsWith("tcp://127.0.0.1:");
     }
 
-    private static PreparedLaunch prepareWindows(
+    static PreparedLaunch prepareWindows(
             final List<String> baseCommand,
             final Map<String, String> env,
             final Path workspace,
@@ -440,18 +760,19 @@ final class PythonWorkerSandbox {
             final Consumer<String> diagnostics)
             throws IOException {
         final boolean aclRestricted = applyOwnerOnlyWindowsAcl(workspace);
-        if (!aclRestricted) {
-            return handleUnavailable(
-                    baseCommand,
-                    env,
-                    "Windows workspace ACL restriction could not be applied",
-                    failClosed,
-                    diagnostics);
+        final String reason = aclRestricted
+                ? "Windows AppContainer/Restricted Token OS filesystem and network confinement is unavailable"
+                : "Windows AppContainer/Restricted Token confinement and workspace ACL restriction are unavailable";
+        diagnostics.accept("SECURITY WARNING: Python worker OS sandbox incomplete on Windows (" + reason
+                + "); enforcing host-owned Job Object, owner-only ACLs, and PEP 578 audit hook"
+                + (failClosed ? " — aborting due to fail-closed policy." : " and reporting osConfined=false."));
+        if (failClosed) {
+            throw new IOException(
+                    "Python worker OS sandbox unavailable (" + reason + ") and fail-closed policy is enabled");
         }
-        // Windows Job Object enforcement is applied inside turboism._runtime during worker startup
-        // and verified in the HELLO handshake; fail-closed aborts startup if Job Object setup fails.
-        env.put(ENV_OS_SANDBOX_BACKEND, "windows-job-acl");
-        return new PreparedLaunch(baseCommand, Map.copyOf(env), "windows-job-acl", true);
+        final String backend = aclRestricted ? "windows-job-acl" : "audit-hook-only";
+        env.put(ENV_OS_SANDBOX_BACKEND, backend);
+        return new PreparedLaunch(baseCommand, Map.copyOf(env), backend, false);
     }
 
     private static PreparedLaunch handleUnavailable(

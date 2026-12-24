@@ -1196,6 +1196,9 @@ _READ_ONLY_OVERRIDES = frozenset({
 
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
     ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
@@ -1206,6 +1209,7 @@ _MUTATING_OVERRIDES = frozenset({
 # when a later SDK addition introduces another nested class with the same leaf name.
 _LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
     ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
+    ("cubism.model", "MorphKey"): "ArtMeshAuthoringSnapshot.MorphKey",
 }
 
 

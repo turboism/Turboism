@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
@@ -84,6 +87,15 @@ final class EditorArtPathCrossVersionContractTest {
                     manifest.requiredAliases()
                             .containsAll(EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES),
                     version.version() + " must require every ArtPath interpolation selector alias");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath brush catalog selector alias");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorArtPathAuthoringReadSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath authoring read selector alias");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorArtPathKeyformSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath keyform write selector alias");
         }
     }
 
@@ -145,6 +157,15 @@ final class EditorArtPathCrossVersionContractTest {
             assertTrue(
                     aliases.containsAll(EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES),
                     path + " must contain every exact ArtPath interpolation selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath brush catalog selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathAuthoringReadSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath authoring read selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathKeyformSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath keyform write selector alias");
         }
     }
 
@@ -175,6 +196,12 @@ final class EditorArtPathCrossVersionContractTest {
             for (String alias : EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES) {
                 if (alias.contains("art-path")) {
                     assertFalse(aliases.contains(alias), path + " must not contain pre-5.1 art-path alias " + alias);
+                }
+            }
+            for (String alias : EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES) {
+                if (alias.contains("art-path")) {
+                    assertFalse(
+                            aliases.contains(alias), path + " must not contain pre-5.1 art-path brush alias " + alias);
                 }
             }
         }
