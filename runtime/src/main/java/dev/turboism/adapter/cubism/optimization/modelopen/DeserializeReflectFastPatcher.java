@@ -22,6 +22,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -138,7 +139,7 @@ final class DeserializeReflectFastPatcher {
     }
 
     private static byte[] patchPropertySet(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final PropertySetScan scan = new PropertySetScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {
@@ -169,7 +170,7 @@ final class DeserializeReflectFastPatcher {
     }
 
     private static byte[] patchClassSerializer(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final ClassSerializerScan scan = new ClassSerializerScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.hasClassNewInstance) {

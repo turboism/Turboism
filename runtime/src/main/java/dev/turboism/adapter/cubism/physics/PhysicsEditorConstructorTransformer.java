@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.physics;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -37,16 +37,16 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                         ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)
-                && !HostClassWriters.matchesOptionalLoaderTarget(
+                && !AdapterBytecode.matchesOptionalLoaderTarget(
                         PREVIEW_OWNER, className, expectedClassLoader, loader, classfileBuffer)
-                && !HostClassWriters.matchesOptionalLoaderTarget(
+                && !AdapterBytecode.matchesOptionalLoaderTarget(
                         PARAMETER_PANEL_OWNER, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
-        return HostClassWriters.rewriteClass(
+        return AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {

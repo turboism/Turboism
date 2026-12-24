@@ -136,18 +136,24 @@ class VerifiedHostAdapterConnectorBorrowedModelPublishTest {
 
     private static VerifiedHostAdapterConnector connector(
             final VerifiedHostAdapterConnector.EditorAccessFactory accessFactory) {
-        return new VerifiedHostAdapterConnector(
-                ignored -> RuntimeHostAdapters.safeMode(), ignored -> editorResolver(), accessFactory);
+        return connector(accessFactory, ignored -> null);
     }
 
     private static VerifiedHostAdapterConnector connector(
             final VerifiedHostAdapterConnector.EditorAccessFactory accessFactory,
             final VerifiedHostAdapterConnector.CoreBackendFactory coreBackendFactory) {
-        return new VerifiedHostAdapterConnector(
-                ignored -> RuntimeHostAdapters.safeMode(),
-                ignored -> editorResolver(),
-                accessFactory,
-                coreBackendFactory);
+        return VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> RuntimeHostAdapters.safeMode())
+                .editorResolverFactory(ignored -> editorResolver())
+                .editorAccessFactory(accessFactory)
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(coreBackendFactory)
+                .build();
     }
 
     private static HostVerificationEvidence evidence() {

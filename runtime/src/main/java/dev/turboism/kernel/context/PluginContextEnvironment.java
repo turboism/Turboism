@@ -235,30 +235,7 @@ public final class PluginContextEnvironment {
 
     static DefaultCubismServicesFactory defaultServicesFactory(
             final RuntimeHostAdapterAccess hostAccess, final UserFileAccessService userFiles) {
-        return new DefaultCubismServicesFactory(
-                hostAccess.adapters(),
-                hostAccess::cubismEditorVersion,
-                hostAccess::admittedCubismCapabilities,
-                hostAccess::admittedCubismGeneration,
-                hostAccess.modelAccess(),
-                hostAccess.coreRuntimeInfo(),
-                hostAccess.parameterLifecycle(),
-                hostAccess.partLifecycle(),
-                hostAccess.editorObjectLifecycle(),
-                hostAccess.physicsEditorCoordinator(),
-                hostAccess.modelAppearanceSource(),
-                hostAccess.paletteAppearanceCoordinator(),
-                hostAccess.textureAtlasLayouts(),
-                hostAccess.textureAtlasNativeInvocations(),
-                hostAccess.textureAtlasEditorUi(),
-                hostAccess.textureAtlasEditorSession(),
-                hostAccess.textureAtlasAlgorithms(),
-                hostAccess.editorCommands(),
-                userFiles instanceof dev.turboism.adapter.cubism.command.EditorFileCommandResolver resolver
-                        ? resolver
-                        : dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable(),
-                hostAccess.adapters().autoBackup(),
-                hostAccess.history());
+        return DefaultCubismServicesFactory.fromHostAccess(hostAccess, userFiles);
     }
 
     /**
@@ -447,7 +424,7 @@ public final class PluginContextEnvironment {
                     ? servicesFactory
                     : (hostAccess != null
                             ? defaultServicesFactory(hostAccess, userFiles)
-                            : new DefaultCubismServicesFactory(hostAdapters));
+                            : DefaultCubismServicesFactory.builder(hostAdapters).build());
             return new PluginContextEnvironment(
                     hostAccess,
                     hostAdapters,

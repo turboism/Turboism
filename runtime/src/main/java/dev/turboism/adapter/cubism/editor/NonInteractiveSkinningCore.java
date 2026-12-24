@@ -2,11 +2,11 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
@@ -62,7 +62,7 @@ final class NonInteractiveSkinningCore {
     private static final ClassValue<MethodHandles.Lookup> HOST_LOOKUPS = new ClassValue<>() {
         @Override
         protected MethodHandles.Lookup computeValue(final Class<?> core) {
-            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            final ClassWriter writer = AdapterBytecode.newMaxsWriter();
             writer.visit(Opcodes.V17, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, LOOKUP_OWNER, null, BASE_TYPE, null);
             final MethodVisitor method =
                     writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, LOOKUP, LOOKUP_DESCRIPTOR, null, null);
@@ -108,7 +108,7 @@ final class NonInteractiveSkinningCore {
         if (source == null || source.length < MIN_CLASS_FILE_BYTES) {
             throw new NoSuchMethodException(UNREVIEWED_SHAPE);
         }
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter();
         final int[] matches = new int[4];
         final boolean[] ownerMatched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9) {
@@ -183,7 +183,7 @@ final class NonInteractiveSkinningCore {
             }
         };
         try {
-            new ClassReader(source).accept(visitor, 0);
+            AdapterBytecode.newClassReader(source).accept(visitor, 0);
         } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
             throw new NoSuchMethodException(UNREVIEWED_SHAPE);
         }

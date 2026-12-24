@@ -333,14 +333,18 @@ def api_strings(path: Path) -> tuple[int, set[str]]:
 
 
 # The shared weaving primitives are the only admitted ASM surface. They live in
-# `optimization` while the thirty weaving subpackages consume them, so Java package
-# visibility cannot hide them. Each entry is an exact class internal name, and a new
-# entry is a reviewed change.
+# the leaf `adapter/bytecode` package and `optimization` while the weaving
+# subpackages consume them, so Java package visibility cannot hide them. Each
+# entry is an exact class internal name, and a new entry is a reviewed change.
 ASM_API_EXEMPT_CLASSES = frozenset({
+    "dev/turboism/adapter/bytecode/AdapterBytecode",
     "dev/turboism/adapter/cubism/optimization/HostClassWriters",
     "dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",
 })
-ASM_API_EXEMPT_PACKAGE = "dev/turboism/adapter/cubism/optimization/"
+ASM_API_EXEMPT_PACKAGES = (
+    "dev/turboism/adapter/bytecode/",
+    "dev/turboism/adapter/cubism/optimization/",
+)
 
 
 def internal_name(class_file: Path, class_root: Path) -> str:
@@ -351,8 +355,8 @@ def api_check(class_roots: list[Path]) -> None:
     missing = [str(root) for root in class_roots if not root.is_dir()]
     if missing: fail("expected compiled production class directories are missing: " + ", ".join(missing))
     for name in ASM_API_EXEMPT_CLASSES:
-        if not name.startswith(ASM_API_EXEMPT_PACKAGE) or "/" in name[len(ASM_API_EXEMPT_PACKAGE):]:
-            fail(f"ASM API exemption must name a direct child of {ASM_API_EXEMPT_PACKAGE}: {name}")
+        if not any(name.startswith(pkg) and "/" not in name[len(pkg):] for pkg in ASM_API_EXEMPT_PACKAGES):
+            fail(f"ASM API exemption must name a direct child of {ASM_API_EXEMPT_PACKAGES}: {name}")
     scanned: set[str] = set()
     exempt_seen: set[str] = set()
     total = 0
@@ -369,8 +373,8 @@ def api_check(class_roots: list[Path]) -> None:
             exempt_seen.add(name)
     if not total: fail("expected compiled production classes, found 0")
     # Fixture scans build synthetic class trees that never contain the admitted primitives,
-    # so the staleness rule applies only to a scan that reaches the exempt package.
-    if not any(name.startswith(ASM_API_EXEMPT_PACKAGE) for name in scanned):
+    # so the staleness rule applies only to a scan that reaches the exempt packages.
+    if not all(any(name.startswith(pkg) for name in scanned) for pkg in ASM_API_EXEMPT_PACKAGES):
         return
     stale = sorted(ASM_API_EXEMPT_CLASSES - exempt_seen)
     if stale: fail("ASM API exemption names a class that no longer exposes ASM; drop it: " + ", ".join(stale))

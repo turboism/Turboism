@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -55,8 +56,8 @@ public final class MeshTriangulationHashPatcher {
     /** Returns patched bytes, or throws {@link NotApplicable} when the shape is not recognised. */
     public byte[] patch(final byte[] original) {
         final String pointOwner = inspect(original);
-        final ClassWriter writer = new ClassWriter(new ClassReader(original), ClassWriter.COMPUTE_MAXS);
-        new ClassReader(original)
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(AdapterBytecode.newClassReader(original));
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9, writer) {
                             @Override
@@ -161,7 +162,7 @@ public final class MeshTriangulationHashPatcher {
     private String inspect(final byte[] original) {
         final String[] owner = new String[1];
         try {
-            new ClassReader(original)
+            AdapterBytecode.newClassReader(original)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 private String internalName;

@@ -152,15 +152,9 @@ class DefaultCubismServicesFactoryPsdWiringTest {
 
     private static CorePluginContext.Dependencies dependencies(
             final DisposableScope scope, final RuntimeScheduler scheduler) {
-        return new CorePluginContext.Dependencies(
-                descriptor(),
-                logger(),
-                paths(),
-                uiScheduler(),
-                scheduler,
-                diagnostics(),
-                scope,
-                new dev.turboism.adapter.cubism.HostSnapshotSource() {
+        return CorePluginContext.Dependencies.builder(
+                        descriptor(), logger(), paths(), uiScheduler(), scheduler, diagnostics(), scope)
+                .hostSnapshotSource(new dev.turboism.adapter.cubism.HostSnapshotSource() {
                     @Override
                     public Optional<HostSnapshotSource.HostProject> activeProject() {
                         return Optional.empty();
@@ -191,9 +185,10 @@ class DefaultCubismServicesFactoryPsdWiringTest {
                     public long invalidationToken() {
                         return 0L;
                     }
-                },
-                ignored -> {},
-                CLOCK);
+                })
+                .cubismAuditSink(ignored -> {})
+                .clock(CLOCK)
+                .build();
     }
 
     private static PluginDescriptor descriptor() {

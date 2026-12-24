@@ -1,22 +1,21 @@
 package dev.turboism.distribution;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 final class ArtifactInspector {
     private static final Set<String> ROLES = Set.of("runtime", "sdk");
-    private final ZipFile zip;
+    private final StrictZipArchive archive;
 
-    ArtifactInspector(ZipFile zip) {
-        this.zip = zip;
+    ArtifactInspector(StrictZipArchive archive) {
+        this.archive = archive;
     }
 
     List<PlannedFile> inspect(JsonNode manifest) throws Exception {
@@ -67,9 +66,9 @@ final class ArtifactInspector {
                 "ARTIFACT_SIZE_INVALID",
                 "size must be non-negative integer",
                 base + ".size");
-        ZipEntry entry = zip.getEntry(archive);
+        StrictZipArchive.Entry entry = this.archive.entry(archive);
         require(
-                entry != null && !entry.isDirectory(),
+                entry != null && !entry.directory(),
                 "ARTIFACT_MISSING",
                 "Declared artifact is missing",
                 base + ".path");
@@ -88,26 +87,25 @@ final class ArtifactInspector {
         return new PlannedFile(role, archive, install, expectedHash, bytes.length);
     }
 
-    private byte[] readBounded(ZipEntry entry, String base) throws Exception {
-        try (InputStream input = zip.getInputStream(entry)) {
-            byte[] bytes = dev.turboism.sdk.io.BoundedInput.readNBytes(
-                    input,
-                    ArchivePolicy.ENTRY_MAX,
-                    () -> ArchivePolicy.problem("ARCHIVE_ENTRY_TOO_LARGE", "Artifact exceeds limit", base + ".path"));
-            return bytes;
+    private byte[] readBounded(StrictZipArchive.Entry entry, String base) throws Exception {
+        try {
+            return archive.readBytes(entry);
+        } catch (ArchiveStructureException exception) {
+            if ("ARCHIVE_ENTRY_TOO_LARGE".equals(exception.code())) {
+                throw ArchivePolicy.problem("ARCHIVE_ENTRY_TOO_LARGE", "Artifact exceeds limit", base + ".path");
+            }
+            throw exception;
         }
     }
 
     private void exactInventory(Set<String> declared) throws DistributionValidationException {
-        var entries = zip.entries();
-        while (entries.hasMoreElements()) {
-            ZipEntry entry = entries.nextElement();
-            if (!entry.isDirectory() && !entry.getName().equals(ManifestReader.NAME)) {
+        for (StrictZipArchive.Entry entry : archive.entries()) {
+            if (!entry.directory() && !entry.name().equals(ManifestReader.NAME)) {
                 require(
-                        declared.contains(entry.getName().toLowerCase(Locale.ROOT)),
+                        declared.contains(entry.name().toLowerCase(Locale.ROOT)),
                         "ARCHIVE_UNDECLARED_FILE",
                         "Archive contains undeclared regular file",
-                        entry.getName());
+                        entry.name());
             }
         }
     }

@@ -45,7 +45,7 @@ import java.util.function.Supplier;
  */
 final class NativeMirrorOperations {
 
-    private static final float KEY_MATCH_EPSILON = 1.0E-3f;
+    private static final float KEY_MATCH_EPSILON = MirrorGridIndex.KEY_MATCH_EPSILON;
     private static final int APPEND_INDEX = -1;
     private static final String UNDO_DUPLICATE_LABEL = "Mirror Duplicate";
     private static final String UNDO_SYNC_LABEL = "Mirror Sync";
@@ -595,6 +595,16 @@ final class NativeMirrorOperations {
     Map<String, RelationBasis> freezeRelationBases(
             final Object modelSource, final List<MirrorRelationDefinition> relations, final Map<String, Object> objects)
             throws Throwable {
+        return freezeRelationBases(modelSource, relations, objects, null);
+    }
+
+    /** Each parent transform depends on its ancestors. One shared rest pose avoids repeated model updates. */
+    Map<String, RelationBasis> freezeRelationBases(
+            final Object modelSource,
+            final List<MirrorRelationDefinition> relations,
+            final Map<String, Object> objects,
+            final SessionSyncCache sessionCache)
+            throws Throwable {
         final Set<String> ancestors = new HashSet<>();
         for (final MirrorRelationDefinition relation : relations) {
             final Object left = objects.get(relation.leftGuid());
@@ -604,7 +614,8 @@ final class NativeMirrorOperations {
                 ancestors.addAll(collectAncestorBoundParamGuids(modelSource, right, objects));
             }
         }
-        final Map<String, Float> defaults = defaultPoseForParams(modelSource, ancestors);
+        final ParameterIndex paramIndex = ancestors.isEmpty() ? null : resolveParameterIndex(modelSource, sessionCache);
+        final Map<String, Float> defaults = defaultPoseForParams(modelSource, ancestors, paramIndex);
         final PoseEvaluator pose =
                 preparePoseEvaluator(modelSource, null, null, defaults, Map.of(), ancestors, Set.of());
         final Map<String, RelationBasis> bases = new HashMap<>();
@@ -689,14 +700,34 @@ final class NativeMirrorOperations {
             final RelationBasis basis,
             final Object groupUndo,
             final List<MirrorParameterRule> autoAddedRulesOut) {
+        return reconcileGridAndForms(
+                modelSource, definition, srcObj, dstObj, direction, basis, groupUndo, autoAddedRulesOut, null);
+    }
+
+    /**
+     * Reconciles bound parameters, grid keys, BlendShapes, and every keyform from {@code srcObj}
+     * to {@code dstObj}, reusing optional session indexes and quantized grid lookups.
+     */
+    SyncCounts reconcileGridAndForms(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final MirrorDirection direction,
+            final RelationBasis basis,
+            final Object groupUndo,
+            final List<MirrorParameterRule> autoAddedRulesOut,
+            final SessionSyncCache sessionCache) {
         try {
             final Object srcGrid = handles.controllableGetKeyformGridSource.invokeExact(srcObj);
             final Object dstGrid = handles.controllableGetKeyformGridSource.invokeExact(dstObj);
             final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
             final Object paramSet = model == null ? null : handles.modelGetParameterSet.invokeExact(model);
+            final ParameterIndex paramIndex = resolveParameterIndex(modelSource, sessionCache);
+            final Map<String, Object> objectsByGuid = sessionCache == null ? null : sessionCache.objectsByGuid();
 
-            final Map<String, DirectedParamMapping> mappingBySrcGuid =
-                    buildDirectedParamMap(modelSource, definition, srcObj, direction, groupUndo, autoAddedRulesOut);
+            final Map<String, DirectedParamMapping> mappingBySrcGuid = buildDirectedParamMap(
+                    modelSource, definition, srcObj, direction, groupUndo, autoAddedRulesOut, paramIndex);
 
             int createdParams = 0;
             for (final MirrorParameterRule added : autoAddedRulesOut) {
@@ -704,7 +735,11 @@ final class NativeMirrorOperations {
                     createdParams++;
                 }
             }
+            if (!autoAddedRulesOut.isEmpty() && sessionCache != null) {
+                sessionCache.invalidateRelation(definition.relationId());
+            }
 
+            boolean dstGridMutated = false;
             if (srcGrid != null && dstGrid != null) {
                 final Set<String> expectedDstParamGuids = new HashSet<>();
                 @SuppressWarnings("unchecked")
@@ -721,7 +756,9 @@ final class NativeMirrorOperations {
                         @SuppressWarnings("unchecked")
                         final List<Float> srcKeys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
                         final List<Float> targetKeys = mapSortedKeyList(srcKeys, mapping);
-                        syncBindingKeys(dstGrid, mapping.dstParamGuidObj, targetKeys);
+                        if (syncBindingKeys(dstGrid, mapping.dstParamGuidObj, targetKeys)) {
+                            dstGridMutated = true;
+                        }
                     }
                 }
                 @SuppressWarnings("unchecked")
@@ -734,16 +771,22 @@ final class NativeMirrorOperations {
                             && isManagedDestinationParam(mappingBySrcGuid, dstParamGuidStr)
                             && paramSet != null) {
                         handles.gridRemoveAllKey.invokeExact(dstGrid, paramSet, dstParamGuidObj);
+                        dstGridMutated = true;
                     }
                 }
                 handles.gridSetDirtyFlag.invokeExact(dstGrid, true);
             }
+            if (dstGridMutated && sessionCache != null) {
+                sessionCache.invalidateRelation(definition.relationId());
+            }
 
             int updatedForms = 0;
             if (srcGrid != null && dstGrid != null) {
-                final List<GridFormEntry> srcEntries = readGridEntries(srcObj, srcGrid);
-                final List<GridFormEntry> dstEntries = readGridEntries(dstObj, dstGrid);
-                if (srcEntries.isEmpty() && dstEntries.isEmpty()) {
+                final MirrorGridIndex srcGridIndex =
+                        resolveGridIndex(srcObj, srcGrid, definition.relationId(), direction, true, sessionCache);
+                final MirrorGridIndex dstGridIndex =
+                        resolveGridIndex(dstObj, dstGrid, definition.relationId(), direction, false, sessionCache);
+                if (srcGridIndex.isEmpty() && dstGridIndex.isEmpty()) {
                     final Object srcDefault = handles.controllableGetDefaultKeyForm.invokeExact(srcObj);
                     final Object dstDefault = handles.controllableGetDefaultKeyForm.invokeExact(dstObj);
                     if (srcDefault != null && dstDefault != null) {
@@ -757,25 +800,27 @@ final class NativeMirrorOperations {
                                 direction,
                                 basis,
                                 Map.of(),
-                                Map.of());
+                                Map.of(),
+                                objectsByGuid);
                         updatedForms++;
                     }
                 } else {
-                    for (final GridFormEntry srcEntry : srcEntries) {
-                        final Map<String, Float> mappedCoords = mapGridCoordinates(srcEntry.coords, mappingBySrcGuid);
-                        final Object dstForm = findMatchingGridForm(dstEntries, mappedCoords);
+                    for (final MirrorGridIndex.GridFormEntry srcEntry : srcGridIndex.entries()) {
+                        final Map<String, Float> mappedCoords = mapGridCoordinates(srcEntry.coords(), mappingBySrcGuid);
+                        final Object dstForm = dstGridIndex.findMatchingForm(mappedCoords);
                         if (dstForm != null) {
                             mirrorSingleForm(
                                     modelSource,
                                     definition,
                                     srcObj,
                                     dstObj,
-                                    srcEntry.form,
+                                    srcEntry.form(),
                                     dstForm,
                                     direction,
                                     basis,
-                                    srcEntry.coords,
-                                    mappedCoords);
+                                    srcEntry.coords(),
+                                    mappedCoords,
+                                    objectsByGuid);
                             updatedForms++;
                         }
                     }
@@ -784,7 +829,7 @@ final class NativeMirrorOperations {
 
             if (definition.channels().blendShapes()) {
                 updatedForms += reconcileMorphTargets(
-                        modelSource, definition, srcObj, dstObj, direction, basis, mappingBySrcGuid);
+                        modelSource, definition, srcObj, dstObj, direction, basis, mappingBySrcGuid, objectsByGuid);
             }
 
             return new SyncCounts(updatedForms, createdParams);
@@ -806,9 +851,26 @@ final class NativeMirrorOperations {
             final Object srcForm,
             final MirrorDirection direction,
             final RelationBasis basis) {
+        return syncEditedFormFast(modelSource, definition, srcObj, dstObj, srcForm, direction, basis, null);
+    }
+
+    /**
+     * Mirrors a single edited keyform (grid form or BlendShape form) from {@code srcObj} onto its
+     * counterpart form on {@code dstObj} using optional session parameter and quantized grid caches.
+     */
+    boolean syncEditedFormFast(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final Object srcForm,
+            final MirrorDirection direction,
+            final RelationBasis basis,
+            final SessionSyncCache sessionCache) {
         try {
             final Map<String, DirectedParamMapping> mapping =
-                    buildFastDirectedParamMap(modelSource, definition, srcObj, direction);
+                    resolveFastDirectedParamMap(modelSource, definition, srcObj, direction, sessionCache);
+            final Map<String, Object> objectsByGuid = sessionCache == null ? null : sessionCache.objectsByGuid();
             final String srcFormGuid = handles.uuidString(handles.formGetGuid.invokeExact(srcForm));
 
             if (definition.channels().blendShapes()) {
@@ -843,7 +905,8 @@ final class NativeMirrorOperations {
                                             direction,
                                             basis,
                                             Map.of(srcParamGuid, srcKey),
-                                            Map.of(pm.dstParamGuidStr, dstKey));
+                                            Map.of(pm.dstParamGuidStr, dstKey),
+                                            objectsByGuid);
                                     return true;
                                 }
                                 return false;
@@ -855,34 +918,38 @@ final class NativeMirrorOperations {
 
             final Object srcGrid = handles.controllableGetKeyformGridSource.invokeExact(srcObj);
             final Object dstGrid = handles.controllableGetKeyformGridSource.invokeExact(dstObj);
+            MirrorGridIndex srcGridIndex = null;
+            MirrorGridIndex dstGridIndex = null;
             if (srcGrid != null && dstGrid != null) {
-                final List<GridFormEntry> srcEntries = readGridEntries(srcObj, srcGrid);
-                final List<GridFormEntry> dstEntries = readGridEntries(dstObj, dstGrid);
-                for (final GridFormEntry entry : srcEntries) {
-                    if (srcFormGuid.equals(entry.formGuid)) {
-                        final Map<String, Float> mapped = mapGridCoordinates(entry.coords, mapping);
-                        final Object dstForm = findMatchingGridForm(dstEntries, mapped);
-                        if (dstForm != null) {
-                            mirrorSingleForm(
-                                    modelSource,
-                                    definition,
-                                    srcObj,
-                                    dstObj,
-                                    srcForm,
-                                    dstForm,
-                                    direction,
-                                    basis,
-                                    entry.coords,
-                                    mapped);
-                            return true;
-                        }
-                        return false;
+                srcGridIndex =
+                        resolveGridIndex(srcObj, srcGrid, definition.relationId(), direction, true, sessionCache);
+                dstGridIndex =
+                        resolveGridIndex(dstObj, dstGrid, definition.relationId(), direction, false, sessionCache);
+                final MirrorGridIndex.GridFormEntry entry = srcGridIndex.findByFormGuid(srcFormGuid);
+                if (entry != null) {
+                    final Map<String, Float> mapped = mapGridCoordinates(entry.coords(), mapping);
+                    final Object dstForm = dstGridIndex.findMatchingForm(mapped);
+                    if (dstForm != null) {
+                        mirrorSingleForm(
+                                modelSource,
+                                definition,
+                                srcObj,
+                                dstObj,
+                                srcForm,
+                                dstForm,
+                                direction,
+                                basis,
+                                entry.coords(),
+                                mapped,
+                                objectsByGuid);
+                        return true;
                     }
+                    return false;
                 }
             }
 
-            final Object srcDefault = resolveBaseKeyform(srcObj);
-            final Object dstDefault = resolveBaseKeyform(dstObj);
+            final Object srcDefault = resolveBaseKeyform(srcObj, srcGridIndex);
+            final Object dstDefault = resolveBaseKeyform(dstObj, dstGridIndex);
             if (srcDefault != null
                     && dstDefault != null
                     && srcFormGuid.equals(handles.uuidString(handles.formGetGuid.invokeExact(srcDefault)))) {
@@ -896,7 +963,8 @@ final class NativeMirrorOperations {
                         direction,
                         basis,
                         Map.of(),
-                        Map.of());
+                        Map.of(),
+                        objectsByGuid);
                 return true;
             }
             return false;
@@ -922,6 +990,22 @@ final class NativeMirrorOperations {
             final RelationBasis basis,
             final Map<String, Float> srcPose,
             final Map<String, Float> dstPose) {
+        mirrorSingleForm(
+                modelSource, definition, srcObj, dstObj, srcForm, dstForm, direction, basis, srcPose, dstPose, null);
+    }
+
+    private void mirrorSingleForm(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final Object srcForm,
+            final Object dstForm,
+            final MirrorDirection direction,
+            final RelationBasis basis,
+            final Map<String, Float> srcPose,
+            final Map<String, Float> dstPose,
+            final Map<String, Object> objectsByGuid) {
         try {
             final MirrorSyncChannels channels = definition.channels();
             final boolean mirrorPosition = definition.axis().mirrorPosition();
@@ -930,7 +1014,8 @@ final class NativeMirrorOperations {
             final float[] dstBaseCanvas =
                     direction == MirrorDirection.LEFT_TO_RIGHT ? basis.baseCanvasB() : basis.baseCanvasA();
 
-            final PoseEvaluator poseEval = preparePoseEvaluator(modelSource, srcObj, dstObj, srcPose, dstPose);
+            final PoseEvaluator poseEval =
+                    preparePoseEvaluator(modelSource, srcObj, dstObj, srcPose, dstPose, objectsByGuid);
             try {
                 switch (definition.kind()) {
                     case ART_MESH -> {
@@ -1130,7 +1215,8 @@ final class NativeMirrorOperations {
             final Object dstObj,
             final MirrorDirection direction,
             final RelationBasis basis,
-            final Map<String, DirectedParamMapping> mappingBySrcGuid)
+            final Map<String, DirectedParamMapping> mappingBySrcGuid,
+            final Map<String, Object> objectsByGuid)
             throws Throwable {
         final Object srcMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(srcObj);
         final Object dstMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(dstObj);
@@ -1173,7 +1259,8 @@ final class NativeMirrorOperations {
                     direction,
                     basis,
                     Map.of(srcParamGuid, srcKey),
-                    Map.of(mapping.dstParamGuidStr, dstKey));
+                    Map.of(mapping.dstParamGuidStr, dstKey),
+                    objectsByGuid);
             if (match == null) {
                 final Object created = handles.morphTargetCtor.newInstance(dstForm, mapping.dstParamGuidObj, dstKey);
                 handles.morphTargetSetup.invokeExact(created, dstObj);
@@ -1529,16 +1616,21 @@ final class NativeMirrorOperations {
             final Object srcObj,
             final MirrorDirection direction,
             final Object groupUndo,
-            final List<MirrorParameterRule> autoAddedOut)
+            final List<MirrorParameterRule> autoAddedOut,
+            final ParameterIndex paramIndex)
             throws Throwable {
-        final Map<String, DirectedParamMapping> map = buildExistingDirectedParamMap(modelSource, definition, direction);
-        final List<MirrorBoundParameterInfo> allParams = readAllParameters(modelSource);
-        final List<MirrorBoundParameterInfo> srcBound = readBoundParameters(modelSource, srcObj);
+        final Map<String, DirectedParamMapping> map =
+                buildExistingDirectedParamMap(modelSource, definition, direction, paramIndex);
+        final List<MirrorBoundParameterInfo> srcBound = readBoundParameters(modelSource, srcObj, paramIndex);
+        List<MirrorBoundParameterInfo> allParams = null;
         boolean createdAny = false;
 
         for (final MirrorBoundParameterInfo bound : srcBound) {
             if (map.containsKey(bound.parameterGuid())) {
                 continue;
+            }
+            if (allParams == null) {
+                allParams = paramIndex != null ? paramIndex.allParameters(this) : readAllParameters(modelSource);
             }
             final MirrorParameterRule autoRule = MirrorParameterMapper.buildDefaultRule(
                     bound,
@@ -1548,11 +1640,21 @@ final class NativeMirrorOperations {
                     definition.defaultInvertNewParams());
             final MirrorParameterRule materialized;
             if (autoRule.mode() == MirrorParameterMode.CREATE_COUNTERPART) {
-                final Object srcParam = handles.findParameterById(modelSource, bound.parameterId());
+                final Object srcParam = findParameterById(modelSource, bound.parameterId(), paramIndex);
                 if (srcParam != null) {
-                    final String uniqueId = uniqueParameterId(modelSource, autoRule.targetParameterId());
+                    final String uniqueId = paramIndex != null
+                            ? makeUnique(autoRule.targetParameterId(), paramIndex.byId.keySet())
+                            : uniqueParameterId(modelSource, autoRule.targetParameterId());
                     final String name = autoRule.newParameterName().isBlank() ? uniqueId : autoRule.newParameterName();
-                    createCounterpartParameter(modelSource, srcParam, uniqueId, name, groupUndo);
+                    final Object createdParam =
+                            createCounterpartParameter(modelSource, srcParam, uniqueId, name, groupUndo);
+                    if (paramIndex != null && createdParam != null) {
+                        paramIndex.register(
+                                uniqueId,
+                                handles.uuidString(handles.paramSourceGetGuid.invokeExact(createdParam)),
+                                createdParam);
+                        allParams = null;
+                    }
                     createdAny = true;
                     materialized = new MirrorParameterRule(
                             bound.parameterId(),
@@ -1580,7 +1682,8 @@ final class NativeMirrorOperations {
                             ? bound.parameterId()
                             : materialized.targetParameterId(),
                     materialized.mode() == MirrorParameterMode.UNMAPPED,
-                    materialized.invertValues());
+                    materialized.invertValues(),
+                    paramIndex);
             if (entry != null) {
                 map.put(entry.srcParamGuidStr, entry);
             }
@@ -1625,14 +1728,39 @@ final class NativeMirrorOperations {
         return List.copyOf(merged.values());
     }
 
+    private Map<String, DirectedParamMapping> resolveFastDirectedParamMap(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final MirrorDirection direction,
+            final SessionSyncCache sessionCache)
+            throws Throwable {
+        if (sessionCache != null) {
+            final RelationSyncCache relationCache = sessionCache.relationCache(definition.relationId());
+            final Map<String, DirectedParamMapping> cached = relationCache.paramMap(direction);
+            if (cached != null) {
+                return cached;
+            }
+            final ParameterIndex paramIndex = sessionCache.parameterIndex(this, modelSource);
+            final Map<String, DirectedParamMapping> built =
+                    buildFastDirectedParamMap(modelSource, definition, srcObj, direction, paramIndex);
+            relationCache.setParamMap(direction, built);
+            return built;
+        }
+        final ParameterIndex paramIndex = indexParameters(modelSource);
+        return buildFastDirectedParamMap(modelSource, definition, srcObj, direction, paramIndex);
+    }
+
     private Map<String, DirectedParamMapping> buildFastDirectedParamMap(
             final Object modelSource,
             final MirrorRelationDefinition definition,
             final Object srcObj,
-            final MirrorDirection direction)
+            final MirrorDirection direction,
+            final ParameterIndex paramIndex)
             throws Throwable {
-        final Map<String, DirectedParamMapping> map = buildExistingDirectedParamMap(modelSource, definition, direction);
-        final List<MirrorBoundParameterInfo> srcBound = readBoundParameters(modelSource, srcObj);
+        final Map<String, DirectedParamMapping> map =
+                buildExistingDirectedParamMap(modelSource, definition, direction, paramIndex);
+        final List<MirrorBoundParameterInfo> srcBound = readBoundParameters(modelSource, srcObj, paramIndex);
         boolean needsAllParams = false;
         for (final MirrorBoundParameterInfo bound : srcBound) {
             if (!map.containsKey(bound.parameterGuid())) {
@@ -1643,7 +1771,8 @@ final class NativeMirrorOperations {
         if (!needsAllParams) {
             return map;
         }
-        final List<MirrorBoundParameterInfo> allParams = readAllParameters(modelSource);
+        final List<MirrorBoundParameterInfo> allParams =
+                paramIndex != null ? paramIndex.allParameters(this) : readAllParameters(modelSource);
         for (final MirrorBoundParameterInfo bound : srcBound) {
             if (map.containsKey(bound.parameterGuid())) {
                 continue;
@@ -1665,7 +1794,8 @@ final class NativeMirrorOperations {
                     bound.parameterId(),
                     dstId,
                     inferred.mode() == MirrorParameterMode.UNMAPPED,
-                    inferred.invertValues());
+                    inferred.invertValues(),
+                    paramIndex);
             if (entry != null) {
                 map.put(entry.srcParamGuidStr, entry);
             }
@@ -1674,7 +1804,10 @@ final class NativeMirrorOperations {
     }
 
     private Map<String, DirectedParamMapping> buildExistingDirectedParamMap(
-            final Object modelSource, final MirrorRelationDefinition definition, final MirrorDirection direction)
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final MirrorDirection direction,
+            final ParameterIndex paramIndex)
             throws Throwable {
         final Map<String, DirectedParamMapping> map = new HashMap<>();
         for (final MirrorParameterRule rule : definition.parameterRules()) {
@@ -1694,7 +1827,7 @@ final class NativeMirrorOperations {
                 continue;
             }
             final DirectedParamMapping entry =
-                    resolveSingleDirectedMapping(modelSource, srcId, dstId, ignored, rule.invertValues());
+                    resolveSingleDirectedMapping(modelSource, srcId, dstId, ignored, rule.invertValues(), paramIndex);
             if (entry != null) {
                 map.put(entry.srcParamGuidStr, entry);
             }
@@ -1707,9 +1840,10 @@ final class NativeMirrorOperations {
             final String srcParamId,
             final String dstParamId,
             final boolean ignored,
-            final boolean invert)
+            final boolean invert,
+            final ParameterIndex paramIndex)
             throws Throwable {
-        final Object srcParam = handles.findParameterById(modelSource, srcParamId);
+        final Object srcParam = findParameterById(modelSource, srcParamId, paramIndex);
         if (srcParam == null) {
             return null;
         }
@@ -1718,7 +1852,7 @@ final class NativeMirrorOperations {
         if (ignored) {
             return new DirectedParamMapping(srcGuidStr, null, "", 0f, 1f, 0f, 1f, false, true);
         }
-        final Object dstParam = handles.findParameterById(modelSource, dstParamId);
+        final Object dstParam = findParameterById(modelSource, dstParamId, paramIndex);
         if (dstParam == null) {
             return null;
         }
@@ -1734,6 +1868,23 @@ final class NativeMirrorOperations {
                 (float) handles.paramSourceGetMax.invokeExact(dstParam),
                 invert,
                 false);
+    }
+
+    private Object findParameterById(final Object modelSource, final String paramId, final ParameterIndex paramIndex) {
+        if (paramId == null || paramId.isBlank()) {
+            return null;
+        }
+        return paramIndex != null ? paramIndex.findById(paramId) : handles.findParameterById(modelSource, paramId);
+    }
+
+    private Object findParameterByGuid(
+            final Object modelSource, final String paramGuid, final ParameterIndex paramIndex) {
+        if (paramGuid == null || paramGuid.isBlank()) {
+            return null;
+        }
+        return paramIndex != null
+                ? paramIndex.findByGuid(paramGuid)
+                : handles.findParameterByGuidString(modelSource, paramGuid);
     }
 
     private static float mapKey(final float value, final DirectedParamMapping mapping) {
@@ -1761,7 +1912,7 @@ final class NativeMirrorOperations {
         return unique;
     }
 
-    private void syncBindingKeys(final Object dstGrid, final Object dstParamGuidObj, final List<Float> expectedKeys)
+    private boolean syncBindingKeys(final Object dstGrid, final Object dstParamGuidObj, final List<Float> expectedKeys)
             throws Throwable {
         final Object existingBinding = handles.gridFindBinding.invokeExact(dstGrid, dstParamGuidObj);
         final List<Float> existingKeys = new ArrayList<>();
@@ -1772,16 +1923,20 @@ final class NativeMirrorOperations {
                 existingKeys.addAll(raw);
             }
         }
+        boolean mutated = false;
         for (final float targetKey : expectedKeys) {
             if (!containsNear(existingKeys, targetKey)) {
                 handles.gridAddKey.invokeExact(dstGrid, targetKey, dstParamGuidObj);
+                mutated = true;
             }
         }
         for (final float currentKey : existingKeys) {
             if (!containsNear(expectedKeys, currentKey)) {
                 handles.gridRemoveKey.invokeExact(dstGrid, currentKey, dstParamGuidObj);
+                mutated = true;
             }
         }
+        return mutated;
     }
 
     private static boolean containsNear(final List<Float> values, final float target) {
@@ -1803,13 +1958,40 @@ final class NativeMirrorOperations {
         return false;
     }
 
-    private List<GridFormEntry> readGridEntries(final Object ownerObj, final Object gridSource) throws Throwable {
+    private MirrorGridIndex resolveGridIndex(
+            final Object ownerObj,
+            final Object gridSource,
+            final String relationId,
+            final MirrorDirection direction,
+            final boolean isSource,
+            final SessionSyncCache sessionCache)
+            throws Throwable {
+        if (sessionCache != null) {
+            final RelationSyncCache relationCache = sessionCache.relationCache(relationId);
+            final MirrorGridIndex cached =
+                    isSource ? relationCache.srcGridIndex(direction) : relationCache.dstGridIndex(direction);
+            if (cached != null) {
+                return cached;
+            }
+            final MirrorGridIndex built = MirrorGridIndex.build(readGridEntries(ownerObj, gridSource));
+            if (isSource) {
+                relationCache.setSrcGridIndex(direction, built);
+            } else {
+                relationCache.setDstGridIndex(direction, built);
+            }
+            return built;
+        }
+        return MirrorGridIndex.build(readGridEntries(ownerObj, gridSource));
+    }
+
+    private List<MirrorGridIndex.GridFormEntry> readGridEntries(final Object ownerObj, final Object gridSource)
+            throws Throwable {
         @SuppressWarnings("unchecked")
         final List<Object> onGrid = (List<Object>) handles.gridGetKeyformsOnGrid.invokeExact(gridSource);
         if (onGrid == null || onGrid.isEmpty()) {
             return List.of();
         }
-        final List<GridFormEntry> entries = new ArrayList<>(onGrid.size());
+        final List<MirrorGridIndex.GridFormEntry> entries = new ArrayList<>(onGrid.size());
         for (final Object item : onGrid) {
             final Object accessKey = handles.keyformOnGridGetAccessKey.invokeExact(item);
             final Object formGuidObj = handles.keyformOnGridGetFormGuid.invokeExact(item);
@@ -1829,7 +2011,7 @@ final class NativeMirrorOperations {
                     }
                 }
             }
-            entries.add(new GridFormEntry(handles.uuidString(formGuidObj), form, coords));
+            entries.add(new MirrorGridIndex.GridFormEntry(handles.uuidString(formGuidObj), form, coords));
         }
         return entries;
     }
@@ -1844,29 +2026,6 @@ final class NativeMirrorOperations {
             }
         }
         return out;
-    }
-
-    private static Object findMatchingGridForm(
-            final List<GridFormEntry> dstEntries, final Map<String, Float> mappedCoords) {
-        for (final GridFormEntry candidate : dstEntries) {
-            if (coordinatesMatch(candidate.coords, mappedCoords)) {
-                return candidate.form;
-            }
-        }
-        return null;
-    }
-
-    private static boolean coordinatesMatch(final Map<String, Float> candidate, final Map<String, Float> target) {
-        if (candidate.size() != target.size()) {
-            return false;
-        }
-        for (final Map.Entry<String, Float> entry : target.entrySet()) {
-            final Float val = candidate.get(entry.getKey());
-            if (val == null || Math.abs(val - entry.getValue()) > KEY_MATCH_EPSILON) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private int[] resolveWarpVertexMap(
@@ -2004,10 +2163,23 @@ final class NativeMirrorOperations {
             final Map<String, Float> srcPose,
             final Map<String, Float> dstPose)
             throws Throwable {
-        final Set<String> srcAncestorParams =
-                (srcPose == null || srcPose.isEmpty()) ? Set.of() : collectAncestorBoundParamGuids(modelSource, srcObj);
-        final Set<String> dstAncestorParams =
-                (dstPose == null || dstPose.isEmpty()) ? Set.of() : collectAncestorBoundParamGuids(modelSource, dstObj);
+        return preparePoseEvaluator(modelSource, srcObj, dstObj, srcPose, dstPose, (Map<String, Object>) null);
+    }
+
+    private PoseEvaluator preparePoseEvaluator(
+            final Object modelSource,
+            final Object srcObj,
+            final Object dstObj,
+            final Map<String, Float> srcPose,
+            final Map<String, Float> dstPose,
+            final Map<String, Object> objectsByGuid)
+            throws Throwable {
+        final Set<String> srcAncestorParams = (srcPose == null || srcPose.isEmpty())
+                ? Set.of()
+                : collectAncestorBoundParamGuids(modelSource, srcObj, objectsByGuid);
+        final Set<String> dstAncestorParams = (dstPose == null || dstPose.isEmpty())
+                ? Set.of()
+                : collectAncestorBoundParamGuids(modelSource, dstObj, objectsByGuid);
         return preparePoseEvaluator(
                 modelSource, srcObj, dstObj, srcPose, dstPose, srcAncestorParams, dstAncestorParams);
     }
@@ -2078,12 +2250,17 @@ final class NativeMirrorOperations {
 
     private Map<String, Float> defaultPoseForParams(final Object modelSource, final Set<String> paramGuids)
             throws Throwable {
+        return defaultPoseForParams(modelSource, paramGuids, null);
+    }
+
+    private Map<String, Float> defaultPoseForParams(
+            final Object modelSource, final Set<String> paramGuids, final ParameterIndex paramIndex) throws Throwable {
         if (paramGuids.isEmpty()) {
             return Map.of();
         }
         final Map<String, Float> defaults = new LinkedHashMap<>(paramGuids.size());
         for (final String guidStr : paramGuids) {
-            final Object paramSource = handles.findParameterByGuidString(modelSource, guidStr);
+            final Object paramSource = findParameterByGuid(modelSource, guidStr, paramIndex);
             if (paramSource != null) {
                 defaults.put(guidStr, (float) handles.paramSourceGetDefault.invokeExact(paramSource));
             }
@@ -2267,20 +2444,28 @@ final class NativeMirrorOperations {
      * that {@code getDefaultKeyForm()} can return via {@code keyforms.get(size / 2)}.
      */
     private Object resolveBaseKeyform(final Object controllableSource) throws Throwable {
+        return resolveBaseKeyform(controllableSource, null);
+    }
+
+    private Object resolveBaseKeyform(final Object controllableSource, final MirrorGridIndex cachedGridIndex)
+            throws Throwable {
         if (controllableSource == null) {
             return null;
         }
-        final Object grid = handles.controllableGetKeyformGridSource.invokeExact(controllableSource);
-        if (grid != null) {
-            final List<GridFormEntry> entries = readGridEntries(controllableSource, grid);
-            if (!entries.isEmpty()) {
-                for (final GridFormEntry entry : entries) {
-                    if (entry.coords.isEmpty()) {
-                        return entry.form;
-                    }
+        final List<MirrorGridIndex.GridFormEntry> entries;
+        if (cachedGridIndex != null) {
+            entries = cachedGridIndex.entries();
+        } else {
+            final Object grid = handles.controllableGetKeyformGridSource.invokeExact(controllableSource);
+            entries = grid != null ? readGridEntries(controllableSource, grid) : List.of();
+        }
+        if (!entries.isEmpty()) {
+            for (final MirrorGridIndex.GridFormEntry entry : entries) {
+                if (entry.coords().isEmpty()) {
+                    return entry.form();
                 }
-                return entries.get(entries.size() / 2).form;
             }
+            return entries.get(entries.size() / 2).form();
         }
         return handles.controllableGetDefaultKeyForm.invokeExact(controllableSource);
     }
@@ -2316,6 +2501,11 @@ final class NativeMirrorOperations {
 
     private List<MirrorBoundParameterInfo> readBoundParameters(final Object modelSource, final Object obj)
             throws Throwable {
+        return readBoundParameters(modelSource, obj, null);
+    }
+
+    private List<MirrorBoundParameterInfo> readBoundParameters(
+            final Object modelSource, final Object obj, final ParameterIndex paramIndex) throws Throwable {
         final Map<String, List<Float>> keysByParamGuid = new LinkedHashMap<>();
         final Object grid = handles.controllableGetKeyformGridSource.invokeExact(obj);
         if (grid != null) {
@@ -2350,12 +2540,48 @@ final class NativeMirrorOperations {
 
         final List<MirrorBoundParameterInfo> out = new ArrayList<>(keysByParamGuid.size());
         for (final Map.Entry<String, List<Float>> entry : keysByParamGuid.entrySet()) {
-            final Object p = handles.findParameterByGuidString(modelSource, entry.getKey());
+            final Object p = findParameterByGuid(modelSource, entry.getKey(), paramIndex);
             if (p != null) {
                 out.add(toParamInfo(p, entry.getValue()));
             }
         }
         return List.copyOf(out);
+    }
+
+    private ParameterIndex resolveParameterIndex(final Object modelSource, final SessionSyncCache sessionCache)
+            throws Throwable {
+        return sessionCache != null ? sessionCache.parameterIndex(this, modelSource) : indexParameters(modelSource);
+    }
+
+    /** Indexes all model parameters by ID and GUID in a single pass for session reuse. */
+    ParameterIndex indexParameters(final Object modelSource) throws Throwable {
+        final Object paramSet = handles.modelSourceGetParameterSourceSet.invokeExact(modelSource);
+        if (paramSet == null) {
+            return new ParameterIndex(Map.of(), Map.of(), List.of());
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> sources = (List<Object>) handles.paramSetGetSources.invokeExact(paramSet);
+        if (sources == null || sources.isEmpty()) {
+            return new ParameterIndex(Map.of(), Map.of(), List.of());
+        }
+        final Map<String, Object> byId = new HashMap<>(sources.size() * 2);
+        final Map<String, Object> byGuid = new HashMap<>(sources.size() * 2);
+        final List<Object> ordered = new ArrayList<>(sources.size());
+        for (final Object param : sources) {
+            if (param == null) {
+                continue;
+            }
+            ordered.add(param);
+            final String id = handles.idString(handles.paramSourceGetId.invokeExact(param));
+            if (!id.isEmpty()) {
+                byId.putIfAbsent(id, param);
+            }
+            final String guid = handles.uuidString(handles.paramSourceGetGuid.invokeExact(param));
+            if (!guid.isEmpty()) {
+                byGuid.putIfAbsent(guid, param);
+            }
+        }
+        return new ParameterIndex(byId, byGuid, ordered);
     }
 
     private MirrorBoundParameterInfo toParamInfo(final Object paramSource, final List<Float> keys) throws Throwable {
@@ -2392,7 +2618,131 @@ final class NativeMirrorOperations {
 
     record SyncCounts(int formsUpdated, int parametersCreated) {}
 
-    private record GridFormEntry(String formGuid, Object form, Map<String, Float> coords) {}
+    /** Single-pass parameter ID and GUID index scoped to one active edit session. */
+    static final class ParameterIndex {
+        final Map<String, Object> byId;
+        final Map<String, Object> byGuid;
+        final List<Object> orderedSources;
+        private List<MirrorBoundParameterInfo> allParamsCache;
+
+        ParameterIndex(
+                final Map<String, Object> byId, final Map<String, Object> byGuid, final List<Object> orderedSources) {
+            this.byId = new HashMap<>(byId);
+            this.byGuid = new HashMap<>(byGuid);
+            this.orderedSources = new ArrayList<>(orderedSources);
+        }
+
+        Object findById(final String paramId) {
+            return byId.get(paramId);
+        }
+
+        Object findByGuid(final String paramGuid) {
+            return byGuid.get(paramGuid);
+        }
+
+        void register(final String paramId, final String paramGuid, final Object paramSource) {
+            if (paramSource == null) {
+                return;
+            }
+            if (paramId != null && !paramId.isEmpty()) {
+                byId.put(paramId, paramSource);
+            }
+            if (paramGuid != null && !paramGuid.isEmpty()) {
+                byGuid.put(paramGuid, paramSource);
+            }
+            orderedSources.add(paramSource);
+            allParamsCache = null;
+        }
+
+        List<MirrorBoundParameterInfo> allParameters(final NativeMirrorOperations ops) throws Throwable {
+            if (allParamsCache != null) {
+                return allParamsCache;
+            }
+            if (orderedSources.isEmpty()) {
+                allParamsCache = List.of();
+                return allParamsCache;
+            }
+            final List<MirrorBoundParameterInfo> result = new ArrayList<>(orderedSources.size());
+            for (final Object param : orderedSources) {
+                result.add(ops.toParamInfo(param, List.of()));
+            }
+            allParamsCache = List.copyOf(result);
+            return allParamsCache;
+        }
+    }
+
+    /** Per-edit-session cache of object/parameter indexes and per-relation parameter/grid maps. */
+    static final class SessionSyncCache {
+        private final Map<String, Object> objectsByGuid;
+        private ParameterIndex parameterIndex;
+        private final Map<String, RelationSyncCache> relationCaches = new HashMap<>();
+
+        SessionSyncCache(final Map<String, Object> objectsByGuid) {
+            this.objectsByGuid = Objects.requireNonNull(objectsByGuid, "objectsByGuid");
+        }
+
+        Map<String, Object> objectsByGuid() {
+            return objectsByGuid;
+        }
+
+        ParameterIndex parameterIndex(final NativeMirrorOperations ops, final Object modelSource) throws Throwable {
+            if (parameterIndex == null) {
+                parameterIndex = ops.indexParameters(modelSource);
+            }
+            return parameterIndex;
+        }
+
+        RelationSyncCache relationCache(final String relationId) {
+            return relationCaches.computeIfAbsent(relationId, ignored -> new RelationSyncCache());
+        }
+
+        void invalidateRelation(final String relationId) {
+            relationCaches.remove(relationId);
+        }
+    }
+
+    private static final class RelationSyncCache {
+        private Map<String, DirectedParamMapping> leftToRightParamMap;
+        private Map<String, DirectedParamMapping> rightToLeftParamMap;
+        private MirrorGridIndex leftGridIndex;
+        private MirrorGridIndex rightGridIndex;
+
+        Map<String, DirectedParamMapping> paramMap(final MirrorDirection direction) {
+            return direction == MirrorDirection.LEFT_TO_RIGHT ? leftToRightParamMap : rightToLeftParamMap;
+        }
+
+        void setParamMap(final MirrorDirection direction, final Map<String, DirectedParamMapping> map) {
+            if (direction == MirrorDirection.LEFT_TO_RIGHT) {
+                leftToRightParamMap = map;
+            } else {
+                rightToLeftParamMap = map;
+            }
+        }
+
+        MirrorGridIndex srcGridIndex(final MirrorDirection direction) {
+            return direction == MirrorDirection.LEFT_TO_RIGHT ? leftGridIndex : rightGridIndex;
+        }
+
+        void setSrcGridIndex(final MirrorDirection direction, final MirrorGridIndex index) {
+            if (direction == MirrorDirection.LEFT_TO_RIGHT) {
+                leftGridIndex = index;
+            } else {
+                rightGridIndex = index;
+            }
+        }
+
+        MirrorGridIndex dstGridIndex(final MirrorDirection direction) {
+            return direction == MirrorDirection.LEFT_TO_RIGHT ? rightGridIndex : leftGridIndex;
+        }
+
+        void setDstGridIndex(final MirrorDirection direction, final MirrorGridIndex index) {
+            if (direction == MirrorDirection.LEFT_TO_RIGHT) {
+                rightGridIndex = index;
+            } else {
+                leftGridIndex = index;
+            }
+        }
+    }
 
     private record DirectedParamMapping(
             String srcParamGuidStr,

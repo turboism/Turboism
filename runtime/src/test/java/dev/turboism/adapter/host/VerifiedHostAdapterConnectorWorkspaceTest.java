@@ -23,25 +23,27 @@ class VerifiedHostAdapterConnectorWorkspaceTest {
                 Set.of("cubism.workspace.control"),
                 WorkspaceControlTestFixtures.selectors(),
                 WorkspaceControlTestFixtures.classLoader());
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                evidence -> RuntimeHostAdapters.safeMode(),
-                slice -> {
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(evidence -> RuntimeHostAdapters.safeMode())
+                .editorResolverFactory(slice -> {
                     throw new AssertionError("editor resolver must not run");
-                },
-                (value, session, core) -> {
+                })
+                .editorAccessFactory((value, session, core) -> {
                     throw new AssertionError("editor access must not run");
-                },
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider(),
-                slice -> resolver,
-                VerifiedHostAdapterConnector.productionCoreBackendFactory());
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .editorUiPluginResources(null)
+                .editorUiActionRouter(null)
+                .embeddedPanelActivation(null)
+                .topMenuResolverFactory(null)
+                .dockMaintenance(new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator())
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .workspaceResolverFactory(slice -> resolver)
+                .coreBackendFactory(VerifiedHostAdapterConnector.productionCoreBackendFactory())
+                .build();
         Path artifact = Path.of("/tmp/shared-cubism.jar");
         var project = new HostVerificationEvidence.Slice(
                 Path.of("project.json"), artifact, getClass().getClassLoader());
@@ -68,33 +70,35 @@ class VerifiedHostAdapterConnectorWorkspaceTest {
                 Set.of("cubism.workspace.control"),
                 WorkspaceControlTestFixtures.selectors(),
                 WorkspaceControlTestFixtures.classLoader());
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                evidence -> RuntimeHostAdapters.safeMode(),
-                slice -> {
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(evidence -> RuntimeHostAdapters.safeMode())
+                .editorResolverFactory(slice -> {
                     throw new AssertionError("editor resolver must not run");
-                },
-                (value, session, core) -> {
+                })
+                .editorAccessFactory((value, session, core) -> {
                     throw new AssertionError("editor access must not run");
-                },
-                slice -> {
+                })
+                .mainToolbarResolverFactory(slice -> {
                     throw new AssertionError("toolbar resolver must not run");
-                },
-                slice -> {
+                })
+                .embeddedPanelResolverFactory(slice -> {
                     throw new AssertionError("panel resolver must not run");
-                },
-                slice -> {
+                })
+                .boundingBoxOverlayResolverFactory(slice -> {
                     throw new AssertionError("overlay resolver must not run");
-                },
-                new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry(),
-                new dev.turboism.ui.action.RuntimeEditorUiActionRouter(),
-                new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
-                slice -> {
+                })
+                .editorUiPluginResources(new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry())
+                .editorUiActionRouter(new dev.turboism.ui.action.RuntimeEditorUiActionRouter())
+                .embeddedPanelActivation(new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator())
+                .topMenuResolverFactory(slice -> {
                     throw new AssertionError("top-menu resolver must not run");
-                },
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider(),
-                slice -> resolver,
-                VerifiedHostAdapterConnector.productionCoreBackendFactory());
+                })
+                .dockMaintenance(new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator())
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .workspaceResolverFactory(slice -> resolver)
+                .coreBackendFactory(VerifiedHostAdapterConnector.productionCoreBackendFactory())
+                .build();
         Path artifact = Path.of("/tmp/shared-cubism.jar");
         var project = new HostVerificationEvidence.Slice(
                 Path.of("project.json"), artifact, getClass().getClassLoader());

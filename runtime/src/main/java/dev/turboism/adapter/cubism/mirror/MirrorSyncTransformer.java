@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -73,9 +73,9 @@ final class MirrorSyncTransformer implements ClassFileTransformer {
                 && !UNDO_MANAGER_OWNER.equals(className)) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final Map<String, Integer> freshLocals = scanMethodMaxLocals(reader);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         final int[] count = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

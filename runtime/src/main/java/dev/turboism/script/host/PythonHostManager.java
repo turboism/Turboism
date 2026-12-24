@@ -69,8 +69,17 @@ import java.util.function.Consumer;
  */
 public final class PythonHostManager implements AutoCloseable {
 
-    /** Wire protocol version required for host-worker handshake compatibility. */
+    /** Legacy wire protocol version preserved for backward compatibility. */
     public static final int PROTOCOL_VERSION = 2;
+
+    /** Minimum wire protocol version accepted by this host during handshake negotiation. */
+    public static final int MIN_PROTOCOL_VERSION = 2;
+
+    /** Maximum wire protocol version supported by this host during handshake negotiation. */
+    public static final int MAX_PROTOCOL_VERSION = 3;
+
+    static final int PROTOCOL_VERSION_HELLO_ACK = 3;
+    private static final int MAX_SYNC_TABLE_ENTRIES = 65_536;
 
     private static final String BUNDLED_SDK_INDEX = "/META-INF/turboism/python/sdk-files.txt";
     private static final String BUNDLED_SDK_PREFIX = "/META-INF/turboism/python/";
@@ -272,7 +281,10 @@ public final class PythonHostManager implements AutoCloseable {
                     dispatcher,
                     worker.sharedMemory,
                     createCallbackSender(worker, ownerId),
-                    PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
+                    PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT,
+                    PythonSdkGatewaySession.DEFAULT_CALLBACK_TIMEOUT,
+                    worker.methodIdRemap,
+                    worker.remappedMemberKeys);
         } catch (CubismPermissionException denied) {
             if (dedicatedWorker) {
                 shutdownDedicatedScriptWorker(worker);
@@ -456,7 +468,10 @@ public final class PythonHostManager implements AutoCloseable {
                     dispatcher,
                     worker.sharedMemory,
                     createCallbackSender(worker, ownerId),
-                    PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
+                    PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT,
+                    PythonSdkGatewaySession.DEFAULT_CALLBACK_TIMEOUT,
+                    worker.methodIdRemap,
+                    worker.remappedMemberKeys);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             worker.closeQuietly();
@@ -948,9 +963,31 @@ public final class PythonHostManager implements AutoCloseable {
             final InputStream in = new BufferedInputStream(new FullDuplexChannelInputStream(channel));
             final OutputStream out = new BufferedOutputStream(new FullDuplexChannelOutputStream(channel));
 
-            final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout());
+            final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout(), "HELLO");
             final HelloHandshakeResult handshake = validateHelloHandshake(
-                    helloRaw, authToken, launch, configuration.sandboxFailClosed(), diagnostics, requiresPython);
+                    helloRaw,
+                    authToken,
+                    launch,
+                    configuration.sandboxFailClosed(),
+                    diagnostics,
+                    requiresPython,
+                    dispatcher.tableHash());
+
+            int[] methodIdRemap = null;
+            String[] remappedMemberKeys = null;
+            if (handshake.negotiatedProtocolVersion() >= PROTOCOL_VERSION_HELLO_ACK) {
+                final Map<String, Object> helloAck = new LinkedHashMap<>(4);
+                helloAck.put("t", "HELLO_ACK");
+                helloAck.put("v", handshake.negotiatedProtocolVersion());
+                helloAck.put("syncRequired", handshake.tableSyncRequired());
+                MessagePackCodec.writeFrame(out, helloAck);
+                if (handshake.tableSyncRequired()) {
+                    final Object syncRaw = readHandshakeWithTimeout(in, configuration.startupTimeout(), "SYNC_TABLE");
+                    final MethodIdRemap remap = buildMethodIdRemap(syncRaw, dispatcher);
+                    methodIdRemap = remap.hostMethodIds();
+                    remappedMemberKeys = remap.workerMemberKeys();
+                }
+            }
 
             final WorkerSession session = new WorkerSession(
                     genId,
@@ -964,7 +1001,9 @@ public final class PythonHostManager implements AutoCloseable {
                     stderrTail,
                     stderrThread,
                     handshake.osConfined(),
-                    handshake.osBackend());
+                    handshake.osBackend(),
+                    methodIdRemap,
+                    remappedMemberKeys);
             startReaderLoop(session);
             return session;
         } catch (IOException | RuntimeException failure) {
@@ -988,7 +1027,8 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    private Object readHandshakeWithTimeout(final InputStream in, final Duration timeout) throws IOException {
+    private Object readHandshakeWithTimeout(final InputStream in, final Duration timeout, final String phase)
+            throws IOException {
         final CompletableFuture<Object> handshake = new CompletableFuture<>();
         final Thread handshakeReader = new Thread(
                 () -> {
@@ -1006,13 +1046,16 @@ public final class PythonHostManager implements AutoCloseable {
             return handshake.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted waiting for Python worker HELLO handshake", interrupted);
+            throw new IOException("Interrupted waiting for Python worker " + phase + " handshake", interrupted);
         } catch (Exception failure) {
-            throw new IOException("Timed out waiting for Python worker HELLO handshake", failure);
+            throw new IOException("Timed out waiting for Python worker " + phase + " handshake", failure);
         }
     }
 
-    record HelloHandshakeResult(boolean osConfined, String osBackend) {}
+    record HelloHandshakeResult(
+            boolean osConfined, String osBackend, int negotiatedProtocolVersion, boolean tableSyncRequired) {}
+
+    record MethodIdRemap(int[] hostMethodIds, String[] workerMemberKeys) {}
 
     static void validateHelloHandshake(final Object helloRaw, final String expectedToken) throws IOException {
         validateHelloHandshake(helloRaw, expectedToken, null);
@@ -1021,18 +1064,68 @@ public final class PythonHostManager implements AutoCloseable {
     static void validateHelloHandshake(
             final Object helloRaw, final String expectedToken, final PythonVersionSpec requiresPython)
             throws IOException {
+        validateHelloCore(helloRaw, expectedToken, requiresPython);
+    }
+
+    static int negotiateProtocolVersion(final Map<?, ?> hello) throws IOException {
+        final Object rawMin = hello.get("minV");
+        final Object rawMax = hello.get("maxV");
+        final int workerMin;
+        final int workerMax;
+        if (rawMin != null || rawMax != null) {
+            if (!(rawMin instanceof Number minNum) || !(rawMax instanceof Number maxNum)) {
+                throw new IOException("Incompatible Python bridge protocol version: malformed range minV="
+                        + rawMin
+                        + ", maxV="
+                        + rawMax);
+            }
+            workerMin = minNum.intValue();
+            workerMax = maxNum.intValue();
+            if (workerMin > workerMax) {
+                throw new IOException("Incompatible Python bridge protocol version: invalid range ["
+                        + workerMin
+                        + ", "
+                        + workerMax
+                        + "]");
+            }
+        } else {
+            final Object rawVersion = hello.get("v");
+            if (!(rawVersion instanceof Number versionNum)) {
+                throw new IOException("Incompatible Python bridge protocol version: expected range ["
+                        + MIN_PROTOCOL_VERSION
+                        + ", "
+                        + MAX_PROTOCOL_VERSION
+                        + "], got "
+                        + rawVersion);
+            }
+            workerMin = versionNum.intValue();
+            workerMax = workerMin;
+        }
+        final int overlapLow = Math.max(workerMin, MIN_PROTOCOL_VERSION);
+        final int overlapHigh = Math.min(workerMax, MAX_PROTOCOL_VERSION);
+        if (overlapLow > overlapHigh) {
+            throw new IOException("Incompatible Python bridge protocol version: host supports ["
+                    + MIN_PROTOCOL_VERSION
+                    + ", "
+                    + MAX_PROTOCOL_VERSION
+                    + "], worker supports ["
+                    + workerMin
+                    + ", "
+                    + workerMax
+                    + "]");
+        }
+        return overlapHigh;
+    }
+
+    private static int validateHelloCore(
+            final Object helloRaw, final String expectedToken, final PythonVersionSpec requiresPython)
+            throws IOException {
         if (!(helloRaw instanceof Map<?, ?> hello)
                 || !"HELLO".equals(hello.get("t"))
                 || !constantTimeTokenEquals(expectedToken, hello.get("tok"))) {
             throw new IOException("Python worker failed cryptographic handshake verification");
         }
-        final Object rawVersion = hello.get("v");
-        if (!(rawVersion instanceof Number versionNum) || versionNum.intValue() != PROTOCOL_VERSION) {
-            throw new IOException("Incompatible Python bridge protocol version: expected "
-                    + PROTOCOL_VERSION
-                    + ", got "
-                    + rawVersion);
-        }
+        final int negotiatedVersion = negotiateProtocolVersion(hello);
         if (requiresPython != null) {
             final Object rawPy = hello.get("py");
             if (!(rawPy instanceof String pyVersion) || pyVersion.isBlank()) {
@@ -1061,6 +1154,7 @@ public final class PythonHostManager implements AutoCloseable {
                         + "'");
             }
         }
+        return negotiatedVersion;
     }
 
     static HelloHandshakeResult validateHelloHandshake(
@@ -1070,7 +1164,7 @@ public final class PythonHostManager implements AutoCloseable {
             final boolean failClosed,
             final Consumer<String> diagnostics)
             throws IOException {
-        return validateHelloHandshake(helloRaw, expectedToken, launch, failClosed, diagnostics, null);
+        return validateHelloHandshake(helloRaw, expectedToken, launch, failClosed, diagnostics, null, null);
     }
 
     static HelloHandshakeResult validateHelloHandshake(
@@ -1081,8 +1175,24 @@ public final class PythonHostManager implements AutoCloseable {
             final Consumer<String> diagnostics,
             final PythonVersionSpec requiresPython)
             throws IOException {
-        validateHelloHandshake(helloRaw, expectedToken, requiresPython);
+        return validateHelloHandshake(helloRaw, expectedToken, launch, failClosed, diagnostics, requiresPython, null);
+    }
+
+    static HelloHandshakeResult validateHelloHandshake(
+            final Object helloRaw,
+            final String expectedToken,
+            final PythonWorkerSandbox.PreparedLaunch launch,
+            final boolean failClosed,
+            final Consumer<String> diagnostics,
+            final PythonVersionSpec requiresPython,
+            final String hostTableHash)
+            throws IOException {
+        final int negotiatedVersion = validateHelloCore(helloRaw, expectedToken, requiresPython);
         final Map<?, ?> hello = (Map<?, ?>) helloRaw;
+        final boolean tableSyncRequired = negotiatedVersion >= PROTOCOL_VERSION_HELLO_ACK
+                && hostTableHash != null
+                && !hostTableHash.isEmpty()
+                && !hostTableHash.equals(hello.get("tableHash"));
         final boolean workerReportedConfined = Boolean.TRUE.equals(hello.get("osConfined"));
         final String workerBackend = hello.get("osBackend") instanceof String s && !s.isBlank() ? s : "audit-hook-only";
         final boolean verifiedConfined = launch.osConfined() && workerReportedConfined;
@@ -1100,9 +1210,37 @@ public final class PythonHostManager implements AutoCloseable {
                         + workerBackend
                         + ") and fail-closed policy is enabled");
             }
-            return new HelloHandshakeResult(false, "audit-hook-only");
+            return new HelloHandshakeResult(false, "audit-hook-only", negotiatedVersion, tableSyncRequired);
         }
-        return new HelloHandshakeResult(true, workerBackend);
+        return new HelloHandshakeResult(true, workerBackend, negotiatedVersion, tableSyncRequired);
+    }
+
+    static MethodIdRemap buildMethodIdRemap(final Object syncFrameRaw, final SdkDispatchTable dispatcher)
+            throws IOException {
+        if (!(syncFrameRaw instanceof Map<?, ?> frame) || !"SYNC_TABLE".equals(frame.get("t"))) {
+            throw new IOException("Expected SYNC_TABLE handshake frame from Python worker");
+        }
+        if (!(frame.get("keys") instanceof List<?> rawKeys)) {
+            throw new IOException("Malformed SYNC_TABLE frame: missing 'keys' list");
+        }
+        if (rawKeys.size() > MAX_SYNC_TABLE_ENTRIES) {
+            throw new IOException(
+                    "SYNC_TABLE frame exceeds maximum entry limit (" + MAX_SYNC_TABLE_ENTRIES + "): " + rawKeys.size());
+        }
+        final int count = rawKeys.size();
+        final int[] remap = new int[count];
+        final String[] workerKeys = new String[count];
+        for (int i = 0; i < count; i++) {
+            final Object rawKey = rawKeys.get(i);
+            final String key = rawKey instanceof String s ? s : "";
+            workerKeys[i] = key;
+            remap[i] = key.isEmpty() ? -1 : dispatcher.resolveMethodIdByKey(key);
+        }
+        return new MethodIdRemap(remap, workerKeys);
+    }
+
+    synchronized boolean activeWorkerHasMethodIdRemap() {
+        return activeWorker != null && activeWorker.methodIdRemap != null;
     }
 
     private static boolean constantTimeTokenEquals(final String expected, final Object actual) {
@@ -1833,6 +1971,8 @@ public final class PythonHostManager implements AutoCloseable {
         private final Thread stderrReader;
         private final boolean osConfined;
         private final String osSandboxBackend;
+        private final int[] methodIdRemap;
+        private final String[] remappedMemberKeys;
         private final AtomicInteger activeRpcCalls = new AtomicInteger(0);
         private final AtomicLong lastShmWriteReqId = new AtomicLong(0L);
         private final AtomicLong lastShmAckedReqId = new AtomicLong(0L);
@@ -1853,7 +1993,9 @@ public final class PythonHostManager implements AutoCloseable {
                 final StderrTailBuffer stderrTail,
                 final Thread stderrReader,
                 final boolean osConfined,
-                final String osSandboxBackend) {
+                final String osSandboxBackend,
+                final int[] methodIdRemap,
+                final String[] remappedMemberKeys) {
             this.generationId = generationId;
             this.process = process;
             this.channel = channel;
@@ -1866,6 +2008,8 @@ public final class PythonHostManager implements AutoCloseable {
             this.stderrReader = stderrReader;
             this.osConfined = osConfined;
             this.osSandboxBackend = osSandboxBackend;
+            this.methodIdRemap = methodIdRemap;
+            this.remappedMemberKeys = remappedMemberKeys;
         }
 
         void joinStderrQuietly(final long timeoutMs) {

@@ -1,17 +1,14 @@
 package dev.turboism.distribution;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.util.ArrayList;
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 final class NestedJarInspector {
-    private static final int CONSUME_BUFFER_BYTES = 8192;
     private static final Limits DEFAULT_LIMITS = new Limits(32L * 1024 * 1024, 64L * 1024 * 1024, 256, 200.0);
     private final Limits limits;
 
@@ -24,83 +21,80 @@ final class NestedJarInspector {
     }
 
     void inspect(String role, byte[] bytes, String path) throws DistributionValidationException {
-        List<String> centralNames = NestedZipDirectory.parse(bytes, path);
-        Observed observed = stream(role, bytes, path);
-        if (!centralNames.equals(observed.names())) {
+        StrictZipArchive.Limits strictLimits = new StrictZipArchive.Limits(
+                Math.max(ArchivePolicy.ENTRY_MAX, bytes.length),
+                limits.entryMax(),
+                limits.totalMax(),
+                limits.countMax(),
+                limits.ratioMax());
+        ArchivePathPolicy policy = pathPolicy(path);
+        boolean required = false;
+        try (StrictZipArchive archive = StrictZipArchive.open(bytes, strictLimits, policy)) {
+            for (StrictZipArchive.Entry entry : archive.entries()) {
+                archive.consume(entry, null);
+                required |= requiredClass(role, entry.name());
+                contamination(role, entry.name(), path);
+            }
+        } catch (DistributionValidationException exception) {
+            throw exception;
+        } catch (ArchiveStructureException exception) {
+            throw translate(exception, path);
+        } catch (Exception exception) {
             fail(DistributionErrors.JAR_INVALID, "Artifact is not a valid JAR", path);
         }
-        if (!observed.required()) {
+        if (!required) {
             fail("ARTIFACT_REQUIRED_CLASS_MISSING", "Artifact lacks required framework classes", path);
         }
     }
 
-    private Observed stream(String role, byte[] bytes, String path) throws DistributionValidationException {
-        List<String> names = new ArrayList<>();
-        Set<String> foldedNames = new HashSet<>();
-        boolean required = false;
-        long total = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
-                String name = entry.getName();
-                validateName(name, foldedNames, path);
-                names.add(name);
-                count(names.size(), path);
-                long actual = consume(zip, path);
-                total = total(total, actual, path);
-                ratio(entry, actual, path);
-                required |= requiredClass(role, name);
-                contamination(role, name, path);
+    private static ArchivePathPolicy pathPolicy(String path) {
+        return new ArchivePathPolicy() {
+            @Override
+            public void validateEntry(String name, boolean directory) throws ArchiveStructureException {
+                try {
+                    ArchivePolicy.safeRelative(name, "NESTED_PATH_UNSAFE", path);
+                } catch (DistributionValidationException exception) {
+                    throw new ArchiveStructureException(
+                            exception.code(), exception.getMessage(), exception.problemPath());
+                }
+                if (name.toLowerCase(Locale.ROOT).startsWith("meta-inf/versions/")) {
+                    throw new ArchiveStructureException(
+                            "MULTI_RELEASE_JAR_UNSUPPORTED", "Multi-release JAR content is forbidden", path);
+                }
             }
-        } catch (DistributionValidationException exception) {
-            throw exception;
-        } catch (IOException exception) {
-            fail(DistributionErrors.JAR_INVALID, "Artifact is not a valid JAR", path);
-        }
-        return new Observed(List.copyOf(names), required);
-    }
 
-    private long consume(ZipInputStream zip, String path) throws IOException, DistributionValidationException {
-        byte[] buffer = new byte[CONSUME_BUFFER_BYTES];
-        long size = 0;
-        for (int read; (read = zip.read(buffer)) >= 0; ) {
-            size += read;
-            if (size > limits.entryMax()) {
-                fail("NESTED_ENTRY_TOO_LARGE", "Nested entry exceeds limit", path);
+            @Override
+            public void validateCollisions(List<String> names) throws ArchiveStructureException {
+                Set<String> folded = new HashSet<>();
+                for (String name : names) {
+                    if (!folded.add(name.toLowerCase(Locale.ROOT))) {
+                        throw new ArchiveStructureException("NESTED_PATH_COLLISION", "Nested path collision", path);
+                    }
+                }
             }
-        }
-        return size;
+
+            @Override
+            public boolean permitsDefaultDirectoryMetadata() {
+                return true;
+            }
+        };
     }
 
-    private long total(long previous, long actual, String path) throws DistributionValidationException {
-        if (actual > limits.totalMax() - previous) {
-            fail("NESTED_TOTAL_TOO_LARGE", "Nested expanded total exceeds limit", path);
-        }
-        return previous + actual;
-    }
-
-    private void count(int count, String path) throws DistributionValidationException {
-        if (count > limits.countMax()) {
-            fail("NESTED_ENTRY_LIMIT", "Too many nested entries", path);
-        }
-    }
-
-    private void ratio(ZipEntry entry, long actual, String path) throws DistributionValidationException {
-        long compressed = entry.getCompressedSize();
-        boolean excessive = actual > 0 && compressed == 0;
-        excessive |= compressed > 0 && (double) actual / compressed > limits.ratioMax();
-        if (excessive) {
-            fail("NESTED_COMPRESSION_RATIO", "Nested compression ratio exceeds limit", path);
-        }
-    }
-
-    private static void validateName(String name, Set<String> names, String path)
-            throws DistributionValidationException {
-        ArchivePolicy.safeRelative(name, "NESTED_PATH_UNSAFE", path);
-        String folded = name.toLowerCase(Locale.ROOT);
-        if (!names.add(folded)) fail("NESTED_PATH_COLLISION", "Nested path collision", path);
-        if (folded.startsWith("meta-inf/versions/")) {
-            fail("MULTI_RELEASE_JAR_UNSUPPORTED", "Multi-release JAR content is forbidden", path);
-        }
+    private static DistributionValidationException translate(ArchiveStructureException exception, String path) {
+        return switch (exception.code()) {
+            case "NESTED_PATH_UNSAFE", "NESTED_PATH_COLLISION", "MULTI_RELEASE_JAR_UNSUPPORTED" ->
+                ArchivePolicy.problem(exception.code(), exception.getMessage(), path);
+            case "ARCHIVE_ENTRY_TOO_LARGE" ->
+                ArchivePolicy.problem("NESTED_ENTRY_TOO_LARGE", "Nested entry exceeds limit", path);
+            case "ARCHIVE_TOTAL_TOO_LARGE" ->
+                ArchivePolicy.problem("NESTED_TOTAL_TOO_LARGE", "Nested expanded total exceeds limit", path);
+            case "ARCHIVE_ENTRY_LIMIT" -> ArchivePolicy.problem("NESTED_ENTRY_LIMIT", "Too many nested entries", path);
+            case "ARCHIVE_COMPRESSION_RATIO" ->
+                ArchivePolicy.problem("NESTED_COMPRESSION_RATIO", "Nested compression ratio exceeds limit", path);
+            case "ARCHIVE_PATH_COLLISION" ->
+                ArchivePolicy.problem("NESTED_PATH_COLLISION", "Nested path collision", path);
+            default -> ArchivePolicy.problem(DistributionErrors.JAR_INVALID, "Artifact is not a valid JAR", path);
+        };
     }
 
     private static boolean requiredClass(String role, String name) {
@@ -150,6 +144,4 @@ final class NestedJarInspector {
             }
         }
     }
-
-    private record Observed(List<String> names, boolean required) {}
 }

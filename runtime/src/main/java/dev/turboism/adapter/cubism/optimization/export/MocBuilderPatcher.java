@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.HashSet;
 import java.util.Set;
@@ -88,20 +89,20 @@ final class MocBuilderPatcher {
         if (simpleName.length() > MAX_EXPORTER_SIMPLE_NAME_LENGTH) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         final ExporterScan scan = new ExporterScan(reader.getClassName());
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (!scan.needsTransform()) {
             return null;
         }
 
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new ExporterTransformVisitor(writer, reader.getClassName(), scan), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }
 
     private static byte[] patchUtilByteStream(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!UTIL_BYTE_STREAM_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -110,7 +111,7 @@ final class MocBuilderPatcher {
         if (!scan.canPatch()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

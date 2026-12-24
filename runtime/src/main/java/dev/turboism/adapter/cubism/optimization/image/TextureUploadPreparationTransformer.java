@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -86,7 +87,7 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
                 return null;
             }
             int[] sites = {0}, locals = {0};
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9) {
                         @Override

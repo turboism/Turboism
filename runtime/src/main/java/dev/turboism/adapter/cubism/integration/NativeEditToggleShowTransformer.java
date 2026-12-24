@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
@@ -105,7 +105,7 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
@@ -122,7 +122,7 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
     private byte[] rewrite(final byte[] classfileBuffer, final ClassLoader loader) {
         final int[] matches = {0};
         final boolean[] patched = {false};
-        final byte[] result = HostClassWriters.rewriteClass(
+        final byte[] result = AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {
