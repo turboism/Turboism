@@ -5,13 +5,11 @@ message: >-
   java.util.Timer is disallowed in production code. Use event-driven notifications
   or the bounded runtime scheduler instead.
 files:
+  - core/*/src/main/java/**/*.java
   - bootstrap/src/main/java/**/*.java
   - runtime/src/main/java/**/*.java
   - plugins/**/src/main/java/**/*.java
   - sdk/src/main/java/**/*.java
-# Pre-existing bootstrap splash animation timer.
-ignores:
-  - bootstrap/src/main/java/dev/turboism/bootstrap/StartupLoadingWindow.java
 rule:
   any:
     - pattern: import java.util.Timer;

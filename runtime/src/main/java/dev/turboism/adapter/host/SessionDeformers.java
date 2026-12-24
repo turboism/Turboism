@@ -99,6 +99,18 @@ final class SessionDeformers implements Deformers {
     public void applyToChildren(final Deformer deformer) {
         host.guardedVoid(generation, () -> delegate.applyToChildren(host.unwrapDeformer(generation, deformer)));
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.AutoCreateDeformersResult autoCreate(
+            final java.util.Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>
+                    assignments) {
+        return host.guarded(generation, () -> delegate.autoCreate(assignments));
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.DeformerContainmentReport> validateContainment() {
+        return host.guarded(generation, delegate::validateContainment);
+    }
 }
 
 abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
@@ -276,6 +288,26 @@ abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
     public List<dev.turboism.sdk.cubism.model.ParameterBinding> getCombinedParameterBindings() {
         return host.guarded(generation, delegate::getCombinedParameterBindings);
     }
+
+    @Override
+    public boolean hasOriginalShape() {
+        return host.guarded(generation, delegate::hasOriginalShape);
+    }
+
+    @Override
+    public void restoreOriginalShape() {
+        host.guardedVoid(generation, delegate::restoreOriginalShape);
+    }
+
+    @Override
+    public void updateOriginalShape() {
+        host.guardedVoid(generation, delegate::updateOriginalShape);
+    }
+
+    @Override
+    public void deleteOriginalShape() {
+        host.guardedVoid(generation, delegate::deleteOriginalShape);
+    }
 }
 
 final class SessionDeformer extends AbstractSessionDeformer<Deformer> {
@@ -415,6 +447,21 @@ final class SessionWarpDeformer extends AbstractSessionDeformer<WarpDeformer> im
         final var input = List.copyOf(edits);
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
     }
+
+    @Override
+    public void smartExpand() {
+        host.guardedVoid(generation, delegate::smartExpand);
+    }
+
+    @Override
+    public void reshape(final int editLevel) {
+        host.guardedVoid(generation, () -> delegate.reshape(editLevel));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.DeformerContainmentReport validateContainment() {
+        return host.guarded(generation, delegate::validateContainment);
+    }
 }
 
 final class SessionRotationDeformers implements RotationDeformers {
@@ -521,5 +568,13 @@ final class SessionRotationDeformer extends AbstractSessionDeformer<RotationDefo
             List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
         final var input = List.copyOf(edits);
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.id.ParameterId addRotationParameter(
+            final String parameterName,
+            final dev.turboism.sdk.cubism.id.ParameterId parameterId,
+            final float maxAngle) {
+        return host.guarded(generation, () -> delegate.addRotationParameter(parameterName, parameterId, maxAngle));
     }
 }

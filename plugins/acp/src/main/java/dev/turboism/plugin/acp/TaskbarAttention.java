@@ -62,6 +62,7 @@ final class TaskbarAttention {
             }
         };
         window.addWindowListener(activationListener);
+        // ast-grep-ignore: no-repeating-swing-timer (taskbar attention flash interval animation)
         timer = new Timer(FLASH_INTERVAL_MILLIS, event -> tick());
         tick();
         timer.start();

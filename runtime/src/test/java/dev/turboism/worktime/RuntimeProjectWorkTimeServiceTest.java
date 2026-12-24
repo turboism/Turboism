@@ -508,105 +508,77 @@ class RuntimeProjectWorkTimeServiceTest {
     }
 
     @Test
-    void startSchedulesZeroTimersAndSnapshotComputesLiveForegroundElapsedOnDemand(@TempDir final Path home)
+    void snapshotAndCloseAdvanceForegroundTimeWithoutPeriodicTicks(@TempDir final Path home) throws Exception {
+        scheduler();
+        final MutableSource source = new MutableSource();
+        final AtomicLong nanos = new AtomicLong();
+        source.foreground = true;
+        source.project = project("session-a", "alpha.cmo3");
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        service.tick(); // baseline
+        nanos.addAndGet(Duration.ofSeconds(45).toNanos());
+
+        final ProjectWorkTimeSnapshot live = service.snapshot();
+        assertEquals(Duration.ofSeconds(45), live.sessionForegroundTime());
+        assertEquals(Duration.ofSeconds(45), project(live, "alpha.cmo3").totalTime());
+
+        nanos.addAndGet(Duration.ofSeconds(15).toNanos());
+        service.close();
+        service = null;
+
+        assertEquals(
+                Duration.ofSeconds(60).toNanos(),
+                persistedProject(home, "alpha.cmo3").path("totalNanos").asLong(),
+                "close must flush final monotonic foreground delta before persisting");
+    }
+
+    @Test
+    void documentLifecycleEventsDriveProjectTransitionsWithoutPeriodicPolling(@TempDir final Path home)
             throws Exception {
         scheduler();
         final MutableSource source = new MutableSource();
         final AtomicLong nanos = new AtomicLong();
         source.foreground = true;
         source.project = project("session-a", "alpha.cmo3");
-        service = newService(source, home, nanos, Duration.ofMillis(20));
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        final List<CubismActivityChangedEvent> events = java.util.Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch switched = new CountDownLatch(1);
+        final RuntimeEventBroker.Owner owner = serviceBroker().admit("plugin.work-time-lifecycle");
+        serviceBroker().subscribe(owner.key(), CubismActivityChangedEvent.class, event -> {
+            events.add(event);
+            switched.countDown();
+        });
+        owner.activate();
 
         service.start();
-        final int probesAfterStart = source.probes.get();
-        assertEquals(1, probesAfterStart, "start must run one initial observation");
+        final int baselineReads = source.projectIdReads.get();
+        assertEquals(1, baselineReads, "start must perform exactly one baseline observation");
 
-        // Advance clock without calling tick(): snapshot() computes live foreground elapsed on demand
-        // and no background timer probes the host while idle.
-        nanos.addAndGet(Duration.ofSeconds(15).toNanos());
-        Thread.sleep(80L);
-        assertEquals(probesAfterStart, source.probes.get(), "idle service must run zero background host probes");
+        // No periodic host-read probes should fire while idle on the same project.
+        Thread.sleep(150L);
+        assertEquals(baselineReads, source.projectIdReads.get(), "must perform zero periodic host-read probes");
 
-        final ProjectWorkTimeSnapshot live = service.snapshot();
-        assertEquals(Duration.ofSeconds(15), live.sessionForegroundTime());
-        assertEquals(Duration.ofSeconds(15), live.activeProject().orElseThrow().sessionTime());
-        assertEquals(Duration.ofSeconds(15), live.activeProject().orElseThrow().totalTime());
-
-        // Foreground loss stops live accumulation on subsequent snapshots.
-        source.foreground = false;
-        service.requestObservation();
+        source.project = project("session-b", "beta.cmo3");
         nanos.addAndGet(Duration.ofSeconds(10).toNanos());
-        assertEquals(Duration.ofSeconds(15), service.snapshot().sessionForegroundTime());
-    }
-
-    @Test
-    void dirtyStatePersistsOnProjectTransitionAndForegroundLossWithoutClose(@TempDir final Path home) throws Exception {
-        scheduler();
-        final MutableSource source = new MutableSource();
-        final AtomicLong nanos = new AtomicLong();
-        source.foreground = true;
-        source.project = project("session-a", "alpha.cmo3");
-        service = newService(source, home, nanos, Duration.ofSeconds(1));
-
-        service.tick();
-        nanos.addAndGet(Duration.ofSeconds(4).toNanos());
-        source.project = project("session-b", "beta.cmo3");
-        service.tick(); // project transition must persist alpha immediately
-
-        assertTrue(Files.exists(stateFile(home)), "project transition must persist dirty work-time state");
-        assertEquals(
-                Duration.ofSeconds(4).toNanos(),
-                persistedProject(home, "alpha.cmo3").path("totalNanos").asLong());
-
-        nanos.addAndGet(Duration.ofSeconds(7).toNanos());
-        source.foreground = false;
-        service.tick(); // foreground loss must persist beta immediately
-
-        assertEquals(
-                Duration.ofSeconds(7).toNanos(),
-                persistedProject(home, "beta.cmo3").path("totalNanos").asLong());
-    }
-
-    @Test
-    void hostLifecycleEventsTriggerObservationWithoutTimers(@TempDir final Path home) throws Exception {
-        scheduler();
-        final MutableSource source = new MutableSource();
-        final AtomicLong nanos = new AtomicLong();
-        source.foreground = true;
-        source.project = project("session-a", "alpha.cmo3");
-        service = newService(source, home, nanos, Duration.ofSeconds(1));
-
-        service.start();
-        assertEquals(
-                "alpha.cmo3", service.snapshot().activeProject().orElseThrow().projectName());
-
-        source.project = project("session-b", "beta.cmo3");
-        nanos.addAndGet(Duration.ofSeconds(3).toNanos());
-        broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
-                new dev.turboism.sdk.cubism.ProjectFileOperationResult(
-                        new dev.turboism.sdk.cubism.ProjectFileOperation(
-                                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                                dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
-                                Optional.empty(),
-                                "beta.cmo3",
-                                Optional.of("beta.cmo3")),
-                        Optional.empty(),
+        serviceBroker()
+                .publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
                         true,
-                        Optional.empty())));
+                        Optional.of("doc-b"),
+                        Optional.empty()));
 
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (!"beta.cmo3"
-                        .equals(service.snapshot()
-                                .activeProject()
-                                .map(ProjectWorkTime::projectName)
-                                .orElse(null))
-                && System.nanoTime() < deadline) {
-            Thread.sleep(10L);
-        }
+        assertTrue(switched.await(5, TimeUnit.SECONDS), "ProjectDocumentLifecycleEvent must trigger observation");
         assertEquals(
-                "beta.cmo3", service.snapshot().activeProject().orElseThrow().projectName());
+                "alpha.cmo3",
+                events.get(0).previous().activeProject().orElseThrow().name());
         assertEquals(
-                Duration.ofSeconds(3), project(service.snapshot(), "alpha.cmo3").totalTime());
+                "beta.cmo3",
+                events.get(0).current().activeProject().orElseThrow().name());
+        assertEquals(
+                Duration.ofSeconds(10),
+                project(service.snapshot(), "alpha.cmo3").totalTime());
     }
 
     /**
@@ -686,12 +658,12 @@ class RuntimeProjectWorkTimeServiceTest {
         private volatile boolean foreground;
         private volatile Optional<HostSnapshotSource.HostProject> project = Optional.empty();
         private final AtomicBoolean read = new AtomicBoolean();
-        private final java.util.concurrent.atomic.AtomicInteger probes =
+        private final java.util.concurrent.atomic.AtomicInteger projectIdReads =
                 new java.util.concurrent.atomic.AtomicInteger();
 
         @Override
         public Optional<String> activeProjectId() {
-            probes.incrementAndGet();
+            projectIdReads.incrementAndGet();
             return project.map(HostSnapshotSource.HostProject::projectId);
         }
 

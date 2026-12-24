@@ -22,9 +22,9 @@
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
-      "category": "plugin-legacy",
-      "max_matches": 4,
-      "rationale": "Existing plugin UI activity spinner and task status refresh timers; tracked separately."
+      "category": "animation",
+      "max_matches": 2,
+      "rationale": "Visual activity spinner frame animation timer in ACP chat window; task status updates are event-driven."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java": {
       "category": "animation",

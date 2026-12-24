@@ -105,6 +105,7 @@ final class SceneTableDragSupport {
         }
 
         private final JTable table;
+        // ast-grep-ignore: no-repeating-swing-timer (smooth drag-and-drop row reorder animation timer)
         private final Timer timer = new Timer(FRAME_INTERVAL_MILLIS, ignored -> animateStep());
         private BufferedImage ghostImage;
         private boolean active;

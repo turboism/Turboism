@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -18,17 +19,29 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.StringJoiner;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -128,6 +141,7 @@ final class SaveOptimizationParityTest {
             throws IOException {
         final Random rng = new Random(0xCAFEBABEL);
         final int[] sizes = {0, 17, 100 * 1024, 512 * 1024, 512 * 1024 + 1, 1_300_000, 2_700_000};
+        final int[] levels = {Deflater.NO_COMPRESSION, 1, 5, 9};
         for (int sIdx = 0; sIdx < sizes.length; sIdx++) {
             final int size = sizes[sIdx];
             final byte[] payload = new byte[size];
@@ -135,37 +149,291 @@ final class SaveOptimizationParityTest {
                 payload[i] = (i & 3) == 0 ? (byte) rng.nextInt(96) : (byte) ('0' + (i % 10));
             }
 
-            final int level = (sIdx & 1) == 0 ? 1 : 5;
-            final byte[] zipBytes;
-            try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(level)) {
-                int pos = 0;
-                while (pos < payload.length) {
-                    final int step = Math.min(payload.length - pos, 13_337);
-                    builder.write(payload, pos, step);
-                    pos += step;
+            for (final int level : levels) {
+                final byte[] zipBytes;
+                try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(level)) {
+                    int pos = 0;
+                    while (pos < payload.length) {
+                        final int step = Math.min(payload.length - pos, 13_337);
+                        builder.write(payload, pos, step);
+                        pos += step;
+                    }
+                    zipBytes = builder.toZipBytes();
                 }
+
+                try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+                    final ZipEntry entry = zis.getNextEntry();
+                    assertNotNull(entry, "Missing contents entry for size=" + size + " level=" + level);
+                    assertEquals("contents", entry.getName());
+                    final byte[] actual = zis.readAllBytes();
+                    assertArrayEquals(payload, actual, "Payload mismatch for size=" + size + " level=" + level);
+                    assertNull(zis.getNextEntry());
+                }
+
+                final Path zipFilePath = tempDir.resolve("test-" + size + "-lvl-" + level + ".zip");
+                Files.write(zipFilePath, zipBytes);
+                try (ZipFile zipFile = new ZipFile(zipFilePath.toFile())) {
+                    final ZipEntry entry = zipFile.getEntry("contents");
+                    assertNotNull(entry);
+                    final CRC32 expectedCrc = new CRC32();
+                    expectedCrc.update(payload);
+                    assertEquals(expectedCrc.getValue(), entry.getCrc());
+                    assertArrayEquals(payload, zipFile.getInputStream(entry).readAllBytes());
+                }
+            }
+        }
+    }
+
+    @Test
+    void parallelZipEntryBuilderTrimsCompressedChunksAndReusesWorkerDeflaters() throws Exception {
+        final byte[] xmlPattern =
+                "<Part Id=\"ArtMesh_001\" Opacity=\"1.0\" DrawOrder=\"500\"/>\n".getBytes(StandardCharsets.UTF_8);
+        final byte[] payload = new byte[2_700_000];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = xmlPattern[i % xmlPattern.length];
+        }
+
+        for (final int level : new int[] {1, 5}) {
+            try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(level)) {
+                builder.write(payload);
+                final List<ParallelZipEntryBuilder.CompressedChunk> chunks = builder.collectAllChunks();
+                assertTrue(chunks.size() >= 5, "Expected at least 5 chunks for 2.7 MB payload");
+                for (final ParallelZipEntryBuilder.CompressedChunk chunk : chunks) {
+                    assertEquals(
+                            chunk.compressedLen(),
+                            chunk.compressedBytes().length,
+                            "CompressedChunk must be trimmed to exact compressedLen");
+                    assertTrue(
+                            chunk.compressedBytes().length < 64 * 1024,
+                            "Compressible XML chunk should not retain ~514 KiB tail buffer, got "
+                                    + chunk.compressedBytes().length);
+                }
+            }
+        }
+
+        assertNull(
+                ParallelZipEntryBuilder.currentWorkerDeflater(),
+                "Caller thread must never retain a worker-local Deflater");
+
+        final ExecutorService pool = ParallelZipEntryBuilder.getOrCreatePool();
+        final Map<Thread, Deflater> deflaterByWorker = new ConcurrentHashMap<>();
+        final AtomicInteger reuseHits = new AtomicInteger();
+        final byte[] sampleChunk = new byte[64 * 1024];
+        for (int i = 0; i < sampleChunk.length; i++) {
+            sampleChunk[i] = xmlPattern[i % xmlPattern.length];
+        }
+        final int taskCount = ParallelZipEntryBuilder.poolWorkerCount() * 6;
+        for (int i = 0; i < taskCount; i++) {
+            final int level = (i & 1) == 0 ? 1 : 5;
+            final Future<?> done = pool.submit(() -> {
+                final ParallelZipEntryBuilder.CompressedChunk chunk =
+                        ParallelZipEntryBuilder.compressChunk(sampleChunk, sampleChunk.length, level, false);
+                assertEquals(chunk.compressedLen(), chunk.compressedBytes().length);
+                final Deflater workerDeflater = ParallelZipEntryBuilder.currentWorkerDeflater();
+                assertNotNull(workerDeflater, "Worker thread must own a reusable Deflater");
+                final Deflater previous = deflaterByWorker.putIfAbsent(Thread.currentThread(), workerDeflater);
+                if (previous != null) {
+                    assertSame(previous, workerDeflater, "Worker thread must reuse the same Deflater across chunks");
+                    reuseHits.incrementAndGet();
+                }
+            });
+            done.get(10, TimeUnit.SECONDS);
+        }
+        assertTrue(reuseHits.get() > 0, "Expected worker Deflater reuse across multiple submitted chunks");
+        assertNull(
+                ParallelZipEntryBuilder.currentWorkerDeflater(),
+                "Caller thread must remain free of worker-local Deflater state");
+    }
+
+    @Test
+    void parallelZipEntryBuilderCloseCancelsQueuedTasksAndClearsBuffers() throws Exception {
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("test-zip-cancel"));
+        final CountDownLatch workerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final AtomicBoolean workerInterrupted = new AtomicBoolean();
+        final AtomicInteger executedChunkTasks = new AtomicInteger();
+        try {
+            final Future<?> blocker = testPool.submit(() -> {
+                workerEntered.countDown();
+                try {
+                    assertTrue(releaseWorker.await(10, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    workerInterrupted.set(true);
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(workerEntered.await(10, TimeUnit.SECONDS));
+
+            final ExecutorService countingPool = new java.util.concurrent.AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    testPool.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return testPool.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return testPool.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return testPool.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                    return testPool.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(final Runnable command) {
+                    testPool.execute(() -> {
+                        if (!Thread.currentThread().isInterrupted()) {
+                            executedChunkTasks.incrementAndGet();
+                        }
+                        command.run();
+                    });
+                }
+            };
+
+            final ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(1, countingPool, 4);
+            final byte[] chunk = new byte[512 * 1024];
+            builder.write(chunk);
+            builder.write(chunk);
+            builder.write(chunk);
+            builder.write(new byte[1024]);
+
+            final List<CompletableFuture<ParallelZipEntryBuilder.CompressedChunk>> queuedFutures =
+                    builder.snapshotAsyncChunks();
+            assertEquals(2, queuedFutures.size(), "Expected 2 queued intermediate chunk futures");
+            assertEquals(2, builder.pendingAsyncChunkCount(), "Expected 2 queued intermediate chunk futures");
+            assertTrue(builder.hasBufferedChunkData(), "Expected buffered current/pending chunks before close");
+
+            builder.close();
+
+            assertTrue(builder.isCancelled(), "close() must mark builder cancelled");
+            for (final CompletableFuture<ParallelZipEntryBuilder.CompressedChunk> future : queuedFutures) {
+                assertTrue(future.isCancelled(), "close() must cancel every incomplete queued chunk future");
+            }
+            assertEquals(0, builder.pendingAsyncChunkCount(), "close() must clear asyncChunks list");
+            assertFalse(builder.hasBufferedChunkData(), "close() must release currentBuf and pendingFullChunk");
+            assertThrows(IOException.class, () -> builder.write(new byte[1]));
+            assertThrows(IOException.class, builder::toZipBytes);
+
+            releaseWorker.countDown();
+            blocker.get(10, TimeUnit.SECONDS);
+            testPool.shutdown();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+            assertFalse(workerInterrupted.get(), "close() must cancel with mayInterruptIfRunning=false");
+            assertEquals(2, executedChunkTasks.get(), "Queued wrapper runnables drain without compressing");
+        } finally {
+            releaseWorker.countDown();
+            testPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void parallelZipEntryBuilderEnforcesBoundedQueueAndInlineBackpressure() throws Exception {
+        final int workers = ParallelZipEntryBuilder.poolWorkerCount();
+        final int queueCapacity = ParallelZipEntryBuilder.poolQueueCapacity();
+        assertTrue(queueCapacity > 0 && queueCapacity <= workers * 4, "Queue capacity must stay tightly bounded");
+        final ThreadPoolExecutor sharedPool =
+                assertInstanceOf(ThreadPoolExecutor.class, ParallelZipEntryBuilder.getOrCreatePool());
+        assertEquals(
+                queueCapacity,
+                sharedPool.getQueue().size() + sharedPool.getQueue().remainingCapacity(),
+                "Shared pool queue capacity must match bounded poolQueueCapacity()");
+
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("test-zip-backpressure"));
+        final CountDownLatch workerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final AtomicInteger submittedToPool = new AtomicInteger();
+        try {
+            final Future<?> blocker = testPool.submit(() -> {
+                workerEntered.countDown();
+                try {
+                    assertTrue(releaseWorker.await(10, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(workerEntered.await(10, TimeUnit.SECONDS));
+
+            final ExecutorService trackingPool = new java.util.concurrent.AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    testPool.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return testPool.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return testPool.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return testPool.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                    return testPool.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(final Runnable command) {
+                    submittedToPool.incrementAndGet();
+                    testPool.execute(command);
+                }
+            };
+
+            final int permitBound = 2;
+            final byte[] payload = new byte[6 * 512 * 1024 + 1024];
+            final Random rng = new Random(0x13579BDFL);
+            for (int i = 0; i < payload.length; i++) {
+                payload[i] = (byte) ((i % 29 == 0) ? rng.nextInt(96) : ('A' + (i % 26)));
+            }
+
+            final byte[] zipBytes;
+            try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(1, trackingPool, permitBound)) {
+                builder.write(payload);
+                assertEquals(5, builder.pendingAsyncChunkCount(), "Expected 5 intermediate chunks for 6+ chunk write");
+                assertEquals(
+                        permitBound,
+                        submittedToPool.get(),
+                        "Burst writes must not submit more than permitBound tasks to executor");
+                assertEquals(
+                        5 - permitBound,
+                        builder.completedAsyncChunkCount(),
+                        "Chunks beyond permitBound must execute inline on the caller thread");
+
+                releaseWorker.countDown();
+                blocker.get(10, TimeUnit.SECONDS);
                 zipBytes = builder.toZipBytes();
             }
 
             try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
                 final ZipEntry entry = zis.getNextEntry();
-                assertNotNull(entry, "Missing contents entry for size=" + size);
-                assertEquals("contents", entry.getName());
-                final byte[] actual = zis.readAllBytes();
-                assertArrayEquals(payload, actual, "Payload mismatch for size=" + size);
-                assertEquals(null, zis.getNextEntry());
-            }
-
-            final Path zipFilePath = tempDir.resolve("test-" + size + ".zip");
-            Files.write(zipFilePath, zipBytes);
-            try (ZipFile zipFile = new ZipFile(zipFilePath.toFile())) {
-                final ZipEntry entry = zipFile.getEntry("contents");
                 assertNotNull(entry);
-                final CRC32 expectedCrc = new CRC32();
-                expectedCrc.update(payload);
-                assertEquals(expectedCrc.getValue(), entry.getCrc());
-                assertArrayEquals(payload, zipFile.getInputStream(entry).readAllBytes());
+                assertEquals("contents", entry.getName());
+                assertArrayEquals(payload, zis.readAllBytes());
+                assertNull(zis.getNextEntry());
             }
+        } finally {
+            releaseWorker.countDown();
+            testPool.shutdownNow();
         }
     }
 
@@ -549,6 +817,76 @@ final class SaveOptimizationParityTest {
                 "Expected StreamingXmlArchivePatcher catch-all handler to clear PENDING_DOCUMENT on exception");
     }
 
+    @Test
+    void streamingXmlArchiveFallbackProxyHandlesObjectMethodsInvokeAndUnsupportedMethods() throws Throwable {
+        StreamingXmlArchiveBridge.clearPendingDocument();
+        final String expectedXml = "<root/>";
+        final Map<String, byte[]> stubs = syntheticFallbackArchiveStubs(expectedXml);
+        final InMemoryClassLoader loader = new InMemoryClassLoader(getClass().getClassLoader(), stubs, true);
+
+        final Object document =
+                loader.loadClass("org.jdom.Document").getDeclaredConstructor().newInstance();
+        final Object compressOption = loader.loadClass("com.live2d.serialize.CompressOption")
+                .getDeclaredConstructor()
+                .newInstance();
+        final Class<?> archiveWriterClass = loader.loadClass("com.live2d.serialize.archiver.ArchiveWriter");
+        final Object archiveWriter = archiveWriterClass.getDeclaredConstructor().newInstance();
+        final Class<?> function2Class = loader.loadClass("kotlin.jvm.functions.Function2");
+
+        try {
+            StreamingXmlArchiveBridge.captureDocumentForArchive(null, document, "  ", true);
+            final String resolvedPath = StreamingXmlArchiveBridge.addMainXmlEntry(
+                    archiveWriter, "main.xml", "MAIN_XML", compressOption, null);
+            assertEquals("main.xml", resolvedPath);
+
+            final Object proxy = archiveWriterClass.getField("capturedLambda").get(archiveWriter);
+            assertNotNull(proxy);
+            assertTrue(Proxy.isProxyClass(proxy.getClass()));
+
+            assertEquals("StreamingXmlArchiveFallbackWriter", proxy.toString());
+            assertEquals(System.identityHashCode(proxy), proxy.hashCode());
+            assertTrue(proxy.equals(proxy));
+            assertFalse(proxy.equals(new Object()));
+            assertFalse(proxy.equals(null));
+
+            final InvocationHandler handler = Proxy.getInvocationHandler(proxy);
+            final Method equalsMethod = Object.class.getMethod("equals", Object.class);
+            assertEquals(Boolean.FALSE, handler.invoke(proxy, equalsMethod, null));
+            assertEquals(Boolean.FALSE, handler.invoke(proxy, equalsMethod, new Object[0]));
+
+            final Method invokeMethod = function2Class.getMethod("invoke", Object.class, Object.class);
+            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            assertNull(invokeMethod.invoke(proxy, "main.xml", out));
+            assertEquals(expectedXml, out.toString(StandardCharsets.UTF_8));
+            final UnsupportedOperationException wrongArityFailure = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> handler.invoke(proxy, invokeMethod, new Object[] {"main.xml"}));
+            assertEquals("invoke", wrongArityFailure.getMessage());
+
+            final Method unexpectedMethod = function2Class.getMethod("unexpectedMethod");
+            final InvocationTargetException directFailure =
+                    assertThrows(InvocationTargetException.class, () -> unexpectedMethod.invoke(proxy));
+            final UnsupportedOperationException directCause =
+                    assertInstanceOf(UnsupportedOperationException.class, directFailure.getCause());
+            assertEquals("unexpectedMethod", directCause.getMessage());
+
+            archiveWriterClass.getField("invokeUnexpected").setBoolean(archiveWriter, true);
+            StreamingXmlArchiveBridge.captureDocumentForArchive(null, document, "  ", true);
+            final IllegalStateException wrappedFailure = assertThrows(
+                    IllegalStateException.class,
+                    () -> StreamingXmlArchiveBridge.addMainXmlEntry(
+                            archiveWriter, "main.xml", "MAIN_XML", compressOption, null));
+            assertEquals("Failed fallback XML serialization", wrappedFailure.getMessage());
+            final InvocationTargetException wrappedInvocationFailure =
+                    assertInstanceOf(InvocationTargetException.class, wrappedFailure.getCause());
+            final UnsupportedOperationException wrappedCause =
+                    assertInstanceOf(UnsupportedOperationException.class, wrappedInvocationFailure.getCause());
+            assertEquals("unexpectedMethod", wrappedCause.getMessage());
+        } finally {
+            StreamingXmlArchiveBridge.clearPendingDocument();
+        }
+    }
+
     private static Object readPendingDocumentThreadLocal() {
         try {
             final Field field = StreamingXmlArchiveBridge.class.getDeclaredField("PENDING_DOCUMENT");
@@ -764,6 +1102,199 @@ final class SaveOptimizationParityTest {
         return cw.toByteArray();
     }
 
+    private static Map<String, byte[]> syntheticFallbackArchiveStubs(final String xmlPayload) {
+        final Map<String, byte[]> stubs = new HashMap<>();
+        stubs.put("org/jdom/Document", emptyStubClass("org/jdom/Document"));
+        stubs.put("org/jdom/output/Format", syntheticJdomFormatBytes());
+        stubs.put("org/jdom/output/XMLOutputter", syntheticJdomOutputterBytes(xmlPayload));
+        stubs.put("com/live2d/serialize/CompressOption", syntheticRawCompressOptionBytes());
+        stubs.put("kotlin/jvm/functions/Function2", syntheticFunction2InterfaceBytes());
+        stubs.put("com/live2d/serialize/archiver/ArchiveWriter", syntheticCapturingArchiveWriterBytes());
+        return stubs;
+    }
+
+    private static byte[] syntheticJdomFormatBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "org/jdom/output/Format", null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        for (final String factoryName : new String[] {"getPrettyFormat", "getCompactFormat"}) {
+            final MethodVisitor factory = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, factoryName, "()Lorg/jdom/output/Format;", null, null);
+            factory.visitCode();
+            factory.visitTypeInsn(Opcodes.NEW, "org/jdom/output/Format");
+            factory.visitInsn(Opcodes.DUP);
+            factory.visitMethodInsn(Opcodes.INVOKESPECIAL, "org/jdom/output/Format", "<init>", "()V", false);
+            factory.visitInsn(Opcodes.ARETURN);
+            factory.visitMaxs(0, 0);
+            factory.visitEnd();
+        }
+
+        final MethodVisitor setIndent = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "setIndent", "(Ljava/lang/String;)Lorg/jdom/output/Format;", null, null);
+        setIndent.visitCode();
+        setIndent.visitVarInsn(Opcodes.ALOAD, 0);
+        setIndent.visitInsn(Opcodes.ARETURN);
+        setIndent.visitMaxs(0, 0);
+        setIndent.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticJdomOutputterBytes(final String xmlPayload) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "org/jdom/output/XMLOutputter", null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor setFormat =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "setFormat", "(Lorg/jdom/output/Format;)V", null, null);
+        setFormat.visitCode();
+        setFormat.visitInsn(Opcodes.RETURN);
+        setFormat.visitMaxs(0, 0);
+        setFormat.visitEnd();
+
+        final MethodVisitor output = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "output", "(Lorg/jdom/Document;Ljava/io/OutputStream;)V", null, new String[] {
+                    "java/io/IOException"
+                });
+        output.visitCode();
+        output.visitVarInsn(Opcodes.ALOAD, 2);
+        output.visitLdcInsn(xmlPayload);
+        output.visitFieldInsn(
+                Opcodes.GETSTATIC, "java/nio/charset/StandardCharsets", "UTF_8", "Ljava/nio/charset/Charset;");
+        output.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/lang/String", "getBytes", "(Ljava/nio/charset/Charset;)[B", false);
+        output.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/io/OutputStream", "write", "([B)V", false);
+        output.visitInsn(Opcodes.RETURN);
+        output.visitMaxs(0, 0);
+        output.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticRawCompressOptionBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/serialize/CompressOption", null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor name = cw.visitMethod(Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
+        name.visitCode();
+        name.visitLdcInsn("RAW");
+        name.visitInsn(Opcodes.ARETURN);
+        name.visitMaxs(0, 0);
+        name.visitEnd();
+
+        final MethodVisitor zipLevel = cw.visitMethod(Opcodes.ACC_PUBLIC, "getZipLevel", "()I", null, null);
+        zipLevel.visitCode();
+        zipLevel.visitInsn(Opcodes.ICONST_0);
+        zipLevel.visitInsn(Opcodes.IRETURN);
+        zipLevel.visitMaxs(0, 0);
+        zipLevel.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticFunction2InterfaceBytes() {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                "kotlin/jvm/functions/Function2",
+                null,
+                "java/lang/Object",
+                null);
+        cw.visitMethod(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                        "invoke",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                        null,
+                        null)
+                .visitEnd();
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "unexpectedMethod", "()V", null, null)
+                .visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticCapturingArchiveWriterBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                "com/live2d/serialize/archiver/ArchiveWriter",
+                null,
+                "java/lang/Object",
+                null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "capturedLambda", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "invokeUnexpected", "Z", null, null).visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor addFileEntry = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "addFileEntry",
+                "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;"
+                        + "Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
+                null,
+                null);
+        addFileEntry.visitCode();
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 0);
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 4);
+        addFileEntry.visitFieldInsn(
+                Opcodes.PUTFIELD,
+                "com/live2d/serialize/archiver/ArchiveWriter",
+                "capturedLambda",
+                "Ljava/lang/Object;");
+        final Label returnPath = new Label();
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 0);
+        addFileEntry.visitFieldInsn(
+                Opcodes.GETFIELD, "com/live2d/serialize/archiver/ArchiveWriter", "invokeUnexpected", "Z");
+        addFileEntry.visitJumpInsn(Opcodes.IFEQ, returnPath);
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 4);
+        addFileEntry.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE, "kotlin/jvm/functions/Function2", "unexpectedMethod", "()V", true);
+        addFileEntry.visitLabel(returnPath);
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 1);
+        addFileEntry.visitInsn(Opcodes.ARETURN);
+        addFileEntry.visitMaxs(0, 0);
+        addFileEntry.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     private static final class FailingMidStreamOutputStream extends OutputStream {
 
         private final int failAfterBytes;
@@ -802,14 +1333,38 @@ final class SaveOptimizationParityTest {
     private static final class InMemoryClassLoader extends ClassLoader {
 
         private final Map<String, byte[]> classes;
+        private final boolean childFirst;
 
         private InMemoryClassLoader(final ClassLoader parent, final Map<String, byte[]> classes) {
+            this(parent, classes, false);
+        }
+
+        private InMemoryClassLoader(
+                final ClassLoader parent, final Map<String, byte[]> classes, final boolean childFirst) {
             super(parent);
             this.classes = new HashMap<>(classes);
+            this.childFirst = childFirst;
         }
 
         private void define(final String internalName, final byte[] bytes) {
             this.classes.put(internalName, bytes);
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if (this.childFirst && this.classes.containsKey(name.replace('.', '/'))) {
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        loaded = findClass(name);
+                    }
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+            }
+            return super.loadClass(name, resolve);
         }
 
         @Override

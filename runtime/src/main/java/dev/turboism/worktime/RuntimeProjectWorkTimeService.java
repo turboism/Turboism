@@ -23,21 +23,17 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
-import dev.turboism.sdk.cubism.event.EditorExitEvent;
-import dev.turboism.sdk.cubism.event.EditorStartupEvent;
-import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTime;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeSnapshot;
+import dev.turboism.sdk.plugin.Registration;
 import java.awt.AWTEvent;
-import java.awt.EventQueue;
-import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.WindowEvent;
-import java.beans.PropertyChangeListener;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -54,20 +50,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
 /**
  * Runtime-owned foreground-time tracker shared by every plugin context.
  *
- * <p>The tracker samples the process-level foreground state and the active project identity on
- * the runtime scheduler. Time is attributed to the state observed on the previous tick, so a
- * project switch or a foreground loss closes the previous segment at the next sample. Elapsed
- * time is capped at three tick intervals so a suspended machine cannot inflate a single sample.</p>
+ * <p>The tracker observes process-level foreground state and active project identity in response
+ * to AWT window-focus events and {@link ProjectDocumentLifecycleEvent} notifications rather than
+ * polling on a periodic timer. Elapsed foreground time is computed from monotonic {@code nanoClock}
+ * deltas recorded at state transitions, on {@link #snapshot()} calls, and on service close.</p>
  *
- * <p>Only a lightweight project identity is read every tick. A full project snapshot is
- * materialized only when that identity changes, which also supplies the payload for
- * {@link CubismActivityChangedEvent} and the display name used by the work-time records.</p>
+ * <p>A full project snapshot is materialized only when the active project identity changes, which
+ * also supplies the payload for {@link CubismActivityChangedEvent} and the display name used by the
+ * work-time records.</p>
  */
 public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeService, AutoCloseable {
 
@@ -85,7 +80,7 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
 
     private static final String FORMAT = "turboism.project-work-time/v1";
     private static final String DIAGNOSTIC_COMPONENT = "project-work-time";
-    private static final String FRAME_TITLE = "title";
+    private static final String INTERNAL_EVENT_OWNER_ID = "runtime.project-work-time";
 
     /**
      * Work-time state is a closed document for this build: an older reader must not act on a root
@@ -102,14 +97,12 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
     private final ObjectMapper mapper = RuntimeJson.strict();
     private final Object lifecycle = new Object();
     private final Map<String, MutableProjectWorkTime> projects = new HashMap<>();
-    private final AtomicBoolean hostUpdateQueued = new AtomicBoolean();
-    private final PropertyChangeListener titleChange = event -> afterHostUpdate();
-    private final AWTEventListener windowChange = this::onWindowEvent;
+    private final AWTEventListener windowEventListener = this::onWindowEvent;
 
     private ProjectWorkTimeSnapshot current;
     private CubismActivitySnapshot activity;
-    private RuntimeEventBroker.Owner lifecycleOwner;
-    private boolean awtRegistered;
+    private Registration documentLifecycleSubscription;
+    private boolean windowListenerRegistered;
     private boolean readInFlight;
     private boolean pendingObservation;
     private boolean started;
@@ -122,6 +115,7 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
     private ProjectSnapshot activeProjectSnapshot;
     private long sessionForegroundNanos;
     private long lastTickNanos = -1L;
+    private long lastPersistNanos = -1L;
     private boolean dirty;
     private long lastPublishedSessionSeconds = -1L;
     private String lastPublishedActiveProjectKey;
@@ -186,11 +180,9 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
     @Override
     public ProjectWorkTimeSnapshot snapshot() {
         synchronized (lifecycle) {
-            if (!closed && observedOnce && foreground && activeProjectKey != null && lastTickNanos >= 0L) {
-                final long liveElapsed = Math.max(0L, nanoClock.getAsLong() - lastTickNanos);
-                if (liveElapsed > 0L) {
-                    return buildSnapshot(clock.instant(), liveElapsed);
-                }
+            if (!closed && observedOnce) {
+                advanceElapsedLocked(nanoClock.getAsLong());
+                current = buildSnapshot(clock.instant());
             }
             return current;
         }
@@ -203,97 +195,73 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
         }
     }
 
-    /** Starts event-driven observation. Idempotent. */
+    /** Starts event-driven foreground and project-lifecycle observation. Idempotent. */
     public void start() {
-        final boolean registerAwt;
         synchronized (lifecycle) {
             if (closed || started) {
                 return;
             }
             started = true;
-            registerAwt = !GraphicsEnvironment.isHeadless();
-            awtRegistered = registerAwt;
-            final RuntimeEventBroker.Owner owner = eventBroker.admit("runtime.project-work-time");
-            eventBroker.subscribe(owner.key(), ProjectFileLifecycleEvent.After.class, event -> requestObservation());
-            eventBroker.subscribe(owner.key(), EditorStartupEvent.class, event -> requestObservation());
-            eventBroker.subscribe(owner.key(), EditorExitEvent.class, event -> requestObservation());
-            owner.activate();
-            lifecycleOwner = owner;
         }
-        eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
-        if (registerAwt) {
-            Toolkit.getDefaultToolkit()
-                    .addAWTEventListener(windowChange, AWTEvent.WINDOW_EVENT_MASK | AWTEvent.WINDOW_FOCUS_EVENT_MASK);
-            for (final Frame frame : Frame.getFrames()) {
-                watchFrame(frame);
+        final Registration subscription = eventBroker.subscribe(
+                eventBroker.pluginOwner(INTERNAL_EVENT_OWNER_ID),
+                ProjectDocumentLifecycleEvent.class,
+                this::onDocumentLifecycleEvent);
+        boolean registerWindowListener = false;
+        synchronized (lifecycle) {
+            if (closed) {
+                subscription.close();
+                return;
+            }
+            documentLifecycleSubscription = subscription;
+            registerWindowListener = !GraphicsEnvironment.isHeadless();
+        }
+        if (registerWindowListener) {
+            try {
+                Toolkit.getDefaultToolkit().addAWTEventListener(windowEventListener, AWTEvent.WINDOW_EVENT_MASK);
+                synchronized (lifecycle) {
+                    if (closed) {
+                        Toolkit.getDefaultToolkit().removeAWTEventListener(windowEventListener);
+                        return;
+                    }
+                    windowListenerRegistered = true;
+                }
+            } catch (RuntimeException failure) {
+                RuntimeDiagnostics.debug(
+                        DIAGNOSTIC_COMPONENT,
+                        "Window-focus listener registration failed safely: "
+                                + failure.getClass().getName());
             }
         }
         requestObservation();
     }
 
-    private void onSubscriptionDemand(final Class<?> subscribedType) {
-        if (subscribedType.isAssignableFrom(ProjectWorkTimeChangedEvent.class)
-                || subscribedType.isAssignableFrom(CubismActivityChangedEvent.class)) {
+    private void onWindowEvent(final AWTEvent event) {
+        if (!(event instanceof WindowEvent)) {
+            return;
+        }
+        switch (event.getID()) {
+            case WindowEvent.WINDOW_ACTIVATED,
+                    WindowEvent.WINDOW_DEACTIVATED,
+                    WindowEvent.WINDOW_GAINED_FOCUS,
+                    WindowEvent.WINDOW_LOST_FOCUS,
+                    WindowEvent.WINDOW_OPENED,
+                    WindowEvent.WINDOW_CLOSED,
+                    WindowEvent.WINDOW_ICONIFIED,
+                    WindowEvent.WINDOW_DEICONIFIED -> requestObservation();
+            default -> {}
+        }
+    }
+
+    private void onDocumentLifecycleEvent(final ProjectDocumentLifecycleEvent event) {
+        if (event instanceof ProjectDocumentLifecycleEvent.After) {
             requestObservation();
         }
     }
 
-    private void afterHostUpdate() {
-        synchronized (lifecycle) {
-            if (closed) {
-                return;
-            }
-        }
-        if (hostUpdateQueued.compareAndSet(false, true)) {
-            EventQueue.invokeLater(() -> {
-                hostUpdateQueued.set(false);
-                requestObservation();
-            });
-        }
-    }
-
-    private void onWindowEvent(final AWTEvent event) {
-        if (!(event instanceof WindowEvent windowEvent)) {
-            return;
-        }
-        final int id = event.getID();
-        if (id == WindowEvent.WINDOW_OPENED) {
-            if (windowEvent.getWindow() instanceof Frame frame) {
-                watchFrame(frame);
-            }
-            afterHostUpdate();
-        } else if (id == WindowEvent.WINDOW_CLOSED) {
-            if (windowEvent.getWindow() instanceof Frame frame) {
-                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
-            }
-            afterHostUpdate();
-        } else if (id == WindowEvent.WINDOW_ACTIVATED
-                || id == WindowEvent.WINDOW_DEACTIVATED
-                || id == WindowEvent.WINDOW_GAINED_FOCUS
-                || id == WindowEvent.WINDOW_LOST_FOCUS
-                || id == WindowEvent.WINDOW_ICONIFIED
-                || id == WindowEvent.WINDOW_DEICONIFIED) {
-            afterHostUpdate();
-        }
-    }
-
-    private void watchFrame(final Frame frame) {
-        synchronized (lifecycle) {
-            if (!closed) {
-                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
-                frame.addPropertyChangeListener(FRAME_TITLE, titleChange);
-            }
-        }
-    }
-
-    void tick() {
-        requestObservation();
-    }
-
-    /** Queues one coalesced host observation without scheduling any timer. */
-    public void requestObservation() {
+    /** Requests one coalesced host observation on the shared read lane (or inline in direct tests). */
+    void requestObservation() {
         if (hostReads == null) {
-            // Direct test composition: callers drive one observation at a time.
             observeOnce();
             return;
         }
@@ -309,6 +277,15 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
         }
     }
 
+    void tick() {
+        synchronized (lifecycle) {
+            if (closed) {
+                return;
+            }
+        }
+        requestObservation();
+    }
+
     private void observeSafely() {
         try {
             observeOnce();
@@ -320,9 +297,9 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
         } finally {
             synchronized (lifecycle) {
                 readInFlight = false;
-                if (pendingObservation && !closed) {
+                if (!closed && pendingObservation) {
                     pendingObservation = false;
-                    requestObservation();
+                    readInFlight = hostReads.offerSessionObservation(this::observeSafely);
                 }
             }
         }
@@ -377,9 +354,7 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
             if (closed) {
                 return;
             }
-            final long elapsed = lastTickNanos < 0L ? 0L : Math.max(0L, nowNanos - lastTickNanos);
-            lastTickNanos = nowNanos;
-            addElapsed(elapsed);
+            advanceElapsedLocked(nowNanos);
 
             final String nextId = nextProjectId.orElse(null);
             if (nextId == null) {
@@ -390,7 +365,6 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                 activateUnreadableProject(nextId);
             }
 
-            final boolean previousForeground = foreground;
             foreground = nextForeground;
             final Instant observedAt = clock.instant();
             final CubismActivitySnapshot nextActivity =
@@ -400,12 +374,11 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                             || !Objects.equals(activeProjectKey, observedActivityProjectKey));
             final CubismActivitySnapshot previousActivity = activity;
             final String previousProjectKey = observedActivityProjectKey;
-            final boolean foregroundLost = observedOnce && previousForeground && !nextForeground;
             final boolean projectTransition = observedOnce && !Objects.equals(previousProjectKey, activeProjectKey);
             activity = nextActivity;
             observedActivityProjectKey = activeProjectKey;
             observedOnce = true;
-            current = buildSnapshot(observedAt, 0L);
+            current = buildSnapshot(observedAt);
             final long sessionSeconds =
                     Math.max(0L, current.sessionForegroundTime().getSeconds());
             final String currentActiveKey =
@@ -444,10 +417,16 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                     publishProjectOperation(CubismOperation.OPEN_PROJECT, openedSubject);
                 }
             }
-            persistDue = dirty && (foregroundLost || projectTransition);
+            if (lastPersistNanos < 0L) {
+                lastPersistNanos = nowNanos;
+            }
+            persistDue = dirty && (nowNanos - lastPersistNanos >= PERSIST_INTERVAL.toNanos());
         }
         if (persistDue) {
             persist();
+            synchronized (lifecycle) {
+                lastPersistNanos = nowNanos;
+            }
         }
     }
 
@@ -463,6 +442,12 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                 Optional.empty());
         eventBroker.publishRuntime(new CubismOperationLifecycleEvent.On(event));
         eventBroker.publishRuntime(new CubismOperationLifecycleEvent.After(event, true));
+    }
+
+    private void advanceElapsedLocked(final long nowNanos) {
+        final long elapsed = lastTickNanos < 0L ? 0L : Math.max(0L, nowNanos - lastTickNanos);
+        lastTickNanos = nowNanos;
+        addElapsed(elapsed);
     }
 
     private void addElapsed(final long elapsedNanos) {
@@ -520,23 +505,18 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
         }
     }
 
-    private ProjectWorkTimeSnapshot buildSnapshot(final Instant observedAt, final long liveElapsedNanos) {
+    private ProjectWorkTimeSnapshot buildSnapshot(final Instant observedAt) {
         final List<ProjectWorkTime> values = new ArrayList<>(projects.size());
         for (MutableProjectWorkTime project : projects.values()) {
-            final boolean isActive = project.key.equals(activeProjectKey);
-            final long extraNanos = isActive ? liveElapsedNanos : 0L;
-            final long sessionNanos = saturatedAdd(project.sessionNanos, extraNanos);
-            final long totalNanos = saturatedAdd(project.totalNanos, extraNanos);
-            if (totalNanos <= 0L && sessionNanos <= 0L && !isActive) {
+            if (project.totalNanos <= 0L && project.sessionNanos <= 0L && !project.key.equals(activeProjectKey)) {
                 continue;
             }
-            final Instant lastActive = extraNanos > 0L ? observedAt : project.lastActiveAt;
             values.add(new ProjectWorkTime(
                     project.key,
                     project.name,
-                    Duration.ofNanos(sessionNanos),
-                    Duration.ofNanos(totalNanos),
-                    lastActive));
+                    Duration.ofNanos(project.sessionNanos),
+                    Duration.ofNanos(project.totalNanos),
+                    project.lastActiveAt));
         }
         values.sort(Comparator.comparing(ProjectWorkTime::totalTime)
                 .reversed()
@@ -546,11 +526,7 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                 .filter(project -> project.projectKey().equals(activeProjectKey))
                 .findFirst();
         return new ProjectWorkTimeSnapshot(
-                foreground,
-                Duration.ofNanos(saturatedAdd(sessionForegroundNanos, liveElapsedNanos)),
-                active,
-                values,
-                observedAt);
+                foreground, Duration.ofNanos(sessionForegroundNanos), active, values, observedAt);
     }
 
     private static String projectKey(final ProjectSnapshot project) {
@@ -724,36 +700,32 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
 
     @Override
     public void close() {
-        final RuntimeEventBroker.Owner owner;
-        final boolean unregisterAwt;
+        final Registration subscription;
+        final boolean removeWindowListener;
         synchronized (lifecycle) {
             if (closed) {
                 return;
             }
-            if (observedOnce && foreground && activeProjectKey != null && lastTickNanos >= 0L) {
-                final long nowNanos = nanoClock.getAsLong();
-                final long elapsed = Math.max(0L, nowNanos - lastTickNanos);
-                lastTickNanos = nowNanos;
-                addElapsed(elapsed);
-                current = buildSnapshot(clock.instant(), 0L);
+            if (observedOnce) {
+                advanceElapsedLocked(nanoClock.getAsLong());
+                current = buildSnapshot(clock.instant());
             }
             closed = true;
+            subscription = documentLifecycleSubscription;
+            documentLifecycleSubscription = null;
+            removeWindowListener = windowListenerRegistered;
+            windowListenerRegistered = false;
             pendingObservation = false;
-            owner = lifecycleOwner;
-            lifecycleOwner = null;
-            unregisterAwt = awtRegistered;
-            awtRegistered = false;
         }
-        if (unregisterAwt) {
-            Toolkit.getDefaultToolkit().removeAWTEventListener(windowChange);
-            for (final Frame frame : Frame.getFrames()) {
-                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
+        if (subscription != null) {
+            subscription.close();
+        }
+        if (removeWindowListener) {
+            try {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(windowEventListener);
+            } catch (RuntimeException ignored) {
+                // Best-effort cleanup during shutdown.
             }
-        }
-        if (owner != null) {
-            owner.beginClosing();
-            owner.awaitQuiescence(Duration.ofSeconds(1));
-            owner.close();
         }
         persist();
     }

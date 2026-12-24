@@ -17,10 +17,18 @@ import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
+import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshComputeException;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.DrawOrderShift;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.NativeAutoMeshOptions;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
@@ -34,6 +42,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.plugin.CancellationToken;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -58,6 +67,9 @@ final class McpArtMeshGeometryDomain {
     static final String APPLY_DECLARATIVE = "turboism.authoring.meshes.apply_declarative";
     static final String REPLACE_GEOMETRY = "turboism.authoring.meshes.replace_geometry";
     static final String AUTO_MESH = "turboism.authoring.meshes.auto_mesh";
+    static final String RESIZE_WITH_SCALE = "turboism.authoring.meshes.resize_with_scale";
+    static final String SHIFT_DRAW_ORDERS = "turboism.authoring.meshes.shift_draw_orders";
+    static final String TOPOLOGY_OP = "turboism.authoring.meshes.topology_op";
 
     private static final int MIN_VERTICES = 3;
     private static final int MAX_VERTICES = 4096;
@@ -145,11 +157,32 @@ final class McpArtMeshGeometryDomain {
     private static final Set<String> APPLY_ITEM_ARGS = Set.of("artMeshId", "recipe");
     private static final Set<String> REPLACE_GEOMETRY_ARGS =
             Set.of("artMeshId", "positions", "uvs", "triangleIndices", "constrainedEdges", "polylines", "domainRings");
-    private static final Set<String> AUTO_MESH_ARGS =
-            Set.of("preset", "artMeshIds", "partIds", "includeDescendantParts", "applyToAll");
+    private static final Set<String> AUTO_MESH_ARGS = Set.of(
+            "preset",
+            "outerDensity",
+            "innerDensity",
+            "margin",
+            "innerMargin",
+            "minMargin",
+            "densityScale",
+            "minBoundsPt",
+            "thresholdAlpha",
+            "algorithmId",
+            "algorithmParameters",
+            "artMeshIds",
+            "partIds",
+            "includeDescendantParts",
+            "applyToAll");
+    private static final Set<String> RESIZE_ARGS = Set.of("artMeshId", "scaleX", "scaleY", "anchor");
+    private static final Set<String> SHIFT_DRAW_ORDERS_ARGS =
+            Set.of("artMeshIds", "partIds", "includeDescendantParts", "applyToAll", "delta", "drawOrder", "items");
+    private static final Set<String> SHIFT_ITEM_ARGS = Set.of("artMeshId", "delta", "drawOrder");
+    private static final Set<String> TOPOLOGY_OP_ARGS = Set.of("operation", "artMeshId");
+    private static final List<String> TOPOLOGY_OPS = List.of("fit_contour", "auto_connect", "reset");
 
     private final CubismFacade cubism;
     private final SelectionQueryService selectionQuery;
+    private final AutoMeshAlgorithmRegistry autoMeshAlgorithms;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
 
@@ -157,7 +190,7 @@ final class McpArtMeshGeometryDomain {
             final CubismFacade cubism,
             final McpExecutionBridge execution,
             final Supplier<McpStoredAuthoringDomain.Context> context) {
-        this(cubism, SelectionQueryService.unavailable(), execution, context);
+        this(cubism, SelectionQueryService.unavailable(), AutoMeshAlgorithmRegistry.unavailable(), execution, context);
     }
 
     McpArtMeshGeometryDomain(
@@ -165,8 +198,18 @@ final class McpArtMeshGeometryDomain {
             final SelectionQueryService selectionQuery,
             final McpExecutionBridge execution,
             final Supplier<McpStoredAuthoringDomain.Context> context) {
+        this(cubism, selectionQuery, AutoMeshAlgorithmRegistry.unavailable(), execution, context);
+    }
+
+    McpArtMeshGeometryDomain(
+            final CubismFacade cubism,
+            final SelectionQueryService selectionQuery,
+            final AutoMeshAlgorithmRegistry autoMeshAlgorithms,
+            final McpExecutionBridge execution,
+            final Supplier<McpStoredAuthoringDomain.Context> context) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.selectionQuery = Objects.requireNonNull(selectionQuery, "selectionQuery");
+        this.autoMeshAlgorithms = Objects.requireNonNull(autoMeshAlgorithms, "autoMeshAlgorithms");
         this.execution = Objects.requireNonNull(execution, "execution");
         this.context = Objects.requireNonNull(context, "context");
     }
@@ -266,7 +309,61 @@ final class McpArtMeshGeometryDomain {
                                                 versions,
                                                 "Regenerates subdivided, triangulated ArtMesh topology across selected or all ArtMeshes in batched Undo transactions."))),
                         execution,
-                        this::autoMesh)));
+                        this::autoMesh),
+                McpRegisteredTool.typed(
+                        resizeWithScaleDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "resize_artmesh_with_scale",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Scales an ArtMesh's source geometry and all stored keyforms around an anchor point in one Undo group."))),
+                        execution,
+                        this::resizeWithScale),
+                McpRegisteredTool.typed(
+                        shiftDrawOrdersDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "shift_artmesh_draw_orders",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Applies relative delta or absolute draw-order updates clamped to [0, 1000] across ArtMeshes in one Undo step."))),
+                        execution,
+                        this::shiftDrawOrders),
+                McpRegisteredTool.typed(
+                        topologyOpDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "artmesh_topology_op",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Runs target-addressed contour-fit, auto-connect triangulation, or mesh reset on an ArtMesh without UI selection."))),
+                        execution,
+                        this::topologyOp)));
     }
 
     private McpRegisteredTool.PrepareResult<InspectTextureRequest> prepareInspectTexture(
@@ -1467,6 +1564,30 @@ final class McpArtMeshGeometryDomain {
             if (!SUPPORTED_PRESETS.contains(preset)) {
                 throw new IllegalArgumentException("Unsupported preset: " + preset);
             }
+            final NativeAutoMeshOptions resolvedOptions = resolveAutoMeshOptions(preset, args);
+            final String algorithmId = args.get("algorithmId") == null
+                    ? null
+                    : McpDomainSupport.text(args.get("algorithmId"), MAX_ID_LENGTH);
+            final boolean useRegisteredAlgorithm =
+                    algorithmId != null && !AutoMeshAlgorithm.NATIVE_ALGORITHM_ID.equals(algorithmId);
+            final AutoMeshAlgorithm registeredAlgorithm;
+            final Map<String, String> algorithmParams;
+            if (useRegisteredAlgorithm) {
+                if (!autoMeshAlgorithms.isAvailable()) {
+                    throw new UnsupportedOperationException("AutoMeshAlgorithmRegistry is unavailable");
+                }
+                registeredAlgorithm = autoMeshAlgorithms
+                        .find(algorithmId)
+                        .orElseThrow(() -> new NoSuchElementException("Unknown AutoMesh algorithm: " + algorithmId));
+                if (registeredAlgorithm.isNative()) {
+                    throw new IllegalArgumentException("Algorithm is native");
+                }
+                algorithmParams = resolveAlgorithmParameters(registeredAlgorithm, args.get("algorithmParameters"));
+            } else {
+                registeredAlgorithm = null;
+                algorithmParams = Map.of();
+            }
+
             final boolean applyToAll = Boolean.TRUE.equals(args.get("applyToAll"));
             final boolean includeDescendants = !Boolean.FALSE.equals(args.get("includeDescendantParts"));
 
@@ -1474,19 +1595,20 @@ final class McpArtMeshGeometryDomain {
             final CubismModel model = current.model();
             final List<Drawable> targets = resolveTargets(model, args, applyToAll, includeDescendants);
             if (targets.isEmpty()) {
-                return envelope(Map.of(
-                        "ok",
-                        true,
-                        "preset",
-                        preset,
-                        "processedCount",
-                        0,
-                        "skippedCount",
-                        0,
-                        "meshesPreview",
-                        List.of()));
+                final var emptyOut = new LinkedHashMap<String, Object>();
+                emptyOut.put("ok", true);
+                emptyOut.put("preset", preset);
+                emptyOut.put("options", optionsToMap(resolvedOptions));
+                if (useRegisteredAlgorithm) {
+                    emptyOut.put("algorithmId", algorithmId);
+                }
+                emptyOut.put("processedCount", 0);
+                emptyOut.put("skippedCount", 0);
+                emptyOut.put("meshesPreview", List.of());
+                return envelope(emptyOut);
             }
 
+            final boolean hasCustomOverrides = hasCustomAutoMeshOverrides(args);
             int processed = 0;
             int skipped = 0;
             final var preview = new ArrayList<Map<String, Object>>();
@@ -1497,7 +1619,15 @@ final class McpArtMeshGeometryDomain {
                 final int[] counts = new int[2];
                 transactions.execute(AuthoringTransactionOptions.of("MCP Auto-Mesh Batch"), () -> {
                     for (Drawable drawable : batch) {
-                        if (!drawable.autoGenerateMesh(preset)) {
+                        final boolean applied;
+                        if (useRegisteredAlgorithm) {
+                            applied = runRegisteredAlgorithm(drawable, registeredAlgorithm, algorithmParams);
+                        } else if (hasCustomOverrides) {
+                            applied = drawable.autoGenerateMesh(resolvedOptions);
+                        } else {
+                            applied = drawable.autoGenerateMesh(preset);
+                        }
+                        if (!applied) {
                             counts[1]++;
                             continue;
                         }
@@ -1521,12 +1651,337 @@ final class McpArtMeshGeometryDomain {
             final var out = new LinkedHashMap<String, Object>();
             out.put("ok", true);
             out.put("preset", preset);
+            out.put("options", optionsToMap(resolvedOptions));
+            if (useRegisteredAlgorithm) {
+                out.put("algorithmId", algorithmId);
+            }
             out.put("processedCount", processed);
             out.put("skippedCount", skipped);
             out.put("meshesPreview", preview);
             return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
         } catch (RuntimeException failure) {
             return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private static boolean hasCustomAutoMeshOverrides(final Map<String, Object> args) {
+        return args.containsKey("outerDensity")
+                || args.containsKey("innerDensity")
+                || args.containsKey("margin")
+                || args.containsKey("innerMargin")
+                || args.containsKey("minMargin")
+                || args.containsKey("densityScale")
+                || args.containsKey("minBoundsPt")
+                || args.containsKey("thresholdAlpha");
+    }
+
+    private static NativeAutoMeshOptions resolveAutoMeshOptions(final String preset, final Map<String, Object> args) {
+        final NativeAutoMeshOptions base = NativeAutoMeshOptions.forPreset(preset);
+        final int outerDensity =
+                parseOptionalInt(args.get("outerDensity"), base.outerDensity(), 1, 10000, "outerDensity");
+        final int innerDensity =
+                parseOptionalInt(args.get("innerDensity"), base.innerDensity(), 0, 10000, "innerDensity");
+        final int margin = parseOptionalInt(args.get("margin"), base.margin(), 0, 10000, "margin");
+        final int innerMargin = parseOptionalInt(args.get("innerMargin"), base.innerMargin(), 0, 10000, "innerMargin");
+        final int minMargin = parseOptionalInt(args.get("minMargin"), base.minMargin(), 0, 10000, "minMargin");
+        final float densityScale = (float)
+                parseOptionalDouble(args.get("densityScale"), base.densityScale(), 0.0001, 1000.0, "densityScale");
+        final int minBoundsPt = parseOptionalInt(args.get("minBoundsPt"), base.minBoundsPt(), 0, 10000, "minBoundsPt");
+        final int thresholdAlpha =
+                parseOptionalInt(args.get("thresholdAlpha"), base.thresholdAlpha(), 0, 255, "thresholdAlpha");
+        return new NativeAutoMeshOptions(
+                outerDensity, innerDensity, margin, innerMargin, minMargin, densityScale, minBoundsPt, thresholdAlpha);
+    }
+
+    private static Map<String, Object> optionsToMap(final NativeAutoMeshOptions options) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("outerDensity", options.outerDensity());
+        map.put("innerDensity", options.innerDensity());
+        map.put("margin", options.margin());
+        map.put("innerMargin", options.innerMargin());
+        map.put("minMargin", options.minMargin());
+        map.put("densityScale", options.densityScale());
+        map.put("minBoundsPt", options.minBoundsPt());
+        map.put("thresholdAlpha", options.thresholdAlpha());
+        return Collections.unmodifiableMap(map);
+    }
+
+    private Map<String, String> resolveAlgorithmParameters(
+            final AutoMeshAlgorithm algorithm, final Object rawOverrides) {
+        final var merged = new LinkedHashMap<String, String>(autoMeshAlgorithms.parameterValues(algorithm.id()));
+        if (rawOverrides == null) {
+            return Collections.unmodifiableMap(merged);
+        }
+        if (!(rawOverrides instanceof Map<?, ?> overrideMap)) {
+            throw new IllegalArgumentException("algorithmParameters must be an object");
+        }
+        final var descriptors = new HashMap<String, AlgorithmParameterDescriptor>();
+        for (final AlgorithmParameterDescriptor descriptor : algorithm.parameters()) {
+            descriptors.put(descriptor.id(), descriptor);
+        }
+        for (final Map.Entry<?, ?> entry : overrideMap.entrySet()) {
+            if (!(entry.getKey() instanceof String key) || !descriptors.containsKey(key)) {
+                throw new IllegalArgumentException("Unknown algorithm parameter: " + entry.getKey());
+            }
+            final String canonical = descriptors.get(key).canonicalize(String.valueOf(entry.getValue()));
+            merged.put(key, canonical);
+        }
+        return Collections.unmodifiableMap(merged);
+    }
+
+    private static boolean runRegisteredAlgorithm(
+            final Drawable drawable, final AutoMeshAlgorithm algorithm, final Map<String, String> params) {
+        final ArtMeshGeometry sourceGeom = sourceGeometry(drawable);
+        final AutoMeshRequest request =
+                new AutoMeshRequest(drawable.id().value(), sourceGeom, drawable.texturePixels(), 1, params);
+        final AutoMeshResult result;
+        try {
+            result = algorithm.compute().compute(request, new CancellationToken() {
+                @Override
+                public boolean isCancellationRequested() {
+                    return false;
+                }
+
+                @Override
+                public void checkCanceled() {}
+            });
+        } catch (AutoMeshComputeException failure) {
+            throw new IllegalStateException("Algorithm compute failed: " + failure.getMessage(), failure);
+        }
+        if (result instanceof AutoMeshResult.Success success) {
+            drawable.replaceGeometry(success.geometry());
+            return true;
+        }
+        return false;
+    }
+
+    private Map<String, Object> resizeWithScale(final Map<String, Object> args) {
+        try {
+            for (final String key : args.keySet()) {
+                if (!RESIZE_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            final float scaleX = parseFiniteNonZeroFloat(args.get("scaleX"), "scaleX");
+            final float scaleY = parseFiniteNonZeroFloat(args.get("scaleY"), "scaleY");
+            final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
+            final Point2 anchor;
+            if (args.containsKey("anchor") && args.get("anchor") != null) {
+                if (!(args.get("anchor") instanceof Map<?, ?> anchorMap)) {
+                    throw new IllegalArgumentException("anchor must be an object with x and y");
+                }
+                final float ax = parseFiniteFloat(anchorMap.get("x"), "anchor.x");
+                final float ay = parseFiniteFloat(anchorMap.get("y"), "anchor.y");
+                anchor = new Point2(ax, ay);
+            } else {
+                anchor = geometryCenter(drawable.geometry());
+            }
+            cubism.authoringTransactions().execute(AuthoringTransactionOptions.of("MCP Resize ArtMesh"), () -> {
+                drawable.resizeWithScale(scaleX, scaleY, anchor);
+                return null;
+            });
+            final ArtMeshGeometry updated = drawable.geometry();
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("scaleX", scaleX);
+            out.put("scaleY", scaleY);
+            out.put("anchor", Map.of("x", anchor.x(), "y", anchor.y()));
+            out.put("vertexCount", updated.positions().size());
+            return envelope(out);
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> shiftDrawOrders(final Map<String, Object> args) {
+        try {
+            for (final String key : args.keySet()) {
+                if (!SHIFT_DRAW_ORDERS_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final CubismModel model = context.get().model();
+            final List<DrawOrderShift> shifts = new ArrayList<>();
+            final Map<String, Drawable> drawableById = new LinkedHashMap<>();
+            for (final Drawable d : model.drawables().all()) {
+                drawableById.put(d.id().value(), d);
+            }
+            if (args.containsKey("items")) {
+                if (args.containsKey("delta")
+                        || args.containsKey("drawOrder")
+                        || args.containsKey("artMeshIds")
+                        || args.containsKey("partIds")
+                        || args.containsKey("applyToAll")) {
+                    throw new IllegalArgumentException(
+                            "items cannot be combined with batch delta/drawOrder or target filters");
+                }
+                if (!(args.get("items") instanceof List<?> items)
+                        || items.isEmpty()
+                        || items.size() > MAX_EXPLICIT_TARGETS) {
+                    throw new IllegalArgumentException(
+                            "items must contain between 1 and " + MAX_EXPLICIT_TARGETS + " entries");
+                }
+                for (final Object rawItem : items) {
+                    if (!(rawItem instanceof Map<?, ?> item)) {
+                        throw new IllegalArgumentException("Each item must be an object");
+                    }
+                    for (final Object k : item.keySet()) {
+                        if (!(k instanceof String s) || !SHIFT_ITEM_ARGS.contains(s)) {
+                            throw new IllegalArgumentException("Unexpected item field: " + k);
+                        }
+                    }
+                    final String id = McpDomainSupport.text(item.get("artMeshId"), MAX_ID_LENGTH);
+                    if (!drawableById.containsKey(id)) {
+                        throw new NoSuchElementException("Unknown ArtMesh: " + id);
+                    }
+                    final boolean hasDelta = item.containsKey("delta");
+                    final boolean hasAbs = item.containsKey("drawOrder");
+                    if (hasDelta == hasAbs) {
+                        throw new IllegalArgumentException("Each item must specify exactly one of delta or drawOrder");
+                    }
+                    if (hasDelta) {
+                        shifts.add(
+                                DrawOrderShift.relative(new ArtMeshId(id), parseExactInt(item.get("delta"), "delta")));
+                    } else {
+                        shifts.add(DrawOrderShift.absolute(
+                                new ArtMeshId(id), parseExactInt(item.get("drawOrder"), "drawOrder")));
+                    }
+                }
+            } else {
+                final boolean hasDelta = args.containsKey("delta");
+                final boolean hasAbs = args.containsKey("drawOrder");
+                if (hasDelta == hasAbs) {
+                    throw new IllegalArgumentException("Specify exactly one of delta or drawOrder");
+                }
+                final boolean applyToAll = Boolean.TRUE.equals(args.get("applyToAll"));
+                final boolean includeDescendants = !Boolean.FALSE.equals(args.get("includeDescendantParts"));
+                final List<Drawable> targets = resolveTargets(model, args, applyToAll, includeDescendants);
+                final int value = hasDelta
+                        ? parseExactInt(args.get("delta"), "delta")
+                        : parseExactInt(args.get("drawOrder"), "drawOrder");
+                for (final Drawable d : targets) {
+                    shifts.add(
+                            hasDelta ? DrawOrderShift.relative(d.id(), value) : DrawOrderShift.absolute(d.id(), value));
+                }
+            }
+
+            final Map<String, Integer> before = new LinkedHashMap<>();
+            for (final DrawOrderShift shift : shifts) {
+                final String id = shift.artMeshId().value();
+                before.put(id, drawableById.get(id).drawOrder());
+            }
+            model.shiftDrawOrders(shifts);
+
+            int updatedCount = 0;
+            int clampedCount = 0;
+            final var preview = new ArrayList<Map<String, Object>>();
+            for (final DrawOrderShift shift : shifts) {
+                final String id = shift.artMeshId().value();
+                final int orig = before.get(id);
+                final int after = drawableById.get(id).drawOrder();
+                if (orig != after) {
+                    updatedCount++;
+                }
+                final long raw = shift.mode() == DrawOrderShift.Mode.RELATIVE_DELTA
+                        ? (long) orig + shift.value()
+                        : shift.value();
+                if (raw < DrawOrderShift.MIN_DRAW_ORDER || raw > DrawOrderShift.MAX_DRAW_ORDER) {
+                    clampedCount++;
+                }
+                if (preview.size() < MAX_REPORTED_MESH_ROWS) {
+                    preview.add(Map.of("artMeshId", id, "beforeDrawOrder", orig, "afterDrawOrder", after));
+                }
+            }
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("updatedCount", updatedCount);
+            out.put("clampedCount", clampedCount);
+            out.put("meshesPreview", Collections.unmodifiableList(preview));
+            return envelope(out);
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> topologyOp(final Map<String, Object> args) {
+        try {
+            for (final String key : args.keySet()) {
+                if (!TOPOLOGY_OP_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String operation = McpDomainSupport.text(args.get("operation"), 64);
+            if (!TOPOLOGY_OPS.contains(operation)) {
+                throw new IllegalArgumentException("Unsupported topology operation: " + operation);
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
+            final boolean applied =
+                    switch (operation) {
+                        case "fit_contour" -> drawable.fitMeshContour();
+                        case "auto_connect" -> drawable.autoConnectMesh();
+                        case "reset" -> drawable.resetMesh();
+                        default -> throw new IllegalArgumentException("Unsupported topology operation: " + operation);
+                    };
+            final ArtMeshGeometry updated = drawable.geometry();
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("operation", operation);
+            out.put("artMeshId", artMeshId);
+            out.put("applied", applied);
+            out.put("vertexCount", updated.positions().size());
+            out.put("triangleCount", updated.triangleIndices().size() / TRIANGLE_STRIDE);
+            return envelope(out);
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private static Point2 geometryCenter(final ArtMeshGeometry geometry) {
+        float minX = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY;
+        float minY = Float.POSITIVE_INFINITY;
+        float maxY = Float.NEGATIVE_INFINITY;
+        for (final Point2 p : geometry.positions()) {
+            if (p.x() < minX) minX = p.x();
+            if (p.x() > maxX) maxX = p.x();
+            if (p.y() < minY) minY = p.y();
+            if (p.y() > maxY) maxY = p.y();
+        }
+        return new Point2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+    }
+
+    private static float parseFiniteFloat(final Object raw, final String name) {
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException(name + " must be a finite number");
+        }
+        final float value = n.floatValue();
+        if (!Float.isFinite(value)) {
+            throw new IllegalArgumentException(name + " must be finite");
+        }
+        return value;
+    }
+
+    private static float parseFiniteNonZeroFloat(final Object raw, final String name) {
+        final float value = parseFiniteFloat(raw, name);
+        if (value == 0.0f) {
+            throw new IllegalArgumentException(name + " must be non-zero");
+        }
+        return value;
+    }
+
+    private static int parseExactInt(final Object raw, final String name) {
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException(name + " must be an integer");
+        }
+        try {
+            return new java.math.BigDecimal(n.toString()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException failure) {
+            throw new IllegalArgumentException(name + " must be an exact integer", failure);
         }
     }
 
@@ -2357,6 +2812,16 @@ final class McpArtMeshGeometryDomain {
     private static Map<String, Object> autoMeshDefinition() {
         final var props = new LinkedHashMap<String, Object>();
         props.put("preset", Map.of("enum", SUPPORTED_PRESETS));
+        props.put("outerDensity", Map.of("type", "integer", "minimum", 1));
+        props.put("innerDensity", Map.of("type", "integer", "minimum", 0));
+        props.put("margin", Map.of("type", "integer", "minimum", 0));
+        props.put("innerMargin", Map.of("type", "integer", "minimum", 0));
+        props.put("minMargin", Map.of("type", "integer", "minimum", 0));
+        props.put("densityScale", Map.of("type", "number", "exclusiveMinimum", 0));
+        props.put("minBoundsPt", Map.of("type", "integer", "minimum", 0));
+        props.put("thresholdAlpha", Map.of("type", "integer", "minimum", 0, "maximum", 255));
+        props.put("algorithmId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("algorithmParameters", Map.of("type", "object"));
         props.put(
                 "artMeshIds",
                 array(Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH), 1, MAX_EXPLICIT_TARGETS));
@@ -2383,7 +2848,15 @@ final class McpArtMeshGeometryDomain {
         final var output = Map.of(
                 "oneOf",
                 List.of(
-                        object(okFields),
+                        Map.of(
+                                "type",
+                                "object",
+                                "properties",
+                                okFields,
+                                "required",
+                                List.of("ok", "preset", "processedCount", "skippedCount", "meshesPreview"),
+                                "additionalProperties",
+                                true),
                         object(Map.of(
                                 "ok",
                                 Map.of("const", false),
@@ -2393,9 +2866,191 @@ final class McpArtMeshGeometryDomain {
                 "name",
                 AUTO_MESH,
                 "title",
-                "Run native Cubism Auto-Mesh generator in batch",
+                "Run native Cubism Auto-Mesh generator or registered algorithm in batch",
                 "description",
-                "Invoke Cubism's native texture-contour Auto-Mesh generator for specified artMeshIds, partIds (with optional descendants), or all ArtMeshes (applyToAll=true) using light, standard, heavy, or deformation presets.",
+                "Invoke Cubism's native texture-contour Auto-Mesh generator (with preset and optional 8-field MeshGenerateSetting overrides) or a registered AutoMeshAlgorithm for specified artMeshIds, partIds, or all ArtMeshes.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> resizeWithScaleDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("scaleX", Map.of("type", "number"));
+        props.put("scaleY", Map.of("type", "number"));
+        props.put("anchor", object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number"))));
+        final var input = Map.of(
+                "type",
+                "object",
+                "properties",
+                props,
+                "required",
+                List.of("artMeshId", "scaleX", "scaleY"),
+                "additionalProperties",
+                false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("scaleX", Map.of("type", "number"));
+        okFields.put("scaleY", Map.of("type", "number"));
+        okFields.put("anchor", object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number"))));
+        okFields.put("vertexCount", Map.of("type", "integer", "minimum", 0));
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                RESIZE_WITH_SCALE,
+                "title",
+                "Resize ArtMesh source and keyforms with scale",
+                "description",
+                "Scales an ArtMesh's source geometry and all stored keyforms around an anchor point (defaulting to the mesh bounding-box center) in one Undo group.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        false,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> shiftDrawOrdersDefinition() {
+        final var itemProps = new LinkedHashMap<String, Object>();
+        itemProps.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        itemProps.put("delta", Map.of("type", "integer"));
+        itemProps.put("drawOrder", Map.of("type", "integer"));
+        final var props = new LinkedHashMap<String, Object>();
+        props.put(
+                "artMeshIds",
+                array(Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH), 1, MAX_EXPLICIT_TARGETS));
+        props.put(
+                "partIds",
+                array(Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH), 1, MAX_EXPLICIT_TARGETS));
+        props.put("includeDescendantParts", Map.of("type", "boolean"));
+        props.put("applyToAll", Map.of("type", "boolean"));
+        props.put("delta", Map.of("type", "integer"));
+        props.put("drawOrder", Map.of("type", "integer"));
+        props.put(
+                "items",
+                array(
+                        Map.of(
+                                "type",
+                                "object",
+                                "properties",
+                                itemProps,
+                                "required",
+                                List.of("artMeshId"),
+                                "additionalProperties",
+                                false),
+                        1,
+                        MAX_EXPLICIT_TARGETS));
+        final var input =
+                Map.of("type", "object", "properties", props, "required", List.of(), "additionalProperties", false);
+        final var row = object(Map.of(
+                "artMeshId",
+                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH),
+                "beforeDrawOrder",
+                Map.of("type", "integer", "minimum", 0, "maximum", 1000),
+                "afterDrawOrder",
+                Map.of("type", "integer", "minimum", 0, "maximum", 1000)));
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("updatedCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("clampedCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("meshesPreview", array(row, 0, MAX_REPORTED_MESH_ROWS));
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                SHIFT_DRAW_ORDERS,
+                "title",
+                "Batch shift ArtMesh draw orders",
+                "description",
+                "Applies relative delta or absolute draw-order shifts clamped to [0, 1000] across explicit artMeshIds, partIds subtrees, all model ArtMeshes, or per-mesh items in one Undo step.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        false,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> topologyOpDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("operation", Map.of("enum", TOPOLOGY_OPS));
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        final var input = Map.of(
+                "type",
+                "object",
+                "properties",
+                props,
+                "required",
+                List.of("operation", "artMeshId"),
+                "additionalProperties",
+                false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("operation", Map.of("enum", TOPOLOGY_OPS));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("applied", Map.of("type", "boolean"));
+        okFields.put("vertexCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("triangleCount", Map.of("type", "integer", "minimum", 0));
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                TOPOLOGY_OP,
+                "title",
+                "Run target-addressed ArtMesh topology operation",
+                "description",
+                "Runs fit_contour, auto_connect triangulation, or reset on a specific artMeshId without requiring UI selection.",
                 "inputSchema",
                 input,
                 "outputSchema",

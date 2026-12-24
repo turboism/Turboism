@@ -363,6 +363,32 @@ final class SessionDrawable implements Drawable {
     }
 
     @Override
+    public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+        return host.guarded(generation, () -> delegate.autoGenerateMesh(options));
+    }
+
+    @Override
+    public void resizeWithScale(
+            final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
+        host.guardedVoid(generation, () -> delegate.resizeWithScale(scaleX, scaleY, anchor));
+    }
+
+    @Override
+    public boolean fitMeshContour() {
+        return host.guarded(generation, delegate::fitMeshContour);
+    }
+
+    @Override
+    public boolean autoConnectMesh() {
+        return host.guarded(generation, delegate::autoConnectMesh);
+    }
+
+    @Override
+    public boolean resetMesh() {
+        return host.guarded(generation, delegate::resetMesh);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.IntSequence masks() {
         return new SessionIntSequence(host, generation, host.guarded(generation, delegate::masks));
     }
