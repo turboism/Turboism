@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -24,11 +25,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.StringJoiner;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -128,6 +139,7 @@ final class SaveOptimizationParityTest {
             throws IOException {
         final Random rng = new Random(0xCAFEBABEL);
         final int[] sizes = {0, 17, 100 * 1024, 512 * 1024, 512 * 1024 + 1, 1_300_000, 2_700_000};
+        final int[] levels = {Deflater.NO_COMPRESSION, 1, 5, 9};
         for (int sIdx = 0; sIdx < sizes.length; sIdx++) {
             final int size = sizes[sIdx];
             final byte[] payload = new byte[size];
@@ -135,37 +147,291 @@ final class SaveOptimizationParityTest {
                 payload[i] = (i & 3) == 0 ? (byte) rng.nextInt(96) : (byte) ('0' + (i % 10));
             }
 
-            final int level = (sIdx & 1) == 0 ? 1 : 5;
-            final byte[] zipBytes;
-            try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(level)) {
-                int pos = 0;
-                while (pos < payload.length) {
-                    final int step = Math.min(payload.length - pos, 13_337);
-                    builder.write(payload, pos, step);
-                    pos += step;
+            for (final int level : levels) {
+                final byte[] zipBytes;
+                try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(level)) {
+                    int pos = 0;
+                    while (pos < payload.length) {
+                        final int step = Math.min(payload.length - pos, 13_337);
+                        builder.write(payload, pos, step);
+                        pos += step;
+                    }
+                    zipBytes = builder.toZipBytes();
                 }
+
+                try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+                    final ZipEntry entry = zis.getNextEntry();
+                    assertNotNull(entry, "Missing contents entry for size=" + size + " level=" + level);
+                    assertEquals("contents", entry.getName());
+                    final byte[] actual = zis.readAllBytes();
+                    assertArrayEquals(payload, actual, "Payload mismatch for size=" + size + " level=" + level);
+                    assertNull(zis.getNextEntry());
+                }
+
+                final Path zipFilePath = tempDir.resolve("test-" + size + "-lvl-" + level + ".zip");
+                Files.write(zipFilePath, zipBytes);
+                try (ZipFile zipFile = new ZipFile(zipFilePath.toFile())) {
+                    final ZipEntry entry = zipFile.getEntry("contents");
+                    assertNotNull(entry);
+                    final CRC32 expectedCrc = new CRC32();
+                    expectedCrc.update(payload);
+                    assertEquals(expectedCrc.getValue(), entry.getCrc());
+                    assertArrayEquals(payload, zipFile.getInputStream(entry).readAllBytes());
+                }
+            }
+        }
+    }
+
+    @Test
+    void parallelZipEntryBuilderTrimsCompressedChunksAndReusesWorkerDeflaters() throws Exception {
+        final byte[] xmlPattern =
+                "<Part Id=\"ArtMesh_001\" Opacity=\"1.0\" DrawOrder=\"500\"/>\n".getBytes(StandardCharsets.UTF_8);
+        final byte[] payload = new byte[2_700_000];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = xmlPattern[i % xmlPattern.length];
+        }
+
+        for (final int level : new int[] {1, 5}) {
+            try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(level)) {
+                builder.write(payload);
+                final List<ParallelZipEntryBuilder.CompressedChunk> chunks = builder.collectAllChunks();
+                assertTrue(chunks.size() >= 5, "Expected at least 5 chunks for 2.7 MB payload");
+                for (final ParallelZipEntryBuilder.CompressedChunk chunk : chunks) {
+                    assertEquals(
+                            chunk.compressedLen(),
+                            chunk.compressedBytes().length,
+                            "CompressedChunk must be trimmed to exact compressedLen");
+                    assertTrue(
+                            chunk.compressedBytes().length < 64 * 1024,
+                            "Compressible XML chunk should not retain ~514 KiB tail buffer, got "
+                                    + chunk.compressedBytes().length);
+                }
+            }
+        }
+
+        assertNull(
+                ParallelZipEntryBuilder.currentWorkerDeflater(),
+                "Caller thread must never retain a worker-local Deflater");
+
+        final ExecutorService pool = ParallelZipEntryBuilder.getOrCreatePool();
+        final Map<Thread, Deflater> deflaterByWorker = new ConcurrentHashMap<>();
+        final AtomicInteger reuseHits = new AtomicInteger();
+        final byte[] sampleChunk = new byte[64 * 1024];
+        for (int i = 0; i < sampleChunk.length; i++) {
+            sampleChunk[i] = xmlPattern[i % xmlPattern.length];
+        }
+        final int taskCount = ParallelZipEntryBuilder.poolWorkerCount() * 6;
+        for (int i = 0; i < taskCount; i++) {
+            final int level = (i & 1) == 0 ? 1 : 5;
+            final Future<?> done = pool.submit(() -> {
+                final ParallelZipEntryBuilder.CompressedChunk chunk =
+                        ParallelZipEntryBuilder.compressChunk(sampleChunk, sampleChunk.length, level, false);
+                assertEquals(chunk.compressedLen(), chunk.compressedBytes().length);
+                final Deflater workerDeflater = ParallelZipEntryBuilder.currentWorkerDeflater();
+                assertNotNull(workerDeflater, "Worker thread must own a reusable Deflater");
+                final Deflater previous = deflaterByWorker.putIfAbsent(Thread.currentThread(), workerDeflater);
+                if (previous != null) {
+                    assertSame(previous, workerDeflater, "Worker thread must reuse the same Deflater across chunks");
+                    reuseHits.incrementAndGet();
+                }
+            });
+            done.get(10, TimeUnit.SECONDS);
+        }
+        assertTrue(reuseHits.get() > 0, "Expected worker Deflater reuse across multiple submitted chunks");
+        assertNull(
+                ParallelZipEntryBuilder.currentWorkerDeflater(),
+                "Caller thread must remain free of worker-local Deflater state");
+    }
+
+    @Test
+    void parallelZipEntryBuilderCloseCancelsQueuedTasksAndClearsBuffers() throws Exception {
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("test-zip-cancel"));
+        final CountDownLatch workerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final AtomicBoolean workerInterrupted = new AtomicBoolean();
+        final AtomicInteger executedChunkTasks = new AtomicInteger();
+        try {
+            final Future<?> blocker = testPool.submit(() -> {
+                workerEntered.countDown();
+                try {
+                    assertTrue(releaseWorker.await(10, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    workerInterrupted.set(true);
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(workerEntered.await(10, TimeUnit.SECONDS));
+
+            final ExecutorService countingPool = new java.util.concurrent.AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    testPool.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return testPool.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return testPool.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return testPool.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                    return testPool.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(final Runnable command) {
+                    testPool.execute(() -> {
+                        if (!Thread.currentThread().isInterrupted()) {
+                            executedChunkTasks.incrementAndGet();
+                        }
+                        command.run();
+                    });
+                }
+            };
+
+            final ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(1, countingPool, 4);
+            final byte[] chunk = new byte[512 * 1024];
+            builder.write(chunk);
+            builder.write(chunk);
+            builder.write(chunk);
+            builder.write(new byte[1024]);
+
+            final List<CompletableFuture<ParallelZipEntryBuilder.CompressedChunk>> queuedFutures =
+                    builder.snapshotAsyncChunks();
+            assertEquals(2, queuedFutures.size(), "Expected 2 queued intermediate chunk futures");
+            assertEquals(2, builder.pendingAsyncChunkCount(), "Expected 2 queued intermediate chunk futures");
+            assertTrue(builder.hasBufferedChunkData(), "Expected buffered current/pending chunks before close");
+
+            builder.close();
+
+            assertTrue(builder.isCancelled(), "close() must mark builder cancelled");
+            for (final CompletableFuture<ParallelZipEntryBuilder.CompressedChunk> future : queuedFutures) {
+                assertTrue(future.isCancelled(), "close() must cancel every incomplete queued chunk future");
+            }
+            assertEquals(0, builder.pendingAsyncChunkCount(), "close() must clear asyncChunks list");
+            assertFalse(builder.hasBufferedChunkData(), "close() must release currentBuf and pendingFullChunk");
+            assertThrows(IOException.class, () -> builder.write(new byte[1]));
+            assertThrows(IOException.class, builder::toZipBytes);
+
+            releaseWorker.countDown();
+            blocker.get(10, TimeUnit.SECONDS);
+            testPool.shutdown();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+            assertFalse(workerInterrupted.get(), "close() must cancel with mayInterruptIfRunning=false");
+            assertEquals(2, executedChunkTasks.get(), "Queued wrapper runnables drain without compressing");
+        } finally {
+            releaseWorker.countDown();
+            testPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void parallelZipEntryBuilderEnforcesBoundedQueueAndInlineBackpressure() throws Exception {
+        final int workers = ParallelZipEntryBuilder.poolWorkerCount();
+        final int queueCapacity = ParallelZipEntryBuilder.poolQueueCapacity();
+        assertTrue(queueCapacity > 0 && queueCapacity <= workers * 4, "Queue capacity must stay tightly bounded");
+        final ThreadPoolExecutor sharedPool =
+                assertInstanceOf(ThreadPoolExecutor.class, ParallelZipEntryBuilder.getOrCreatePool());
+        assertEquals(
+                queueCapacity,
+                sharedPool.getQueue().size() + sharedPool.getQueue().remainingCapacity(),
+                "Shared pool queue capacity must match bounded poolQueueCapacity()");
+
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("test-zip-backpressure"));
+        final CountDownLatch workerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final AtomicInteger submittedToPool = new AtomicInteger();
+        try {
+            final Future<?> blocker = testPool.submit(() -> {
+                workerEntered.countDown();
+                try {
+                    assertTrue(releaseWorker.await(10, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(workerEntered.await(10, TimeUnit.SECONDS));
+
+            final ExecutorService trackingPool = new java.util.concurrent.AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    testPool.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return testPool.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return testPool.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return testPool.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                    return testPool.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(final Runnable command) {
+                    submittedToPool.incrementAndGet();
+                    testPool.execute(command);
+                }
+            };
+
+            final int permitBound = 2;
+            final byte[] payload = new byte[6 * 512 * 1024 + 1024];
+            final Random rng = new Random(0x13579BDFL);
+            for (int i = 0; i < payload.length; i++) {
+                payload[i] = (byte) ((i % 29 == 0) ? rng.nextInt(96) : ('A' + (i % 26)));
+            }
+
+            final byte[] zipBytes;
+            try (ParallelZipEntryBuilder builder = new ParallelZipEntryBuilder(1, trackingPool, permitBound)) {
+                builder.write(payload);
+                assertEquals(5, builder.pendingAsyncChunkCount(), "Expected 5 intermediate chunks for 6+ chunk write");
+                assertEquals(
+                        permitBound,
+                        submittedToPool.get(),
+                        "Burst writes must not submit more than permitBound tasks to executor");
+                assertEquals(
+                        5 - permitBound,
+                        builder.completedAsyncChunkCount(),
+                        "Chunks beyond permitBound must execute inline on the caller thread");
+
+                releaseWorker.countDown();
+                blocker.get(10, TimeUnit.SECONDS);
                 zipBytes = builder.toZipBytes();
             }
 
             try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
                 final ZipEntry entry = zis.getNextEntry();
-                assertNotNull(entry, "Missing contents entry for size=" + size);
-                assertEquals("contents", entry.getName());
-                final byte[] actual = zis.readAllBytes();
-                assertArrayEquals(payload, actual, "Payload mismatch for size=" + size);
-                assertEquals(null, zis.getNextEntry());
-            }
-
-            final Path zipFilePath = tempDir.resolve("test-" + size + ".zip");
-            Files.write(zipFilePath, zipBytes);
-            try (ZipFile zipFile = new ZipFile(zipFilePath.toFile())) {
-                final ZipEntry entry = zipFile.getEntry("contents");
                 assertNotNull(entry);
-                final CRC32 expectedCrc = new CRC32();
-                expectedCrc.update(payload);
-                assertEquals(expectedCrc.getValue(), entry.getCrc());
-                assertArrayEquals(payload, zipFile.getInputStream(entry).readAllBytes());
+                assertEquals("contents", entry.getName());
+                assertArrayEquals(payload, zis.readAllBytes());
+                assertNull(zis.getNextEntry());
             }
+        } finally {
+            releaseWorker.countDown();
+            testPool.shutdownNow();
         }
     }
 
