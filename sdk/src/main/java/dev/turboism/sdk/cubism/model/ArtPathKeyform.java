@@ -68,4 +68,28 @@ public interface ArtPathKeyform {
     default void setOpacity(final float opacity) {
         throw new UnsupportedOperationException("stored ArtPath keyform opacity editing is unavailable");
     }
+
+    /**
+     * Writes only this non-default ordinary form's stored multiply color.
+     *
+     * @param color finite RGBA multiply color
+     * @throws NullPointerException when {@code color} is null
+     * @throws IllegalStateException when the reference or grid state prevents writing
+     * @throws UnsupportedOperationException when targeting a default form or verified color authoring is unavailable
+     */
+    default void setMultiplyColor(final Color color) {
+        throw new UnsupportedOperationException("stored ArtPath keyform multiply color editing is unavailable");
+    }
+
+    /**
+     * Writes only this non-default ordinary form's stored screen color.
+     *
+     * @param color finite RGBA screen color
+     * @throws NullPointerException when {@code color} is null
+     * @throws IllegalStateException when the reference or grid state prevents writing
+     * @throws UnsupportedOperationException when targeting a default form or verified color authoring is unavailable
+     */
+    default void setScreenColor(final Color color) {
+        throw new UnsupportedOperationException("stored ArtPath keyform screen color editing is unavailable");
+    }
 }

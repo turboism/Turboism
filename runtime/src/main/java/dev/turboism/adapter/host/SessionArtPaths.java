@@ -1,16 +1,24 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
+import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
+import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.List;
@@ -43,6 +51,13 @@ final class SessionArtPaths implements ArtPaths {
     }
 
     @Override
+    public ArtPath create(
+            final String name, final Optional<ModelObjectReference> parent, final ArtPathGeometry geometry) {
+        return host.guarded(
+                generation, () -> new SessionArtPath(host, generation, delegate.create(name, parent, geometry)));
+    }
+
+    @Override
     public void remove(final ArtPath artPath) {
         host.guardedVoid(generation, () -> delegate.remove(host.unwrapArtPath(generation, artPath)));
     }
@@ -55,6 +70,21 @@ final class SessionArtPaths implements ArtPaths {
     @Override
     public List<ArtPathBrushPreset> brushes() {
         return host.guarded(generation, delegate::brushes);
+    }
+
+    @Override
+    public ArtPathBrushPreset createBrush(final ArtPathBrushSpec spec) {
+        return host.guarded(generation, () -> delegate.createBrush(spec));
+    }
+
+    @Override
+    public ArtPathBrushPreset updateBrush(final String brushGuid, final ArtPathBrushSpec spec) {
+        return host.guarded(generation, () -> delegate.updateBrush(brushGuid, spec));
+    }
+
+    @Override
+    public void removeBrush(final String brushGuid) {
+        host.guardedVoid(generation, () -> delegate.removeBrush(brushGuid));
     }
 
     @Override
@@ -145,6 +175,66 @@ final class SessionArtPath implements ArtPath {
     }
 
     @Override
+    public List<ArtPathPoint> controlPoints() {
+        return host.guarded(generation, delegate::controlPoints);
+    }
+
+    @Override
+    public boolean closed() {
+        return host.guarded(generation, delegate::closed);
+    }
+
+    @Override
+    public List<ArtMeshId> clippingMaskIds() {
+        return host.guarded(generation, delegate::clippingMaskIds);
+    }
+
+    @Override
+    public boolean invertClippingMask() {
+        return host.guarded(generation, delegate::invertClippingMask);
+    }
+
+    @Override
+    public BlendMode blendMode() {
+        return host.guarded(generation, delegate::blendMode);
+    }
+
+    @Override
+    public Color multiplyColor() {
+        return host.guarded(generation, delegate::multiplyColor);
+    }
+
+    @Override
+    public Color screenColor() {
+        return host.guarded(generation, delegate::screenColor);
+    }
+
+    @Override
+    public String userData() {
+        return host.guarded(generation, delegate::userData);
+    }
+
+    @Override
+    public List<ParameterBinding> getParameterBindings() {
+        return host.guarded(generation, delegate::getParameterBindings);
+    }
+
+    @Override
+    public List<ParameterBinding> getMorphParameterBindings() {
+        return host.guarded(generation, delegate::getMorphParameterBindings);
+    }
+
+    @Override
+    public List<ParameterBinding> getNormalParameterBindings() {
+        return host.guarded(generation, delegate::getNormalParameterBindings);
+    }
+
+    @Override
+    public List<ParameterBinding> getCombinedParameterBindings() {
+        return host.guarded(generation, delegate::getCombinedParameterBindings);
+    }
+
+    @Override
     public void setName(final String name) {
         host.guardedVoid(generation, () -> delegate.setName(name));
     }
@@ -172,6 +262,56 @@ final class SessionArtPath implements ArtPath {
     @Override
     public void setDrawOrder(final int drawOrder) {
         host.guardedVoid(generation, () -> delegate.setDrawOrder(drawOrder));
+    }
+
+    @Override
+    public void setControlPoints(final List<ArtPathPoint> controlPoints) {
+        host.guardedVoid(generation, () -> delegate.setControlPoints(controlPoints));
+    }
+
+    @Override
+    public void setBrushGuid(final Optional<String> brushGuid) {
+        host.guardedVoid(generation, () -> delegate.setBrushGuid(brushGuid));
+    }
+
+    @Override
+    public void setCurveType(final String curveType) {
+        host.guardedVoid(generation, () -> delegate.setCurveType(curveType));
+    }
+
+    @Override
+    public void setClosed(final boolean closed) {
+        host.guardedVoid(generation, () -> delegate.setClosed(closed));
+    }
+
+    @Override
+    public void setClippingMaskIds(final List<ArtMeshId> maskIds) {
+        host.guardedVoid(generation, () -> delegate.setClippingMaskIds(maskIds));
+    }
+
+    @Override
+    public void setInvertClippingMask(final boolean inverted) {
+        host.guardedVoid(generation, () -> delegate.setInvertClippingMask(inverted));
+    }
+
+    @Override
+    public void setColorComposition(final ColorComposition composition) {
+        host.guardedVoid(generation, () -> delegate.setColorComposition(composition));
+    }
+
+    @Override
+    public void setMultiplyColor(final Color color) {
+        host.guardedVoid(generation, () -> delegate.setMultiplyColor(color));
+    }
+
+    @Override
+    public void setScreenColor(final Color color) {
+        host.guardedVoid(generation, () -> delegate.setScreenColor(color));
+    }
+
+    @Override
+    public void setUserData(final String userData) {
+        host.guardedVoid(generation, () -> delegate.setUserData(userData));
     }
 
     @Override
@@ -226,6 +366,16 @@ final class SessionArtPath implements ArtPath {
             @Override
             public void setOpacity(final float opacity) {
                 host.guardedVoid(generation, () -> target.setOpacity(opacity));
+            }
+
+            @Override
+            public void setMultiplyColor(final Color color) {
+                host.guardedVoid(generation, () -> target.setMultiplyColor(color));
+            }
+
+            @Override
+            public void setScreenColor(final Color color) {
+                host.guardedVoid(generation, () -> target.setScreenColor(color));
             }
         };
     }

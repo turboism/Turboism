@@ -12298,6 +12298,294 @@
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
       }
+    ],
+    "cubism.editor-model.art-path-source.color-composition": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-source.set-color-composition": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-source.user-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-source.set-user-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.drawable-form.set-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.drawable-form.set-screen-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.float-color.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush-setting.add-brush": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush-setting.remove-brush": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.set-name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.set-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.set-drawing-curve-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.set-width-coefficient": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.texture-uv-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.fix-width-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.current-texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.set-current-texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.add-texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.remove-texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush-id.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-drawing-curve-type.values": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-fix-width-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-brush-texture-input.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.texture-input-texture-atlas-region.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.up": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-up": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.up-inter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-up-inter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.center": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-center": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.down-inter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-down-inter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.down": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-down": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.in-start": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-in-start": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.repeat-start": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-repeat-start": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.repeat-end": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-repeat-end": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.out-end": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-texture-uv-data.set-out-end": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-fix-width-data.up-fixed-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-fix-width-data.set-up-fixed-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-fix-width-data.down-fixed-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-fix-width-data.set-down-fixed-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
     ]
   },
   "envelopes": [

@@ -823,6 +823,22 @@ final class SessionPartObjectOps implements PartObjectOps {
                 throw ops.unavailable("Editor ArtPath control point type is invalid.");
             }
         }
+        final Object rawComposition = access.invoke("cubism.editor-model.art-path-source.color-composition", source);
+        final Optional<dev.turboism.sdk.cubism.model.BlendMode> blendMode = rawComposition instanceof Enum<?> mode
+                ? Optional.of(
+                        switch (mode.name()) {
+                            case "NORMAL" -> dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
+                            case "ADD" -> dev.turboism.sdk.cubism.model.BlendMode.ADDITIVE;
+                            case "MULTIPLY" -> dev.turboism.sdk.cubism.model.BlendMode.MULTIPLICATIVE;
+                            default -> dev.turboism.sdk.cubism.model.BlendMode.ADVANCED;
+                        })
+                : Optional.empty();
+        final Optional<dev.turboism.sdk.cubism.model.Color> multiplyColor =
+                optionalFloatColor(access, access.invoke("cubism.editor-model.drawable-form.multiply-color", form));
+        final Optional<dev.turboism.sdk.cubism.model.Color> screenColor =
+                optionalFloatColor(access, access.invoke("cubism.editor-model.drawable-form.screen-color", form));
+        final Object rawUserData = access.invoke("cubism.editor-model.art-path-source.user-data", source);
+        final Optional<String> userData = rawUserData instanceof String text ? Optional.of(text) : Optional.of("");
         return new EditArtPathData(
                 nameOrId(access, source),
                 parentPartId(access, source),
@@ -834,7 +850,24 @@ final class SessionPartObjectOps implements PartObjectOps {
                 brushGuid,
                 curveType,
                 points.size(),
-                labelColor(access, source));
+                labelColor(access, source),
+                blendMode,
+                multiplyColor,
+                screenColor,
+                userData);
+    }
+
+    private Optional<dev.turboism.sdk.cubism.model.Color> optionalFloatColor(
+            final EditSessionOpsAccess access, final Object nativeColor) {
+        if (nativeColor == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new dev.turboism.sdk.cubism.model.Color(
+                (float) ops.number(access.invoke("cubism.editor-model.float-color.red", nativeColor), "color.red"),
+                (float) ops.number(access.invoke("cubism.editor-model.float-color.green", nativeColor), "color.green"),
+                (float) ops.number(access.invoke("cubism.editor-model.float-color.blue", nativeColor), "color.blue"),
+                (float) ops.number(
+                        access.invoke("cubism.editor-model.float-color.alpha", nativeColor), "color.alpha")));
     }
 
     private Object artPathForm(final EditSessionOpsAccess access, final Object source) {

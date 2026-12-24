@@ -47,8 +47,12 @@ final class McpArtPathGlueSupport {
     }
 
     Map<String, Object> target(final Object id) {
+        return target(targetKind, id);
+    }
+
+    Map<String, Object> target(final String kind, final Object id) {
         if (!(id instanceof String text) || text.isBlank()) return null;
-        return immutableMap(entry("kind", targetKind), entry("id", text));
+        return immutableMap(entry("kind", Objects.requireNonNull(kind, "kind")), entry("id", text));
     }
 
     McpVersionSupport readVersionSupport(final String listDescription, final String getDescription) {
@@ -519,74 +523,89 @@ final class McpArtPathGlueSupport {
     }
 
     Map<String, Object> writeOutputSchema(final List<String> writeOperations) {
+        return writeOutputSchema(writeOperations, List.of(), null, null);
+    }
+
+    Map<String, Object> writeOutputSchema(
+            final List<String> primaryOperations,
+            final List<String> secondaryOperations,
+            final String secondaryTargetKind,
+            final Map<String, Object> secondaryItemSchema) {
+        final ArrayList<Map<String, Object>> branches = new ArrayList<>();
+        branches.add(writeSuccessBranch(primaryOperations, targetSchema(targetKind), writeResultSchema(itemSchema)));
+        final Map<String, Object> failureTargetSchema;
+        if (!secondaryOperations.isEmpty() && secondaryTargetKind != null && secondaryItemSchema != null) {
+            final Map<String, Object> secondaryTarget = targetSchema(secondaryTargetKind);
+            branches.add(
+                    writeSuccessBranch(secondaryOperations, secondaryTarget, writeResultSchema(secondaryItemSchema)));
+            failureTargetSchema = immutableMap(entry(
+                    "oneOf", List.of(targetSchema(targetKind), secondaryTarget, immutableMap(entry("type", "null")))));
+        } else {
+            failureTargetSchema = nullable(targetSchema(targetKind));
+        }
+        branches.add(object(
+                linked(
+                        entry("ok", constant(false)),
+                        entry("operation", stringSchema()),
+                        entry(
+                                "outcome",
+                                enumSchema(List.of(
+                                        "NOT_APPLIED",
+                                        "REJECTED_STALE",
+                                        "UNAVAILABLE",
+                                        "ROLLED_BACK",
+                                        "RECOVERY_FAILED",
+                                        "OUTCOME_UNKNOWN"))),
+                        entry("target", failureTargetSchema),
+                        entry("provider", providerSchema()),
+                        entry("stateToken", nullable(stateTokenSchema())),
+                        entry(
+                                "error",
+                                object(
+                                        linked(entry("code", stringSchema()), entry("message", stringSchema())),
+                                        List.of("code", "message")))),
+                List.of("ok", "operation", "outcome", "target", "provider", "stateToken", "error")));
         return immutableMap(
                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry(
-                        "oneOf",
-                        List.of(
-                                object(
-                                        linked(
-                                                entry("ok", constant(true)),
-                                                entry("operation", enumSchema(writeOperations)),
-                                                entry("outcome", enumSchema(List.of("APPLIED", "NO_CHANGE"))),
-                                                entry("target", targetSchema()),
-                                                entry("provider", providerSchema()),
-                                                entry("result", writeResultSchema()),
-                                                entry("history", historySchema()),
-                                                entry("stateToken", stateTokenSchema())),
-                                        List.of(
-                                                "ok",
-                                                "operation",
-                                                "outcome",
-                                                "target",
-                                                "provider",
-                                                "result",
-                                                "history",
-                                                "stateToken")),
-                                object(
-                                        linked(
-                                                entry("ok", constant(false)),
-                                                entry("operation", stringSchema()),
-                                                entry(
-                                                        "outcome",
-                                                        enumSchema(List.of(
-                                                                "NOT_APPLIED",
-                                                                "REJECTED_STALE",
-                                                                "UNAVAILABLE",
-                                                                "ROLLED_BACK",
-                                                                "RECOVERY_FAILED",
-                                                                "OUTCOME_UNKNOWN"))),
-                                                entry("target", nullable(targetSchema())),
-                                                entry("provider", providerSchema()),
-                                                entry("stateToken", nullable(stateTokenSchema())),
-                                                entry(
-                                                        "error",
-                                                        object(
-                                                                linked(
-                                                                        entry("code", stringSchema()),
-                                                                        entry("message", stringSchema())),
-                                                                List.of("code", "message")))),
-                                        List.of(
-                                                "ok",
-                                                "operation",
-                                                "outcome",
-                                                "target",
-                                                "provider",
-                                                "stateToken",
-                                                "error")))));
+                entry("oneOf", List.copyOf(branches)));
+    }
+
+    private Map<String, Object> writeSuccessBranch(
+            final List<String> operations,
+            final Map<String, Object> targetBranchSchema,
+            final Map<String, Object> resultBranchSchema) {
+        return object(
+                linked(
+                        entry("ok", constant(true)),
+                        entry("operation", enumSchema(operations)),
+                        entry("outcome", enumSchema(List.of("APPLIED", "NO_CHANGE"))),
+                        entry("target", targetBranchSchema),
+                        entry("provider", providerSchema()),
+                        entry("result", resultBranchSchema),
+                        entry("history", historySchema()),
+                        entry("stateToken", stateTokenSchema())),
+                List.of("ok", "operation", "outcome", "target", "provider", "result", "history", "stateToken"));
     }
 
     Map<String, Object> writeResultSchema() {
+        return writeResultSchema(itemSchema);
+    }
+
+    Map<String, Object> writeResultSchema(final Map<String, Object> entrySchema) {
         return object(
                 linked(
-                        entry("before", nullable(itemSchema)),
-                        entry("after", nullable(itemSchema)),
-                        entry("readback", nullable(itemSchema))),
+                        entry("before", nullable(entrySchema)),
+                        entry("after", nullable(entrySchema)),
+                        entry("readback", nullable(entrySchema))),
                 List.of("before", "after", "readback"));
     }
 
     Map<String, Object> targetSchema() {
-        return object(linked(entry("kind", constant(targetKind)), entry("id", stringSchema())), List.of("kind", "id"));
+        return targetSchema(targetKind);
+    }
+
+    Map<String, Object> targetSchema(final String kind) {
+        return object(linked(entry("kind", constant(kind)), entry("id", stringSchema())), List.of("kind", "id"));
     }
 
     Map<String, Object> pageSchema() {

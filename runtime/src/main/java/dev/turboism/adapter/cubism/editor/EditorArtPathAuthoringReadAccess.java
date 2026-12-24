@@ -74,6 +74,12 @@ final class EditorArtPathAuthoringReadAccess {
                 EditorArtPathAuthoringReadSelectorContract.ADAPTER_SLICE_ID,
                 "cubism.editor-model.read",
                 Set.of("cubism.editor-model.drawable-form.opacity"));
+        final boolean colorReadable = resolver.authorizesFeature(
+                EditorArtPathAuthoringReadSelectorContract.ADAPTER_SLICE_ID,
+                "cubism.editor-model.read",
+                Set.of(
+                        "cubism.editor-model.drawable-form.multiply-color",
+                        "cubism.editor-model.drawable-form.screen-color"));
         final var forms = new ArrayList<Form>();
         final var cells = new ArrayList<Cell>();
         for (final Object form : list(model("cubism.editor-model.art-path-source.keyforms", source))) {
@@ -84,13 +90,21 @@ final class EditorArtPathAuthoringReadAccess {
                 throw new IllegalStateException("stored draw order is not an int");
             }
             final List<ArtPathPoint> controlPoints = controlPoints(form);
+            final Optional<Color> multiplyColor = colorReadable
+                    ? readOptionalColor(resolver.invoke("cubism.editor-model.drawable-form.multiply-color", form))
+                    : Optional.empty();
+            final Optional<Color> screenColor = colorReadable
+                    ? readOptionalColor(resolver.invoke("cubism.editor-model.drawable-form.screen-color", form))
+                    : Optional.empty();
             forms.add(new Form(
                     formGuid,
                     controlPoints,
                     drawOrder,
                     opacityReadable
                             ? Optional.of(number(model("cubism.editor-model.drawable-form.opacity", form)))
-                            : Optional.empty()));
+                            : Optional.empty(),
+                    multiplyColor,
+                    screenColor));
             for (final Object row :
                     list(semantic("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid))) {
                 final Object accessKey = semantic("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
@@ -152,6 +166,17 @@ final class EditorArtPathAuthoringReadAccess {
             result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
         }
         return List.copyOf(result);
+    }
+
+    private Optional<Color> readOptionalColor(final Object nativeColor) {
+        if (nativeColor == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Color(
+                number(model(ALIAS_RED, nativeColor)),
+                number(model(ALIAS_GREEN, nativeColor)),
+                number(model(ALIAS_BLUE, nativeColor)),
+                number(model(ALIAS_ALPHA, nativeColor))));
     }
 
     private void requireAuthorized() {

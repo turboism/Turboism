@@ -175,25 +175,49 @@ public record ArtPathAuthoringSnapshot(
     }
 
     /**
-     * Native stored ArtPath form values, not the currently evaluated form. Opacity is empty when
-     * the implementation cannot observe it; empty never means opaque.
+     * Native stored ArtPath form values, not the currently evaluated form. Opacity and color fields
+     * are empty when the implementation cannot observe them; empty never means opaque or neutral.
      *
      * @param formGuid native stored form GUID
      * @param controlPoints ordered control points with full width, opacity, color, and corner flags
      * @param drawOrder stored draw order
      * @param opacity optional observed stored opacity
+     * @param multiplyColor optional observed stored multiply color
+     * @param screenColor optional observed stored screen color
      */
-    public record Form(String formGuid, List<ArtPathPoint> controlPoints, int drawOrder, Optional<Float> opacity) {
+    public record Form(
+            String formGuid,
+            List<ArtPathPoint> controlPoints,
+            int drawOrder,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {
 
         /**
-         * Compatibility constructor for implementations that do not observe stored opacity.
+         * Compatibility constructor for implementations that do not observe stored opacity or colors.
          *
          * @param formGuid native stored form GUID
          * @param controlPoints ordered control points
          * @param drawOrder stored draw order
          */
         public Form(final String formGuid, final List<ArtPathPoint> controlPoints, final int drawOrder) {
-            this(formGuid, controlPoints, drawOrder, Optional.empty());
+            this(formGuid, controlPoints, drawOrder, Optional.empty(), Optional.empty(), Optional.empty());
+        }
+
+        /**
+         * Compatibility constructor for implementations that do not observe stored multiply/screen colors.
+         *
+         * @param formGuid native stored form GUID
+         * @param controlPoints ordered control points
+         * @param drawOrder stored draw order
+         * @param opacity optional observed stored opacity
+         */
+        public Form(
+                final String formGuid,
+                final List<ArtPathPoint> controlPoints,
+                final int drawOrder,
+                final Optional<Float> opacity) {
+            this(formGuid, controlPoints, drawOrder, opacity, Optional.empty(), Optional.empty());
         }
 
         /**
@@ -203,11 +227,15 @@ public record ArtPathAuthoringSnapshot(
          * @param controlPoints ordered control points
          * @param drawOrder stored draw order
          * @param opacity optional observed stored opacity
+         * @param multiplyColor optional observed stored multiply color
+         * @param screenColor optional observed stored screen color
          */
         public Form {
             formGuid = identity(formGuid);
             controlPoints = List.copyOf(Objects.requireNonNull(controlPoints, "controlPoints"));
             Objects.requireNonNull(opacity, "opacity").ifPresent(ArtPathAuthoringSnapshot::finite);
+            Objects.requireNonNull(multiplyColor, "multiplyColor");
+            Objects.requireNonNull(screenColor, "screenColor");
         }
     }
 

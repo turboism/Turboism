@@ -172,6 +172,42 @@ public interface ArtPath {
     }
 
     /**
+     * Returns this ArtPath's color blend mode.
+     *
+     * @return current blend mode
+     */
+    default BlendMode blendMode() {
+        throw unavailable("ArtPath blend mode");
+    }
+
+    /**
+     * Returns this ArtPath's current multiply (base) color.
+     *
+     * @return current multiply color
+     */
+    default Color multiplyColor() {
+        throw unavailable("ArtPath multiply color");
+    }
+
+    /**
+     * Returns this ArtPath's current screen (effect) color.
+     *
+     * @return current screen color
+     */
+    default Color screenColor() {
+        throw unavailable("ArtPath screen color");
+    }
+
+    /**
+     * Returns this ArtPath's user data string (empty string when unset).
+     *
+     * @return current user data text
+     */
+    default String userData() {
+        throw unavailable("ArtPath user data");
+    }
+
+    /**
      * Returns this ArtPath's generation-bound Editor authoring bindings: keyform grid bindings
      * followed by morph-target bindings, in stable host order.
      *
@@ -320,6 +356,42 @@ public interface ArtPath {
      */
     default void setInvertClippingMask(final boolean inverted) {
         throw unavailable("ArtPath inverted-clipping-mask editing");
+    }
+
+    /**
+     * Sets this ArtPath's color composition (blend mode) inside the native Undo envelope.
+     *
+     * @param composition new color composition mode
+     */
+    default void setColorComposition(final ColorComposition composition) {
+        throw unavailable("ArtPath color composition editing");
+    }
+
+    /**
+     * Sets this ArtPath's multiply (base) color inside the native Undo envelope.
+     *
+     * @param color new multiply color
+     */
+    default void setMultiplyColor(final Color color) {
+        throw unavailable("ArtPath multiply color editing");
+    }
+
+    /**
+     * Sets this ArtPath's screen (effect) color inside the native Undo envelope.
+     *
+     * @param color new screen color
+     */
+    default void setScreenColor(final Color color) {
+        throw unavailable("ArtPath screen color editing");
+    }
+
+    /**
+     * Sets this ArtPath's user data string inside the native Undo envelope.
+     *
+     * @param userData new user data string (empty string clears user data)
+     */
+    default void setUserData(final String userData) {
+        throw unavailable("ArtPath user data editing");
     }
 
     /**

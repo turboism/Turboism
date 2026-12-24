@@ -2,6 +2,8 @@ package dev.turboism.sdk.cubism.edit;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,6 +25,10 @@ import java.util.Optional;
  * @param curveType the curve type
  * @param controlPointCount the control point count
  * @param labelColor the label color
+ * @param blendMode optional color blend mode
+ * @param multiplyColor optional multiply (base) color
+ * @param screenColor optional screen (effect) color
+ * @param userData optional user data text
  */
 @CubismEditor(from = "5.1.00", to = "5.3.99")
 public record EditArtPathData(
@@ -34,8 +40,51 @@ public record EditArtPathData(
         Optional<String> brushGuid,
         Optional<String> curveType,
         int controlPointCount,
-        EditLabelColor labelColor)
+        EditLabelColor labelColor,
+        Optional<BlendMode> blendMode,
+        Optional<Color> multiplyColor,
+        Optional<Color> screenColor,
+        Optional<String> userData)
         implements EditObjectData {
+
+    /**
+     * Compatibility constructor without blend mode, multiply/screen colors, or user data.
+     *
+     * @param name ArtPath display name
+     * @param parentId containing Part ID, or empty when attached to the root part
+     * @param parentDeformerId parent Deformer ID, or empty when undeformed
+     * @param drawOrder ArtPath draw order
+     * @param opacity finite ArtPath opacity
+     * @param brushGuid assigned brush GUID, or empty when unset
+     * @param curveType curve algorithm name, or empty when unavailable
+     * @param controlPointCount non-negative control-point count
+     * @param labelColor palette label color
+     */
+    public EditArtPathData(
+            final String name,
+            final Optional<PartId> parentId,
+            final Optional<DeformerId> parentDeformerId,
+            final int drawOrder,
+            final double opacity,
+            final Optional<String> brushGuid,
+            final Optional<String> curveType,
+            final int controlPointCount,
+            final EditLabelColor labelColor) {
+        this(
+                name,
+                parentId,
+                parentDeformerId,
+                drawOrder,
+                opacity,
+                brushGuid,
+                curveType,
+                controlPointCount,
+                labelColor,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
 
     /**
      * Validates non-null fields, finite opacity, and non-negative control-point count.
@@ -49,6 +98,10 @@ public record EditArtPathData(
      * @param curveType curve algorithm name, or empty when unavailable
      * @param controlPointCount non-negative control-point count
      * @param labelColor palette label color
+     * @param blendMode optional color blend mode
+     * @param multiplyColor optional multiply color
+     * @param screenColor optional screen color
+     * @param userData optional user data text
      */
     public EditArtPathData {
         Objects.requireNonNull(name, "name");
@@ -63,6 +116,10 @@ public record EditArtPathData(
             throw new IllegalArgumentException("controlPointCount must be non-negative");
         }
         Objects.requireNonNull(labelColor, "labelColor");
+        Objects.requireNonNull(blendMode, "blendMode");
+        Objects.requireNonNull(multiplyColor, "multiplyColor");
+        Objects.requireNonNull(screenColor, "screenColor");
+        Objects.requireNonNull(userData, "userData");
     }
 
     @Override

@@ -88,11 +88,22 @@ final class EditorArtPathCrossVersionContractTest {
                     manifest.requiredAliases().containsAll(EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES),
                     version.version() + " must require every ArtPath brush catalog selector alias");
             assertTrue(
+                    manifest.requiredAliases()
+                            .containsAll(EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES),
+                    version.version() + " must require every ArtPath brush detail-read selector alias");
+            assertTrue(
+                    manifest.requiredAliases()
+                            .containsAll(EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath brush write selector alias");
+            assertTrue(
                     manifest.requiredAliases().containsAll(EditorArtPathAuthoringReadSelectorContract.REQUIRED_ALIASES),
                     version.version() + " must require every ArtPath authoring read selector alias");
             assertTrue(
                     manifest.requiredAliases().containsAll(EditorArtPathKeyformSelectorContract.REQUIRED_ALIASES),
                     version.version() + " must require every ArtPath keyform write selector alias");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath keyform color write selector alias");
         }
     }
 
@@ -135,11 +146,20 @@ final class EditorArtPathCrossVersionContractTest {
                     aliases.containsAll(EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES),
                     path + " must contain every exact ArtPath brush catalog selector alias");
             assertTrue(
+                    aliases.containsAll(EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES),
+                    path + " must contain every exact ArtPath brush detail-read selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath brush write selector alias");
+            assertTrue(
                     aliases.containsAll(EditorArtPathAuthoringReadSelectorContract.REQUIRED_ALIASES),
                     path + " must contain every exact ArtPath authoring read selector alias");
             assertTrue(
                     aliases.containsAll(EditorArtPathKeyformSelectorContract.REQUIRED_ALIASES),
                     path + " must contain every exact ArtPath keyform write selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath keyform color write selector alias");
         }
     }
 

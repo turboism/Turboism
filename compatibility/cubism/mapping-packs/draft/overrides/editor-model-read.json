@@ -34084,6 +34084,915 @@
               "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/TrackHandler$TrackFormAnimationData_forundo"
             },
             "descriptor": "()Lcom/live2d/cubism/doc/animation/formAnimation/FormAnimationSet;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_color_composition",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-source.color-composition",
+            "runtime": "getColorComposition",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/ColorComposition;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_set_color_composition",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-source.set-color-composition",
+            "runtime": "setColorComposition",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_user_data",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-source.user-data",
+            "runtime": "getUserData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "descriptor": "()Ljava/lang/String;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_set_user_data",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-source.set-user-data",
+            "runtime": "setUserData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource"
+            },
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.drawable_form_set_multiply_color",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.drawable-form.set-multiply-color",
+            "runtime": "setMultiplyColor",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ACDrawableForm"
+            },
+            "descriptor": "(Lcom/live2d/type/CFloatColor;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.drawable_form_set_screen_color",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.drawable-form.set-screen-color",
+            "runtime": "setScreenColor",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ACDrawableForm"
+            },
+            "descriptor": "(Lcom/live2d/type/CFloatColor;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.float_color_create",
+            "kind": "constructor",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.float-color.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/type/CFloatColor"
+            },
+            "descriptor": "(FFFF)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_setting_add_brush",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush-setting.add-brush",
+            "runtime": "addBrush",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush;I)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_setting_remove_brush",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush-setting.remove-brush",
+            "runtime": "removeBrush",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.art_path_brush_create",
+            "kind": "constructor",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/lang/String;Lcom/live2d/cubism/doc/model/id/CArtPathBrushId;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_set_name",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.set-name",
+            "runtime": "setName",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_set_id",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.set-id",
+            "runtime": "setId",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/id/CArtPathBrushId;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_set_drawing_curve_type",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.set-drawing-curve-type",
+            "runtime": "setDrawingCurveType",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathDrawingCurveType;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_set_width_coefficient",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.set-width-coefficient",
+            "runtime": "setWidthCoefficient",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_texture_uv_data",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.texture-uv-data",
+            "runtime": "getTextureUvData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_fix_width_data",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.fix-width-data",
+            "runtime": "getFixWidthData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_current_texture_input",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.current-texture-input",
+            "runtime": "getCurrentTextureInputData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_set_current_texture_input",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.set-current-texture-input",
+            "runtime": "setCurrentTextureInputData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_add_texture_input",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.add-texture-input",
+            "runtime": "addTextureInput",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_brush_remove_texture_input",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush.remove-texture-input",
+            "runtime": "removeTextureInput",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/extension/textureInput/ACTextureInput;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.art_path_brush_id_create",
+            "kind": "constructor",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush-id.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/id/CArtPathBrushId"
+            },
+            "descriptor": "(Ljava/lang/String;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_drawing_curve_type_values",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-drawing-curve-type.values",
+            "runtime": "values",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathDrawingCurveType"
+            },
+            "descriptor": "()[Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathDrawingCurveType;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.art_path_texture_uv_data_class",
+            "kind": "class",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.class",
+            "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.art_path_fix_width_data_class",
+            "kind": "class",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-fix-width-data.class",
+            "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.class.art_path_brush_texture_input_class",
+            "kind": "class",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-brush-texture-input.class",
+            "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush_TextureInput",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush_TextureInput"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.constructor.texture_input_texture_atlas_region_create",
+            "kind": "constructor",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.texture-input-texture-atlas-region.create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/textureInput/CTextureInput_TextureAtlasRegion"
+            },
+            "descriptor": "(Lcom/live2d/cubism/doc/model/extension/textureInput/ITextureInputData;Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_up",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.up",
+            "runtime": "getUp",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_up",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-up",
+            "runtime": "setUp",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_up_inter",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.up-inter",
+            "runtime": "getUpInter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_up_inter",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-up-inter",
+            "runtime": "setUpInter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_center",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.center",
+            "runtime": "getCenter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_center",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-center",
+            "runtime": "setCenter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_down_inter",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.down-inter",
+            "runtime": "getDownInter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_down_inter",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-down-inter",
+            "runtime": "setDownInter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_down",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.down",
+            "runtime": "getDown",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_down",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-down",
+            "runtime": "setDown",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_in_start",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.in-start",
+            "runtime": "getInStart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_in_start",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-in-start",
+            "runtime": "setInStart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_repeat_start",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.repeat-start",
+            "runtime": "getRepeatStart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_repeat_start",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-repeat-start",
+            "runtime": "setRepeatStart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_repeat_end",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.repeat-end",
+            "runtime": "getRepeatEnd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_repeat_end",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-repeat-end",
+            "runtime": "setRepeatEnd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_out_end",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.out-end",
+            "runtime": "getOutEnd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_texture_uv_data_set_out_end",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-texture-uv-data.set-out-end",
+            "runtime": "setOutEnd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/TextureUvData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_fix_width_data_up_fixed_width",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-fix-width-data.up-fixed-width",
+            "runtime": "getUpFixedWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_fix_width_data_set_up_fixed_width",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-fix-width-data.set-up-fixed-width",
+            "runtime": "setUpFixedWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData"
+            },
+            "descriptor": "(F)V"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_fix_width_data_down_fixed_width",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-fix-width-data.down-fixed-width",
+            "runtime": "getDownFixedWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData"
+            },
+            "descriptor": "()F"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_fix_width_data_set_down_fixed_width",
+            "kind": "method",
+            "owner": "editor-model-read",
+            "name": "cubism.editor-model.art-path-fix-width-data.set-down-fixed-width",
+            "runtime": "setDownFixedWidth",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/FixWidthData"
+            },
+            "descriptor": "(F)V"
           }
         ]
       },
@@ -34095,7 +35004,7 @@
       {
         "op": "replace",
         "path": "/metadata/selectorCount",
-        "value": 1830
+        "value": 1878
       },
       {
         "op": "replace",
@@ -34105,7 +35014,7 @@
       {
         "op": "replace",
         "path": "/metadata/mergedFrom/entryUnionCount",
-        "value": 1830
+        "value": 1878
       },
       {
         "op": "replace",

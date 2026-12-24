@@ -23,9 +23,13 @@ import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -127,6 +131,184 @@ final class McpArtPathDomainTest {
         final FakeArtPath invalidOpacity =
                 new FakeArtPath("ArtPathBad", "Bad", 0, null, null, true, false, Float.NaN, 0, null, null, 0);
         assertThrows(IllegalArgumentException.class, () -> McpArtPathDomain.toEditData(invalidOpacity));
+    }
+
+    @Test
+    void editUpdatesDrawAttributesAndToEditDataProjectsThem() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> editOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "edit",
+                        "id",
+                        "ArtPathHair",
+                        "colorComposition",
+                        "MULTIPLY",
+                        "multiplyColor",
+                        Map.of("red", 0.8, "green", 0.5, "blue", 0.2, "alpha", 1.0),
+                        "screenColor",
+                        Map.of("red", 0.1, "green", 0.2, "blue", 0.3, "alpha", 1.0),
+                        "userData",
+                        "outline-tag",
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) editOutput.get("ok"), editOutput.toString());
+        assertEquals("APPLIED", editOutput.get("outcome"));
+        final Map<String, Object> readback =
+                object(object(editOutput.get("result")).get("readback"));
+        assertEquals("MULTIPLICATIVE", readback.get("blendMode"));
+        assertEquals(0.8F, ((Number) object(readback.get("multiplyColor")).get("red")).floatValue(), 1e-4F);
+        assertEquals(0.2F, ((Number) object(readback.get("screenColor")).get("green")).floatValue(), 1e-4F);
+        assertEquals("outline-tag", readback.get("userData"));
+
+        final EditArtPathData projected = McpArtPathDomain.toEditData(hairLine);
+        assertEquals(Optional.of(BlendMode.MULTIPLICATIVE), projected.blendMode());
+        assertEquals(Optional.of(new Color(0.8F, 0.5F, 0.2F, 1.0F)), projected.multiplyColor());
+        assertEquals(Optional.of(new Color(0.1F, 0.2F, 0.3F, 1.0F)), projected.screenColor());
+        assertEquals(Optional.of("outline-tag"), projected.userData());
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> clearArgs = new java.util.LinkedHashMap<>();
+        clearArgs.put("operation", "edit");
+        clearArgs.put("id", "ArtPathHair");
+        clearArgs.put("userData", null);
+        clearArgs.put("expectedState", stateToken);
+        final Map<String, Object> clearOutput = output(tools.call(McpArtPathDomain.ART_PATHS_WRITE, clearArgs));
+        assertTrue((Boolean) clearOutput.get("ok"), clearOutput.toString());
+        assertEquals(
+                "", object(object(clearOutput.get("result")).get("readback")).get("userData"));
+    }
+
+    @Test
+    void customBrushCrudLifecycleAndActiveReferenceGuard() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> createBrushOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "create_brush",
+                        "name",
+                        "Custom Chalk",
+                        "brushId",
+                        "BrushChalk",
+                        "curveType",
+                        "SIMPLE",
+                        "widthCoefficient",
+                        1.75,
+                        "textureUvData",
+                        Map.of(
+                                "up",
+                                0.0,
+                                "upInter",
+                                0.2,
+                                "center",
+                                0.5,
+                                "downInter",
+                                0.8,
+                                "down",
+                                1.0,
+                                "inStart",
+                                0.0,
+                                "repeatStart",
+                                0.25,
+                                "repeatEnd",
+                                0.75,
+                                "outEnd",
+                                1.0),
+                        "fixWidthData",
+                        Map.of("upFixedWidth", 0.1, "downFixedWidth", 0.15),
+                        "textureInput",
+                        Map.of("kind", "MODEL_IMAGE", "resourceGuid", "img-guid-1"),
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) createBrushOutput.get("ok"), createBrushOutput.toString());
+        assertEquals("APPLIED", createBrushOutput.get("outcome"));
+        final Map<String, Object> createdBrush =
+                object(object(createBrushOutput.get("result")).get("readback"));
+        final String newGuid = (String) createdBrush.get("guid");
+        assertEquals("Custom Chalk", createdBrush.get("name"));
+        assertEquals("BrushChalk", createdBrush.get("id"));
+        assertEquals(
+                0.25F, ((Number) object(createdBrush.get("textureUvData")).get("repeatStart")).floatValue(), 1e-4F);
+        assertEquals(0.1F, ((Number) object(createdBrush.get("fixWidthData")).get("upFixedWidth")).floatValue(), 1e-4F);
+        assertEquals("MODEL_IMAGE", object(createdBrush.get("textureInput")).get("kind"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> updateBrushOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "update_brush",
+                        "brushGuid",
+                        newGuid,
+                        "name",
+                        "Custom Chalk v2",
+                        "widthCoefficient",
+                        2.5,
+                        "clearTextureInput",
+                        true,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) updateBrushOutput.get("ok"), updateBrushOutput.toString());
+        final Map<String, Object> updatedBrush =
+                object(object(updateBrushOutput.get("result")).get("readback"));
+        assertEquals("Custom Chalk v2", updatedBrush.get("name"));
+        assertEquals(2.5F, ((Number) updatedBrush.get("widthCoefficient")).floatValue(), 1e-4F);
+        assertNull(updatedBrush.get("textureInput"));
+
+        // Bind brush to active ArtPath -> delete_brush must fail with BRUSH_IN_USE.
+        stateToken = currentStateToken(tools);
+        assertTrue((Boolean) output(tools.call(
+                        McpArtPathDomain.ART_PATHS_WRITE,
+                        Map.of(
+                                "operation",
+                                "set_brush",
+                                "id",
+                                "ArtPathHair",
+                                "brushGuid",
+                                newGuid,
+                                "expectedState",
+                                stateToken)))
+                .get("ok"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> blockedDelete = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "delete_brush", "brushGuid", newGuid, "expectedState", stateToken)));
+        assertFalse((Boolean) blockedDelete.get("ok"));
+        assertEquals("NOT_APPLIED", blockedDelete.get("outcome"));
+        assertEquals("BRUSH_IN_USE", object(blockedDelete.get("error")).get("code"));
+
+        // Unbind brush -> delete_brush succeeds.
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> unbindArgs = new java.util.LinkedHashMap<>();
+        unbindArgs.put("operation", "set_brush");
+        unbindArgs.put("id", "ArtPathHair");
+        unbindArgs.put("brushGuid", null);
+        unbindArgs.put("expectedState", stateToken);
+        assertTrue((Boolean)
+                output(tools.call(McpArtPathDomain.ART_PATHS_WRITE, unbindArgs)).get("ok"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> deleted = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "delete_brush", "brushGuid", newGuid, "expectedState", stateToken)));
+        assertTrue((Boolean) deleted.get("ok"), deleted.toString());
+        assertEquals("APPLIED", deleted.get("outcome"));
+        assertNull(object(deleted.get("result")).get("readback"));
     }
 
     @Test
@@ -438,6 +620,9 @@ final class McpArtPathDomainTest {
         private final List<FakeArtPath> values;
         private final String providerVersion;
         private final java.util.function.Consumer<String> onHistory;
+        private final List<ArtPathBrushPreset> brushList = new ArrayList<>(List.of(
+                new ArtPathBrushPreset("brush-1", "Ink Pen", Optional.of("BrushInk"), Optional.of("CUBIC"), 1.5F),
+                new ArtPathBrushPreset("brush-2", "Soft Hair", Optional.of("BrushHair"), Optional.of("LINEAR"), 0.8F)));
 
         private FakeArtPathModel(
                 final List<FakeArtPath> values,
@@ -548,11 +733,66 @@ final class McpArtPathDomainTest {
 
                 @Override
                 public List<ArtPathBrushPreset> brushes() {
-                    return List.of(
-                            new ArtPathBrushPreset(
-                                    "brush-1", "Ink Pen", Optional.of("BrushInk"), Optional.of("CUBIC"), 1.5F),
-                            new ArtPathBrushPreset(
-                                    "brush-2", "Soft Hair", Optional.of("BrushHair"), Optional.of("LINEAR"), 0.8F));
+                    return List.copyOf(brushList);
+                }
+
+                @Override
+                public ArtPathBrushPreset createBrush(final ArtPathBrushSpec spec) {
+                    final String guid = "brush-custom-" + (brushList.size() + 1);
+                    final ArtPathBrushPreset created = new ArtPathBrushPreset(
+                            guid,
+                            spec.name().orElseThrow(() -> new IllegalArgumentException("name required")),
+                            spec.id(),
+                            spec.drawingCurveType(),
+                            spec.widthCoefficient().orElse(1.0F),
+                            spec.textureUvData(),
+                            spec.fixWidthData(),
+                            spec.textureInput());
+                    brushList.add(created);
+                    onHistory.accept("Create ArtPath Brush");
+                    return created;
+                }
+
+                @Override
+                public ArtPathBrushPreset updateBrush(final String brushGuid, final ArtPathBrushSpec spec) {
+                    for (int i = 0; i < brushList.size(); i++) {
+                        final ArtPathBrushPreset current = brushList.get(i);
+                        if (current.guid().equals(brushGuid)) {
+                            final ArtPathBrushPreset updated = new ArtPathBrushPreset(
+                                    current.guid(),
+                                    spec.name().orElse(current.name()),
+                                    spec.id().isPresent() ? spec.id() : current.id(),
+                                    spec.drawingCurveType().isPresent()
+                                            ? spec.drawingCurveType()
+                                            : current.drawingCurveType(),
+                                    spec.widthCoefficient().orElse(current.widthCoefficient()),
+                                    spec.textureUvData().isPresent() ? spec.textureUvData() : current.textureUvData(),
+                                    spec.fixWidthData().isPresent() ? spec.fixWidthData() : current.fixWidthData(),
+                                    spec.clearTextureInput()
+                                            ? Optional.empty()
+                                            : (spec.textureInput().isPresent()
+                                                    ? spec.textureInput()
+                                                    : current.textureInput()));
+                            brushList.set(i, updated);
+                            onHistory.accept("Update ArtPath Brush");
+                            return updated;
+                        }
+                    }
+                    throw new NoSuchElementException("ArtPath brush not found: " + brushGuid);
+                }
+
+                @Override
+                public void removeBrush(final String brushGuid) {
+                    final boolean inUse = values.stream()
+                            .anyMatch(item ->
+                                    item.brushGuid().map(brushGuid::equals).orElse(false));
+                    if (inUse) {
+                        throw new IllegalStateException("Cannot remove brush still referenced by active ArtPath");
+                    }
+                    if (!brushList.removeIf(b -> b.guid().equals(brushGuid))) {
+                        throw new NoSuchElementException("ArtPath brush not found: " + brushGuid);
+                    }
+                    onHistory.accept("Remove ArtPath Brush");
                 }
             };
         }
@@ -575,6 +815,10 @@ final class McpArtPathDomainTest {
         private boolean closed;
         private List<ArtMeshId> clippingMaskIds = List.of();
         private boolean invertClippingMask;
+        private BlendMode blendMode = BlendMode.NORMAL;
+        private Color multiplyColor = new Color(1.0F, 1.0F, 1.0F, 1.0F);
+        private Color screenColor = new Color(0.0F, 0.0F, 0.0F, 1.0F);
+        private String userData = "";
         private java.util.function.Consumer<String> onMutate = label -> {};
 
         private FakeArtPath(
@@ -703,6 +947,54 @@ final class McpArtPathDomainTest {
         @Override
         public boolean invertClippingMask() {
             return invertClippingMask;
+        }
+
+        @Override
+        public BlendMode blendMode() {
+            return blendMode;
+        }
+
+        @Override
+        public Color multiplyColor() {
+            return multiplyColor;
+        }
+
+        @Override
+        public Color screenColor() {
+            return screenColor;
+        }
+
+        @Override
+        public String userData() {
+            return userData;
+        }
+
+        @Override
+        public void setColorComposition(final ColorComposition composition) {
+            this.blendMode = switch (composition) {
+                case ADD -> BlendMode.ADDITIVE;
+                case MULTIPLY -> BlendMode.MULTIPLICATIVE;
+                default -> BlendMode.NORMAL;
+            };
+            onMutate.accept("Set ArtPath Color Composition");
+        }
+
+        @Override
+        public void setMultiplyColor(final Color color) {
+            this.multiplyColor = color;
+            onMutate.accept("Set ArtPath Multiply Color");
+        }
+
+        @Override
+        public void setScreenColor(final Color color) {
+            this.screenColor = color;
+            onMutate.accept("Set ArtPath Screen Color");
+        }
+
+        @Override
+        public void setUserData(final String userData) {
+            this.userData = userData == null ? "" : userData;
+            onMutate.accept("Set ArtPath User Data");
         }
 
         @Override

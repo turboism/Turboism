@@ -9,6 +9,9 @@ import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
@@ -136,6 +139,30 @@ final class PermissionCheckedArtPath implements ArtPath {
     public boolean invertClippingMask() {
         facade.requireModelRead("artPath.invertClippingMask");
         return delegate.invertClippingMask();
+    }
+
+    @Override
+    public BlendMode blendMode() {
+        facade.requireModelRead("artPath.blendMode");
+        return delegate.blendMode();
+    }
+
+    @Override
+    public Color multiplyColor() {
+        facade.requireModelRead("artPath.multiplyColor");
+        return delegate.multiplyColor();
+    }
+
+    @Override
+    public Color screenColor() {
+        facade.requireModelRead("artPath.screenColor");
+        return delegate.screenColor();
+    }
+
+    @Override
+    public String userData() {
+        facade.requireModelRead("artPath.userData");
+        return delegate.userData();
     }
 
     @Override
@@ -281,6 +308,49 @@ final class PermissionCheckedArtPath implements ArtPath {
     }
 
     @Override
+    public void setColorComposition(final ColorComposition composition) {
+        facade.requireModelWrite("artPath.setColorComposition");
+        final ColorComposition target = Objects.requireNonNull(composition, "composition");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_COLOR_COMPOSITION,
+                delegate.id().value(),
+                delegate::blendMode,
+                () -> delegate.setColorComposition(target));
+    }
+
+    @Override
+    public void setMultiplyColor(final Color color) {
+        facade.requireModelWrite("artPath.setMultiplyColor");
+        final Color target = Objects.requireNonNull(color, "color");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_MULTIPLY_COLOR,
+                delegate.id().value(),
+                delegate::multiplyColor,
+                () -> delegate.setMultiplyColor(target));
+    }
+
+    @Override
+    public void setScreenColor(final Color color) {
+        facade.requireModelWrite("artPath.setScreenColor");
+        final Color target = Objects.requireNonNull(color, "color");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_SCREEN_COLOR,
+                delegate.id().value(),
+                delegate::screenColor,
+                () -> delegate.setScreenColor(target));
+    }
+
+    @Override
+    public void setUserData(final String userData) {
+        facade.requireModelWrite("artPath.setUserData");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_USER_DATA,
+                delegate.id().value(),
+                delegate::userData,
+                () -> delegate.setUserData(userData));
+    }
+
+    @Override
     public void setParent(final Part parent, final int index) {
         facade.requireModelWrite("artPath.setParentPart");
         final Part unwrapped = facade.unwrapPart(wrapperOwner, parent);
@@ -364,6 +434,28 @@ final class PermissionCheckedArtPath implements ArtPath {
                         delegate.id().value(),
                         delegate::authoringSnapshot,
                         () -> target.setOpacity(opacity));
+            }
+
+            @Override
+            public void setMultiplyColor(final Color color) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setMultiplyColor");
+                final Color input = Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_MULTIPLY_COLOR,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setMultiplyColor(input));
+            }
+
+            @Override
+            public void setScreenColor(final Color color) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setScreenColor");
+                final Color input = Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_SCREEN_COLOR,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setScreenColor(input));
             }
         };
     }
