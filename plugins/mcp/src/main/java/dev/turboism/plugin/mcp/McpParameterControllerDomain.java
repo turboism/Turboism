@@ -16,8 +16,12 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
+import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
+import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
+import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -45,6 +49,9 @@ final class McpParameterControllerDomain {
     static final String OP_REVERSE_LINE_DIRECTION = "reverse_line_direction";
     static final String OP_SET_CALCULATION_ORDER = "set_calculation_order";
     static final String OP_PREVIEW_BAKE = "preview_bake";
+    static final String OP_UPSERT_POINT = "upsert_point";
+    static final String OP_MOVE_POINT = "move_point";
+    static final String OP_REMOVE_POINT = "remove_point";
     private static final List<String> OPERATIONS = List.of(
             OP_UPSERT_CONTROLLER,
             OP_REMOVE_CONTROLLER,
@@ -53,8 +60,13 @@ final class McpParameterControllerDomain {
             OP_SPLIT_LINE,
             OP_REVERSE_LINE_DIRECTION,
             OP_SET_CALCULATION_ORDER,
-            OP_PREVIEW_BAKE);
+            OP_PREVIEW_BAKE,
+            OP_UPSERT_POINT,
+            OP_MOVE_POINT,
+            OP_REMOVE_POINT);
     private static final List<String> CONTROLLER_KINDS = List.of("SINGLE_POINT", "DIRECTION");
+    private static final List<String> POINT_KINDS = List.of("ART_MESH", "INSTANT_DRAG", "OTHER");
+    private static final List<String> WRITABLE_POINT_KINDS = List.of("ART_MESH", "INSTANT_DRAG");
 
     private static final int MAX_ID_LENGTH = 256;
     private static final int MAX_JSON_LENGTH = 2 * 1024 * 1024;
@@ -68,6 +80,11 @@ final class McpParameterControllerDomain {
             "standAlone",
             "controlParameterIds",
             "targetTracking",
+            "pointGuids",
+            "points",
+            "pointGuid",
+            "point",
+            "position",
             "json",
             "startControllerGuid",
             "endControllerGuid",
@@ -75,6 +92,12 @@ final class McpParameterControllerDomain {
             "calculationOrder");
     private static final Set<String> TRACKING_KEYS = Set.of("targetControllerGuid", "weight");
     private static final Set<String> CALC_ORDER_UPDATE_KEYS = Set.of("headControllerGuid", "enabled");
+    private static final Set<String> POINT_SPEC_KEYS =
+            Set.of("pointGuid", "kind", "drawableId", "triangle", "canvasPosition");
+    private static final Set<String> POINT_POSITION_KEYS = Set.of("drawableId", "triangle", "canvasPosition");
+    private static final Set<String> TRIANGLE_KEYS =
+            Set.of("vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3");
+    private static final Set<String> POINT2_KEYS = Set.of("x", "y");
 
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
@@ -202,7 +225,31 @@ final class McpParameterControllerDomain {
                                                 "Runs a headless Parameter Controller preview bake into the active "
                                                         + "animation scene timeline via AnimationBakingBridge. "
                                                         + "Standalone timeline write (not modeling-transaction "
-                                                        + "eligible)."))),
+                                                        + "eligible)."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_UPSERT_POINT,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Creates or updates an ArtMesh or InstantDrag Parameter Controller "
+                                                        + "control point with native Undo admission."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_MOVE_POINT,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Moves an existing Parameter Controller control point's triangle "
+                                                        + "binding or canvas position with native Undo admission."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_REMOVE_POINT,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Removes an unreferenced Parameter Controller control point with "
+                                                        + "native Undo admission."))),
                         execution,
                         this::apply)));
     }
@@ -217,11 +264,14 @@ final class McpParameterControllerDomain {
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             final ParameterControllers handle = active.model().parameterControllers();
             final List<Map<String, Object>> controllers = projectControllers(handle.controllers());
+            final List<Map<String, Object>> points = projectPoints(handle.points());
             final Map<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
             output.put("state", active.binding());
             output.put("controllerCount", controllers.size());
             output.put("controllers", controllers);
+            output.put("pointCount", points.size());
+            output.put("points", points);
             if (includeJson) {
                 output.put("json", handle.exportJson());
             }
@@ -252,6 +302,10 @@ final class McpParameterControllerDomain {
             String endGuid = null;
             String lineGuid = null;
             List<ParameterControllers.CalculationOrderUpdate> calcOrderUpdates = null;
+            ParameterControllers.PointSpec upsertPointSpec = null;
+            String movePointGuid = null;
+            ParameterControllers.PointPosition movePointPosition = null;
+            String removePointGuid = null;
 
             switch (operation) {
                 case OP_UPSERT_CONTROLLER -> {
@@ -265,7 +319,9 @@ final class McpParameterControllerDomain {
                                     "kind",
                                     "standAlone",
                                     "controlParameterIds",
-                                    "targetTracking"),
+                                    "targetTracking",
+                                    "pointGuids",
+                                    "points"),
                             operation);
                     final String controllerGuid = optionalText(args, "controllerGuid");
                     final String name = requiredText(args, "name");
@@ -280,13 +336,17 @@ final class McpParameterControllerDomain {
                             args.containsKey("targetTracking") && args.get("targetTracking") != null
                                     ? parseTargetTracking(args.get("targetTracking"))
                                     : null;
+                    final List<String> pointGuids = parsePointGuids(args.get("pointGuids"));
+                    final List<ParameterControllers.PointSpec> inlinePoints = parsePointSpecs(args.get("points"));
                     upsertSpec = new ParameterControllers.ControllerSpec(
                             controllerGuid,
                             name,
                             ParameterControllerKind.valueOf(kindName),
                             standAlone,
                             controlParams,
-                            tracking);
+                            tracking,
+                            pointGuids,
+                            inlinePoints);
                 }
                 case OP_REMOVE_CONTROLLER -> {
                     requireAllowedArgs(args, Set.of("expectedState", "operation", "controllerGuid"), operation);
@@ -313,6 +373,19 @@ final class McpParameterControllerDomain {
                     calcOrderUpdates = parseCalculationOrderUpdates(args.get("calculationOrder"));
                 }
                 case OP_PREVIEW_BAKE -> requireAllowedArgs(args, Set.of("expectedState", "operation"), operation);
+                case OP_UPSERT_POINT -> {
+                    requireAllowedArgs(args, Set.of("expectedState", "operation", "point"), operation);
+                    upsertPointSpec = parsePointSpec(args.get("point"), "point");
+                }
+                case OP_MOVE_POINT -> {
+                    requireAllowedArgs(args, Set.of("expectedState", "operation", "pointGuid", "position"), operation);
+                    movePointGuid = requiredText(args, "pointGuid");
+                    movePointPosition = parsePointPosition(args.get("position"));
+                }
+                case OP_REMOVE_POINT -> {
+                    requireAllowedArgs(args, Set.of("expectedState", "operation", "pointGuid"), operation);
+                    removePointGuid = requiredText(args, "pointGuid");
+                }
                 default ->
                     throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
             }
@@ -329,6 +402,7 @@ final class McpParameterControllerDomain {
             final ParameterControllers controllersHandle = model.parameterControllers();
             String createdGuid = null;
             List<String> createdGuids = null;
+            String affectedPointGuid = null;
             ParameterControllers.PreviewBakeResult previewBakeResult = null;
             switch (operation) {
                 case OP_UPSERT_CONTROLLER -> controllersHandle.upsertController(upsertSpec);
@@ -340,6 +414,15 @@ final class McpParameterControllerDomain {
                     createdGuid = controllersHandle.reverseLineControllerDirection(lineGuid);
                 case OP_SET_CALCULATION_ORDER -> controllersHandle.setCalculationOrder(calcOrderUpdates);
                 case OP_PREVIEW_BAKE -> previewBakeResult = controllersHandle.previewBake();
+                case OP_UPSERT_POINT -> affectedPointGuid = controllersHandle.upsertPoint(upsertPointSpec);
+                case OP_MOVE_POINT -> {
+                    controllersHandle.movePoint(movePointGuid, movePointPosition);
+                    affectedPointGuid = movePointGuid;
+                }
+                case OP_REMOVE_POINT -> {
+                    controllersHandle.removePoint(removePointGuid);
+                    affectedPointGuid = removePointGuid;
+                }
                 default -> throw new IllegalArgumentException("Unsupported operation: " + operation);
             }
 
@@ -357,6 +440,9 @@ final class McpParameterControllerDomain {
             if (createdGuids != null) {
                 output.put("createdControllerGuids", createdGuids);
             }
+            if (affectedPointGuid != null) {
+                output.put("pointGuid", affectedPointGuid);
+            }
             if (previewBakeResult != null) {
                 final Map<String, Object> bakeMap = new LinkedHashMap<>();
                 bakeMap.put("bakedGroupCount", previewBakeResult.bakedGroupCount());
@@ -370,8 +456,11 @@ final class McpParameterControllerDomain {
                 output.put("state", after.binding());
                 final ParameterControllers afterHandle = after.model().parameterControllers();
                 final List<Map<String, Object>> controllers = projectControllers(afterHandle.controllers());
+                final List<Map<String, Object>> points = projectPoints(afterHandle.points());
                 output.put("controllerCount", controllers.size());
                 output.put("controllers", controllers);
+                output.put("pointCount", points.size());
+                output.put("points", points);
                 if (OP_SET_CALCULATION_ORDER.equals(operation)) {
                     output.put("calculationOrder", projectCalculationOrder(afterHandle.calculationOrder()));
                 }
@@ -474,6 +563,139 @@ final class McpParameterControllerDomain {
         return new ParameterControllerTargetTracking(targetGuid, weight);
     }
 
+    private static List<Map<String, Object>> projectPoints(final List<ParameterControllerPoint> points) {
+        final List<Map<String, Object>> rows = new ArrayList<>(points.size());
+        for (final ParameterControllerPoint point : points) {
+            final Map<String, Object> row = new LinkedHashMap<>();
+            row.put("pointGuid", point.pointGuid());
+            row.put("kind", point.kind().name());
+            row.put("canUseEffector", point.canUseEffector());
+            if (point.drawableId() != null) {
+                row.put("drawableId", point.drawableId());
+            }
+            if (point.triangle() != null) {
+                final ParameterControllerTrianglePoint tri = point.triangle();
+                final Map<String, Object> t = new LinkedHashMap<>();
+                t.put("vertexIndex1", tri.vertexIndex1());
+                t.put("weight1", tri.weight1());
+                t.put("vertexIndex2", tri.vertexIndex2());
+                t.put("weight2", tri.weight2());
+                t.put("vertexIndex3", tri.vertexIndex3());
+                t.put("weight3", tri.weight3());
+                row.put("triangle", Collections.unmodifiableMap(t));
+            }
+            if (point.canvasPosition() != null) {
+                final Map<String, Object> pos = new LinkedHashMap<>();
+                pos.put("x", point.canvasPosition().x());
+                pos.put("y", point.canvasPosition().y());
+                row.put("canvasPosition", Collections.unmodifiableMap(pos));
+            }
+            rows.add(Collections.unmodifiableMap(row));
+        }
+        return Collections.unmodifiableList(rows);
+    }
+
+    private static List<String> parsePointGuids(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> items)) {
+            throw new IllegalArgumentException("pointGuids must be an array of point GUID strings");
+        }
+        final List<String> guids = new ArrayList<>(items.size());
+        for (final Object item : items) {
+            if (!(item instanceof String value) || value.isBlank() || value.length() > MAX_ID_LENGTH) {
+                throw new IllegalArgumentException(
+                        "pointGuids entries must be non-blank strings up to " + MAX_ID_LENGTH + " chars");
+            }
+            guids.add(value);
+        }
+        return List.copyOf(guids);
+    }
+
+    private static List<ParameterControllers.PointSpec> parsePointSpecs(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> items)) {
+            throw new IllegalArgumentException("points must be an array of control-point specification objects");
+        }
+        final List<ParameterControllers.PointSpec> specs = new ArrayList<>(items.size());
+        for (final Object item : items) {
+            specs.add(parsePointSpec(item, "points[]"));
+        }
+        return List.copyOf(specs);
+    }
+
+    private static ParameterControllers.PointSpec parsePointSpec(final Object raw, final String fieldName) {
+        final Map<String, Object> map = requireObject(raw, fieldName, POINT_SPEC_KEYS);
+        final String pointGuid = optionalText(map, "pointGuid");
+        final String kindName = requiredText(map, "kind");
+        if (!WRITABLE_POINT_KINDS.contains(kindName)) {
+            throw new IllegalArgumentException(
+                    fieldName + ".kind must be one of " + String.join(", ", WRITABLE_POINT_KINDS));
+        }
+        final String drawableId = optionalText(map, "drawableId");
+        final ParameterControllerTrianglePoint triangle =
+                map.get("triangle") == null ? null : parseTriangle(map.get("triangle"), fieldName + ".triangle");
+        final Point2 canvasPosition = map.get("canvasPosition") == null
+                ? null
+                : parsePoint2(map.get("canvasPosition"), fieldName + ".canvasPosition");
+        return new ParameterControllers.PointSpec(
+                pointGuid, ParameterControllerPointKind.valueOf(kindName), drawableId, triangle, canvasPosition);
+    }
+
+    private static ParameterControllers.PointPosition parsePointPosition(final Object raw) {
+        final Map<String, Object> map = requireObject(raw, "position", POINT_POSITION_KEYS);
+        final String drawableId = optionalText(map, "drawableId");
+        final ParameterControllerTrianglePoint triangle =
+                map.get("triangle") == null ? null : parseTriangle(map.get("triangle"), "position.triangle");
+        final Point2 canvasPosition = map.get("canvasPosition") == null
+                ? null
+                : parsePoint2(map.get("canvasPosition"), "position.canvasPosition");
+        return new ParameterControllers.PointPosition(drawableId, triangle, canvasPosition);
+    }
+
+    private static ParameterControllerTrianglePoint parseTriangle(final Object raw, final String fieldName) {
+        final Map<String, Object> map = requireObject(raw, fieldName, TRIANGLE_KEYS);
+        final int v1 = requiredNonNegativeInt(map, "vertexIndex1", fieldName);
+        final double w1 = requiredFiniteDouble(map, "weight1", fieldName);
+        final int v2 = requiredNonNegativeInt(map, "vertexIndex2", fieldName);
+        final double w2 = requiredFiniteDouble(map, "weight2", fieldName);
+        final int v3 = requiredNonNegativeInt(map, "vertexIndex3", fieldName);
+        final double w3 = requiredFiniteDouble(map, "weight3", fieldName);
+        return new ParameterControllerTrianglePoint(v1, w1, v2, w2, v3, w3);
+    }
+
+    private static Point2 parsePoint2(final Object raw, final String fieldName) {
+        final Map<String, Object> map = requireObject(raw, fieldName, POINT2_KEYS);
+        final float x = requiredFiniteFloat(map, "x", fieldName);
+        final float y = requiredFiniteFloat(map, "y", fieldName);
+        return new Point2(x, y);
+    }
+
+    private static int requiredNonNegativeInt(
+            final Map<String, Object> map, final String key, final String parentField) {
+        final Object raw = map.get(key);
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(parentField + "." + key + " must be a non-negative integer");
+        }
+        final double d = number.doubleValue();
+        if (!Double.isFinite(d) || d != Math.rint(d) || d < 0 || d > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(parentField + "." + key + " must be a non-negative integer");
+        }
+        return number.intValue();
+    }
+
+    private static double requiredFiniteDouble(
+            final Map<String, Object> map, final String key, final String parentField) {
+        final Object raw = map.get(key);
+        if (!(raw instanceof Number number) || !Double.isFinite(number.doubleValue())) {
+            throw new IllegalArgumentException(parentField + "." + key + " must be a finite number");
+        }
+        return number.doubleValue();
+    }
+
     private static String requiredJson(final Map<String, Object> map, final String key) {
         final Object raw = map.get(key);
         if (!(raw instanceof String value) || value.isBlank() || value.length() > MAX_JSON_LENGTH) {
@@ -538,6 +760,55 @@ final class McpParameterControllerDomain {
                 List.of("bakedGroupCount", "bakedHeadControllerGuids", "succeeded"));
     }
 
+    private static Map<String, Object> point2Schema() {
+        return object(
+                linked(entry("x", Map.of("type", "number")), entry("y", Map.of("type", "number"))), List.of("x", "y"));
+    }
+
+    private static Map<String, Object> triangleSchema() {
+        return object(
+                linked(
+                        entry("vertexIndex1", nonNegativeInteger()),
+                        entry("weight1", Map.of("type", "number")),
+                        entry("vertexIndex2", nonNegativeInteger()),
+                        entry("weight2", Map.of("type", "number")),
+                        entry("vertexIndex3", nonNegativeInteger()),
+                        entry("weight3", Map.of("type", "number"))),
+                List.of("vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3"));
+    }
+
+    private static Map<String, Object> pointOutputSchema() {
+        return object(
+                linked(
+                        entry("pointGuid", text(MAX_ID_LENGTH)),
+                        entry("kind", Map.of("type", "string", "enum", POINT_KINDS)),
+                        entry("canUseEffector", Map.of("type", "boolean")),
+                        entry("drawableId", text(MAX_ID_LENGTH)),
+                        entry("triangle", triangleSchema()),
+                        entry("canvasPosition", point2Schema())),
+                List.of("pointGuid", "kind", "canUseEffector"));
+    }
+
+    private static Map<String, Object> pointSpecSchema() {
+        return object(
+                linked(
+                        entry("pointGuid", text(MAX_ID_LENGTH)),
+                        entry("kind", Map.of("type", "string", "enum", WRITABLE_POINT_KINDS)),
+                        entry("drawableId", text(MAX_ID_LENGTH)),
+                        entry("triangle", triangleSchema()),
+                        entry("canvasPosition", point2Schema())),
+                List.of("kind"));
+    }
+
+    private static Map<String, Object> pointPositionSchema() {
+        return object(
+                linked(
+                        entry("drawableId", text(MAX_ID_LENGTH)),
+                        entry("triangle", triangleSchema()),
+                        entry("canvasPosition", point2Schema())),
+                List.of());
+    }
+
     private static Map<String, Object> readOutputSchema() {
         return object(
                 linked(
@@ -545,6 +816,8 @@ final class McpParameterControllerDomain {
                         entry("state", strictWave1Schema()),
                         entry("controllerCount", nonNegativeInteger()),
                         entry("controllers", Map.of("type", "array", "items", controllerSchema())),
+                        entry("pointCount", nonNegativeInteger()),
+                        entry("points", Map.of("type", "array", "items", pointOutputSchema())),
                         entry("json", Map.of("type", "string")),
                         entry("calculationOrder", Map.of("type", "array", "items", calculationOrderEntrySchema())),
                         entry("error", Map.of("type", "string")),
@@ -560,11 +833,14 @@ final class McpParameterControllerDomain {
                         entry("controllerGuid", text(MAX_ID_LENGTH)),
                         entry("createdControllerGuid", text(MAX_ID_LENGTH)),
                         entry("createdControllerGuids", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
+                        entry("pointGuid", text(MAX_ID_LENGTH)),
                         entry("previewBake", previewBakeSchema()),
                         entry("undoEnvelope", Map.of("type", "string")),
                         entry("state", strictWave1Schema()),
                         entry("controllerCount", nonNegativeInteger()),
                         entry("controllers", Map.of("type", "array", "items", controllerSchema())),
+                        entry("pointCount", nonNegativeInteger()),
+                        entry("points", Map.of("type", "array", "items", pointOutputSchema())),
                         entry("calculationOrder", Map.of("type", "array", "items", calculationOrderEntrySchema())),
                         entry("readbackUnavailable", Map.of("type", "boolean")),
                         entry("error", Map.of("type", "string")),
@@ -599,6 +875,11 @@ final class McpParameterControllerDomain {
                         entry("standAlone", Map.of("type", "boolean")),
                         entry("controlParameterIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
                         entry("targetTracking", targetTrackingSchema()),
+                        entry("pointGuids", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
+                        entry("points", Map.of("type", "array", "items", pointSpecSchema())),
+                        entry("pointGuid", text(MAX_ID_LENGTH)),
+                        entry("point", pointSpecSchema()),
+                        entry("position", pointPositionSchema()),
                         entry("json", text(MAX_JSON_LENGTH)),
                         entry("startControllerGuid", text(MAX_ID_LENGTH)),
                         entry("endControllerGuid", text(MAX_ID_LENGTH)),

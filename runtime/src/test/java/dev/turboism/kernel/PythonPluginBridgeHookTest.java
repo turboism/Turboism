@@ -49,8 +49,9 @@ final class PythonPluginBridgeHookTest {
 
         final Path pluginDir = home.resolve("plugins/cubism-hooks-py");
         Files.createDirectories(pluginDir);
+        final Path dataDir = home.resolve("data/cubism-hooks-py");
         final Path entry = pluginDir.resolve("main.py");
-        final Path logFile = pluginDir.resolve("hook-log.txt");
+        final Path logFile = dataDir.resolve("hook-log.txt");
         Files.writeString(entry, """
                 from pathlib import Path
 
@@ -99,6 +100,7 @@ final class PythonPluginBridgeHookTest {
         final DisposableScope scope = new DisposableScope();
         final PluginContext context = FakePluginContext.builder()
                 .disposableScope(scope)
+                .paths(dev.turboism.test.plugin.FakePluginPaths.of(dataDir))
                 .permissions(
                         permIds.stream().map(PythonPluginBridgeHookTest::perm).toList())
                 .build();
@@ -257,7 +259,8 @@ final class PythonPluginBridgeHookTest {
 
         final Path pluginDir = home.resolve("plugins/cubism-hooks-edt-readonly");
         Files.createDirectories(pluginDir);
-        final Path logFile = pluginDir.resolve("edt-hook-log.txt");
+        final Path dataDir = home.resolve("data/cubism-hooks-edt-readonly");
+        final Path logFile = dataDir.resolve("edt-hook-log.txt");
         final Path entry = pluginDir.resolve("main.py");
         Files.writeString(entry, """
                 from pathlib import Path
@@ -312,6 +315,7 @@ final class PythonPluginBridgeHookTest {
         final DisposableScope scope = new DisposableScope();
         final PluginContext context = FakePluginContext.builder()
                 .disposableScope(scope)
+                .paths(dev.turboism.test.plugin.FakePluginPaths.of(dataDir))
                 .permissions(
                         permIds.stream().map(PythonPluginBridgeHookTest::perm).toList())
                 .build();

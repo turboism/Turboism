@@ -1203,6 +1203,7 @@ _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "upsertPoint"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
     ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
@@ -1261,14 +1262,26 @@ def _return_type_binary(return_type: JvmType) -> str:
     return ""
 
 
-def sanitize_param_names(method: MethodInfo, count: int) -> list[str]:
-    raw = [name for name, _acc in method.attributes.method_parameters if name]
+def sanitize_param_names(
+    method: MethodInfo,
+    count: int,
+    fallback_names: list[str] | None = None,
+) -> list[str]:
+    raw = [name for name, _acc in method.attributes.method_parameters]
     result: list[str] = []
     used: set[str] = {"self", "cls"}
     for idx in range(count):
-        candidate = to_snake_case(raw[idx]) if idx < len(raw) and raw[idx] else f"arg_{idx}"
+        src_name: str | None = None
+        if idx < len(raw) and raw[idx]:
+            src_name = raw[idx]
+        elif fallback_names and idx < len(fallback_names) and fallback_names[idx]:
+            src_name = fallback_names[idx]
+        candidate = to_snake_case(src_name) if src_name else f"arg_{idx}"
         if not candidate.isidentifier() or candidate in PYTHON_RESERVED or candidate in used:
-            candidate = f"{candidate}_{idx}"
+            base = candidate if candidate.isidentifier() else f"arg_{idx}"
+            candidate = f"{base}_{idx}"
+            while candidate in used or candidate in PYTHON_RESERVED:
+                candidate = f"{candidate}_"
         used.add(candidate)
         result.append(candidate)
     return result
@@ -1276,6 +1289,8 @@ def sanitize_param_names(method: MethodInfo, count: int) -> list[str]:
 
 def collect_sdk_model(
     sdk_input: Path,
+    *,
+    javadoc_catalog: dict[str, Any] | None = None,
 ) -> tuple[list[ClassInfo], list[AdmittedMember], dict[str, list[AdmittedConstant]], dict[str, ClassInfo]]:
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
     parsed_by_name = {p.info.name: p for p in parsed_list}
@@ -1343,7 +1358,27 @@ def collect_sdk_model(
             if class_type_params or (method_sig is not None and method_sig.type_params):
                 merged_bounds = {**class_type_params, **(method_sig.type_params if method_sig else {})}
             is_static = bool(m.access & ACC_STATIC)
-            p_names = sanitize_param_names(m, len(params))
+            fallback_param_names: list[str] | None = None
+            if params and javadoc_catalog is not None:
+                has_all_bytecode_names = (
+                    len(m.attributes.method_parameters) >= len(params)
+                    and all(name for name, _acc in m.attributes.method_parameters[:len(params)])
+                )
+                if not has_all_bytecode_names:
+                    doc_entry = _lookup_method_doc_for_sig(
+                        owner_internal=cls.name,
+                        java_name="<init>" if is_ctor else m.name,
+                        params=params,
+                        param_names=[],
+                        is_constructor=is_ctor,
+                        class_by_name=by_name,
+                        javadoc_catalog=javadoc_catalog,
+                    )
+                    if doc_entry is not None:
+                        doc_pnames = doc_entry.get("paramNames")
+                        if isinstance(doc_pnames, list) and len(doc_pnames) == len(params):
+                            fallback_param_names = [str(n) for n in doc_pnames]
+            p_names = sanitize_param_names(m, len(params), fallback_names=fallback_param_names)
             snake = "__init__" if is_ctor else to_snake_case(m.name)
             owner_is_value = cls.is_record or bool(cls.access & ACC_ENUM)
             ui_thread = False if owner_is_value else method_requires_ui_thread(
@@ -2045,15 +2080,16 @@ def deduplicate_overloads(
     sdk_type_index: dict[str, tuple[str, str]] | None,
     current_mod_key: str,
     pyi_imports: dict[str, str] | None,
-) -> list[tuple[list[tuple[str, str]], str]]:
+) -> list[tuple[list[tuple[str, str]], str, list[AdmittedMember]]]:
     """Collapse Java overloads that erase to identical Python parameter type tuples.
 
-    Returns ``[(typed_params, return_hint), ...]`` where ``typed_params`` is a list of
-    ``(param_name, type_hint)`` pairs. When two Java overloads have identical erased
-    Python parameter types, their return hints are unioned.
+    Returns ``[(typed_params, return_hint, source_members), ...]`` where ``typed_params``
+    is a list of ``(param_name, type_hint)`` pairs and ``source_members`` preserves the
+    contributing ``AdmittedMember`` list for docstring provenance. When two Java overloads
+    have identical erased Python parameter types, their return hints are unioned.
     """
     seen_order: list[tuple[str, ...]] = []
-    by_param_types: dict[tuple[str, ...], tuple[list[tuple[str, str]], str]] = {}
+    by_param_types: dict[tuple[str, ...], tuple[list[tuple[str, str]], str, list[AdmittedMember]]] = {}
     for m in overloads:
         param_hints = [
             python_type_hint(
@@ -2077,10 +2113,11 @@ def deduplicate_overloads(
         )
         if key not in by_param_types:
             seen_order.append(key)
-            by_param_types[key] = (list(zip(m.param_names, param_hints)), ret_hint)
+            by_param_types[key] = (list(zip(m.param_names, param_hints)), ret_hint, [m])
         else:
-            existing_params, existing_ret = by_param_types[key]
-            by_param_types[key] = (existing_params, _merge_return_hints(existing_ret, ret_hint))
+            existing_params, existing_ret, existing_sources = by_param_types[key]
+            existing_sources.append(m)
+            by_param_types[key] = (existing_params, _merge_return_hints(existing_ret, ret_hint), existing_sources)
     return [by_param_types[k] for k in seen_order]
 
 
@@ -2708,16 +2745,43 @@ def _source_simple_type_name(src_type: str) -> str:
     return base.rsplit(".", 1)[-1] + arrays
 
 
-def _match_method_doc_entry(member: AdmittedMember, candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _format_field_docstring(
+    owner_internal: str,
+    java_field_name: str,
+    javadoc_catalog: dict[str, Any] | None,
+) -> str | None:
+    if not javadoc_catalog:
+        return None
+    owner_fields = (javadoc_catalog.get("fields") or {}).get(owner_internal)
+    if not isinstance(owner_fields, dict):
+        return None
+    field_doc = owner_fields.get(java_field_name)
+    if not isinstance(field_doc, dict):
+        return None
+    sections: list[str] = []
+    body = str(field_doc.get("description") or field_doc.get("summary") or "").strip()
+    if body:
+        sections.append(body)
+    deprecated = str(field_doc.get("deprecated") or "").strip()
+    if deprecated:
+        sections.append(f"Deprecated:\n    {deprecated}")
+    return "\n\n".join(sections) if sections else None
+
+
+def _match_method_doc_entry_for_sig(
+    params: list[JvmType],
+    param_names: list[str],
+    candidates: list[dict[str, Any]],
+) -> dict[str, Any] | None:
     if not candidates:
         return None
-    arity = len(member.params)
+    arity = len(params)
     same_arity = [c for c in candidates if int(c.get("arity", -1)) == arity]
     if not same_arity:
         return candidates[0] if len(candidates) == 1 else None
     if len(same_arity) == 1:
         return same_arity[0]
-    member_jvm_types = [_jvm_simple_type_name(pt) for pt in member.params]
+    member_jvm_types = [_jvm_simple_type_name(pt) for pt in params]
     best: dict[str, Any] | None = None
     best_score = -1
     for cand in same_arity:
@@ -2728,25 +2792,33 @@ def _match_method_doc_entry(member: AdmittedMember, candidates: list[dict[str, A
         else:
             score += sum(2 for a, b in zip(cand_types, member_jvm_types) if a == b)
         cand_names = [to_snake_case(str(n)) for n in (cand.get("paramNames") or [])]
-        score += sum(1 for a, b in zip(cand_names, member.param_names) if a == b)
+        score += sum(1 for a, b in zip(cand_names, param_names) if a == b)
         if score > best_score:
             best_score = score
             best = cand
     return best
 
 
-def _lookup_method_doc(
-    member: AdmittedMember,
-    admitted_by_name: dict[str, ClassInfo],
+def _match_method_doc_entry(member: AdmittedMember, candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+    return _match_method_doc_entry_for_sig(member.params, member.param_names, candidates)
+
+
+def _lookup_method_doc_for_sig(
+    *,
+    owner_internal: str,
+    java_name: str,
+    params: list[JvmType],
+    param_names: list[str],
+    is_constructor: bool,
+    class_by_name: dict[str, ClassInfo],
     javadoc_catalog: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
     if not javadoc_catalog:
         return None
     methods_map = javadoc_catalog.get("methods") or {}
-    java_name = "<init>" if member.is_constructor else member.name
 
     visited: set[str] = set()
-    queue = [member.owner_internal]
+    queue = [owner_internal]
     while queue:
         owner = queue.pop(0)
         if owner in visited:
@@ -2756,19 +2828,35 @@ def _lookup_method_doc(
         if isinstance(owner_methods, dict):
             candidates = owner_methods.get(java_name)
             if isinstance(candidates, list) and candidates:
-                matched = _match_method_doc_entry(member, candidates)
+                matched = _match_method_doc_entry_for_sig(params, param_names, candidates)
                 if matched is not None:
                     return matched
-        if member.is_constructor:
+        if is_constructor:
             break
-        cls_info = admitted_by_name.get(owner)
+        cls_info = class_by_name.get(owner)
         if cls_info is not None:
-            if cls_info.super_name and cls_info.super_name in admitted_by_name:
+            if cls_info.super_name and cls_info.super_name in class_by_name:
                 queue.append(cls_info.super_name)
             for iface in cls_info.interfaces:
-                if iface in admitted_by_name:
+                if iface in class_by_name:
                     queue.append(iface)
     return None
+
+
+def _lookup_method_doc(
+    member: AdmittedMember,
+    admitted_by_name: dict[str, ClassInfo],
+    javadoc_catalog: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    return _lookup_method_doc_for_sig(
+        owner_internal=member.owner_internal,
+        java_name="<init>" if member.is_constructor else member.name,
+        params=member.params,
+        param_names=member.param_names,
+        is_constructor=member.is_constructor,
+        class_by_name=admitted_by_name,
+        javadoc_catalog=javadoc_catalog,
+    )
 
 
 def _format_method_docstring(member: AdmittedMember, doc: dict[str, Any] | None) -> str | None:
@@ -3069,8 +3157,12 @@ def render_class_def(
         enum_type_ann = _qual_name_in_module(cls.name, admitted_by_name)
         for c_name in enum_constants:
             safe_c = _safe_ident(c_name)
+            field_doc = _format_field_docstring(cls.name, c_name, javadoc_catalog)
+            field_doc_lines = _format_docstring_lines(field_doc, indent + "    ")
             py_lines.append(f"{indent}    {safe_c}: Any")
+            py_lines.extend(field_doc_lines)
             pyi_lines.append(f"{indent}    {safe_c}: {enum_type_ann}")
+            pyi_lines.extend(field_doc_lines)
         if not enum_constants and not nested and not cls_members and not cls_constants:
             py_lines.append(f"{indent}    pass")
     elif is_rec:
@@ -3137,6 +3229,8 @@ def render_class_def(
             type_var_bounds=const.type_var_bounds,
         )
         ann = f"ClassVar[{hint}]" if is_rec else f"Final[{hint}]"
+        field_doc = _format_field_docstring(cls.name, const.name, javadoc_catalog)
+        field_doc_lines = _format_docstring_lines(field_doc, indent + "    ")
         if const.literal_expr is not None:
             py_lines.append(f"{indent}    {const.python_name}: {ann} = {const.literal_expr}")
         else:
@@ -3147,7 +3241,9 @@ def render_class_def(
                 py_lines.append(
                     f"{indent}    {const.python_name}: {ann} = _SdkStaticField({const.method_id})  # type: ignore[assignment]"
                 )
+        py_lines.extend(field_doc_lines)
         pyi_lines.append(f"{indent}    {const.python_name}: {ann}")
+        pyi_lines.extend(field_doc_lines)
 
     # Nested types: emit inline ones in .py and all nested ones in .pyi
     next_enclosing = [*enclosing_chain, cls.name]
@@ -3216,19 +3312,14 @@ def render_class_def(
             pyi_lines.append(f"{signature} ...")
 
     def _overload_doc_for_stub(
-        ov_members: list[AdmittedMember],
-        typed_param_list: list[tuple[str, str]],
+        source_members: list[AdmittedMember],
     ) -> str | None:
-        if not javadoc_catalog:
+        if not javadoc_catalog or not source_members:
             return None
-        target_names = [pn for pn, _ in typed_param_list]
-        for ov in ov_members:
-            if len(ov.param_names) == len(target_names) and ov.param_names == target_names:
-                return _format_method_docstring(ov, _lookup_method_doc(ov, admitted_by_name, javadoc_catalog))
-        for ov in ov_members:
-            if len(ov.param_names) == len(target_names):
-                return _format_method_docstring(ov, _lookup_method_doc(ov, admitted_by_name, javadoc_catalog))
-        return _format_overloaded_method_docstring(ov_members, admitted_by_name, javadoc_catalog)
+        if len(source_members) == 1:
+            m = source_members[0]
+            return _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
+        return _format_overloaded_method_docstring(source_members, admitted_by_name, javadoc_catalog)
 
     for snake_name, overloads in sorted(grouped_methods.items()):
         if snake_name == "__init__":
@@ -3261,13 +3352,13 @@ def render_class_def(
                 py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})')
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
-                for typed_param_list, _ret in deduped:
+                for typed_param_list, _ret, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
                     )
                     if len(deduped) > 1:
                         pyi_lines.append(f"{indent}    @overload")
-                    stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
+                    stub_doc = _overload_doc_for_stub(source_members)
                     _append_pyi_def(f"{indent}    def __init__({typed_params}) -> None:", stub_doc)
             continue
 
@@ -3358,12 +3449,12 @@ def render_class_def(
                 py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
-                for typed_param_list, ret_hint in deduped:
+                for typed_param_list, ret_hint, source_members in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
                     if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
-                    stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
+                    stub_doc = _overload_doc_for_stub(source_members)
                     _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
@@ -3373,13 +3464,13 @@ def render_class_def(
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 py_lines.append(f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
-                for typed_param_list, ret_hint in deduped:
+                for typed_param_list, ret_hint, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
                     )
                     if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
-                    stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
+                    stub_doc = _overload_doc_for_stub(source_members)
                     _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
@@ -3853,7 +3944,10 @@ def main() -> int:
     elif args.sdk_source_dir is not None:
         javadoc_catalog = extract_javadoc_catalog(args.sdk_source_dir, args.javadoc_catalog_output)
 
-    admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(args.sdk_input)
+    admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(
+        args.sdk_input,
+        javadoc_catalog=javadoc_catalog,
+    )
     render_java_dispatcher(admitted_classes, members, args.java_output)
     render_python_sdk_package(
         admitted_classes,
