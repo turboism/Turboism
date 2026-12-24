@@ -36,6 +36,18 @@ final class SwingSceneBlendingUndoDecoder {
             EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS,
             EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS);
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("SCENE_BLENDING_SETTINGS");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("sceneBlendingSettings");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of("history.swing.scene-blending.settings-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (!authorized(resolver, REQUIRED_ALIASES)
                 || !isExactInstance(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS, edit)) {

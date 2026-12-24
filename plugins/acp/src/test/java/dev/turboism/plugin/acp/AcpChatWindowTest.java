@@ -493,6 +493,30 @@ final class AcpChatWindowTest {
     }
 
     @Test
+    void chatWindowDeclaresNoSwingTimerOrTextFadeFields() {
+        for (java.lang.reflect.Field field : AcpChatWindow.class.getDeclaredFields()) {
+            assertFalse(
+                    javax.swing.Timer.class.isAssignableFrom(field.getType()),
+                    "AcpChatWindow must remain timer-free, found: " + field.getName());
+            assertFalse(
+                    field.getType().getSimpleName().contains("Fade"),
+                    "AcpChatWindow must not hold text fade timer components, found: " + field.getName());
+        }
+    }
+
+    @Test
+    void statusDotLabelDeclaresNoTimerOrMotionTrackFields() {
+        for (java.lang.reflect.Field field : AcpStatusDotLabel.class.getDeclaredFields()) {
+            assertFalse(
+                    javax.swing.Timer.class.isAssignableFrom(field.getType()),
+                    "AcpStatusDotLabel must remain timer-free, found: " + field.getName());
+            assertFalse(
+                    AcpMotion.Track.class.isAssignableFrom(field.getType()),
+                    "AcpStatusDotLabel must not hold AcpMotion.Track timers, found: " + field.getName());
+        }
+    }
+
+    @Test
     void toolMetadataIsBoundedWithoutSplittingSurrogatePairs() {
         final String prefix = "x".repeat(4095);
         final String bounded = AcpChatWindow.boundedToolMetadata(prefix + "😀suffix");

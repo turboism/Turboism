@@ -51,13 +51,17 @@ final class TextureAtlasAutoLayoutHookContributor implements HookContributor {
                 runtime.hostAccess().projectFileLifecycle());
         // The status names what this installation actually rewrote: a registered transformer alone
         // leaves the host bytes untouched until the automatic-layout class loads.
-        final VerifiedTextureAtlasAutoLayoutHookInstaller.Installation installation = installer.install();
-        runtime.info(
-                "bootstrap",
-                id()
-                        + (installation == VerifiedTextureAtlasAutoLayoutHookInstaller.Installation.RETRANSFORMED
-                                ? " installation=COMPLETE"
-                                : " installation=ARMED_NOT_LOADED"));
+        installer.install();
+        WeaveDeferral.afterWeave(() -> {
+            final VerifiedTextureAtlasAutoLayoutHookInstaller.Installation installation =
+                    installer.currentInstallation();
+            runtime.info(
+                    "bootstrap",
+                    id()
+                            + (installation == VerifiedTextureAtlasAutoLayoutHookInstaller.Installation.RETRANSFORMED
+                                    ? " installation=COMPLETE"
+                                    : " installation=ARMED_NOT_LOADED"));
+        });
         return installer;
     }
 }

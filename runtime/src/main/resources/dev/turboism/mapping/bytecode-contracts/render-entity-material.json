@@ -21,6 +21,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "clearValues",
       "descriptor": "(Lkotlin/jvm/functions/Function2;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "predicate": 1
@@ -34,6 +35,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "getFloat",
       "descriptor": "(Ljava/lang/String;Ljava/lang/Integer;)Ljava/lang/Float;",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -48,6 +50,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setFloat",
       "descriptor": "(Ljava/lang/String;FLjava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -62,6 +65,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setInt",
       "descriptor": "(Ljava/lang/String;ILjava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -76,6 +80,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setColor",
       "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -90,6 +95,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "getColor",
       "descriptor": "(Ljava/lang/String;Ljava/lang/Integer;)Lcom/live2d/type/CColor;",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -104,6 +110,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setMatrix",
       "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GMatrix44;Ljava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -118,6 +125,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setVector4",
       "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;Ljava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -132,6 +140,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "getVector4",
       "descriptor": "(Ljava/lang/String;Ljava/lang/Integer;)Lcom/live2d/graphics3d/type/GVector4;",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -146,6 +155,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setVector3",
       "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector3;Ljava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,
@@ -160,6 +170,7 @@
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setVector2",
       "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector2;Ljava/lang/Integer;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "name": 1,

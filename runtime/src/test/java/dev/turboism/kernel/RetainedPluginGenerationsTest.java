@@ -175,6 +175,163 @@ class RetainedPluginGenerationsTest {
         }
     }
 
+    @Test
+    void emptyQueueParksWatcherInWaitingStateWithoutTimedPolling() throws Exception {
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final KernelLog log = new KernelLog(temporary.resolve("logs/t-empty-waiting.log"));
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        try {
+            final Thread watcher = retention.watcherThread();
+            assertEquals("turboism-plugin-retention", watcher.getName());
+            awaitTrue(() -> watcher.getState() == Thread.State.WAITING);
+            // Sample across multiple old 50ms scan intervals to prove the idle watcher never enters TIMED_WAITING.
+            for (int sample = 0; sample < 15; sample++) {
+                Thread.sleep(10);
+                assertEquals(
+                        Thread.State.WAITING,
+                        watcher.getState(),
+                        "idle retention watcher must park in WAITING rather than TIMED_WAITING");
+            }
+
+            final CountDownLatch drained = new CountDownLatch(1);
+            retention.retire(drained::countDown);
+            assertTrue(drained.await(5, TimeUnit.SECONDS));
+            watcher.join(5_000);
+            assertFalse(watcher.isAlive(), "watcher thread must exit once retired with an empty queue");
+        } finally {
+            lane.shutdown();
+            log.close();
+        }
+    }
+
+    @Test
+    void asyncPrerequisitesParkWatcherInWaitingStateAndWakeOnAllEventPaths() throws Exception {
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final KernelLog log = new KernelLog(temporary.resolve("logs/t-all-events.log"));
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = scheduler();
+        try {
+            final CompletableFuture<Void> worker = new CompletableFuture<>();
+
+            final PluginGenerationGuard guard = new PluginGenerationGuard("p");
+            final CountDownLatch guardEntered = new CountDownLatch(1);
+            final CountDownLatch guardRelease = new CountDownLatch(1);
+            final GuardedServiceFixtureHolder service = new GuardedServiceFixtureHolder(guardEntered, guardRelease);
+            final dev.turboism.sdk.plugin.GuardedServiceFixture guarded =
+                    guard.wrapForTesting(service, dev.turboism.sdk.plugin.GuardedServiceFixture.class);
+            final Thread guardCaller = new Thread(() -> guarded.mutate("x"));
+            guardCaller.start();
+            assertTrue(guardEntered.await(5, TimeUnit.SECONDS));
+
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("p");
+            owner.activate();
+            final CountDownLatch deliveryEntered = new CountDownLatch(1);
+            final CountDownLatch deliveryRelease = new CountDownLatch(1);
+            broker.subscribe(owner.key(), TestRetentionEvent.class, event -> {
+                deliveryEntered.countDown();
+                try {
+                    deliveryRelease.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            broker.publishRuntime(new TestRetentionEvent());
+            assertTrue(deliveryEntered.await(5, TimeUnit.SECONDS));
+
+            final AtomicBoolean reclaimed = new AtomicBoolean();
+            retention.retain(
+                    new RetainedPluginGenerations.RetainedGeneration("p", worker, owner, guard, () -> true, () -> {
+                        reclaimed.set(true);
+                        return true;
+                    }));
+
+            final Thread watcher = retention.watcherThread();
+            awaitTrue(() -> watcher.getState() == Thread.State.WAITING);
+            for (int sample = 0; sample < 10; sample++) {
+                Thread.sleep(10);
+                assertEquals(
+                        Thread.State.WAITING,
+                        watcher.getState(),
+                        "watcher waiting on async prerequisites must park in WAITING rather than TIMED_WAITING");
+            }
+            assertFalse(reclaimed.get());
+
+            // 1. Complete worker future; guard and event delivery still block reclaim.
+            worker.complete(null);
+            awaitTrue(() -> watcher.getState() == Thread.State.WAITING);
+            assertFalse(reclaimed.get());
+
+            // 2. Release admitted SDK call; event delivery still blocks reclaim.
+            guardRelease.countDown();
+            guardCaller.join(5_000);
+            awaitTrue(() -> watcher.getState() == Thread.State.WAITING);
+            assertFalse(reclaimed.get());
+
+            // 3. Begin closing owner while delivery is still running; still must wait for quiescence.
+            owner.beginClosing();
+            awaitTrue(() -> watcher.getState() == Thread.State.WAITING);
+            assertFalse(reclaimed.get());
+
+            // 4. Finish the in-flight event delivery; whenQuiesced callback wakes the watcher and reclaims.
+            deliveryRelease.countDown();
+            awaitTrue(reclaimed::get);
+            awaitTrue(() -> retention.retainedCount() == 0);
+        } finally {
+            retention.retire(lane::shutdown);
+            scheduler.shutdown();
+            log.close();
+        }
+    }
+
+    @Test
+    void saturatedLaneRejectionRetriesAfterBackoff() throws Exception {
+        final PluginLifecyclePolicy tightPolicy = new PluginLifecyclePolicy(
+                1,
+                1,
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(5),
+                Duration.ofMillis(20),
+                Duration.ofMillis(30));
+        final PluginLifecycleLane lane = new PluginLifecycleLane(tightPolicy);
+        final KernelLog log = new KernelLog(temporary.resolve("logs/t-rejected.log"));
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, tightPolicy, log);
+        final CountDownLatch blockerStarted = new CountDownLatch(1);
+        final CountDownLatch blockerRelease = new CountDownLatch(1);
+        try {
+            // Fill the single worker + single queue slot so the first retained dispatch is rejected.
+            lane.submit("blocker-1", "hold", () -> {
+                blockerStarted.countDown();
+                blockerRelease.await(30, TimeUnit.SECONDS);
+                return null;
+            });
+            assertTrue(blockerStarted.await(5, TimeUnit.SECONDS));
+            lane.submit("blocker-2", "hold", () -> null);
+
+            final AtomicBoolean reclaimed = new AtomicBoolean();
+            retention.retain(new RetainedPluginGenerations.RetainedGeneration(
+                    "p", CompletableFuture.completedFuture(null), null, null, () -> true, () -> {
+                        reclaimed.set(true);
+                        return true;
+                    }));
+            Thread.sleep(60);
+            assertFalse(reclaimed.get(), "reclaim must wait while lane is saturated");
+
+            blockerRelease.countDown();
+            awaitTrue(reclaimed::get);
+            awaitTrue(() -> retention.retainedCount() == 0);
+        } finally {
+            blockerRelease.countDown();
+            retention.retire(lane::shutdown);
+            log.close();
+        }
+    }
+
+    private record TestRetentionEvent() implements dev.turboism.sdk.event.TurboismEvent {}
+
     private static void awaitTrue(final java.util.function.BooleanSupplier condition) {
         Await.condition("condition did not become true in time", condition, Duration.ofSeconds(10));
     }

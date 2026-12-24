@@ -32,13 +32,13 @@ import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -96,6 +96,8 @@ import javax.swing.SwingUtilities;
  *   <li>{@code {"$err": javaType, "msg": message}}: Marshaled {@link Throwable} payload.</li>
  *   <li>{@code {"$fut": handleId, "done": boolean, ...}}: Non-blocking handle-backed
  *       {@link CompletionStage} proxy paired with {@code FUT_DONE} / {@code FUT_CANCEL} frames.</li>
+ *   <li>{@code {"$p": token, "v": displayPath}}: Session-scoped unforgeable host {@link Path}
+ *       token envelope enabling read-only snapshot round-tripping without guest path forging.</li>
  * </ul>
  */
 public final class PythonSdkGatewaySession implements SdkValueBridge {
@@ -112,13 +114,18 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
+    /** Maximum host-issued {@link Path} tokens retained concurrently in a single gateway session. */
+    public static final int MAX_ISSUED_PATH_TOKENS = 4_096;
+
+    private static final int PATH_TOKEN_BYTES = 24;
+    private static final SecureRandom PATH_TOKEN_RANDOM = new SecureRandom();
     private static final String CLOSE_MEMBER_NAME = "close";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
     private static final Runnable WAKEUP_SENTINEL = () -> {};
-    private static final Set<String> RESERVED_WIRE_TAGS =
-            Set.of("$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut");
+    private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
+            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p");
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -138,6 +145,31 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
+    private final Object pathTokensLock = new Object();
+    private final Map<String, IssuedHostPath> issuedHostPaths = new LinkedHashMap<>(64, 0.75f, false) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, IssuedHostPath> eldest) {
+            return size() > MAX_ISSUED_PATH_TOKENS;
+        }
+    };
+    private boolean pathTokensClosed;
+
+    /**
+     * Accepts a reentrant host RPC frame correlated with an active synchronous callback turn so it
+     * can execute inline on the blocked callback thread instead of consuming a worker pool thread.
+     */
+    @FunctionalInterface
+    public interface InlineRpcAcceptor {
+        /**
+         * Attempts to enqueue a reentrant host RPC task onto the active synchronous callback turn.
+         *
+         * @param rpcTask host RPC dispatch runnable
+         * @param onTurnClosed fallback invoked if the turn closes before {@code rpcTask} runs
+         * @return {@code true} if the task was accepted for inline pumping, {@code false} if the
+         *     turn is no longer accepting inline work and the caller should fall back immediately
+         */
+        boolean offer(Runnable rpcTask, Runnable onTurnClosed);
+    }
 
     /** Reverse callback sink used to push asynchronous or synchronous callback frames to the Python worker. */
     @FunctionalInterface
@@ -229,6 +261,29 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final List<Object> wireArgs,
                 final Duration timeout) {
             return null;
+        }
+
+        /**
+         * Starts a synchronous callback round-trip without blocking the calling thread, registering
+         * {@code inlineRpcAcceptor} before transmitting the {@code CB} frame so correlated
+         * reentrant RPC frames can pump inline on the blocked callback thread.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @param inlineRpcAcceptor sink that accepts correlated reentrant host RPC tasks for inline pumping
+         * @return future completed with the raw wire return value, or {@code null} if unsupported
+         */
+        default CompletableFuture<Object> startSyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final Duration timeout,
+                final InlineRpcAcceptor inlineRpcAcceptor) {
+            return startSyncCallback(callbackId, methodName, rootContextHandleId, wireArgs, timeout);
         }
 
         /**
@@ -388,6 +443,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             this.effectiveContext = GatewayPermissionPolicy.narrowContext(callerContext, this.grantedPermissionIds);
         }
         this.rootContextHandleId = handles.register(this.ownerId, this.effectiveContext, PluginContext.class.getName());
+        handles.registerReleaseHook(this.ownerId, this::close);
+    }
+
+    /**
+     * Closes session-local state such as issued host {@link Path} tokens.
+     *
+     * <p>This method is idempotent and is also triggered automatically when the bound
+     * {@link ObjectHandleRegistry} owner bucket is released.</p>
+     */
+    public void close() {
+        synchronized (pathTokensLock) {
+            pathTokensClosed = true;
+            issuedHostPaths.clear();
+        }
     }
 
     /**
@@ -1185,6 +1254,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return (T) OptionalDouble.of(((Number) wireValue).doubleValue());
         }
         if (targetType == String.class) {
+            if (wireValue instanceof Map<?, ?> map && map.containsKey("$p")) {
+                return (T) resolveHostPath(wireValue).toString();
+            }
             return (T) String.valueOf(wireValue);
         }
         if (targetType == Boolean.class || targetType == boolean.class) {
@@ -1220,7 +1292,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return (T) Character.valueOf(s.charAt(0));
         }
         if (targetType == Path.class) {
-            throw new SecurityException("Direct host filesystem Path construction from guest wire is forbidden");
+            return (T) resolveHostPath(wireValue);
         }
         if (targetType == java.net.URI.class) {
             return (T) java.net.URI.create(String.valueOf(wireValue));
@@ -1305,7 +1377,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
         }
         if (targetType.isArray()) {
-            return (T) decodeArray(wireValue, targetType.getComponentType());
+            return (T) decodeArray(wireValue, targetType);
         }
         if (wireValue instanceof Map<?, ?> map) {
             if (map.get("$h") instanceof Number hid) {
@@ -1392,6 +1464,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (map.get("$cls") instanceof String cname) {
                 return dispatcher.resolveSdkClass(cname);
             }
+            if (map.containsKey("$p")) {
+                return resolveHostPath(map);
+            }
             final Map<Object, Object> out = new LinkedHashMap<>();
             for (Map.Entry<?, ?> e : map.entrySet()) {
                 out.put(decodeDynamicWire(e.getKey()), decodeDynamicWire(e.getValue()));
@@ -1444,71 +1519,34 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
-    private Object decodeArray(final Object wireValue, final Class<?> componentType) throws Exception {
-        if (componentType == byte.class) {
-            if (wireValue instanceof byte[] b) {
-                return b;
-            }
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readBytes(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
-            }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] b) {
-                return b;
-            }
+    private Object decodeArray(final Object wireValue, final Class<?> arrayType) throws Exception {
+        final Class<?> componentType = arrayType.getComponentType();
+        if (componentType == byte.class && wireValue instanceof byte[] b) {
+            return b;
         }
-        if (componentType == double.class) {
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readDoubles(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
-            }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] raw) {
-                final ByteBuffer buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-                final double[] out = new double[raw.length / Double.BYTES];
-                buf.asDoubleBuffer().get(out);
-                return out;
-            }
-            if (wireValue instanceof List<?> list) {
-                final double[] out = new double[list.size()];
-                for (int i = 0; i < list.size(); i++) {
-                    out[i] = ((Number) list.get(i)).doubleValue();
-                }
-                return out;
-            }
+        if (WireArrayCodec.isBinaryArrayWireMap(wireValue)) {
+            return WireArrayCodec.decode((Map<?, ?>) wireValue, arrayType, sharedMemory);
         }
-        if (componentType == float.class) {
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readFloats(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
+        if (componentType == double.class && wireValue instanceof List<?> list) {
+            final double[] out = new double[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                out[i] = ((Number) list.get(i)).doubleValue();
             }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] raw) {
-                final ByteBuffer buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-                final float[] out = new float[raw.length / Float.BYTES];
-                buf.asFloatBuffer().get(out);
-                return out;
-            }
-            if (wireValue instanceof List<?> list) {
-                final float[] out = new float[list.size()];
-                for (int i = 0; i < list.size(); i++) {
-                    out[i] = ((Number) list.get(i)).floatValue();
-                }
-                return out;
-            }
+            return out;
         }
-        if (componentType == int.class) {
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readInts(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
+        if (componentType == float.class && wireValue instanceof List<?> list) {
+            final float[] out = new float[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                out[i] = ((Number) list.get(i)).floatValue();
             }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] raw) {
-                final ByteBuffer buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-                final int[] out = new int[raw.length / Integer.BYTES];
-                buf.asIntBuffer().get(out);
-                return out;
+            return out;
+        }
+        if (componentType == int.class && wireValue instanceof List<?> list) {
+            final int[] out = new int[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                out[i] = ((Number) list.get(i)).intValue();
             }
-            if (wireValue instanceof List<?> list) {
-                final int[] out = new int[list.size()];
-                for (int i = 0; i < list.size(); i++) {
-                    out[i] = ((Number) list.get(i)).intValue();
-                }
-                return out;
-            }
+            return out;
         }
         if (wireValue instanceof List<?> list) {
             final Object arr = Array.newInstance(componentType, list.size());
@@ -1546,7 +1584,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return optDouble.isPresent() ? optDouble.getAsDouble() : null;
         }
         if (javaValue instanceof Path path) {
-            return path.toString();
+            return issueHostPathEnvelope(path);
         }
         if (javaValue instanceof java.net.URI uri) {
             return uri.toString();
@@ -1737,18 +1775,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 && wireValue instanceof Number) {
             return 9;
         }
-        if (targetType == byte[].class) {
-            if (wireValue instanceof byte[]) {
-                return 10;
-            }
-            if (wireValue instanceof Map<?, ?> m && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
-                return 9;
-            }
+        if (targetType == byte[].class && wireValue instanceof byte[]) {
+            return 10;
         }
-        if ((targetType == double[].class || targetType == float[].class || targetType == int[].class)
-                && wireValue instanceof Map<?, ?> m
-                && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
-            return 9;
+        if (targetType.isArray() && WireArrayCodec.isBinaryArrayWireMap(wireValue)) {
+            return WireArrayCodec.compatibilityScore((Map<?, ?>) wireValue, targetType);
         }
         if (InputStream.class.isAssignableFrom(targetType)) {
             if (wireValue instanceof byte[]) {
@@ -1791,6 +1822,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             if (map.get("$cls") != null && targetType == Class.class) {
                 return 10;
+            }
+            if (map.containsKey("$p")) {
+                if (targetType == Path.class) {
+                    return tryResolveHostPath(map) != null ? 10 : -1;
+                }
+                if (targetType == String.class) {
+                    return tryResolveHostPath(map) != null ? 9 : -1;
+                }
+                return targetType == Optional.class ? 3 : (targetType == Object.class ? 1 : -1);
             }
             if (map.get("$e") instanceof String etype) {
                 if (targetType.getName().equals(etype)) {
@@ -1985,16 +2025,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();
         final Set<Object> scopedEvents = collectEventArguments(rawArgs);
         final SyncCallbackTurn turn = new SyncCallbackTurn(Thread.currentThread(), onEdt, deadlineNanos, scopedEvents);
-        // Enable pumping before starting the callback so immediate read-only RPCs enqueue safely.
+        // Enable pumping before starting the callback so immediate reentrant/read-only RPCs enqueue safely.
         turn.pumping = true;
         // Publish turn before incrementing activeEdtCallbacks so concurrent read-only RPCs always observe it.
         activeSyncTurns.add(turn);
         if (onEdt) {
             activeEdtCallbacks.incrementAndGet();
         }
+        CompletableFuture<Object> asyncFuture = null;
         try {
-            final CompletableFuture<Object> asyncFuture = callbackSender.startSyncCallback(
-                    callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout);
+            final InlineRpcAcceptor inlineRpcAcceptor = (rpcTask, onTurnClosed) ->
+                    turn.offerInlineRpc(rpcTask, onTurnClosed, this::runInlineRpcWithCleanThreadState);
+            asyncFuture = callbackSender.startSyncCallback(
+                    callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout, inlineRpcAcceptor);
             if (asyncFuture != null) {
                 return turn.awaitWithPump(asyncFuture, effectiveTimeout, callbackId);
             }
@@ -2006,6 +2049,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         } catch (Exception failure) {
             throw new IllegalStateException("Synchronous Python callback failed: " + failure.getMessage(), failure);
         } finally {
+            if (asyncFuture != null && !asyncFuture.isDone()) {
+                asyncFuture.cancel(false);
+            }
             if (onEdt) {
                 activeEdtCallbacks.decrementAndGet();
             }
@@ -2111,6 +2157,27 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return null;
     }
 
+    private void runInlineRpcWithCleanThreadState(final Runnable rpcTask) {
+        final Boolean previousUiTurn = activeUiTurn.get();
+        final HandleCapabilityScope previousScope = activeCapabilityScope.get();
+        activeUiTurn.remove();
+        activeCapabilityScope.remove();
+        try {
+            rpcTask.run();
+        } finally {
+            if (Boolean.TRUE.equals(previousUiTurn)) {
+                activeUiTurn.set(Boolean.TRUE);
+            } else {
+                activeUiTurn.remove();
+            }
+            if (previousScope != null) {
+                activeCapabilityScope.set(previousScope);
+            } else {
+                activeCapabilityScope.remove();
+            }
+        }
+    }
+
     private Object withActiveUiTurn(final Callable<Object> task) throws Exception {
         final Boolean previous = activeUiTurn.get();
         activeUiTurn.set(Boolean.TRUE);
@@ -2155,6 +2222,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         private final long deadlineNanos;
         private final Set<Object> scopedEvents;
         private final BlockingQueue<Runnable> pumpQueue = new LinkedBlockingQueue<>();
+        private final Object pumpLifecycleLock = new Object();
         private final AtomicBoolean closed = new AtomicBoolean(false);
         private volatile boolean pumping;
 
@@ -2181,6 +2249,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return deadlineNanos - System.nanoTime();
         }
 
+        private boolean offerInlineRpc(
+                final Runnable rpcTask, final Runnable onTurnClosed, final Consumer<Runnable> isolatedRunner) {
+            synchronized (pumpLifecycleLock) {
+                if (closed.get() || !pumping) {
+                    return false;
+                }
+                return pumpQueue.offer(new InlineRpcTask(rpcTask, onTurnClosed, isolatedRunner));
+            }
+        }
+
         private Object executeOnOwnerThread(final Callable<Object> task, final Duration timeout) throws Exception {
             return executeOnOwnerThread(task, timeout.toNanos());
         }
@@ -2189,17 +2267,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (closed.get()) {
                 throw new IllegalStateException("Callback scope is already closed");
             }
-            if (Thread.currentThread() == ownerThread) {
-                return task.call();
-            }
             if (timeoutNanos <= 0L) {
                 throw new IllegalStateException(
                         "Callback deadline exceeded before executing host RPC",
                         new TimeoutException("Callback deadline exceeded"));
             }
+            if (Thread.currentThread() == ownerThread) {
+                return task.call();
+            }
             final PumpedTask pumped = new PumpedTask(task);
-            pumpQueue.offer(pumped);
-            if (closed.get() && pumpQueue.remove(pumped)) {
+            final boolean accepted;
+            synchronized (pumpLifecycleLock) {
+                accepted = !closed.get() && pumpQueue.offer(pumped);
+            }
+            if (!accepted) {
                 throw new IllegalStateException("Callback scope is already closed");
             }
             return pumped.await(timeoutNanos);
@@ -2244,12 +2325,41 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
 
         private void close() {
-            closed.set(true);
-            pumping = false;
-            Runnable pending;
-            while ((pending = pumpQueue.poll()) != null) {
+            final List<Runnable> drained = new ArrayList<>();
+            synchronized (pumpLifecycleLock) {
+                closed.set(true);
+                pumping = false;
+                pumpQueue.drainTo(drained);
+            }
+            for (Runnable pending : drained) {
                 if (pending instanceof PumpedTask pumped) {
                     pumped.failClosed();
+                } else if (pending instanceof InlineRpcTask inline) {
+                    inline.onTurnClosed();
+                }
+            }
+        }
+
+        private static final class InlineRpcTask implements Runnable {
+            private final Runnable rpcTask;
+            private final Runnable onTurnClosed;
+            private final Consumer<Runnable> isolatedRunner;
+
+            private InlineRpcTask(
+                    final Runnable rpcTask, final Runnable onTurnClosed, final Consumer<Runnable> isolatedRunner) {
+                this.rpcTask = rpcTask;
+                this.onTurnClosed = onTurnClosed;
+                this.isolatedRunner = isolatedRunner;
+            }
+
+            @Override
+            public void run() {
+                isolatedRunner.accept(rpcTask);
+            }
+
+            private void onTurnClosed() {
+                if (onTurnClosed != null) {
+                    onTurnClosed.run();
                 }
             }
         }
@@ -2303,4 +2413,49 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return service instanceof Enum<?> e
                 && "Unavailable".equals(e.getDeclaringClass().getSimpleName());
     }
+
+    private Map<String, Object> issueHostPathEnvelope(final Path path) {
+        final String token;
+        synchronized (pathTokensLock) {
+            if (pathTokensClosed) {
+                throw new IllegalStateException("Gateway session is closed for owner: " + ownerId);
+            }
+            String candidate;
+            do {
+                candidate = generatePathToken();
+            } while (issuedHostPaths.containsKey(candidate));
+            issuedHostPaths.put(candidate, new IssuedHostPath(ownerId, path));
+            token = candidate;
+        }
+        return Map.of("$p", token, "v", path.toString());
+    }
+
+    private Path resolveHostPath(final Object wireValue) {
+        final Path resolved = tryResolveHostPath(wireValue);
+        if (resolved != null) {
+            return resolved;
+        }
+        throw new SecurityException("Direct host filesystem Path construction from guest wire is forbidden");
+    }
+
+    private Path tryResolveHostPath(final Object wireValue) {
+        if (wireValue instanceof Map<?, ?> map && map.get("$p") instanceof String token && !token.isEmpty()) {
+            final IssuedHostPath issued;
+            synchronized (pathTokensLock) {
+                issued = pathTokensClosed ? null : issuedHostPaths.get(token);
+            }
+            if (issued != null && ownerId.equals(issued.ownerId())) {
+                return issued.path();
+            }
+        }
+        return null;
+    }
+
+    private static String generatePathToken() {
+        final byte[] randomBytes = new byte[PATH_TOKEN_BYTES];
+        PATH_TOKEN_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    }
+
+    private record IssuedHostPath(String ownerId, Path path) {}
 }

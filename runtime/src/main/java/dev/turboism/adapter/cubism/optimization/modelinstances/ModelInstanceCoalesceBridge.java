@@ -387,7 +387,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         Object editDocument(Object editMode);
     }
 
-    private record ReflectiveHost(
+    record ReflectiveHost(
             MethodHandle document,
             MethodHandle editMode,
             MethodHandle editing,
@@ -426,37 +426,55 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
 
         @Override
         public Object document(final Object source) {
-            return invoke(document, source);
+            return invokeReference(document, source);
         }
 
         @Override
         public Object editMode(final Object document) {
-            return invoke(editMode, document);
+            return invokeReference(editMode, document);
         }
 
         @Override
         public boolean editing(final Object editMode) {
-            return (boolean) invoke(this.editing, editMode);
+            return invokeFlag(this.editing, editMode);
         }
 
         @Override
         public Object currentUndo(final Object editMode) {
-            return invoke(currentUndo, editMode);
+            return invokeReference(currentUndo, editMode);
         }
 
         @Override
         public int editCount(final Object undo) {
-            return (int) invoke(editCount, undo);
+            return invokeCount(editCount, undo);
         }
 
         @Override
         public Object editDocument(final Object editMode) {
-            return invoke(editDocument, editMode);
+            return invokeReference(editDocument, editMode);
         }
 
-        private static Object invoke(final MethodHandle handle, final Object receiver) {
+        private static Object invokeReference(final MethodHandle handle, final Object receiver) {
             try {
-                return handle.invokeWithArguments(receiver);
+                return (Object) handle.invokeExact(receiver);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException(failure);
+            }
+        }
+
+        private static boolean invokeFlag(final MethodHandle handle, final Object receiver) {
+            try {
+                return (boolean) handle.invokeExact(receiver);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException(failure);
+            }
+        }
+
+        private static int invokeCount(final MethodHandle handle, final Object receiver) {
+            try {
+                return (int) handle.invokeExact(receiver);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 throw new IllegalStateException(failure);

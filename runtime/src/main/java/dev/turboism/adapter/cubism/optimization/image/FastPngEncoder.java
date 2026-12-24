@@ -15,9 +15,9 @@ import java.io.OutputStream;
 import java.lang.ref.SoftReference;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
@@ -81,6 +81,8 @@ public final class FastPngEncoder {
     private static final int MIN_PARALLEL_STRIPS = 2;
     private static final int MIN_STRIP_WORKERS = 1;
     private static final int STRIP_QUEUE_CAPACITY = 1024;
+    private static final int INTERRUPT_CHECK_ROW_MASK = 63;
+    private static final int INTERRUPTED_IDAT_LENGTH = -1;
     private static final String STRIP_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-strip";
     private static final byte ZLIB_HEADER_CMF = 0x78;
     private static final byte ZLIB_HEADER_FLG = 0x01;
@@ -119,7 +121,7 @@ public final class FastPngEncoder {
     private static final ThreadLocal<SoftReference<EncoderScratch>> SCRATCH = new ThreadLocal<>();
     private static final ThreadLocal<SoftReference<RawDeflaterScratch>> RAW_SCRATCH = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> ON_STRIP_WORKER = ThreadLocal.withInitial(() -> Boolean.FALSE);
-    private static final ExecutorService STRIP_LANE = createStripLane();
+    private static final ThreadPoolExecutor STRIP_LANE = createStripLane();
 
     private FastPngEncoder() {}
 
@@ -245,19 +247,43 @@ public final class FastPngEncoder {
      * @throws IOException if stream serialization fails
      */
     public static byte[] encodeLosslessIfSupported(final BufferedImage image) throws IOException {
+        return encodeLosslessIfSupported(image, true, false);
+    }
+
+    /**
+     * Encodes {@code image} directly into a PNG byte array on the caller thread without submitting
+     * strip tasks to {@link #STRIP_LANE}, aborting early and returning {@code null} if the current
+     * thread is interrupted.
+     *
+     * <p>Intended for multi-image concurrent callers (such as project-save pre-encoding) that
+     * already parallelize across images and must avoid two-level thread-pool fan-out.</p>
+     *
+     * @param image source image candidate
+     * @return complete PNG byte array, or {@code null} when unsupported or interrupted
+     * @throws IOException if stream serialization fails
+     */
+    public static byte[] encodeLosslessSequentialIfSupported(final BufferedImage image) throws IOException {
+        return encodeLosslessIfSupported(image, false, true);
+    }
+
+    private static byte[] encodeLosslessIfSupported(
+            final BufferedImage image, final boolean allowParallelStrips, final boolean checkInterrupt)
+            throws IOException {
         if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
             return null;
         }
         return switch (image.getType()) {
-            case BufferedImage.TYPE_INT_ARGB -> encodeArgbImage(image);
-            case BufferedImage.TYPE_4BYTE_ABGR -> encodeAbgrImage(image);
-            case BufferedImage.TYPE_INT_RGB -> encodeIntRgbImage(image);
-            case BufferedImage.TYPE_3BYTE_BGR -> encodeByteBgrImage(image);
+            case BufferedImage.TYPE_INT_ARGB -> encodeArgbImage(image, allowParallelStrips, checkInterrupt);
+            case BufferedImage.TYPE_4BYTE_ABGR -> encodeAbgrImage(image, allowParallelStrips, checkInterrupt);
+            case BufferedImage.TYPE_INT_RGB -> encodeIntRgbImage(image, allowParallelStrips, checkInterrupt);
+            case BufferedImage.TYPE_3BYTE_BGR -> encodeByteBgrImage(image, allowParallelStrips, checkInterrupt);
             default -> null;
         };
     }
 
-    private static byte[] encodeArgbImage(final BufferedImage image) throws IOException {
+    private static byte[] encodeArgbImage(
+            final BufferedImage image, final boolean allowParallelStrips, final boolean checkInterrupt)
+            throws IOException {
         final int[] pixels = extractIntArgbData(image);
         if (pixels == null) {
             return null;
@@ -268,10 +294,14 @@ public final class FastPngEncoder {
                 image.getHeight(),
                 PNG_COLOR_TYPE_RGBA,
                 BYTES_PER_PIXEL,
-                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row));
+                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row),
+                allowParallelStrips,
+                checkInterrupt);
     }
 
-    private static byte[] encodeAbgrImage(final BufferedImage image) throws IOException {
+    private static byte[] encodeAbgrImage(
+            final BufferedImage image, final boolean allowParallelStrips, final boolean checkInterrupt)
+            throws IOException {
         final byte[] pixels = extractByteAbgrData(image);
         if (pixels == null) {
             return null;
@@ -282,10 +312,14 @@ public final class FastPngEncoder {
                 image.getHeight(),
                 PNG_COLOR_TYPE_RGBA,
                 BYTES_PER_PIXEL,
-                (y, row) -> fillAbgrSubFilteredRow(pixels, y * width * BYTES_PER_PIXEL, width, row));
+                (y, row) -> fillAbgrSubFilteredRow(pixels, y * width * BYTES_PER_PIXEL, width, row),
+                allowParallelStrips,
+                checkInterrupt);
     }
 
-    private static byte[] encodeIntRgbImage(final BufferedImage image) throws IOException {
+    private static byte[] encodeIntRgbImage(
+            final BufferedImage image, final boolean allowParallelStrips, final boolean checkInterrupt)
+            throws IOException {
         final int[] pixels = extractIntRgbData(image);
         if (pixels == null) {
             return null;
@@ -296,10 +330,14 @@ public final class FastPngEncoder {
                 image.getHeight(),
                 PNG_COLOR_TYPE_RGB,
                 RGB_BYTES_PER_PIXEL,
-                (y, row) -> fillIntRgbSubFilteredRow(pixels, y * width, width, row));
+                (y, row) -> fillIntRgbSubFilteredRow(pixels, y * width, width, row),
+                allowParallelStrips,
+                checkInterrupt);
     }
 
-    private static byte[] encodeByteBgrImage(final BufferedImage image) throws IOException {
+    private static byte[] encodeByteBgrImage(
+            final BufferedImage image, final boolean allowParallelStrips, final boolean checkInterrupt)
+            throws IOException {
         final byte[] pixels = extractByteBgrData(image);
         if (pixels == null) {
             return null;
@@ -310,7 +348,9 @@ public final class FastPngEncoder {
                 image.getHeight(),
                 PNG_COLOR_TYPE_RGB,
                 RGB_BYTES_PER_PIXEL,
-                (y, row) -> fillByteBgrSubFilteredRow(pixels, y * width * RGB_BYTES_PER_PIXEL, width, row));
+                (y, row) -> fillByteBgrSubFilteredRow(pixels, y * width * RGB_BYTES_PER_PIXEL, width, row),
+                allowParallelStrips,
+                checkInterrupt);
     }
 
     /**
@@ -482,11 +522,23 @@ public final class FastPngEncoder {
             final int bytesPerPixel,
             final RowEncoder rowEncoder)
             throws IOException {
-        if (shouldEncodeParallel(width, height)) {
+        return encodePngBytes(width, height, colorType, bytesPerPixel, rowEncoder, true, false);
+    }
+
+    private static byte[] encodePngBytes(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final boolean allowParallelStrips,
+            final boolean checkInterrupt)
+            throws IOException {
+        if (allowParallelStrips && shouldEncodeParallel(width, height)) {
             return encodeParallelPngBytes(
                     width, height, colorType, bytesPerPixel, rowEncoder, defaultStripRows(height));
         }
-        return encodeSequentialPngBytes(width, height, colorType, bytesPerPixel, rowEncoder);
+        return encodeSequentialPngBytes(width, height, colorType, bytesPerPixel, rowEncoder, checkInterrupt);
     }
 
     private static byte[] encodeParallelPngBytes(
@@ -509,11 +561,16 @@ public final class FastPngEncoder {
             final int height,
             final byte colorType,
             final int bytesPerPixel,
-            final RowEncoder rowEncoder)
+            final RowEncoder rowEncoder,
+            final boolean checkInterrupt)
             throws IOException {
         final EncoderScratch scratch = acquireEncoderScratch();
         try {
-            final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
+            final int idatLength =
+                    deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder, checkInterrupt);
+            if (idatLength < 0) {
+                return null;
+            }
             final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
             final byte[] png = new byte[pngTotalLength(idatLength)];
             emitSequentialChunks(new ArraySink(png), scratch, width, height, colorType, idatLength, idatCrc);
@@ -533,7 +590,7 @@ public final class FastPngEncoder {
             throws IOException {
         final EncoderScratch scratch = acquireEncoderScratch();
         try {
-            final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
+            final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder, false);
             final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
             emitSequentialChunks(new StreamSink(output), scratch, width, height, colorType, idatLength, idatCrc);
         } finally {
@@ -600,7 +657,8 @@ public final class FastPngEncoder {
             final int width,
             final int height,
             final int bytesPerPixel,
-            final RowEncoder rowEncoder) {
+            final RowEncoder rowEncoder,
+            final boolean checkInterrupt) {
         final int rowBytes = scanlineBytes(width, bytesPerPixel);
         final byte[] row = scratch.ensureRowBuffer(rowBytes);
         final CRC32 crc = scratch.crc;
@@ -613,9 +671,17 @@ public final class FastPngEncoder {
         final Deflater deflater = acquireZlibDeflater();
         try {
             for (int y = 0; y < height; y++) {
+                if (checkInterrupt
+                        && (y & INTERRUPT_CHECK_ROW_MASK) == 0
+                        && Thread.currentThread().isInterrupted()) {
+                    return INTERRUPTED_IDAT_LENGTH;
+                }
                 rowEncoder.encodeRow(y, row);
                 deflater.setInput(row, 0, rowBytes);
                 drainDeflater(deflater, ioBuf, idatStream, crc, false);
+            }
+            if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                return INTERRUPTED_IDAT_LENGTH;
             }
             deflater.finish();
             while (!deflater.finished()) {
@@ -938,6 +1004,11 @@ public final class FastPngEncoder {
         return scratch != null ? scratch.rowBuffer.length : -1;
     }
 
+    /** Returns the cumulative number of strip tasks submitted to {@link #STRIP_LANE}. */
+    static long stripLaneTaskCount() {
+        return STRIP_LANE.getTaskCount();
+    }
+
     /** Returns the retained raw-strip row buffer length on the current thread, or {@code -1} if absent. */
     static int retainedRawRowBufferLengthOnCurrentThread() {
         final SoftReference<RawDeflaterScratch> ref = RAW_SCRATCH.get();
@@ -992,7 +1063,7 @@ public final class FastPngEncoder {
                 Math.min(MAX_STRIP_WORKERS, Runtime.getRuntime().availableProcessors()));
     }
 
-    private static ExecutorService createStripLane() {
+    private static ThreadPoolExecutor createStripLane() {
         return RuntimeThreads.fixedLane(
                 DEFLATER_POOL_CAPACITY,
                 STRIP_QUEUE_CAPACITY,

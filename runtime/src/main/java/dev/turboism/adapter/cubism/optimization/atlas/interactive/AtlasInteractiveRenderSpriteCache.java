@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Compiles interactive atlas ArtMesh shape lists into deduplicated edge geometries and caches
@@ -84,12 +85,24 @@ final class AtlasInteractiveRenderSpriteCache {
     private final WeakIdentityMap<ArrayList<?>, CompiledEntry> compiledByList = new WeakIdentityMap<>();
     private final ReferenceQueue<CachedSprite> spriteRefQueue = new ReferenceQueue<>();
     private final Map<SpriteKey, SpriteSoftRef> spritesByKey = new LinkedHashMap<>(64, 0.75f, true);
+    private final AtomicLong geometryEpoch = new AtomicLong(1L);
 
     private long totalEstimatedBytes;
 
     /**
+     * Advances the monotonic geometry epoch in response to a host layer or shape mutation event.
+     *
+     * <p>Subsequent epoch-gated renders revalidate cached entries once against the new epoch
+     * before returning to O(1) epoch-matched reuse.</p>
+     */
+    void markGeometryDirty() {
+        geometryEpoch.incrementAndGet();
+    }
+
+    /**
      * Renders interactive shape overlays using cached exact raster sprites when linear scale/rotation holds,
-     * or frustum-culled direct drawing at high zoom.
+     * or frustum-culled direct drawing at high zoom. Standalone callers default to unconditional per-frame
+     * geometry fingerprinting.
      */
     boolean renderOverlay(
             final Graphics2D g2d,
@@ -99,6 +112,22 @@ final class AtlasInteractiveRenderSpriteCache {
             final Color strokeColor,
             final boolean isIconPass,
             final RenderMetrics metrics) {
+        return renderOverlay(g2d, shapes, currentTx, fillColor, strokeColor, isIconPass, metrics, false);
+    }
+
+    /**
+     * Renders interactive shape overlays with optional event-driven geometry epoch gating and early
+     * viewport frustum culling before geometry validation.
+     */
+    boolean renderOverlay(
+            final Graphics2D g2d,
+            final ArrayList<?> shapes,
+            final AffineTransform currentTx,
+            final Color fillColor,
+            final Color strokeColor,
+            final boolean isIconPass,
+            final RenderMetrics metrics,
+            final boolean epochGated) {
         if (shapes == null || g2d == null || currentTx == null) {
             return false;
         }
@@ -106,25 +135,47 @@ final class AtlasInteractiveRenderSpriteCache {
             evictListEntry(shapes);
             return false;
         }
-        final CompiledOverlay compiled = compiledOverlay(shapes);
-        if (compiled == null) {
-            return false;
-        }
 
-        // Measure screen-space clip bounds under identity transform so clip comparisons and local
-        // inverse clipping share the same coordinate basis as direct path rendering.
+        // Measure screen-space clip bounds under identity transform so early frustum culling,
+        // clip comparisons, and local inverse clipping share the same coordinate basis.
         g2d.setTransform(IDENTITY);
         final Rectangle clipBounds = g2d.getClipBounds();
         final float strokeWidth = resolveStrokeWidth(g2d.getStroke());
         final int strokePad = Math.max(1, (int) Math.ceil(strokeWidth)) + SPRITE_PADDING_PX;
 
-        final Rectangle2D transformedBounds = transformBounds(currentTx, compiled.bounds);
-        if (clipBounds != null && !intersectsExpanded(clipBounds, transformedBounds, strokePad)) {
-            g2d.setTransform(currentTx);
+        final long currentEpoch = geometryEpoch.get();
+        final CompiledEntry existing = compiledByList.get(shapes);
+        final CompiledOverlay compiled;
+        if (epochGated
+                && existing != null
+                && existing.validatedEpoch == currentEpoch
+                && referencesMatch(existing.elements, shapes)) {
             if (metrics != null) {
-                metrics.frustumCulled++;
+                metrics.fingerprintSkips++;
             }
-            return true;
+            compiled = existing.overlay;
+            final Rectangle2D transformedBounds = transformBounds(currentTx, compiled.bounds);
+            if (clipBounds != null && !intersectsExpanded(clipBounds, transformedBounds, strokePad)) {
+                g2d.setTransform(currentTx);
+                if (metrics != null) {
+                    metrics.frustumCulled++;
+                }
+                return true;
+            }
+        } else {
+            compiled = compiledOverlay(shapes, existing, currentEpoch, epochGated, metrics);
+            if (compiled == null) {
+                g2d.setTransform(currentTx);
+                return false;
+            }
+            final Rectangle2D transformedBounds = transformBounds(currentTx, compiled.bounds);
+            if (clipBounds != null && !intersectsExpanded(clipBounds, transformedBounds, strokePad)) {
+                g2d.setTransform(currentTx);
+                if (metrics != null) {
+                    metrics.frustumCulled++;
+                }
+                return true;
+            }
         }
 
         if (isIconPass) {
@@ -194,6 +245,7 @@ final class AtlasInteractiveRenderSpriteCache {
 
     /** Clears all compiled shape and raster sprite caches. */
     void clear() {
+        geometryEpoch.incrementAndGet();
         compiledByList.clear();
         synchronized (spritesByKey) {
             spritesByKey.clear();
@@ -226,20 +278,29 @@ final class AtlasInteractiveRenderSpriteCache {
         return keys.size();
     }
 
-    private CompiledOverlay compiledOverlay(final ArrayList<?> shapes) {
+    private CompiledOverlay compiledOverlay(
+            final ArrayList<?> shapes,
+            final CompiledEntry existing,
+            final long currentEpoch,
+            final boolean epochGated,
+            final RenderMetrics metrics) {
         if (shapes.isEmpty()) {
             evictListEntry(shapes);
             return null;
         }
-        final CompiledEntry existing = compiledByList.get(shapes);
+        final boolean dirtyEntry = epochGated && existing != null && existing.validatedEpoch != currentEpoch;
+        if (dirtyEntry && metrics != null) {
+            metrics.dirtyRevalidations++;
+        }
         if (existing != null && referencesMatch(existing.elements, shapes)) {
             final GeometryFingerprint fingerprint = computeFingerprint(shapes);
             if (existing.fingerprint.equals(fingerprint)) {
+                existing.validatedEpoch = currentEpoch;
                 return existing.overlay;
             }
         }
 
-        final CompiledEntry built = compileEntry(shapes);
+        final CompiledEntry built = compileEntry(shapes, currentEpoch);
         if (built == null) {
             final CompiledEntry prior = compiledByList.remove(shapes);
             if (prior != null) {
@@ -401,7 +462,7 @@ final class AtlasInteractiveRenderSpriteCache {
         return z ^ (z >>> FINGERPRINT_FINAL_SHIFT);
     }
 
-    private static CompiledEntry compileEntry(final ArrayList<?> shapes) {
+    private static CompiledEntry compileEntry(final ArrayList<?> shapes, final long validatedEpoch) {
         final Object[] snapshot = shapes.toArray();
         final int size = snapshot.length;
         if (size == 0) {
@@ -461,7 +522,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 chunkBounds,
                 edgePath,
                 List.copyOf(nonSegmentShapes));
-        return new CompiledEntry(snapshot, hasher.finish(), overlay);
+        return new CompiledEntry(snapshot, hasher.finish(), overlay, validatedEpoch);
     }
 
     private static boolean extractSegments(
@@ -970,12 +1031,18 @@ final class AtlasInteractiveRenderSpriteCache {
         }
     }
 
+    long geometryEpochForTest() {
+        return geometryEpoch.get();
+    }
+
     /** Tracks cache performance counters during overlay rendering. */
     static final class RenderMetrics {
         long spriteHits;
         long spriteBuilds;
         long directDrawn;
         long frustumCulled;
+        long fingerprintSkips;
+        long dirtyRevalidations;
     }
 
     private record GeometryFingerprint(long low, long high) {}
@@ -1015,12 +1082,17 @@ final class AtlasInteractiveRenderSpriteCache {
         private final Object[] elements;
         private final GeometryFingerprint fingerprint;
         private final CompiledOverlay overlay;
+        private volatile long validatedEpoch;
 
         private CompiledEntry(
-                final Object[] elements, final GeometryFingerprint fingerprint, final CompiledOverlay overlay) {
+                final Object[] elements,
+                final GeometryFingerprint fingerprint,
+                final CompiledOverlay overlay,
+                final long validatedEpoch) {
             this.elements = elements;
             this.fingerprint = fingerprint;
             this.overlay = overlay;
+            this.validatedEpoch = validatedEpoch;
         }
     }
 

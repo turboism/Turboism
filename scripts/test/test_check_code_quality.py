@@ -1129,6 +1129,26 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "    void pause() { LockSupport.parkNanos(1_000_000L); }\n"
             "}\n",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/TimedWaitLoopBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class TimedWaitLoopBad {\n"
+            "    private final Object monitor = new Object();\n"
+            "    void poll() throws InterruptedException {\n"
+            "        synchronized (monitor) { while (true) { monitor.wait(50L); } }\n"
+            "    }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/TimedWaitHelperBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class TimedWaitHelperBad {\n"
+            "    private final Object monitor = new Object();\n"
+            "    void awaitTick() throws InterruptedException {\n"
+            "        synchronized (monitor) { monitor.wait(50L, 0); }\n"
+            "    }\n"
+            "}\n",
+        ),
     ]
     for rel_path, content in samples:
         write(root, rel_path, content)
@@ -1147,6 +1167,10 @@ def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
         "/* Also avoid scheduleAtFixedRate( and java.util.Timer */\n"
         "public final class EventDriven {\n"
         '    static final String NOTE = "Thread.sleep(50) javax.swing.Timer";\n'
+        "    private final Object monitor = new Object();\n"
+        "    void awaitSignal() throws InterruptedException {\n"
+        "        synchronized (monitor) { monitor.wait(); }\n"
+        "    }\n"
         "    void triggerZeroArg(Runnable r) { this.schedule(); }\n"
         "    void schedule() {}\n"
         "}\n",

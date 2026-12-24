@@ -556,6 +556,10 @@ public final class RuntimeEventBroker {
         return generations.awaitQuiescence(owner, timeout);
     }
 
+    private void whenQuiesced(final PluginEventOwnerKey owner, final Runnable callback) {
+        generations.whenQuiesced(owner, callback);
+    }
+
     private void close(final PluginEventOwnerKey owner) {
         if (!generations.close(owner)) {
             return;
@@ -663,6 +667,15 @@ public final class RuntimeEventBroker {
         /** Waits up to the timeout for this owner mailbox to become quiescent. */
         public boolean awaitQuiescence(final Duration timeout) {
             return broker.awaitQuiescence(key, timeout);
+        }
+
+        /**
+         * Registers a non-blocking callback invoked once this owner mailbox has quiesced or closed.
+         *
+         * @param callback action to invoke once the owner mailbox is quiescent
+         */
+        public void whenQuiesced(final Runnable callback) {
+            broker.whenQuiesced(key, callback);
         }
 
         /** Releases this generation and all of its subscriptions and retained references. */

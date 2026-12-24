@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
@@ -396,6 +397,30 @@ final class VerifiedInstall<T> implements AutoCloseable {
         }
         final Throwable removed = attempt(this::removeEveryTransformer);
         final Throwable withdrawn = attempt(() -> spec.effects().withdrawn(this));
+        if (BatchRetransform.isRestoreBatchActive() && removed == null && withdrawn == null) {
+            final Set<Class<?>> owners = collectRestoreOwners();
+            if (owners.isEmpty()) {
+                restored = registrations.isEmpty();
+                final Throwable bridgeFailure = attempt(bridge::close);
+                closed = true;
+                return bridgeFailure;
+            }
+            BatchRetransform.restoreOrDefer(
+                    context.instrumentation(),
+                    owners,
+                    () -> {
+                        synchronized (VerifiedInstall.this) {
+                            restored = registrations.isEmpty();
+                            final Throwable bridgeFailure = attempt(bridge::close);
+                            closed = true;
+                            if (bridgeFailure != null) {
+                                throw FatalErrors.propagate(bridgeFailure);
+                            }
+                        }
+                    },
+                    null);
+            return null;
+        }
         final Throwable restoredBytes = attempt(this::restoreOriginalDefinitions);
         final Throwable bridgeFailure = attempt(bridge::close);
         // A registration that could not be removed and a restoration that failed are the two
@@ -450,13 +475,18 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * <p>A registration that survived removal still rewrites the class during that replay, so the
      * handle reports an unproven restoration and stays open for a retry.</p>
      */
-    private void restoreOriginalDefinitions() throws Exception {
+    private Set<Class<?>> collectRestoreOwners() {
         final Set<Class<?>> owners = new LinkedHashSet<>();
         for (final WeaveTarget target : registered) {
             if (target.type() != null) {
                 owners.add(target.type());
             }
         }
+        return owners;
+    }
+
+    private void restoreOriginalDefinitions() throws Exception {
+        final Set<Class<?>> owners = collectRestoreOwners();
         if (owners.isEmpty()) {
             restored = registrations.isEmpty();
             return;
