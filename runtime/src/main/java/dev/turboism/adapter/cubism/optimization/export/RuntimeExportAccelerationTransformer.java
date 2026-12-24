@@ -27,11 +27,14 @@ import java.util.Set;
 public final class RuntimeExportAccelerationTransformer
         implements ModuleClassFileTransformer, TargetedClassFileTransformer {
 
+    private static final String EXPORTER_PACKAGE_PREFIX = "com/live2d/cubism/doc/model/exporter/";
+
     /**
      * Dispatches one class to its reviewed runtime-export patchers.
      *
-     * <p>The tail route admits each patcher separately because several patchers rewrite the same
-     * host class; chaining them keeps the accumulated bytes for the next patcher.</p>
+     * <p>All fixed class-name targets resolve in O(1) via exact routes (chaining every patcher that
+     * rewrites the same host class in declaration order), leaving only dynamic prefix-scoped
+     * structural patchers on the predicate path.</p>
      */
     private static final BytecodePatchRouter ROUTER = BytecodePatchRouter.builder()
             .exact(
@@ -39,73 +42,107 @@ public final class RuntimeExportAccelerationTransformer
                     (internalName, loader, classfileBuffer) -> ArchiveWriterPatcher.patch(loader, classfileBuffer))
             .exact(BufferedRandomAccessPatcher.TARGET, BufferedRandomAccessPatcher::tryPatch)
             .exact(UtImagePngPatcher.TARGET, UtImagePngPatcher::tryPatch)
-            .claim(
-                    AtlasParallelPatcher::isSupportedTarget,
+            .exact(
+                    AtlasParallelPatcher.TARGET,
                     (internalName, loader, classfileBuffer) ->
                             AtlasParallelPatcher.patch(internalName, classfileBuffer))
-            .otherwise(
+            .exact(
+                    AtlasParallelPatcher.TEXTURE_MANAGER_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            AtlasParallelPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    PngExportPatcher.TARGET,
+                    (internalName, loader, classfileBuffer) -> PngExportPatcher.patch(classfileBuffer),
                     PatchStep.whenAdmitted(
-                            PngExportPatcher.TARGET::equals,
-                            (internalName, loader, classfileBuffer) -> PngExportPatcher.patch(classfileBuffer)),
-                    PatchStep.whenAdmitted(
-                            PngExportPatcher.MODEL_EXPORTER_TARGET::equals,
+                            ExportCloneBypassPatcher::isClonerCandidate,
                             (internalName, loader, classfileBuffer) ->
-                                    PngExportPatcher.patchModelExporter(classfileBuffer)),
+                                    ExportCloneBypassPatcher.patch(internalName, classfileBuffer)),
+                    (internalName, loader, classfileBuffer) -> MocBuilderPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    PngExportPatcher.MODEL_EXPORTER_TARGET,
+                    (internalName, loader, classfileBuffer) -> PngExportPatcher.patchModelExporter(classfileBuffer),
                     PatchStep.whenAdmitted(
                             ExportDiskWritePatcher::isSupportedTarget,
                             (internalName, loader, classfileBuffer) ->
-                                    ExportDiskWritePatcher.patch(internalName, classfileBuffer)),
+                                    ExportDiskWritePatcher.patch(internalName, loader, classfileBuffer)),
+                    (internalName, loader, classfileBuffer) -> MocBuilderPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    ExportCloneBypassPatcher.IMAGE_RESOURCE_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    ExportCloneBypassPatcher.WRITABLE_IMAGE_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    ExportCloneBypassPatcher.TEXTURE_ATLAS_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    ExportCloneBypassPatcher.UU_SERIALIZE_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer),
+                    StreamingXmlArchivePatcher::tryPatch)
+            .exact(
+                    ExportCloneBypassPatcher.FLOAT_ARRAY_SERIALIZER_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer),
+                    PrimitiveArraySerializerPatcher::tryPatch)
+            .exact(
+                    ExportCloneBypassPatcher.INT_ARRAY_SERIALIZER_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer),
+                    PrimitiveArraySerializerPatcher::tryPatch)
+            .exact(
+                    ExportCloneBypassPatcher.DOUBLE_ARRAY_SERIALIZER_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    ExportCloneBypassPatcher.BOOLEAN_ARRAY_SERIALIZER_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    ExportCloneBypassPatcher.DEFORMER_REPARENT_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
+            .exact(
+                    EdgeAndDownscalePatcher.EDGE_EXTEND_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            EdgeAndDownscalePatcher.patch(internalName, loader, classfileBuffer))
+            .exact(
+                    EdgeAndDownscalePatcher.EDGE_CLEAN_TARGET,
+                    (internalName, loader, classfileBuffer) ->
+                            EdgeAndDownscalePatcher.patch(internalName, loader, classfileBuffer))
+            .exact(
+                    EdgeAndDownscalePatcher.EDGE_CLEAN_UTIL_C,
+                    (internalName, loader, classfileBuffer) ->
+                            EdgeAndDownscalePatcher.patch(internalName, loader, classfileBuffer))
+            .exact(
+                    EdgeAndDownscalePatcher.EDGE_CLEAN_UTIL_D,
+                    (internalName, loader, classfileBuffer) ->
+                            EdgeAndDownscalePatcher.patch(internalName, loader, classfileBuffer))
+            .exact(
+                    MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET,
+                    (internalName, loader, classfileBuffer) -> MocBuilderPatcher.patch(internalName, classfileBuffer))
+            .claim(EdgeAndDownscalePatcher::isDownscaleCandidate, EdgeAndDownscalePatcher::patchDownscale)
+            .claim(
+                    internalName -> internalName.startsWith(EXPORTER_PACKAGE_PREFIX),
                     PatchStep.whenAdmitted(
-                            ExportCloneBypassPatcher::isSupportedTarget,
+                            ExportDiskWritePatcher::isSupportedTarget,
+                            (internalName, loader, classfileBuffer) ->
+                                    ExportDiskWritePatcher.patch(internalName, loader, classfileBuffer)),
+                    PatchStep.whenAdmitted(
+                            ExportCloneBypassPatcher::isClonerCandidate,
                             (internalName, loader, classfileBuffer) ->
                                     ExportCloneBypassPatcher.patch(internalName, classfileBuffer)),
-                    PatchStep.whenAdmitted(
-                            PrimitiveArraySerializerPatcher::isSupportedTarget,
-                            PrimitiveArraySerializerPatcher::tryPatch),
-                    PatchStep.whenAdmitted(
-                            StreamingXmlArchivePatcher.TARGET::equals, StreamingXmlArchivePatcher::tryPatch),
-                    PatchStep.whenAdmitted(
-                            EdgeAndDownscalePatcher::isSupportedTarget,
-                            (internalName, loader, classfileBuffer) ->
-                                    EdgeAndDownscalePatcher.patch(internalName, classfileBuffer)),
-                    PatchStep.whenAdmitted(
-                            MocBuilderPatcher::isSupportedTarget,
-                            (internalName, loader, classfileBuffer) ->
-                                    MocBuilderPatcher.patch(internalName, classfileBuffer)),
-                    PatchStep.whenAdmitted(
-                            MotionExportPatcher::isSupportedTarget,
-                            (internalName, loader, classfileBuffer) ->
-                                    MotionExportPatcher.patch(internalName, classfileBuffer)))
+                    (internalName, loader, classfileBuffer) -> MocBuilderPatcher.patch(internalName, classfileBuffer))
+            .claim(
+                    MotionExportPatcher::isSupportedTarget,
+                    (internalName, loader, classfileBuffer) -> MotionExportPatcher.patch(internalName, classfileBuffer))
             .build();
 
-    private static final String EXPORTER_PACKAGE_PREFIX = "com/live2d/cubism/doc/model/exporter/";
-    private static final Set<String> TARGET_INTERNAL_NAMES = buildTargetInternalNames();
+    private static final Set<String> TARGET_INTERNAL_NAMES = Set.copyOf(ROUTER.exactInternalNames());
     private static final Set<String> TARGET_PACKAGE_PREFIXES = buildTargetPackagePrefixes();
-
-    private static Set<String> buildTargetInternalNames() {
-        final Set<String> names = new LinkedHashSet<>(ROUTER.exactInternalNames());
-        names.add(AtlasParallelPatcher.TARGET);
-        names.add(AtlasParallelPatcher.TEXTURE_MANAGER_TARGET);
-        names.add(PngExportPatcher.TARGET);
-        names.add(PngExportPatcher.MODEL_EXPORTER_TARGET);
-        names.add(ExportCloneBypassPatcher.IMAGE_RESOURCE_TARGET);
-        names.add(ExportCloneBypassPatcher.WRITABLE_IMAGE_TARGET);
-        names.add(ExportCloneBypassPatcher.TEXTURE_ATLAS_TARGET);
-        names.add(ExportCloneBypassPatcher.UU_SERIALIZE_TARGET);
-        names.add(ExportCloneBypassPatcher.FLOAT_ARRAY_SERIALIZER_TARGET);
-        names.add(ExportCloneBypassPatcher.INT_ARRAY_SERIALIZER_TARGET);
-        names.add(ExportCloneBypassPatcher.DOUBLE_ARRAY_SERIALIZER_TARGET);
-        names.add(ExportCloneBypassPatcher.BOOLEAN_ARRAY_SERIALIZER_TARGET);
-        names.add(ExportCloneBypassPatcher.DEFORMER_REPARENT_TARGET);
-        names.addAll(PrimitiveArraySerializerPatcher.targetInternalNames());
-        names.add(StreamingXmlArchivePatcher.TARGET);
-        names.add(EdgeAndDownscalePatcher.EDGE_EXTEND_TARGET);
-        names.add(EdgeAndDownscalePatcher.EDGE_CLEAN_TARGET);
-        names.add(EdgeAndDownscalePatcher.EDGE_CLEAN_UTIL_C);
-        names.add(EdgeAndDownscalePatcher.EDGE_CLEAN_UTIL_D);
-        names.add(MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET);
-        return Set.copyOf(names);
-    }
 
     private static Set<String> buildTargetPackagePrefixes() {
         final Set<String> prefixes = new LinkedHashSet<>(ROUTER.prefixInternalNames());
@@ -127,6 +164,11 @@ public final class RuntimeExportAccelerationTransformer
     @Override
     public Set<String> targetPackagePrefixes() {
         return TARGET_PACKAGE_PREFIXES;
+    }
+
+    @Override
+    public boolean isPrefixWorkComplete(final ClassLoader loader) {
+        return EdgeAndDownscalePatcher.isDownscaleCompletedFor(loader) && ExportDiskWritePatcher.isCompletedFor(loader);
     }
 
     @Override
