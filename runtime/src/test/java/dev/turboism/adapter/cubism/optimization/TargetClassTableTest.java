@@ -39,6 +39,7 @@ class TargetClassTableTest {
             "mesh-mirror",
             "mesh-triangulation-hash",
             "optimization-host-names",
+            "ow-expression-pose",
             "model-update-skip",
             "parts-tree-custom-object",
             "physics-editor",

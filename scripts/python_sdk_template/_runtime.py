@@ -6,6 +6,7 @@ Bridge Protocol v2 Wire Envelopes & Frames:
 - ``{"$map": [[k, v], ...]}``: Typed map entry-pair envelope preserving non-string keys (int, bool, enum, record).
 - ``{"$err": type, "msg": text, ...}``: Marshaled ``Throwable`` / ``SdkException`` envelope.
 - ``{"$fut": handle_id, "done": bool, ...}``: Non-blocking handle-backed ``CompletionStage`` future.
+- ``{"$p": token, "v": display}``: Session-scoped host-issued ``Path`` token envelope decoded as an immutable ``str`` subclass.
 - ``FUT_DONE`` (host -> worker): Asynchronous completion notification for a pending ``$fut`` handle.
 - ``FUT_CANCEL`` (worker -> host): Request to cancel a pending ``$fut`` handle on the host.
 """
@@ -42,10 +43,11 @@ MAX_PROTOCOL_VERSION = 3
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
-    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut"}
+    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p"}
 )
 ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
 ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
+_ENV_READ_ONLY_ROOTS = "TURBOISM_PYTHON_READ_ONLY_ROOTS"
 ENV_OS_SANDBOX_BACKEND = "TURBOISM_PYTHON_OS_SANDBOX"
 ENV_SANDBOX_FAIL_CLOSED = "TURBOISM_PYTHON_SANDBOX_FAIL_CLOSED"
 ENV_SANDBOX_PERMISSIONS = "TURBOISM_PYTHON_SANDBOX_PERMISSIONS"
@@ -131,6 +133,13 @@ _FS_MUTATION_EVENT_SPEC: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
     "shutil.move": ((0, 1), ()),
 }
 _FS_MUTATION_AUDIT_EVENTS = frozenset(_FS_MUTATION_EVENT_SPEC.keys())
+# Path argument indices that are actually mutated (written/deleted/created) by each event.
+# Used for read-only protected root enforcement so reading from a protected root (e.g. shutil.copyfile src)
+# remains permitted while mutating a protected root is always blocked.
+_FS_MUTATION_TARGET_INDICES: dict[str, tuple[int, ...]] = {
+    "shutil.copyfile": (1,),
+    "os.symlink": (1,),
+}
 _WRITE_OPEN_FLAGS = (
     getattr(os, "O_WRONLY", 1)
     | getattr(os, "O_RDWR", 2)
@@ -372,6 +381,7 @@ def _install_runtime_sandbox(
     worker_perms: frozenset[str] = frozenset(),
     workers_root: Path | None = None,
     allowed_tcp_connect_ports: tuple[int, ...] = (),
+    read_only_roots: tuple[Path, ...] = (),
 ) -> tuple[bool, str]:
     global _SANDBOX_INSTALLED
     if _SANDBOX_INSTALLED or sandbox_mode != "enforced":
@@ -380,6 +390,7 @@ def _install_runtime_sandbox(
 
     canonical_write_roots = tuple(Path(os.path.realpath(str(p))) for p in allowed_write_roots)
     canonical_workers_root = Path(os.path.realpath(str(workers_root))) if workers_root is not None else None
+    canonical_read_only_roots = tuple(Path(os.path.realpath(str(p))) for p in read_only_roots)
 
     os_confined = False
     active_backend = "audit-hook-only"
@@ -426,11 +437,7 @@ def _install_runtime_sandbox(
         )
 
     def _effective_write_roots() -> tuple[Path, ...]:
-        extra_root = getattr(_THREAD_STATE, "plugin_write_root", None)
-        if extra_root is None:
-            return canonical_write_roots
-        canonical_extra = Path(os.path.realpath(str(extra_root)))
-        return canonical_write_roots + (canonical_extra,)
+        return canonical_write_roots
 
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
         if event in _NATIVE_LOAD_AUDIT_EVENTS:
@@ -464,16 +471,20 @@ def _install_runtime_sandbox(
                 flags & _WRITE_OPEN_FLAGS
             )
             roots = _effective_write_roots()
-            if canonical_workers_root is not None and not _is_raw_int_fd(raw_path):
-                resolved_open = _resolve_audit_path(raw_path)
-                if (
-                    resolved_open is not None
-                    and _is_within_roots(resolved_open, (canonical_workers_root,))
-                    and not _is_within_roots(resolved_open, roots)
+            resolved_open = None if _is_raw_int_fd(raw_path) else _resolve_audit_path(raw_path)
+            if canonical_workers_root is not None and resolved_open is not None:
+                if _is_within_roots(resolved_open, (canonical_workers_root,)) and not _is_within_roots(
+                    resolved_open, roots
                 ):
                     raise PermissionError(
                         f"Turboism sandbox blocked cross-worker access ({resolved_open}): "
                         "sibling worker directories and SharedMemoryArena files are isolated"
+                    )
+            if is_write and canonical_read_only_roots and resolved_open is not None:
+                if _is_within_roots(resolved_open, canonical_read_only_roots):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
+                        "plugin install, vendor, and SDK directories are immutable"
                     )
             if is_write and _PERM_FILE_WRITE not in perms:
                 if _is_raw_int_fd(raw_path):
@@ -481,17 +492,32 @@ def _install_runtime_sandbox(
                         f"Turboism sandbox blocked write via unchecked integer file descriptor ({raw_path}): "
                         f"missing declared permission '{_PERM_FILE_WRITE}'"
                     )
-                target = _resolve_audit_path(raw_path)
-                if target is None or not _is_within_roots(target, roots):
+                if resolved_open is None or not _is_within_roots(resolved_open, roots):
                     raise PermissionError(
-                        f"Turboism sandbox blocked filesystem write outside workspace ({target or raw_path!r}): "
+                        f"Turboism sandbox blocked filesystem write outside workspace ({resolved_open or raw_path!r}): "
                         f"missing declared permission '{_PERM_FILE_WRITE}'"
                     )
             return
 
-        if event in _FS_MUTATION_AUDIT_EVENTS and _PERM_FILE_WRITE not in perms:
-            roots = _effective_write_roots()
+        if event in _FS_MUTATION_AUDIT_EVENTS:
             path_indices, dir_fd_indices = _FS_MUTATION_EVENT_SPEC[event]
+            if canonical_read_only_roots:
+                mutated_indices = _FS_MUTATION_TARGET_INDICES.get(event, path_indices)
+                for idx in mutated_indices:
+                    if idx >= len(args):
+                        continue
+                    arg = args[idx]
+                    if _is_raw_int_fd(arg):
+                        continue
+                    target = _resolve_audit_path(arg)
+                    if target is not None and _is_within_roots(target, canonical_read_only_roots):
+                        raise PermissionError(
+                            f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
+                            "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
+                        )
+            if _PERM_FILE_WRITE in perms:
+                return
+            roots = _effective_write_roots()
             for idx in dir_fd_indices:
                 if idx < len(args) and _is_raw_int_fd(args[idx]) and args[idx] >= 0:
                     raise PermissionError(
@@ -900,6 +926,25 @@ class SdkEnumValue(SdkEnum):
 
     def __init__(self, enum_type: str, name: str) -> None:
         super().__init__(enum_type, name)
+
+
+class _HostPathStr(str):
+    """Immutable ``str`` subclass carrying a host-issued session path token for safe round-tripping."""
+
+    _host_path_conn_ref: weakref.ReferenceType[BridgeConnection]
+    _host_path_token: str
+
+    def __new__(cls, display: str, conn: BridgeConnection, token: str) -> _HostPathStr:
+        instance = super().__new__(cls, display)
+        object.__setattr__(instance, "_host_path_conn_ref", weakref.ref(conn))
+        object.__setattr__(instance, "_host_path_token", token)
+        return instance
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("_HostPathStr is immutable")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("_HostPathStr is immutable")
 
 
 class SdkRecord:
@@ -1806,7 +1851,7 @@ class BridgeConnection:
         self._released_handles: list[int] = []
         self._release_lock = threading.Lock()
         self._callbacks: dict[int, Any] = {}
-        self._callback_security: dict[int, tuple[frozenset[str], Path | None]] = {}
+        self._callback_security: dict[int, frozenset[str]] = {}
         self._owner_callbacks: dict[str, set[int]] = {}
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
@@ -1850,12 +1895,11 @@ class BridgeConnection:
         """Register a Python callable as a host-invokable callback and return its numeric ID."""
         resolved_owner = owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
         perms = frozenset(getattr(_THREAD_STATE, "permissions", frozenset()))
-        write_root = getattr(_THREAD_STATE, "plugin_write_root", None)
         with self._cb_lock:
             cid = self._next_cb_id
             self._next_cb_id += 1
             self._callbacks[cid] = fn
-            self._callback_security[cid] = (perms, write_root)
+            self._callback_security[cid] = perms
             if isinstance(resolved_owner, str) and resolved_owner:
                 self._owner_callbacks.setdefault(resolved_owner, set()).add(cid)
             return cid
@@ -1948,6 +1992,10 @@ class BridgeConnection:
         ctx_obj = getattr(_THREAD_STATE, "context", None)
         if isinstance(ctx_obj, SdkObject):
             frame["ctx"] = ctx_obj._handle_id
+        if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
+            sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+            if isinstance(sync_cb_stack, list) and sync_cb_stack:
+                frame["cbReq"] = sync_cb_stack[-1]
         with self._shm_ack_lock:
             shm_ack = self._last_shm_acked_req_id
         if shm_ack > 0:
@@ -2062,6 +2110,11 @@ class BridgeConnection:
 
     def to_wire(self, val: Any) -> Any:
         """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
+        if isinstance(val, _HostPathStr):
+            owner_conn = val._host_path_conn_ref()
+            if owner_conn is self and not getattr(self, "_closed", False):
+                return {"$p": val._host_path_token}
+            return str(val)
         if val is None or isinstance(val, (bool, int, float, str, bytes, bytearray)):
             return bytes(val) if isinstance(val, bytearray) else val
         if isinstance(val, Path):
@@ -2222,6 +2275,8 @@ class BridgeConnection:
             if "$cls" in raw:
                 cname = str(raw["$cls"])
                 return _GENERATED_CLASSES.get(cname, cname)
+            if "$p" in raw and isinstance(raw["$p"], str) and isinstance(raw.get("v"), str):
+                return _HostPathStr(raw["v"], self, raw["$p"])
             return {self.from_wire(k): self.from_wire(v) for k, v in raw.items()}
         return raw
 
@@ -2299,7 +2354,7 @@ class BridgeConnection:
         owner_id = frame.get("owner")
         with self._cb_lock:
             target = self._callbacks.get(cb_id)
-            cb_perms, cb_write_root = self._callback_security.get(cb_id, (frozenset(), None))
+            cb_perms = self._callback_security.get(cb_id, frozenset())
         if target is None:
             if not one_way and req_id is not None:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"})
@@ -2330,9 +2385,15 @@ class BridgeConnection:
         _THREAD_STATE.exec_id = None
         _THREAD_STATE.owner_id = str(owner_id) if isinstance(owner_id, str) and owner_id else None
         _THREAD_STATE.permissions = cb_perms
-        _THREAD_STATE.plugin_write_root = cb_write_root
         if ctx_handle is not None:
             _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
+        sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+        if not isinstance(sync_cb_stack, list):
+            sync_cb_stack = []
+            _THREAD_STATE.sync_callback_stack = sync_cb_stack
+        pushed_sync_cb = not one_way and isinstance(req_id, int) and not isinstance(req_id, bool)
+        if pushed_sync_cb:
+            sync_cb_stack.append(int(req_id))
         try:
             args = [self.from_wire(a) for a in (frame.get("a") or [])]
             res = fn(*args)
@@ -2345,9 +2406,10 @@ class BridgeConnection:
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
         finally:
+            if pushed_sync_cb:
+                sync_cb_stack.pop()
             _THREAD_STATE.owner_id = None
             _THREAD_STATE.permissions = frozenset()
-            _THREAD_STATE.plugin_write_root = None
 
 
 # ---------------------------------------------------------------------------
@@ -2412,6 +2474,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     """Connect to the host bridge endpoint, enforce the sandbox, and run the worker dispatch loop."""
     sandbox_mode = os.environ.pop(ENV_SANDBOX_MODE, "enforced").strip().lower()
     raw_write_roots = os.environ.pop(ENV_ALLOWED_WRITE_ROOTS, "")
+    raw_read_only_roots = os.environ.pop(_ENV_READ_ONLY_ROOTS, "")
     os_backend = os.environ.pop(ENV_OS_SANDBOX_BACKEND, "audit-hook-only").strip().lower()
     fail_closed = os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, "0").strip().lower() in ("1", "true", "yes")
     raw_worker_perms = os.environ.pop(ENV_SANDBOX_PERMISSIONS, "")
@@ -2419,6 +2482,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     worker_perms = frozenset(p.strip() for p in raw_worker_perms.split(",") if p.strip())
     allowed_write_roots = tuple(
         Path(os.path.realpath(p)) for p in raw_write_roots.split(os.pathsep) if p.strip()
+    )
+    read_only_roots = tuple(
+        Path(os.path.realpath(p)) for p in raw_read_only_roots.split(os.pathsep) if p.strip()
     )
     workers_root = Path(os.path.realpath(raw_workers_root)) if raw_workers_root else None
     loopback_port = _parse_loopback_tcp_port(endpoint)
@@ -2446,6 +2512,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             worker_perms=worker_perms,
             workers_root=workers_root,
             allowed_tcp_connect_ports=allowed_tcp_connect_ports,
+            read_only_roots=read_only_roots,
         )
 
         table_hash, member_keys = _load_dispatch_table_metadata()
@@ -2500,7 +2567,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             _THREAD_STATE.owner_id = owner_id or None
             _THREAD_STATE.script_args = args_map
             _THREAD_STATE.permissions = perms
-            _THREAD_STATE.plugin_write_root = None
             _THREAD_STATE.stdout_buf = out_buf
             _THREAD_STATE.stderr_buf = err_buf
             tid = threading.get_ident()
@@ -2572,11 +2638,10 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.exec_id = None
                 _THREAD_STATE.owner_id = None
                 _THREAD_STATE.permissions = frozenset()
-                _THREAD_STATE.plugin_write_root = None
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        plugins: dict[str, tuple[Any, Any, str | None, frozenset[str], Path | None, str, str, bool, str, bool]] = {}
+        plugins: dict[str, tuple[Any, Any, str | None, frozenset[str], str, str, bool, str, bool]] = {}
         plugin_event_regs: dict[str, list[Any]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
@@ -2662,13 +2727,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     entry_symbol = str(frame.get("symbol") or "").strip()
                     owner_id = str(frame.get("owner") or "") or None
                     perms = frozenset(str(p) for p in (frame.get("perms") or ()))
-                    plugin_root = Path(os.path.realpath(str(entry_path.parent)))
                     ctx_handle = int(frame["ctx"])
                     ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.permissions = perms
-                    _THREAD_STATE.plugin_write_root = plugin_root
                     plugin_dir = str(entry_path.parent)
                     vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
                     sdk_root = str(Path(__file__).resolve().parent.parent)
@@ -2702,7 +2765,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                                 ctx_obj,
                                 owner_id,
                                 perms,
-                                plugin_root,
                                 mod_name,
                                 plugin_dir,
                                 added_sys_path,
@@ -2747,7 +2809,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         ctx_obj,
                         owner_id,
                         perms,
-                        plugin_root,
                         _mod_name,
                         _plugin_dir,
                         _added_sys_path,
@@ -2757,7 +2818,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.permissions = perms
-                    _THREAD_STATE.plugin_write_root = plugin_root
                     close_plugin_event_regs(plugin_key)
                     regs = register_event_subscribers(ctx_obj, target)
                     if regs:
@@ -2776,7 +2836,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             ctx_obj,
                             owner_id,
                             perms,
-                            plugin_root,
                             _mod_name,
                             _plugin_dir,
                             _added_sys_path,
@@ -2786,7 +2845,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
                         _THREAD_STATE.permissions = perms
-                        _THREAD_STATE.plugin_write_root = plugin_root
                         close_plugin_event_regs(plugin_key)
                         disable_fn = getattr(target, "disable", None)
                         if callable(disable_fn):
@@ -2801,7 +2859,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             ctx_obj,
                             owner_id,
                             perms,
-                            plugin_root,
                             mod_name,
                             plugin_dir,
                             added_sys_path,
@@ -2811,7 +2868,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
                         _THREAD_STATE.permissions = perms
-                        _THREAD_STATE.plugin_write_root = plugin_root
                         close_plugin_event_regs(plugin_key)
                         try:
                             shutdown_fn = getattr(target, "shutdown", None)
@@ -2846,7 +2902,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             finally:
                 _THREAD_STATE.owner_id = None
                 _THREAD_STATE.permissions = frozenset()
-                _THREAD_STATE.plugin_write_root = None
 
         conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run, handle_hello_ack)
     finally:

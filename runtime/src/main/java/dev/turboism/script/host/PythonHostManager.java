@@ -7,6 +7,7 @@ import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.home.AnchoredDirectoryTree;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.script.gateway.GeneratedSdkDispatcher;
 import dev.turboism.script.gateway.ObjectHandleRegistry;
@@ -17,6 +18,7 @@ import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptExecutionId;
 import java.io.BufferedInputStream;
@@ -57,6 +59,7 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,6 +71,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -112,8 +116,9 @@ public final class PythonHostManager implements AutoCloseable {
     private static final int UNIX_SOCKET_DIR_HEX_LEN = 8;
     private static final int MAX_UNIX_SOCKET_PATH_BYTES = 96;
     private static final int AUTH_TOKEN_BYTES = 32;
-    private static final int CALL_WORKER_THREADS = 4;
-    private static final int CALL_QUEUE_CAPACITY = 256;
+    private static final int WORKER_CALL_MAX_THREADS = 4;
+    private static final int WORKER_CALL_QUEUE_CAPACITY = 256;
+    private static final Duration WORKER_CALL_IDLE_KEEP_ALIVE = Duration.ofSeconds(60);
     private static final int CALLBACK_QUEUE_CAPACITY = 256;
     private static final int SHM_LOW_WATER_DIVISOR = 4;
     private static final int STDERR_TAIL_MAX_LINES = 32;
@@ -140,10 +145,6 @@ public final class PythonHostManager implements AutoCloseable {
     private final Map<String, PluginSession> pluginSessionsByKey = new ConcurrentHashMap<>();
     private final Map<WorkerSession, PluginSession> pluginSessionsByWorker = new ConcurrentHashMap<>();
     private final Set<WorkerSession> dedicatedScriptWorkers = ConcurrentHashMap.newKeySet();
-    private final ExecutorService callPool = RuntimeThreads.fixedLane(
-            CALL_WORKER_THREADS,
-            CALL_QUEUE_CAPACITY,
-            RuntimeThreads.daemonThreads(RuntimeThreads.THREAD_NAME_PREFIX + "-python-sdk-call"));
     private final ExecutorService writerLane = RuntimeThreads.fixedLane(
             1,
             CALLBACK_QUEUE_CAPACITY,
@@ -366,6 +367,7 @@ public final class PythonHostManager implements AutoCloseable {
         executionScope.register(() -> {
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
+            gatewaySession.close();
         });
 
         final ActiveExecution active = new ActiveExecution(executionId, ownerId, executionScope, future, worker);
@@ -501,13 +503,15 @@ public final class PythonHostManager implements AutoCloseable {
                 requiresPython != null && !requiresPython.isBlank() ? PythonVersionSpec.parse(requiresPython) : null;
         final Path normalizedVendorDir =
                 vendorDir != null ? vendorDir.toAbsolutePath().normalize() : null;
+        final Path pluginInstallDir = entryPath.toAbsolutePath().normalize().getParent();
+        final List<Path> pluginWriteRoots = collectAndMaterializePluginWriteRoots(pluginContext.paths());
+        final List<Path> readOnlyProtectedRoots = collectReadOnlyProtectedRoots(pluginInstallDir, normalizedVendorDir);
         final String pluginKey = pluginId + ":" + UUID.randomUUID();
         final String ownerId = "plugin:" + pluginKey;
         handles.openBucket(ownerId, pluginScope);
 
-        final Path pluginWriteRoot = entryPath.toAbsolutePath().normalize().getParent();
-        final PythonWorkerSandbox.SandboxPolicy sandboxPolicy = new PythonWorkerSandbox.SandboxPolicy(
-                permissions, pluginWriteRoot != null ? List.of(pluginWriteRoot) : List.of());
+        final PythonWorkerSandbox.SandboxPolicy sandboxPolicy =
+                new PythonWorkerSandbox.SandboxPolicy(permissions, pluginWriteRoots, readOnlyProtectedRoots);
         final WorkerSession worker;
         try {
             worker = spawnWorker(normalizedVendorDir, sandboxPolicy, parsedRequiresPython);
@@ -578,6 +582,70 @@ public final class PythonHostManager implements AutoCloseable {
             worker.closeQuietly();
             throw failure;
         }
+    }
+
+    private static List<Path> collectAndMaterializePluginWriteRoots(final PluginPaths pluginPaths) throws IOException {
+        if (pluginPaths == null) {
+            return List.of();
+        }
+        final LinkedHashSet<Path> requested = new LinkedHashSet<>();
+        addIfNonNull(requested, pluginPaths.configDir());
+        addIfNonNull(requested, pluginPaths.dataDir());
+        addIfNonNull(requested, pluginPaths.cacheDir());
+        addIfNonNull(requested, pluginPaths.stateDir());
+        if (requested.isEmpty()) {
+            return List.of();
+        }
+        final LinkedHashSet<Path> materialized = new LinkedHashSet<>(requested.size() * 2);
+        for (Path dir : requested) {
+            materialized.add(materializePluginWriteRoot(dir));
+        }
+        return List.copyOf(materialized);
+    }
+
+    private static void addIfNonNull(final LinkedHashSet<Path> target, final Path path) {
+        if (path != null) {
+            target.add(path.toAbsolutePath().normalize());
+        }
+    }
+
+    private static Path materializePluginWriteRoot(final Path rawDir) throws IOException {
+        final Path normalized = rawDir.toAbsolutePath().normalize();
+        final Deque<Path> missingSegments = new ArrayDeque<>();
+        Path cursor = normalized;
+        while (cursor != null && !Files.exists(cursor, LinkOption.NOFOLLOW_LINKS)) {
+            final Path name = cursor.getFileName();
+            if (name == null) {
+                throw new IOException("Plugin storage directory has no existing ancestor: " + normalized);
+            }
+            missingSegments.addFirst(name);
+            cursor = cursor.getParent();
+        }
+        if (cursor == null) {
+            throw new IOException("Plugin storage directory has no existing ancestor: " + normalized);
+        }
+        Path current = AnchoredDirectoryTree.anchor(cursor);
+        if (missingSegments.isEmpty()) {
+            AnchoredDirectoryTree.materialize(current);
+            return current;
+        }
+        for (Path segment : missingSegments) {
+            current = current.resolve(segment).normalize();
+            AnchoredDirectoryTree.materialize(current);
+        }
+        return current;
+    }
+
+    private static List<Path> collectReadOnlyProtectedRoots(
+            final Path pluginInstallDir, final Path normalizedVendorDir) {
+        final LinkedHashSet<Path> roots = new LinkedHashSet<>();
+        if (pluginInstallDir != null) {
+            roots.add(pluginInstallDir.toAbsolutePath().normalize());
+        }
+        if (normalizedVendorDir != null && Files.exists(normalizedVendorDir, LinkOption.NOFOLLOW_LINKS)) {
+            roots.add(normalizedVendorDir.toAbsolutePath().normalize());
+        }
+        return List.copyOf(roots);
     }
 
     private static Map<String, Integer> parseDeclaredHooks(final Map<?, ?> response) {
@@ -683,6 +751,7 @@ public final class PythonHostManager implements AutoCloseable {
         pluginSessionsByWorker.remove(session.worker, session);
         sessionsByOwner.remove(session.ownerId);
         sessionsByContextHandle.remove(session.ctxHandle);
+        session.gatewaySession.close();
         handles.releaseOwner(session.ownerId);
     }
 
@@ -848,6 +917,21 @@ public final class PythonHostManager implements AutoCloseable {
         /** Package-private accessor for verifying per-worker directory isolation and cleanup in tests. */
         Path workerDir() {
             return worker.workerDir;
+        }
+
+        /** Package-private accessor for verifying per-worker call lane shutdown in tests. */
+        boolean isWorkerCallLaneShutdown() {
+            return worker.callLane.isShutdown();
+        }
+
+        /** Package-private accessor for verifying per-worker call lane thread count in tests. */
+        int workerCallLanePoolSize() {
+            return worker.callLane.getPoolSize();
+        }
+
+        /** Package-private accessor for verifying per-worker call lane peak thread count in tests. */
+        int workerCallLaneLargestPoolSize() {
+            return worker.callLane.getLargestPoolSize();
         }
 
         /** Package-private accessor for verifying confirmed OS confinement in tests. */
@@ -1628,9 +1712,39 @@ public final class PythonHostManager implements AutoCloseable {
         }
         if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type) || "FUT_CANCEL".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
-            try {
-                callPool.execute(() -> dispatchRpcCall(worker, type, reqId, frame));
-            } catch (RejectedExecutionException saturated) {
+            final Runnable rpcTask = () -> dispatchRpcCall(worker, type, reqId, frame);
+            if (tryDispatchToSyncCallbackTurn(worker, frame, reqId, rpcTask)) {
+                return;
+            }
+            submitToWorkerCallLane(worker, reqId, rpcTask);
+        }
+    }
+
+    private boolean tryDispatchToSyncCallbackTurn(
+            final WorkerSession worker, final Map<?, ?> frame, final long reqId, final Runnable rpcTask) {
+        final Object rawCbReq = frame.get("cbReq");
+        if (!(rawCbReq instanceof Number cbReqNum)) {
+            return false;
+        }
+        final PendingCallback pending = pendingCallbacks.get(cbReqNum.longValue());
+        if (pending == null || pending.worker != worker || pending.inlineRpcAcceptor == null) {
+            return false;
+        }
+        final Object rawOwner = frame.get("owner");
+        if (!(rawOwner instanceof String owner) || !pending.ownerId.equals(owner)) {
+            return false;
+        }
+        return pending.inlineRpcAcceptor.offer(rpcTask, () -> submitToWorkerCallLane(worker, reqId, rpcTask));
+    }
+
+    private void submitToWorkerCallLane(final WorkerSession worker, final long reqId, final Runnable rpcTask) {
+        if (!worker.isAlive()) {
+            return;
+        }
+        try {
+            worker.executeRpc(rpcTask);
+        } catch (RejectedExecutionException saturated) {
+            if (worker.isAlive()) {
                 sendRpcError(worker, reqId, "HOST_BUSY", "Host SDK call queue is saturated", saturated);
             }
         }
@@ -2161,7 +2275,6 @@ public final class PythonHostManager implements AutoCloseable {
                 .resolve(WORKERS_DIR_NAME)
                 .toAbsolutePath()
                 .normalize());
-        callPool.shutdownNow();
         writerLane.shutdownNow();
     }
 
@@ -2278,7 +2391,19 @@ public final class PythonHostManager implements AutoCloseable {
                     final long rootContextHandleId,
                     final List<Object> wireArgs,
                     final Duration timeout) {
-                return worker.startSyncCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs);
+                return worker.startSyncCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs, null);
+            }
+
+            @Override
+            public CompletableFuture<Object> startSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout,
+                    final PythonSdkGatewaySession.InlineRpcAcceptor inlineRpcAcceptor) {
+                return worker.startSyncCallback(
+                        callbackId, methodName, ownerId, rootContextHandleId, wireArgs, inlineRpcAcceptor);
             }
 
             @Override
@@ -2317,7 +2442,11 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    private record PendingCallback(WorkerSession worker, CompletableFuture<Object> future) {}
+    private record PendingCallback(
+            WorkerSession worker,
+            String ownerId,
+            CompletableFuture<Object> future,
+            PythonSdkGatewaySession.InlineRpcAcceptor inlineRpcAcceptor) {}
 
     private record PendingLifecycleCall(WorkerSession worker, CompletableFuture<Map<?, ?>> future) {}
 
@@ -2392,6 +2521,7 @@ public final class PythonHostManager implements AutoCloseable {
         private final String osSandboxBackend;
         private final int[] methodIdRemap;
         private final String[] remappedMemberKeys;
+        private final ThreadPoolExecutor callLane;
         private final AtomicInteger activeRpcCalls = new AtomicInteger(0);
         private final AtomicLong lastShmWriteReqId = new AtomicLong(0L);
         private final AtomicLong lastShmAckedReqId = new AtomicLong(0L);
@@ -2435,6 +2565,16 @@ public final class PythonHostManager implements AutoCloseable {
             this.osSandboxBackend = osSandboxBackend;
             this.methodIdRemap = methodIdRemap;
             this.remappedMemberKeys = remappedMemberKeys;
+            this.callLane = RuntimeThreads.boundedElasticLane(
+                    WORKER_CALL_MAX_THREADS,
+                    WORKER_CALL_QUEUE_CAPACITY,
+                    WORKER_CALL_IDLE_KEEP_ALIVE,
+                    RuntimeThreads.daemonThreads(
+                            RuntimeThreads.THREAD_NAME_PREFIX + "-python-sdk-call-" + generationId));
+        }
+
+        void executeRpc(final Runnable task) {
+            callLane.execute(task);
         }
 
         void joinStderrQuietly(final long timeoutMs) {
@@ -2544,7 +2684,8 @@ public final class PythonHostManager implements AutoCloseable {
                 final String methodName,
                 final String ownerId,
                 final long ctxHandleId,
-                final List<Object> wireArgs) {
+                final List<Object> wireArgs,
+                final PythonSdkGatewaySession.InlineRpcAcceptor inlineRpcAcceptor) {
             final CompletableFuture<Object> future = new CompletableFuture<>();
             if (!isAlive()) {
                 future.completeExceptionally(
@@ -2552,7 +2693,7 @@ public final class PythonHostManager implements AutoCloseable {
                 return future;
             }
             final long reqId = callbackReqCounter.getAndIncrement();
-            final PendingCallback pending = new PendingCallback(this, future);
+            final PendingCallback pending = new PendingCallback(this, ownerId, future, inlineRpcAcceptor);
             pendingCallbacks.put(reqId, pending);
             future.whenComplete((ignoredVal, ignoredErr) -> pendingCallbacks.remove(reqId, pending));
             final Map<String, Object> frame = new LinkedHashMap<>(10);
@@ -2588,7 +2729,7 @@ public final class PythonHostManager implements AutoCloseable {
             }
             final long reqId = callbackReqCounter.getAndIncrement();
             final CompletableFuture<Object> future = new CompletableFuture<>();
-            final PendingCallback pending = new PendingCallback(this, future);
+            final PendingCallback pending = new PendingCallback(this, ownerId, future, null);
             pendingCallbacks.put(reqId, pending);
             try {
                 final Map<String, Object> frame = new LinkedHashMap<>(10);
@@ -2630,6 +2771,7 @@ public final class PythonHostManager implements AutoCloseable {
                     return;
                 }
                 closeCompleted = true;
+                callLane.shutdownNow();
                 try {
                     channel.close();
                 } catch (IOException ignored) {

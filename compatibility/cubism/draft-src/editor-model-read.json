@@ -12299,6 +12299,168 @@
         "template": 6
       }
     ],
+    "cubism.editor-model.param-ctrl-group-set.point-list": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-point.guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-point.can-use-effector": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.class": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.triangle": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.instant-drag-edit-point.class": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.instant-drag-edit-point.canvas-pos": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.pt-index-1": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.weight-1": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.pt-index-2": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.weight-2": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.pt-index-3": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.weight-3": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-set.add-point": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-set.remove-point": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-set.set-dirty": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.create": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.art-mesh-param-ctrl-point.set-triangle": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.instant-drag-edit-point.create": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.point-in-triangle.create": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.vector2.set": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-single-marker.set-point-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid": [
+      {
+        "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.track-model.form-edit": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",

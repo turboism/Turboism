@@ -13,6 +13,7 @@ import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -319,14 +320,43 @@ final class HookInstrumentation {
         private final boolean canRetransform;
         private final Object mutationLock = new Object();
         private final ConcurrentHashMap<String, Entry[]> exactByName = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, Entry[]> prefixByPackage = new ConcurrentHashMap<>();
-        private volatile PrefixIndex prefixIndex = PrefixIndex.EMPTY;
+        private final Map<String, Entry[]> prefixByPackage = new LinkedHashMap<>();
+        private volatile PrefixTrieNode prefixRoot = PrefixTrieNode.EMPTY;
         private volatile Entry[] wildcards = EMPTY;
         private volatile Entry[] allEntries = EMPTY;
         private boolean registeredWithDelegate;
 
-        private record PrefixIndex(String[] firstSegments, int[] slashCounts) {
-            private static final PrefixIndex EMPTY = new PrefixIndex(new String[0], new int[0]);
+        /**
+         * Immutable compressed prefix-trie node keyed by slash-terminated package segment runs.
+         *
+         * <p>{@code effectiveEntries} pre-merges and deduplicates all entries matching this node
+         * and every ancestor prefix in global {@code sequence} order, so hot-path lookups allocate
+         * zero objects even on multi-level nested prefix matches.</p>
+         */
+        private static final class PrefixTrieNode {
+            private static final PrefixTrieNode[] EMPTY_CHILDREN = new PrefixTrieNode[0];
+            private static final PrefixTrieNode EMPTY = new PrefixTrieNode("", '\0', null, EMPTY_CHILDREN);
+
+            private final String edge;
+            private final char firstChar;
+            private final Entry[] effectiveEntries;
+            private final PrefixTrieNode[] children;
+
+            private PrefixTrieNode(
+                    final String edge,
+                    final char firstChar,
+                    final Entry[] effectiveEntries,
+                    final PrefixTrieNode[] children) {
+                this.edge = edge;
+                this.firstChar = firstChar;
+                this.effectiveEntries = effectiveEntries;
+                this.children = children;
+            }
+        }
+
+        private static final class TrieBuilderNode {
+            private final Map<String, TrieBuilderNode> children = new LinkedHashMap<>();
+            private Entry[] ownEntries;
         }
 
         private final ClassFileTransformer laneTransformer = new ClassFileTransformer() {
@@ -423,77 +453,99 @@ final class HookInstrumentation {
 
         private void rebuildPrefixIndexLocked() {
             if (prefixByPackage.isEmpty()) {
-                prefixIndex = PrefixIndex.EMPTY;
+                prefixRoot = PrefixTrieNode.EMPTY;
                 return;
             }
-            final Set<String> firstSegments = new LinkedHashSet<>();
-            final Set<Integer> slashCounts = new LinkedHashSet<>();
-            for (final String prefix : prefixByPackage.keySet()) {
-                final int firstSlash = prefix.indexOf('/');
-                if (firstSlash >= 0) {
-                    firstSegments.add(prefix.substring(0, firstSlash + 1));
+            final TrieBuilderNode root = new TrieBuilderNode();
+            for (final Map.Entry<String, Entry[]> bucket : prefixByPackage.entrySet()) {
+                final Entry[] entries = bucket.getValue();
+                if (entries == null || entries.length == 0) {
+                    continue;
                 }
-                int slashes = 0;
-                for (int i = 0; i < prefix.length(); i++) {
-                    if (prefix.charAt(i) == '/') {
-                        slashes++;
+                final String prefix = bucket.getKey();
+                TrieBuilderNode current = root;
+                int pos = 0;
+                final int len = prefix.length();
+                while (pos < len) {
+                    final int slash = prefix.indexOf('/', pos);
+                    final int nextPos = slash >= 0 ? slash + 1 : len;
+                    final String segment = prefix.substring(pos, nextPos);
+                    current = current.children.computeIfAbsent(segment, ignored -> new TrieBuilderNode());
+                    pos = nextPos;
+                }
+                current.ownEntries =
+                        current.ownEntries == null ? entries : mergeSortedDeduplicated(current.ownEntries, entries);
+            }
+            prefixRoot = freezeTrieNode("", root, null);
+        }
+
+        private static PrefixTrieNode freezeTrieNode(
+                final String edge, final TrieBuilderNode builder, final Entry[] inheritedEntries) {
+            final Entry[] effective;
+            if (builder.ownEntries == null) {
+                effective = inheritedEntries;
+            } else if (inheritedEntries == null) {
+                effective = builder.ownEntries;
+            } else {
+                effective = mergeSortedDeduplicated(inheritedEntries, builder.ownEntries);
+            }
+            final PrefixTrieNode[] frozenChildren;
+            if (builder.children.isEmpty()) {
+                frozenChildren = PrefixTrieNode.EMPTY_CHILDREN;
+            } else {
+                frozenChildren = new PrefixTrieNode[builder.children.size()];
+                int idx = 0;
+                for (final Map.Entry<String, TrieBuilderNode> childEntry : builder.children.entrySet()) {
+                    final StringBuilder compressedEdge = new StringBuilder(childEntry.getKey());
+                    TrieBuilderNode cursor = childEntry.getValue();
+                    while (cursor.ownEntries == null && cursor.children.size() == 1) {
+                        final Map.Entry<String, TrieBuilderNode> only =
+                                cursor.children.entrySet().iterator().next();
+                        compressedEdge.append(only.getKey());
+                        cursor = only.getValue();
                     }
-                }
-                if (slashes > 0) {
-                    slashCounts.add(slashes);
+                    final String childEdge = compressedEdge.toString();
+                    frozenChildren[idx++] = freezeTrieNode(childEdge, cursor, effective);
                 }
             }
-            final int[] sortedSlashes = new int[slashCounts.size()];
-            int idx = 0;
-            for (final Integer count : slashCounts) {
-                sortedSlashes[idx++] = count;
-            }
-            Arrays.sort(sortedSlashes);
-            prefixIndex = new PrefixIndex(firstSegments.toArray(String[]::new), sortedSlashes);
+            final char firstChar = edge.isEmpty() ? '\0' : edge.charAt(0);
+            return new PrefixTrieNode(edge, firstChar, effective, frozenChildren);
         }
 
         private Entry[] lookupPrefixes(final String className) {
             if (className == null) {
                 return null;
             }
-            final PrefixIndex index = prefixIndex;
-            final String[] firstSegments = index.firstSegments;
-            if (firstSegments.length == 0 || !matchesAnyFirstSegment(className, firstSegments)) {
+            PrefixTrieNode node = prefixRoot;
+            PrefixTrieNode[] children = node.children;
+            if (children.length == 0) {
                 return null;
             }
-            Entry[] matched = null;
-            final int[] slashCounts = index.slashCounts;
-            final int maxTargetSlashes = slashCounts[slashCounts.length - 1];
-            int slashCount = 0;
-            int targetIdx = 0;
+            Entry[] matched = node.effectiveEntries;
+            int offset = 0;
             final int len = className.length();
-            for (int i = 0; i < len; i++) {
-                if (className.charAt(i) == '/') {
-                    slashCount++;
-                    if (slashCount == slashCounts[targetIdx]) {
-                        final Entry[] bucket = prefixByPackage.get(className.substring(0, i + 1));
-                        if (bucket != null && bucket.length > 0) {
-                            matched = matched == null ? bucket : mergeSortedDeduplicated(matched, bucket);
-                        }
-                        targetIdx++;
-                        if (targetIdx == slashCounts.length) {
-                            break;
-                        }
-                    } else if (slashCount > maxTargetSlashes) {
+            while (children.length > 0 && offset < len) {
+                final char nextChar = className.charAt(offset);
+                PrefixTrieNode matchedChild = null;
+                for (int i = 0; i < children.length; i++) {
+                    final PrefixTrieNode candidate = children[i];
+                    if (candidate.firstChar == nextChar
+                            && className.regionMatches(offset, candidate.edge, 0, candidate.edge.length())) {
+                        matchedChild = candidate;
                         break;
                     }
                 }
+                if (matchedChild == null) {
+                    break;
+                }
+                offset += matchedChild.edge.length();
+                node = matchedChild;
+                if (node.effectiveEntries != null) {
+                    matched = node.effectiveEntries;
+                }
+                children = node.children;
             }
             return matched;
-        }
-
-        private static boolean matchesAnyFirstSegment(final String className, final String[] firstSegments) {
-            for (final String segment : firstSegments) {
-                if (className.startsWith(segment)) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private static Entry[] mergeSortedDeduplicated(final Entry[] left, final Entry[] right) {
@@ -635,20 +687,26 @@ final class HookInstrumentation {
 
         private void maybeAutoDeregister(
                 final Entry entry, final ClassLoader loader, final String className, final Class<?> redefining) {
-            if (canRetransform
-                    || redefining != null
-                    || className == null
-                    || entry.remainingTargets == null
-                    || !entry.active) {
+            if (canRetransform || redefining != null || className == null || !entry.active) {
+                return;
+            }
+            if (entry.targets == null && entry.prefixes == null) {
                 return;
             }
             if (entry.targeted != null && !entry.targeted.matchesExpectedLoader(loader)) {
                 return;
             }
-            if (entry.remainingTargets.remove(className) && entry.remainingTargets.isEmpty()) {
-                // Never call delegate.removeTransformer inside a transform callback.
-                removeEntry(entry, false);
+            if (entry.remainingTargets != null && !entry.remainingTargets.isEmpty()) {
+                entry.remainingTargets.remove(className);
+                if (!entry.remainingTargets.isEmpty()) {
+                    return;
+                }
             }
+            if (entry.prefixes != null && (entry.targeted == null || !entry.targeted.isPrefixWorkComplete(loader))) {
+                return;
+            }
+            // Never call delegate.removeTransformer inside a transform callback.
+            removeEntry(entry, false);
         }
 
         private static Entry[] appendSorted(final Entry[] existing, final Entry entry) {
@@ -719,7 +777,7 @@ final class HookInstrumentation {
             this.targeted = targeted;
             this.targets = targets;
             this.prefixes = prefixes;
-            if (!canRetransform && targets != null && prefixes == null) {
+            if (!canRetransform && targets != null) {
                 final Set<String> remaining = ConcurrentHashMap.newKeySet(targets.size());
                 remaining.addAll(targets);
                 this.remainingTargets = remaining;

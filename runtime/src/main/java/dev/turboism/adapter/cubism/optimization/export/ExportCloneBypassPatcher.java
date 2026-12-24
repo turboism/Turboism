@@ -192,7 +192,7 @@ final class ExportCloneBypassPatcher {
         return null;
     }
 
-    private static boolean isClonerCandidate(final String internalName) {
+    static boolean isClonerCandidate(final String internalName) {
         return internalName != null
                 && internalName.startsWith(EXPORTER_PKG_PREFIX)
                 && internalName.endsWith(OptimizationHostNames.IS_CLONER_CANDIDATE_CLASS_SUFFIX)

@@ -18,8 +18,8 @@ SHA = 'a' * 40
 OTHER = 'b' * 40
 
 
-def published(source=SHA, number=7, draft=False, contract='modern'):
-    receipt = dict(bi.identity(f'1.2.4-0.nightly.{number}', source, str(100+number), 1), buildNumber=number)
+def published(source=SHA, number=97, draft=False, contract='modern', base_version='1.2.4'):
+    receipt = dict(bi.identity(f'{base_version}-0.nightly.{number}', source, str(100+number), 1), buildNumber=number)
     version = receipt['version']
     if contract == 'modern':
         names = [f'TurboismInstaller-{version}-full.exe', f'TurboismInstaller-{version}-thin.exe',
@@ -77,10 +77,10 @@ class NightlyPolicyTest(unittest.TestCase):
     def test_new_source_builds_even_if_commit_is_older_than_24_hours(self):
         self.assertTrue(n.plan(ReadOnlyGitHub([published()[0]]), OTHER, '1.2.3')['should_build'])
     def test_failed_unpublished_build_does_not_become_the_baseline(self):
-        old,_=published(OTHER, 6); failed,_=published(SHA, 7, draft=True)
+        old,_=published(OTHER, 96); failed,_=published(SHA, 97, draft=True)
         self.assertTrue(n.plan(ReadOnlyGitHub([old,failed]), SHA, '1.2.3')['should_build'])
     def test_latest_success_uses_verified_build_sequence_not_api_order(self):
-        old,_=published(OTHER, 5); current,_=published(SHA, 7)
+        old,_=published(OTHER, 95); current,_=published(SHA, 97)
         self.assertFalse(n.plan(ReadOnlyGitHub([old,current]), SHA, '1.2.3')['should_build'])
     def test_api_failure_is_not_no_change(self):
         class Failed:
@@ -97,7 +97,7 @@ class NightlyPolicyTest(unittest.TestCase):
         raw,_=published()
         self.assertEqual(n.plan(ReadOnlyGitHub([raw]), OTHER,'1.2.3')['base_version'],'1.2.4')
     def test_legacy_eight_asset_contract_recognized_as_published_baseline(self):
-        legacy, _ = published(SHA, 11, contract='legacy_core')
+        legacy, _ = published(SHA, 101, contract='legacy_core')
         api = ReadOnlyGitHub([legacy])
         p = n.plan(api, SHA, '1.2.3')
         self.assertFalse(p['should_build'])
@@ -107,14 +107,14 @@ class NightlyPolicyTest(unittest.TestCase):
     def test_legacy_ten_and_twelve_asset_contracts_recognized_as_published_baseline(self):
         for contract in ('legacy_sdk', 'legacy_all'):
             with self.subTest(contract=contract):
-                legacy, _ = published(SHA, 11, contract=contract)
+                legacy, _ = published(SHA, 101, contract=contract)
                 api = ReadOnlyGitHub([legacy])
                 p = n.plan(api, SHA, '1.2.3')
                 self.assertFalse(p['should_build'])
                 self.assertEqual(p['reason'], 'already_published')
 
     def test_legacy_baseline_builds_when_new_source_arrives(self):
-        legacy, _ = published(SHA, 11, contract='legacy_core')
+        legacy, _ = published(SHA, 101, contract='legacy_core')
         api = ReadOnlyGitHub([legacy])
         p = n.plan(api, OTHER, '1.2.3')
         self.assertTrue(p['should_build'])
@@ -122,7 +122,7 @@ class NightlyPolicyTest(unittest.TestCase):
         self.assertEqual(p['previous_source'], SHA)
 
     def test_diverged_source_history_reports_actionable_diagnostic_context(self):
-        raw, _ = published(OTHER, 11, contract='legacy_core')
+        raw, _ = published(OTHER, 101, contract='legacy_core')
         class DivergedGitHub(ReadOnlyGitHub):
             def api(self, path, **kwargs):
                 if path.startswith('compare/'): return {'status': 'diverged'}
@@ -137,7 +137,7 @@ class NightlyPolicyTest(unittest.TestCase):
         self.assertIn('workflow_dispatch', msg)
 
     def test_outdated_source_skips_cleanly(self):
-        raw, _ = published(OTHER, 11, contract='legacy_core')
+        raw, _ = published(OTHER, 101, contract='legacy_core')
         for relation in ('behind', 'identical'):
             with self.subTest(relation=relation):
                 class RelatedGitHub(ReadOnlyGitHub):
@@ -149,17 +149,100 @@ class NightlyPolicyTest(unittest.TestCase):
                 self.assertEqual(p['reason'], 'outdated_source')
 
     def test_missing_published_at_reports_tag_in_error_message(self):
-        raw, _ = published(SHA, 11)
+        raw, _ = published(SHA, 101)
         raw['published_at'] = None
         with self.assertRaises(ValueError) as ctx:
             n.plan(ReadOnlyGitHub([raw]), SHA, '1.2.3')
         self.assertIn(raw['tag_name'], str(ctx.exception))
 
     def test_receipt_requires_unique_exact_nightly_identity(self):
-        raw,rec=published()
+        raw,rec=published(number=7)
         self.assertEqual(n.receipt_from_body(raw['body']),rec)
         for body in ['',raw['body']*2, raw['body'].replace('1.2.4-0.nightly.7','1.2.4-0.nightly.8')]:
             with self.assertRaises(ValueError): n.receipt_from_body(body)
+
+    def test_pre_rewrite_mismatched_nightlies_are_skipped_and_preserve_version_floor(self):
+        pre_rewrite_tags = [
+            ('0.43.10', 3), ('0.45.0', 10), ('0.48.2', 18), ('0.50.1', 25),
+            ('0.52.0', 31), ('0.55.1', 42), ('0.58.0', 50), ('0.60.2', 59),
+            ('0.63.0', 67), ('0.65.1', 74), ('0.67.0', 81), ('0.68.1', 88),
+        ]
+        raws = []
+        for base, num in pre_rewrite_tags:
+            raw, _ = published(source='4' * 40, number=num, base_version=base)
+            # Simulate rewritten/missing receipts and assets that would fail validate_published.
+            raw['assets'].pop()
+            raws.append(raw)
+
+        class StrictNoTagOrCompareGitHub(ReadOnlyGitHub):
+            def api(self, path, **kwargs):
+                if path.startswith(('git/ref/tags/', 'contents/entries/', 'compare/')):
+                    raise AssertionError(f'pre-rewrite nightly must not trigger {path}')
+                return super().api(path, **kwargs)
+
+        api = StrictNoTagOrCompareGitHub(raws)
+        plan = n.plan(api, SHA, '0.67.0')
+        self.assertTrue(plan['should_build'])
+        self.assertEqual(plan['reason'], 'first_nightly')
+        self.assertIsNone(plan['previous_source'])
+        self.assertEqual(plan['base_version'], '0.68.1')
+
+        # Latest stable + 1 patch still advances base_version above 0.68.1.
+        stable = {'id': 1, 'tag_name': 'v0.70.3', 'draft': False, 'prerelease': False}
+        plan_with_stable = n.plan(StrictNoTagOrCompareGitHub([*raws, stable]), SHA, '0.70.3')
+        self.assertTrue(plan_with_stable['should_build'])
+        self.assertEqual(plan_with_stable['reason'], 'first_nightly')
+        self.assertEqual(plan_with_stable['base_version'], '0.70.4')
+
+    def test_post_cutoff_tampered_nightly_fails_closed(self):
+        build_num = n.PRE_REWRITE_MAX_BUILD_NUMBER + 1
+        # 1. Missing asset
+        raw, _ = published(SHA, build_num, base_version='0.70.4')
+        raw['assets'].pop()
+        with self.assertRaises(ValueError):
+            n.plan(ReadOnlyGitHub([raw]), OTHER, '0.70.3')
+
+        # 2. Altered asset digest
+        raw, _ = published(SHA, build_num, base_version='0.70.4')
+        raw['assets'][0]['digest'] = 'sha256:not-a-valid-digest'
+        with self.assertRaises(ValueError):
+            n.plan(ReadOnlyGitHub([raw]), OTHER, '0.70.3')
+
+        # 3. Mismatched tag SHA
+        raw, _ = published(SHA, build_num, base_version='0.70.4')
+        class BadTagGitHub(ReadOnlyGitHub):
+            def api(self, path, **kwargs):
+                if path.startswith('git/ref/tags/'):
+                    return {'object': {'type': 'commit', 'sha': 'd' * 40}}
+                return super().api(path, **kwargs)
+        with self.assertRaises(ValueError) as ctx:
+            n.plan(BadTagGitHub([raw]), OTHER, '0.70.3')
+        self.assertIn('Nightly source/tag mismatch', str(ctx.exception))
+
+        # 4. Build-ledger discrepancy
+        raw, rec = published(SHA, build_num, base_version='0.70.4')
+        class BadLedgerGitHub(ReadOnlyGitHub):
+            def api(self, path, **kwargs):
+                if path.startswith('contents/entries/'):
+                    import base64
+                    tampered = {**rec, 'sourceRevision': 'e' * 40}
+                    return {'encoding': 'base64', 'content': base64.b64encode(json.dumps(tampered).encode()).decode()}
+                return super().api(path, **kwargs)
+        with self.assertRaises(ValueError) as ctx:
+            n.plan(BadLedgerGitHub([raw]), OTHER, '0.70.3')
+        self.assertIn('build ledger', str(ctx.exception))
+
+    def test_post_cutoff_nightly_becomes_baseline_after_pre_rewrite_releases(self):
+        legacy, _ = published(source='4' * 40, number=n.PRE_REWRITE_MAX_BUILD_NUMBER, base_version='0.68.1')
+        legacy['assets'].pop()
+        active, _ = published(source=SHA, number=n.PRE_REWRITE_MAX_BUILD_NUMBER + 1, base_version='0.70.4')
+        api = ReadOnlyGitHub([legacy, active])
+        plan = n.plan(api, OTHER, '0.70.3')
+        self.assertTrue(plan['should_build'])
+        self.assertEqual(plan['reason'], 'new_source')
+        self.assertEqual(plan['previous_source'], SHA)
+        self.assertEqual(plan['base_version'], '0.70.4')
+        self.assertTrue(any(call == f'compare/{SHA}...{OTHER}' for call in api.calls))
 
 
 class NightlyAllocationTest(unittest.TestCase):
@@ -285,5 +368,17 @@ class NightlyWorkflowTest(unittest.TestCase):
         self.assertNotIn('updates.turboism.dev',text)
         notify=(ROOT/'.github/workflows/notify-release-api.yml').read_text()
         self.assertIn('Product release candidate',notify)
+
+    def test_scheduled_failure_notification_job_contract(self):
+        text = (ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        self.assertIn('notify-scheduled-failure:', text)
+        self.assertIn("github.event_name == 'schedule'", text)
+        self.assertIn('failure()', text)
+        self.assertIn('issues: write', text)
+        # preflight remains strictly read-only.
+        preflight_block = text.split('  preflight:\n', 1)[1].split('  allocate-build:\n', 1)[0]
+        self.assertIn('contents: read', preflight_block)
+        self.assertIn('actions: read', preflight_block)
+        self.assertNotIn(': write', preflight_block)
 
 if __name__=='__main__':unittest.main()

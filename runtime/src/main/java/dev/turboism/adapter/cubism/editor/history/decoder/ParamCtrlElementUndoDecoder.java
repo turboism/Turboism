@@ -18,6 +18,14 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
     private static final String POINT_CLASS = "cubism.editor-history.semantic.param-ctrl-point.class";
     private static final String IS_ADD = "cubism.editor-history.semantic.param-ctrl-element.is-add";
 
+    static java.util.Set<String> declaredTargetTypes() {
+        return java.util.Set.of("PARAM_CTRL_MARKER", "PARAM_CTRL_POINT");
+    }
+
+    static java.util.Set<String> declaredDiagnosticCodes() {
+        return java.util.Set.of("history.detail.param-ctrl-shape-invalid", "history.detail.native-target-unavailable");
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isMarker(resolver, entry) || isPoint(resolver, entry);
     }

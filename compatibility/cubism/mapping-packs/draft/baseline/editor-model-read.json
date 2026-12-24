@@ -33053,6 +33053,517 @@
       "descriptor": "()Lcom/live2d/cubism/doc/animation/formAnimation/FormAnimationSet;"
     },
     {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_point-list",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.point-list",
+      "runtime": "getParamCtrlPointList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-point_guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-point.guid",
+      "runtime": "getGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-point_can-use-effector",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-point.can-use-effector",
+      "runtime": "canUseEffector",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.art-mesh-param-ctrl-point_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art-mesh-param-ctrl-point_owner-art-mesh-id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id",
+      "runtime": "getOwnerArtMeshId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CDrawableId;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art-mesh-param-ctrl-point_triangle",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.triangle",
+      "runtime": "getTriangle",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art-mesh-param-ctrl-point_recovery-point",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point",
+      "runtime": "getRecoveryPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.instant-drag-edit-point_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.instant-drag-edit-point.class",
+      "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/InstantDragEditPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/InstantDragEditPoint"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.instant-drag-edit-point_canvas-pos",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.instant-drag-edit-point.canvas-pos",
+      "runtime": "getCanvasPos",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/InstantDragEditPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.point-in-triangle_pt-index-1",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.pt-index-1",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.point-in-triangle_weight-1",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.weight-1",
+      "runtime": "b",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "()D"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.point-in-triangle_pt-index-2",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.pt-index-2",
+      "runtime": "c",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.point-in-triangle_weight-2",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.weight-2",
+      "runtime": "d",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "()D"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.point-in-triangle_pt-index-3",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.pt-index-3",
+      "runtime": "e",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.point-in-triangle_weight-3",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.weight-3",
+      "runtime": "f",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "()D"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_add-point",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.add-point",
+      "runtime": "addParamCtrlPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;)Lcom/live2d/undo/ACUndoable;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_remove-point",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.remove-point",
+      "runtime": "removeParamCtrlPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;)Lcom/live2d/undo/ACUndoable;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_set-dirty",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.set-dirty",
+      "runtime": "setDirty",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.art-mesh-param-ctrl-point_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art-mesh-param-ctrl-point_set-owner-art-mesh-id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id",
+      "runtime": "setOwnerArtMeshId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art-mesh-param-ctrl-point_set-triangle",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-mesh-param-ctrl-point.set-triangle",
+      "runtime": "setTriangle",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/ArtMeshParamCtrlPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.instant-drag-edit-point_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.instant-drag-edit-point.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/InstantDragEditPoint"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.point-in-triangle_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.point-in-triangle.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
+      },
+      "intermediary": "",
+      "descriptor": "(IDIDID)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.vector2_set",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.vector2.set",
+      "runtime": "set",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/graphics3d/type/GVector2"
+      },
+      "intermediary": "",
+      "descriptor": "(FF)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-single-marker_set-point-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-single-marker.set-point-guid",
+      "runtime": "setPointGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParamCtrlPointGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-line-marker_set-start-point-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid",
+      "runtime": "setStartPointGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParamCtrlPointGuid;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-line-marker_set-end-point-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid",
+      "runtime": "setEndPointGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParamCtrlPointGuid;)V"
+    },
+    {
       "semanticName": "cubism.mapping.form_anim.track_model_form_edit",
       "kind": "method",
       "owner": "editor-model-animation-timeline-read",
@@ -33325,9 +33836,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1787
+      "entryUnionCount": 1773
     },
-    "selectorCount": 1787,
+    "selectorCount": 1814,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",

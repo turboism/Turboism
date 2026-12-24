@@ -1,14 +1,24 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +133,8 @@ final class ExtendedInterpolationSetupBridgeTest {
         if (bridge != null) bridge.close();
         ExtendedInterpolationSetupBridge.clearNativeEditIntent();
         System.getProperties().remove(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY);
+        System.getProperties().remove(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY);
+        System.getProperties().remove(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.STATS_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY);
     }
@@ -419,11 +431,276 @@ final class ExtendedInterpolationSetupBridgeTest {
                 java.util.function.Function.class,
                 System.getProperties().get(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY));
         assertInstanceOf(
+                java.util.function.Function.class,
+                System.getProperties().get(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY));
+        assertInstanceOf(
+                java.util.function.Function.class,
+                System.getProperties().get(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY));
+        assertInstanceOf(
                 java.util.function.Supplier.class,
                 System.getProperties().get(ExtendedInterpolationSetupBridge.STATS_PROPERTY));
         bridge.close();
-        assertEquals(null, System.getProperties().get(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY));
-        assertEquals(null, System.getProperties().get(ExtendedInterpolationSetupBridge.STATS_PROPERTY));
+        assertNull(System.getProperties().get(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY));
+        assertNull(System.getProperties().get(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY));
+        assertNull(System.getProperties().get(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY));
+        assertNull(System.getProperties().get(ExtendedInterpolationSetupBridge.STATS_PROPERTY));
+    }
+
+    @Test
+    void sharedAncestorChainIsTraversedOncePerSetupScopeAcrossSiblingsAndDescendants() throws Exception {
+        // Build a deep deformer chain of depth 5 (4 keyforms each) plus a 2-node cousin branch
+        // sharing the upper 3 ancestors: 7 unique ancestors total, 28 keyforms total.
+        final int formsPerAncestor = 4;
+        final List<Object> mainChainGuids = new ArrayList<>();
+        final List<Object> mainChainForms = new ArrayList<>();
+        Object parentDeformerGuid = rootDeformerGuid();
+        for (int depth = 0; depth < 5; depth++) {
+            final Object guid = newDeformerGuid("main-" + depth);
+            final List<Object> forms = new ArrayList<>();
+            for (int k = 0; k < formsPerAncestor; k++) {
+                final Object form = newForm(100 + depth * 10 + k);
+                forms.add(form);
+                mainChainForms.add(form);
+            }
+            modelObjects.put(guid, newControllable(newGuid("part-main-" + depth), parentDeformerGuid, forms));
+            mainChainGuids.add(guid);
+            parentDeformerGuid = guid;
+        }
+        // Cousin branch hangs off main-2 (depth 3 from root) with 2 additional unique ancestors.
+        Object cousinParentGuid = mainChainGuids.get(2);
+        for (int branch = 0; branch < 2; branch++) {
+            final Object guid = newDeformerGuid("cousin-" + branch);
+            final List<Object> forms = new ArrayList<>();
+            for (int k = 0; k < formsPerAncestor; k++) {
+                forms.add(newForm(200 + branch * 10 + k));
+            }
+            modelObjects.put(guid, newControllable(newGuid("part-cousin-" + branch), cousinParentGuid, forms));
+            cousinParentGuid = guid;
+        }
+
+        final int uniqueAncestors = 7;
+        final int totalAncestorForms = uniqueAncestors * formsPerAncestor;
+        final int mainSiblings = 16;
+        final int cousinSiblings = 8;
+        final List<Object> mainExtensions = new ArrayList<>();
+        final List<Object> cousinExtensions = new ArrayList<>();
+        for (int i = 0; i < mainSiblings; i++) {
+            mainExtensions.add(currentExtension());
+        }
+        for (int i = 0; i < cousinSiblings; i++) {
+            cousinExtensions.add(currentExtension());
+        }
+
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+
+        // Setup cycle 1: prime baselines across all 24 extensions inside one setup scope.
+        resetTraversalCounters();
+        final Object scope1 = enterScope(modelSourceObject);
+        assertNotNull(scope1);
+        assertTrue(bridge.hasActiveScope());
+        try {
+            setControllableField(ownerObject, "targetDeformerGuid", mainChainGuids.get(4));
+            for (final Object ext : mainExtensions) {
+                assertEquals(Boolean.FALSE, consult(ext));
+            }
+            setControllableField(ownerObject, "targetDeformerGuid", cousinParentGuid);
+            for (final Object ext : cousinExtensions) {
+                assertEquals(Boolean.FALSE, consult(ext));
+            }
+        } finally {
+            exitScope(scope1);
+        }
+        assertFalse(bridge.hasActiveScope());
+        assertEquals(uniqueAncestors, getObjectCalls(), "each unique ancestor must be looked up at most once");
+        assertEquals(
+                totalAncestorForms,
+                editVersionCalls(),
+                "each unique ancestor keyform editVersion must be read at most once");
+
+        // Setup cycle 2: unchanged ancestors -> all 24 extensions take incremental fast path,
+        // and each unique ancestor is traversed once in the fresh scope (proving no stale cross-setup cache).
+        resetTraversalCounters();
+        final long incrementalBefore = bridge.snapshot().get("incremental");
+        final Object scope2 = enterScope(modelSourceObject);
+        try {
+            setControllableField(ownerObject, "targetDeformerGuid", mainChainGuids.get(4));
+            for (final Object ext : mainExtensions) {
+                assertEquals(Boolean.TRUE, consult(ext));
+            }
+            setControllableField(ownerObject, "targetDeformerGuid", cousinParentGuid);
+            for (final Object ext : cousinExtensions) {
+                assertEquals(Boolean.TRUE, consult(ext));
+            }
+        } finally {
+            exitScope(scope2);
+        }
+        assertFalse(bridge.hasActiveScope());
+        assertEquals(
+                incrementalBefore + mainSiblings + cousinSiblings,
+                bridge.snapshot().get("incremental"));
+        assertEquals(uniqueAncestors, getObjectCalls());
+        assertEquals(totalAncestorForms, editVersionCalls());
+
+        // Setup cycle 3: mutate a shared ancestor keyform version (main-1) -> all 24 descendants fall back.
+        loader.type(FORM).getField("editVersion").setInt(mainChainForms.get(4), 999);
+        resetTraversalCounters();
+        final Object scope3 = enterScope(modelSourceObject);
+        try {
+            setControllableField(ownerObject, "targetDeformerGuid", mainChainGuids.get(4));
+            for (final Object ext : mainExtensions) {
+                assertEquals(Boolean.FALSE, consult(ext));
+            }
+            setControllableField(ownerObject, "targetDeformerGuid", cousinParentGuid);
+            for (final Object ext : cousinExtensions) {
+                assertEquals(Boolean.FALSE, consult(ext));
+            }
+        } finally {
+            exitScope(scope3);
+        }
+        assertFalse(bridge.hasActiveScope());
+        assertEquals(uniqueAncestors, getObjectCalls());
+        assertEquals(totalAncestorForms, editVersionCalls());
+    }
+
+    @Test
+    void nestedSetupScopesAndExceptionExitUnwindThreadLocalCleanly() {
+        assertFalse(bridge.hasActiveScope());
+        final Object outerToken = enterScope(modelSourceObject);
+        assertNotNull(outerToken);
+        assertTrue(bridge.hasActiveScope());
+        try {
+            final Object innerToken = enterScope(new Object());
+            assertNotNull(innerToken);
+            assertTrue(bridge.hasActiveScope());
+            assertThrows(IllegalStateException.class, () -> {
+                try {
+                    throw new IllegalStateException("simulated setup failure");
+                } finally {
+                    exitScope(innerToken);
+                }
+            });
+            assertTrue(bridge.hasActiveScope(), "outer scope must remain active after inner scope unwinds");
+        } finally {
+            exitScope(outerToken);
+        }
+        assertFalse(bridge.hasActiveScope(), "ThreadLocal scope must be cleared after outermost exit");
+    }
+
+    @Test
+    void disabledLinearOnlyExtensionSkipsAncestorTraversalAndRemovesStaleBaseline() throws Exception {
+        final Object parentGuid = newDeformerGuid("deformer-linear-skip");
+        modelObjects.put(parentGuid, newControllable(newGuid("part-a"), rootDeformerGuid(), List.of(newForm(1))));
+        setControllableField(ownerObject, "targetDeformerGuid", parentGuid);
+
+        final Object ext = currentExtension();
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        // Prime baseline while enabled with ELLIPSE.
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(Boolean.TRUE, consult(ext));
+
+        // Disable extension and switch ownerGrid to LINEAR-only binding.
+        final Object linear = loader.getStatic(EXT_TYPE, "LINEAR");
+        final Object linearBinding = newBinding("p1", linear, 1.0f, 1, List.of(-1.0f, 0.0f, 1.0f));
+        loader.setStatic(CONTROLLABLE, "grid", newGrid(List.of(linearBinding)));
+        loader.setStatic(EXTENSION, "enabledFlag", Boolean.FALSE);
+
+        resetTraversalCounters();
+        final Object scope = enterScope(modelSourceObject);
+        try {
+            assertEquals(Boolean.FALSE, consult(ext));
+        } finally {
+            exitScope(scope);
+        }
+        assertEquals(1L, bridge.snapshot().get("fallback.notEnabled"));
+        assertEquals(0, getObjectCalls(), "disabled LINEAR-only extension must skip ancestor traversal");
+        assertEquals(0, editVersionCalls());
+
+        // Re-enable with ELLIPSE: stale baseline must have been removed so first consult falls back.
+        final Object ellipse = loader.getStatic(EXT_TYPE, "ELLIPSE");
+        final Object ellipseBinding = newBinding("p1", ellipse, 1.0f, 1, List.of(-1.0f, 0.0f, 1.0f));
+        loader.setStatic(CONTROLLABLE, "grid", newGrid(List.of(ellipseBinding)));
+        loader.setStatic(EXTENSION, "enabledFlag", Boolean.TRUE);
+        final long ancestorChangedBefore = bridge.snapshot().get("fallback.ancestorChanged");
+        assertEquals(Boolean.FALSE, consult(ext));
+        assertEquals(ancestorChangedBefore + 1, bridge.snapshot().get("fallback.ancestorChanged"));
+    }
+
+    @Test
+    void generalIncrementalPropertyIsSampledOncePerSetupScope() throws Exception {
+        final Object ext = currentExtension();
+        System.setProperty(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY, "true");
+        final Object scope1 = enterScope(modelSourceObject);
+        try {
+            // Mutate system property after scope entry: scope must keep its entry-time snapshot.
+            System.setProperty(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY, "false");
+            assertEquals(Boolean.FALSE, consult(ext));
+            assertEquals(0L, bridge.snapshot().get("fallback.noIntent"));
+            assertEquals(Boolean.TRUE, consult(ext));
+            assertEquals(1L, bridge.snapshot().get("incremental"));
+        } finally {
+            exitScope(scope1);
+        }
+
+        // Next scope sees the updated false value.
+        final Object scope2 = enterScope(modelSourceObject);
+        try {
+            assertEquals(Boolean.FALSE, consult(ext));
+            assertEquals(1L, bridge.snapshot().get("fallback.noIntent"));
+        } finally {
+            exitScope(scope2);
+        }
+    }
+
+    @Test
+    void concurrentSetupScopesAndConsultsSucceedWithoutContentionOrErrors() throws Exception {
+        final Object parentGuid = newDeformerGuid("deformer-concurrent");
+        modelObjects.put(
+                parentGuid, newControllable(newGuid("part-c"), rootDeformerGuid(), List.of(newForm(1), newForm(2))));
+        setControllableField(ownerObject, "targetDeformerGuid", parentGuid);
+
+        final int threads = 4;
+        final int extensionsPerThread = 12;
+        final int cycles = 15;
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            final List<Callable<Integer>> tasks = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                tasks.add(() -> {
+                    final List<Object> localExtensions = new ArrayList<>();
+                    for (int i = 0; i < extensionsPerThread; i++) {
+                        localExtensions.add(currentExtension());
+                    }
+                    ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+                    int hits = 0;
+                    try {
+                        for (int c = 0; c < cycles; c++) {
+                            final Object token = enterScope(modelSourceObject);
+                            try {
+                                for (final Object ext : localExtensions) {
+                                    if (Boolean.TRUE.equals(consult(ext))) {
+                                        hits++;
+                                    }
+                                }
+                            } finally {
+                                exitScope(token);
+                            }
+                        }
+                    } finally {
+                        ExtendedInterpolationSetupBridge.clearNativeEditIntent();
+                    }
+                    assertFalse(bridge.hasActiveScope());
+                    return hits;
+                });
+            }
+            int totalHits = 0;
+            for (final Future<Integer> future : pool.invokeAll(tasks)) {
+                totalHits += future.get();
+            }
+            assertEquals(threads * extensionsPerThread * (cycles - 1), totalHits);
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private void seedHealthyFixtureState() throws Exception {
@@ -530,6 +807,35 @@ final class ExtendedInterpolationSetupBridgeTest {
         } catch (ReflectiveOperationException unavailable) {
             throw new AssertionError(unavailable);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object enterScope(final Object modelSource) {
+        final Function<Object, Object> enter = (Function<Object, Object>)
+                System.getProperties().get(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY);
+        assertNotNull(enter);
+        return enter.apply(modelSource);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void exitScope(final Object token) {
+        final Function<Object, Object> exit = (Function<Object, Object>)
+                System.getProperties().get(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY);
+        assertNotNull(exit);
+        exit.apply(token);
+    }
+
+    private void resetTraversalCounters() throws Exception {
+        loader.setStatic(MODEL_SOURCE, "getObjectCalls", 0);
+        loader.setStatic(FORM, "editVersionCalls", 0);
+    }
+
+    private int getObjectCalls() throws Exception {
+        return ((Number) loader.getStatic(MODEL_SOURCE, "getObjectCalls")).intValue();
+    }
+
+    private int editVersionCalls() throws Exception {
+        return ((Number) loader.getStatic(FORM, "editVersionCalls")).intValue();
     }
 
     private Object consult(final Object extension) throws Exception {
@@ -744,9 +1050,21 @@ final class ExtendedInterpolationSetupBridgeTest {
     private static byte[] fixtureForm() {
         final ClassWriter writer = writer();
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, FORM, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "editVersionCalls", "I", null, null)
+                .visitEnd();
         writer.visitField(ACC_PUBLIC, "editVersion", "I", null, null).visitEnd();
         emitDefaultCtor(writer);
-        emitFieldGetter(writer, FORM, "getEditVersion", "editVersion", "I");
+        final MethodVisitor mv = writer.visitMethod(ACC_PUBLIC, "getEditVersion", "()I", null, null);
+        mv.visitCode();
+        mv.visitFieldInsn(GETSTATIC, FORM, "editVersionCalls", "I");
+        mv.visitInsn(ICONST_1);
+        mv.visitInsn(IADD);
+        mv.visitFieldInsn(PUTSTATIC, FORM, "editVersionCalls", "I");
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, FORM, "editVersion", "I");
+        mv.visitInsn(IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();
     }
@@ -754,11 +1072,17 @@ final class ExtendedInterpolationSetupBridgeTest {
     private static byte[] fixtureModelSource() {
         final ClassWriter writer = writer();
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, MODEL_SOURCE, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "getObjectCalls", "I", null, null)
+                .visitEnd();
         writer.visitField(ACC_PUBLIC, "objects", "Ljava/util/Map;", null, null).visitEnd();
         emitDefaultCtor(writer);
         final MethodVisitor getObj =
                 writer.visitMethod(ACC_PUBLIC, "getObject", "(L" + GUID + ";Z)Ljava/lang/Object;", null, null);
         getObj.visitCode();
+        getObj.visitFieldInsn(GETSTATIC, MODEL_SOURCE, "getObjectCalls", "I");
+        getObj.visitInsn(ICONST_1);
+        getObj.visitInsn(IADD);
+        getObj.visitFieldInsn(PUTSTATIC, MODEL_SOURCE, "getObjectCalls", "I");
         final Label nonNull = new Label();
         getObj.visitVarInsn(ALOAD, 0);
         getObj.visitFieldInsn(GETFIELD, MODEL_SOURCE, "objects", "Ljava/util/Map;");

@@ -31,9 +31,11 @@ class Cubism5303StaticSliceManifestTest {
                 "cubism-5.3.03.ui-top-menu.static",
                 TopMenuVerificationManifest.ADAPTER_SLICE_ID,
                 TopMenuVerificationManifest.CAPABILITY_IDS,
-                java.util.stream.Stream.concat(
+                java.util.stream.Stream.of(
                                 TopMenuVerificationManifest.REQUIRED_ALIASES.stream(),
+                                TopMenuVerificationManifest.PARAM_CONTROLLER_DISPLAY_SETTINGS_ALIASES.stream(),
                                 java.util.stream.Stream.of("cubism.editor-command.file.open-model"))
+                        .flatMap(java.util.function.Function.identity())
                         .collect(java.util.stream.Collectors.toUnmodifiableSet()));
         assertManifest(
                 BoundingBoxOverlayButtonVerificationManifest.forArtifact(REVIEWED),
