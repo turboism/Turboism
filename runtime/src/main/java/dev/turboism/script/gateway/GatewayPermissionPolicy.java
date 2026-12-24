@@ -274,10 +274,14 @@ final class GatewayPermissionPolicy {
                 ? Object.class.getName()
                 : publicSdkTypes.get(0).getName();
         final String implName = receiver.getClass().getName();
-        if (receiver instanceof CubismFacade
-                || sdkTypeName.startsWith(CUBISM_SDK_PACKAGE_PREFIX)
-                || implName.contains(".cubism.model")
-                || implName.contains(".adapter.cubism")) {
+        final boolean cubismSdkType = isCubismSdkType(receiver, publicSdkTypes);
+        final boolean scopedNonCubismHandle = !cubismSdkType
+                && capabilityScope != null
+                && !publicSdkTypes.isEmpty()
+                && !isTopLevelService(receiver, publicSdkTypes);
+        if (cubismSdkType
+                || (!scopedNonCubismHandle
+                        && (implName.contains(".cubism.model") || implName.contains(".adapter.cubism")))) {
             if (argCount == 0
                     && TERMINAL_VERBS.contains(memberName)
                     && declaresZeroArgTerminalOnPublicSdkType(publicSdkTypes, memberName)) {
@@ -721,6 +725,18 @@ final class GatewayPermissionPolicy {
             throw new CubismPermissionException(
                     "Read-only capability scope denied write method " + sdkTypeName + "#" + memberName);
         }
+    }
+
+    private static boolean isCubismSdkType(final Object receiver, final List<Class<?>> publicSdkTypes) {
+        if (receiver instanceof CubismFacade) {
+            return true;
+        }
+        for (final Class<?> type : publicSdkTypes) {
+            if (type.getName().startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isAppearanceModelType(final List<Class<?>> publicSdkTypes) {
