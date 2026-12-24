@@ -1,0 +1,1050 @@
+{
+  "family": "editor-swing-history",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "editor-swing-history",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "editor-swing-history",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "entries": {
+    "cubism.editor-swing-history.atlas.add-item-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.add-item-edit.index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.layer-order-edit.after-index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.layer-order-edit.before-index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.layer-order-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.remove-item-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.remove-item-edit.index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.resize-edit.after-height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.resize-edit.after-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.resize-edit.before-height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.resize-edit.before-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.resize-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.tab-edit.after-index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.tab-edit.before-index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.atlas.tab-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.base-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.bridge-wrapper.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.bridge-wrapper.wrapped-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.compound-edit.children": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.compound-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.compound-edit.count": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-s.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-u.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-v.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-b.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-d.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-e.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-f.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-g.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-i.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-j.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-d.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-g.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-h.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-i.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-j.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-k.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-l.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-n.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-o.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-q.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-x.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-z.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-b-m.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-ah-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-b.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-b.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-effect-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-b.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.add-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.can-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.can-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.discard-all-edits": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.edits": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.undo-or-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.attr-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.attr-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.attr-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.attr-edit.target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.attr.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.attr.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.after-duration": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.after-offset": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.after-start": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.before-duration": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.before-offset": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.before-start": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.duration-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.duration-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.duration-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.duration-edit.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.marker-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.marker-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.marker-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.marker-edit.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.membership-edit.added": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.membership-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.membership-edit.index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.membership-edit.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.rename-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.rename-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.rename-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.rename-edit.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.start-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.start-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.start-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.start-edit.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.track.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.track.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset-edit.target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset.input-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset.model-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.preset.output-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.setting-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.setting-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.setting-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.setting-edit.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.setting-edit.source-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.setting.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.settings-set-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.settings-set-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.settings-set-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.settings-set-edit.target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.settings-set.fps": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.physics.settings-set.sources": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.settings-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.settings-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.settings-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.settings-edit.target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.source.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.source.playlists": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.scene-blending.source.scene-groups": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.affine.m00": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.affine.m01": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.affine.m02": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.affine.m10": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.affine.m11": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.affine.m12": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.transform-edit.after": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.transform-edit.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.transform-edit.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.template.transform-edit.target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ]
+  },
+  "envelopes": [
+    {
+      "versions": "5.0.00-5.3.05",
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "source": "derived-from-verified-record",
+        "status": "DRAFT"
+      }
+    }
+  ]
+}

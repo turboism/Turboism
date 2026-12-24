@@ -170,7 +170,7 @@ public final class NativeHistoryOperations {
     private static Optional<CubismOperation> moveOperation(final HistoryEntryDetail detail) {
         final String targetType = detail.targets().get(0).type();
         return switch (targetType) {
-            case "ART_MESH" -> Optional.of(CubismOperation.MOVE_DRAWABLE);
+            case "ART_MESH", "ART_PATH" -> Optional.of(CubismOperation.MOVE_DRAWABLE);
             case "WARP_DEFORMER", "ROTATION_DEFORMER" -> Optional.of(CubismOperation.MOVE_DEFORMER);
             default -> Optional.empty();
         };
@@ -211,8 +211,10 @@ public final class NativeHistoryOperations {
                 switch (property) {
                     case "visible" -> Optional.of(CubismOperation.SET_DRAWABLE_VISIBLE);
                     case "locked" -> Optional.of(CubismOperation.SET_DRAWABLE_LOCKED);
+                    case "culling", "invertClippingMask" -> Optional.of(CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
                     case "vertexPositions" -> Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS);
                     case "meshTopology" -> Optional.of(CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
                     default -> Optional.empty();
                 };
             case "ART_PATH" ->
@@ -224,6 +226,7 @@ public final class NativeHistoryOperations {
                     case "brushGuid" -> Optional.of(CubismOperation.SET_ART_PATH_BRUSH_GUID);
                     case "curveType" -> Optional.of(CubismOperation.SET_ART_PATH_CURVE_TYPE);
                     case "controlPointPositions" -> Optional.of(CubismOperation.SET_ART_PATH_CONTROL_POINTS);
+                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
                     default -> Optional.empty();
                 };
             case "WARP_DEFORMER" ->
@@ -232,6 +235,7 @@ public final class NativeHistoryOperations {
                     case "locked" -> Optional.of(CubismOperation.SET_DEFORMER_LOCKED);
                     case "controlPointPositions", "col", "row" ->
                         Optional.of(CubismOperation.REPLACE_WARP_DEFORMER_GRID);
+                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
                     default -> Optional.empty();
                 };
             case "ROTATION_DEFORMER" ->
@@ -241,9 +245,21 @@ public final class NativeHistoryOperations {
                     case "angle" -> Optional.of(CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
                     case "origin", "scale", "reflectX", "reflectY" ->
                         Optional.of(CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
+                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
                     default -> Optional.empty();
                 };
-            case "PART" -> "name".equals(property) ? Optional.of(CubismOperation.SET_PART_NAME) : Optional.empty();
+            case "PART" ->
+                switch (property) {
+                    case "name" -> Optional.of(CubismOperation.SET_PART_NAME);
+                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
+                    default -> Optional.empty();
+                };
+            case "GLUE" ->
+                switch (property) {
+                    case "intensity", "drawableA", "drawableB" -> Optional.of(CubismOperation.UPDATE_GLUE_PROPERTIES);
+                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
+                    default -> Optional.empty();
+                };
             case "PARAMETER" ->
                 "value".equals(property) ? Optional.of(CubismOperation.SET_PARAMETER_VALUE) : Optional.empty();
             case "PARAMETER_GROUP" ->

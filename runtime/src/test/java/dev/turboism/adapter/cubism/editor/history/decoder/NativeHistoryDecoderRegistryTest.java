@@ -248,6 +248,8 @@ class NativeHistoryDecoderRegistryTest {
                         "()Ljava/util/List;"),
                 StaticSelector.classSelector(
                         "cubism.editor-model.art-mesh-source.class", internal(ArtMeshSourceDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.art-path-source.class", internal(ArtPathSourceDouble.class)),
                 StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(HostId.class)),
                 StaticSelector.classSelector("cubism.editor-model.rotation-source.class", internal(HostId.class)),
                 StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(HostId.class)),
@@ -386,6 +388,24 @@ class NativeHistoryDecoderRegistryTest {
         private final String localName;
 
         ArtMeshSourceDouble(final HostId id, final String localName) {
+            this.id = id;
+            this.localName = localName;
+        }
+
+        public HostId id() {
+            return id;
+        }
+
+        public String localName() {
+            return localName;
+        }
+    }
+
+    public static final class ArtPathSourceDouble {
+        private final HostId id;
+        private final String localName;
+
+        ArtPathSourceDouble(final HostId id, final String localName) {
             this.id = id;
             this.localName = localName;
         }

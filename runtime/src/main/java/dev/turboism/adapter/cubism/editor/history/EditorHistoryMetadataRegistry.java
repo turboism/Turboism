@@ -17,6 +17,8 @@ public final class EditorHistoryMetadataRegistry {
 
     private static final ReferenceQueue<Object> COLLECTED = new ReferenceQueue<>();
     private static final Map<IdentityReference, EntryMetadata> ENTRIES = new HashMap<>();
+    private static final ReferenceQueue<Object> OBSERVED_COLLECTED = new ReferenceQueue<>();
+    private static final java.util.Set<IdentityReference> NATIVE_INGRESS_OBSERVED = new java.util.HashSet<>();
     private static long nextEntryId;
 
     private EditorHistoryMetadataRegistry() {}
@@ -187,6 +189,38 @@ public final class EditorHistoryMetadataRegistry {
                 && (existing.transactionId().isPresent()
                         || existing.action().isPresent()
                         || existing.detail().isPresent());
+    }
+
+    /**
+     * Weakly records that a native {@code ACUndoable} entry was observed through
+     * {@link NativeUndoIngressObserver}. Used by {@link SwingUndoIngress} to suppress duplicate
+     * emission when a Swing bridge wrapper carries the same underlying native edit.
+     *
+     * @param nativeEntry native {@code ACUndoable} instance observed by native ingress
+     */
+    public static synchronized void markNativeIngressObserved(final Object nativeEntry) {
+        final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
+        pruneObservedCollected();
+        NATIVE_INGRESS_OBSERVED.add(new IdentityReference(entry, OBSERVED_COLLECTED));
+    }
+
+    /**
+     * Reports whether {@code nativeEntry} was already observed through
+     * {@link NativeUndoIngressObserver} without creating a record or retaining a strong reference.
+     *
+     * @param nativeEntry native {@code ACUndoable} instance to query
+     * @return {@code true} if {@code nativeEntry} was already recorded by native ingress
+     */
+    public static synchronized boolean wasNativeIngressObserved(final Object nativeEntry) {
+        final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
+        pruneObservedCollected();
+        return NATIVE_INGRESS_OBSERVED.contains(new IdentityReference(entry, null));
+    }
+
+    private static void pruneObservedCollected() {
+        for (Reference<?> collected; (collected = OBSERVED_COLLECTED.poll()) != null; ) {
+            NATIVE_INGRESS_OBSERVED.remove(collected);
+        }
     }
 
     static synchronized Optional<HistoryAction> action(final Object nativeEntry) {

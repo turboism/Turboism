@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -197,6 +198,63 @@ final class BasicDataUndoDecoder {
     private static final HistoryEditContext OBJECT_CONTEXT =
             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
 
+    private static final Set<String> CORE_BASIC_DATA_ALIASES = Set.of(
+            BASIC_CLASS,
+            BASIC_ORIGINAL,
+            BASIC_LOCAL_NAME,
+            BASIC_VISIBLE,
+            BASIC_LOCKED,
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.parameter-controllable-source.local-name",
+            LIVE_VISIBLE,
+            LIVE_LOCKED,
+            "cubism.editor-model.id.value");
+
+    private static final Set<String> ART_MESH_BASIC_DATA_ALIASES = union(
+            CORE_BASIC_DATA_ALIASES,
+            Set.of(
+                    BASIC_ART_MESH_CLASS,
+                    BASIC_ART_MESH_CULLING,
+                    "cubism.editor-model.art-mesh-source.class",
+                    LIVE_CULLING));
+
+    private static final Set<String> ART_PATH_BASIC_DATA_ALIASES =
+            union(CORE_BASIC_DATA_ALIASES, EditorHistorySemanticSelectorContract.BASIC_DATA_ART_PATH_REQUIRED_ALIASES);
+
+    private static final Set<String> WARP_BASIC_DATA_ALIASES = union(
+            CORE_BASIC_DATA_ALIASES,
+            Set.of(
+                    BASIC_WARP_CLASS,
+                    BASIC_WARP_COL,
+                    BASIC_WARP_ROW,
+                    "cubism.editor-model.warp-source.class",
+                    LIVE_WARP_COL,
+                    LIVE_WARP_ROW));
+
+    private static final Set<String> ROTATION_BASIC_DATA_ALIASES =
+            union(CORE_BASIC_DATA_ALIASES, Set.of(BASIC_ROTATION_CLASS, "cubism.editor-model.rotation-source.class"));
+
+    private static final Set<String> PART_BASIC_DATA_ALIASES = union(
+            CORE_BASIC_DATA_ALIASES,
+            Set.of(
+                    BASIC_PART_CLASS,
+                    "cubism.editor-model.part-source.class",
+                    "cubism.editor-model.part-source.id",
+                    "cubism.editor-model.part-id.value"));
+
+    private static final Set<String> GLUE_BASIC_DATA_ALIASES =
+            union(CORE_BASIC_DATA_ALIASES, Set.of(BASIC_GLUE_CLASS, "cubism.editor-model.glue-source.class"));
+
+    private static final Set<String> DRAWABLE_BASIC_DATA_ALIASES = union(
+            CORE_BASIC_DATA_ALIASES,
+            Set.of(BASIC_DRAWABLE_CLASS, BASIC_DRAWABLE_INVERT_CLIP, LIVE_DRAWABLE_INVERT_CLIP));
+
+    private static final Set<String> DEFORMER_BASIC_DATA_ALIASES =
+            union(CORE_BASIC_DATA_ALIASES, Set.of(BASIC_DEFORMER_CLASS));
+
+    private static final Set<String> AFFECTER_BASIC_DATA_ALIASES =
+            union(CORE_BASIC_DATA_ALIASES, Set.of(BASIC_AFFECTER_CLASS));
+
     private static final List<PayloadHandler> HANDLERS = List.of(
             new PayloadHandler(
                     TOPOLOGY_CLASS,
@@ -205,32 +263,32 @@ final class BasicDataUndoDecoder {
             basicControllableHandler(
                     BASIC_ART_MESH_CLASS,
                     ModelTargetProjection.TYPE_ART_MESH,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+                    ART_MESH_BASIC_DATA_ALIASES,
                     BasicDataUndoDecoder::diffArtMesh),
             basicControllableHandler(
                     BASIC_ART_PATH_CLASS,
                     ModelTargetProjection.TYPE_ART_PATH,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+                    ART_PATH_BASIC_DATA_ALIASES,
                     BasicDataUndoDecoder::diffArtPath),
             basicControllableHandler(
                     BASIC_WARP_CLASS,
                     ModelTargetProjection.TYPE_WARP_DEFORMER,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+                    WARP_BASIC_DATA_ALIASES,
                     BasicDataUndoDecoder::diffWarp),
             basicControllableHandler(
                     BASIC_ROTATION_CLASS,
                     ModelTargetProjection.TYPE_ROTATION_DEFORMER,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+                    ROTATION_BASIC_DATA_ALIASES,
                     BasicDataUndoDecoder::diffNoExtra),
             basicControllableHandler(
                     BASIC_PART_CLASS,
                     ModelTargetProjection.TYPE_PART,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+                    PART_BASIC_DATA_ALIASES,
                     BasicDataUndoDecoder::diffNoExtra),
             basicControllableHandler(
                     BASIC_GLUE_CLASS,
                     ModelTargetProjection.TYPE_GLUE,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+                    GLUE_BASIC_DATA_ALIASES,
                     BasicDataUndoDecoder::diffNoExtra),
             basicControllableHandler(
                     BASIC_ALIAS_CLASS,
@@ -238,25 +296,12 @@ final class BasicDataUndoDecoder {
                     EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
                     BasicDataUndoDecoder::diffAlias),
             basicControllableHandler(
-                    BASIC_DRAWABLE_CLASS,
-                    null,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
-                    BasicDataUndoDecoder::diffDrawable),
+                    BASIC_DRAWABLE_CLASS, null, DRAWABLE_BASIC_DATA_ALIASES, BasicDataUndoDecoder::diffDrawable),
             basicControllableHandler(
-                    BASIC_DEFORMER_CLASS,
-                    null,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
-                    BasicDataUndoDecoder::diffNoExtra),
+                    BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, BasicDataUndoDecoder::diffNoExtra),
             basicControllableHandler(
-                    BASIC_AFFECTER_CLASS,
-                    null,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
-                    BasicDataUndoDecoder::diffNoExtra),
-            basicControllableHandler(
-                    BASIC_CLASS,
-                    null,
-                    EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
-                    BasicDataUndoDecoder::diffNoExtra),
+                    BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, BasicDataUndoDecoder::diffNoExtra),
+            basicControllableHandler(BASIC_CLASS, null, CORE_BASIC_DATA_ALIASES, BasicDataUndoDecoder::diffNoExtra),
             new PayloadHandler(
                     BRUSH_UNDO_CLASS,
                     EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_UNDO_REQUIRED_ALIASES,
@@ -325,7 +370,7 @@ final class BasicDataUndoDecoder {
             final ExtraDiffer extraDiffer,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(BASIC_ORIGINAL, target);
+        final Object source = readMember(resolver, BASIC_ORIGINAL, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
@@ -349,17 +394,17 @@ final class BasicDataUndoDecoder {
         compareString(
                 changes,
                 "name",
-                resolver.readField(BASIC_LOCAL_NAME, undo),
+                readMember(resolver, BASIC_LOCAL_NAME, undo),
                 readPost(resolver, useLivePost, LIVE_LOCAL_NAME, BASIC_LOCAL_NAME, postHolder));
         compareBoolean(
                 changes,
                 "visible",
-                resolver.readField(BASIC_VISIBLE, undo),
+                readMember(resolver, BASIC_VISIBLE, undo),
                 readPost(resolver, useLivePost, LIVE_VISIBLE, BASIC_VISIBLE, postHolder));
         compareBoolean(
                 changes,
                 "locked",
-                resolver.readField(BASIC_LOCKED, undo),
+                readMember(resolver, BASIC_LOCKED, undo),
                 readPost(resolver, useLivePost, LIVE_LOCKED, BASIC_LOCKED, postHolder));
         extraDiffer.diff(resolver, undo, postHolder, useLivePost, changes);
         return finalizeDetail(historyTarget, label, changes, context);
@@ -378,10 +423,13 @@ final class BasicDataUndoDecoder {
             final Object postHolder,
             final boolean useLivePost,
             final List<HistoryChange> changes) {
+        if (!hasPair(resolver, useLivePost, LIVE_DRAWABLE_INVERT_CLIP, BASIC_DRAWABLE_INVERT_CLIP)) {
+            return;
+        }
         compareBoolean(
                 changes,
                 "invertClippingMask",
-                resolver.readField(BASIC_DRAWABLE_INVERT_CLIP, undo),
+                readMember(resolver, BASIC_DRAWABLE_INVERT_CLIP, undo),
                 readPost(resolver, useLivePost, LIVE_DRAWABLE_INVERT_CLIP, BASIC_DRAWABLE_INVERT_CLIP, postHolder));
     }
 
@@ -395,7 +443,7 @@ final class BasicDataUndoDecoder {
         compareBoolean(
                 changes,
                 "culling",
-                resolver.readField(BASIC_ART_MESH_CULLING, undo),
+                readMember(resolver, BASIC_ART_MESH_CULLING, undo),
                 readPost(resolver, useLivePost, LIVE_CULLING, BASIC_ART_MESH_CULLING, postHolder));
     }
 
@@ -406,32 +454,57 @@ final class BasicDataUndoDecoder {
             final boolean useLivePost,
             final List<HistoryChange> changes) {
         diffDrawable(resolver, undo, postHolder, useLivePost, changes);
-        compareInteger(
-                changes,
-                "divNum",
-                resolver.readField(BASIC_ART_PATH_DIV_NUM, undo),
-                readPost(resolver, useLivePost, LIVE_ART_PATH_DIV_NUM, BASIC_ART_PATH_DIV_NUM, postHolder));
-        compareEnum(
-                changes,
-                "lineAlgorithm",
-                resolver.readField(BASIC_ART_PATH_LINE_ALGO, undo),
-                readPost(resolver, useLivePost, LIVE_ART_PATH_LINE_ALGO, BASIC_ART_PATH_LINE_ALGO, postHolder));
-        compareEnum(
-                changes,
-                "lineAlignment",
-                resolver.readField(BASIC_ART_PATH_LINE_ALIGN, undo),
-                readPost(resolver, useLivePost, LIVE_ART_PATH_LINE_ALIGN, BASIC_ART_PATH_LINE_ALIGN, postHolder));
-        compareGuid(
-                resolver,
-                changes,
-                "brushGuid",
-                resolver.readField(BASIC_ART_PATH_BRUSH_GUID, undo),
-                readPost(resolver, useLivePost, LIVE_ART_PATH_BRUSH_GUID, BASIC_ART_PATH_BRUSH_GUID, postHolder));
-        compareBoolean(
-                changes,
-                "closed",
-                resolver.readField(BASIC_ART_PATH_CLOSED, undo),
-                readPost(resolver, useLivePost, LIVE_ART_PATH_CLOSED, BASIC_ART_PATH_CLOSED, postHolder));
+        if (hasPair(resolver, useLivePost, LIVE_ART_PATH_DIV_NUM, BASIC_ART_PATH_DIV_NUM)) {
+            compareInteger(
+                    changes,
+                    "divNum",
+                    readMember(resolver, BASIC_ART_PATH_DIV_NUM, undo),
+                    readPost(resolver, useLivePost, LIVE_ART_PATH_DIV_NUM, BASIC_ART_PATH_DIV_NUM, postHolder));
+        }
+        if (hasPair(resolver, useLivePost, LIVE_ART_PATH_LINE_ALGO, BASIC_ART_PATH_LINE_ALGO)) {
+            compareEnum(
+                    changes,
+                    "lineAlgorithm",
+                    readMember(resolver, BASIC_ART_PATH_LINE_ALGO, undo),
+                    readPost(resolver, useLivePost, LIVE_ART_PATH_LINE_ALGO, BASIC_ART_PATH_LINE_ALGO, postHolder));
+        }
+        if (hasPair(resolver, useLivePost, LIVE_ART_PATH_LINE_ALIGN, BASIC_ART_PATH_LINE_ALIGN)) {
+            compareEnum(
+                    changes,
+                    "lineAlignment",
+                    readMember(resolver, BASIC_ART_PATH_LINE_ALIGN, undo),
+                    readPost(resolver, useLivePost, LIVE_ART_PATH_LINE_ALIGN, BASIC_ART_PATH_LINE_ALIGN, postHolder));
+        }
+        if (hasPair(resolver, useLivePost, LIVE_ART_PATH_BRUSH_GUID, BASIC_ART_PATH_BRUSH_GUID)
+                && resolver.hasAlias(GUID_VALUE)) {
+            compareGuid(
+                    resolver,
+                    changes,
+                    "brushGuid",
+                    readMember(resolver, BASIC_ART_PATH_BRUSH_GUID, undo),
+                    readPost(resolver, useLivePost, LIVE_ART_PATH_BRUSH_GUID, BASIC_ART_PATH_BRUSH_GUID, postHolder));
+        }
+        if (hasPair(resolver, useLivePost, LIVE_ART_PATH_CLOSED, BASIC_ART_PATH_CLOSED)) {
+            compareBoolean(
+                    changes,
+                    "closed",
+                    readMember(resolver, BASIC_ART_PATH_CLOSED, undo),
+                    readPost(resolver, useLivePost, LIVE_ART_PATH_CLOSED, BASIC_ART_PATH_CLOSED, postHolder));
+        }
+    }
+
+    private static boolean hasPair(
+            final VerifiedMemberResolver resolver,
+            final boolean useLivePost,
+            final String liveAlias,
+            final String undoAlias) {
+        return resolver.hasAlias(undoAlias) && (!useLivePost || resolver.hasAlias(liveAlias));
+    }
+
+    private static Set<String> union(final Set<String> first, final Set<String> second) {
+        final java.util.LinkedHashSet<String> combined = new java.util.LinkedHashSet<>(first);
+        combined.addAll(second);
+        return Set.copyOf(combined);
     }
 
     private static void diffWarp(
@@ -443,12 +516,12 @@ final class BasicDataUndoDecoder {
         compareInteger(
                 changes,
                 "col",
-                resolver.readField(BASIC_WARP_COL, undo),
+                readMember(resolver, BASIC_WARP_COL, undo),
                 readPost(resolver, useLivePost, LIVE_WARP_COL, BASIC_WARP_COL, postHolder));
         compareInteger(
                 changes,
                 "row",
-                resolver.readField(BASIC_WARP_ROW, undo),
+                readMember(resolver, BASIC_WARP_ROW, undo),
                 readPost(resolver, useLivePost, LIVE_WARP_ROW, BASIC_WARP_ROW, postHolder));
     }
 
@@ -462,27 +535,27 @@ final class BasicDataUndoDecoder {
                 resolver,
                 changes,
                 "referenceObjectGuid",
-                resolver.readField(BASIC_ALIAS_REF_GUID, undo),
+                readMember(resolver, BASIC_ALIAS_REF_GUID, undo),
                 readPost(resolver, useLivePost, LIVE_ALIAS_REF_GUID, BASIC_ALIAS_REF_GUID, postHolder));
         compareBoolean(
                 changes,
                 "useOffscreen",
-                resolver.readField(BASIC_ALIAS_USE_OFFSCREEN, undo),
+                readMember(resolver, BASIC_ALIAS_USE_OFFSCREEN, undo),
                 readPost(resolver, useLivePost, LIVE_ALIAS_USE_OFFSCREEN, BASIC_ALIAS_USE_OFFSCREEN, postHolder));
         compareBoolean(
                 changes,
                 "invertClippingMask",
-                resolver.readField(BASIC_ALIAS_INVERT_CLIP, undo),
+                readMember(resolver, BASIC_ALIAS_INVERT_CLIP, undo),
                 readPost(resolver, useLivePost, LIVE_ALIAS_INVERT_CLIP, BASIC_ALIAS_INVERT_CLIP, postHolder));
         compareEnum(
                 changes,
                 "colorComposition",
-                resolver.readField(BASIC_ALIAS_COLOR_COMP, undo),
+                readMember(resolver, BASIC_ALIAS_COLOR_COMP, undo),
                 readPost(resolver, useLivePost, LIVE_ALIAS_COLOR_COMP, BASIC_ALIAS_COLOR_COMP, postHolder));
         compareEnum(
                 changes,
                 "alphaComposition",
-                resolver.readField(BASIC_ALIAS_ALPHA_COMP, undo),
+                readMember(resolver, BASIC_ALIAS_ALPHA_COMP, undo),
                 readPost(resolver, useLivePost, LIVE_ALIAS_ALPHA_COMP, BASIC_ALIAS_ALPHA_COMP, postHolder));
     }
 
@@ -494,7 +567,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(BRUSH_UNDO_ORIGINAL, target);
+        final Object source = readMember(resolver, BRUSH_UNDO_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveArtPathBrush(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -513,17 +586,17 @@ final class BasicDataUndoDecoder {
         compareString(
                 changes,
                 "name",
-                resolver.readField(BRUSH_UNDO_NAME, undo),
+                readMember(resolver, BRUSH_UNDO_NAME, undo),
                 readPost(resolver, useLivePost, LIVE_BRUSH_NAME, BRUSH_UNDO_NAME, postHolder));
         compareEnum(
                 changes,
                 "drawingCurveType",
-                resolver.readField(BRUSH_UNDO_CURVE_TYPE, undo),
+                readMember(resolver, BRUSH_UNDO_CURVE_TYPE, undo),
                 readPost(resolver, useLivePost, LIVE_BRUSH_CURVE_TYPE, BRUSH_UNDO_CURVE_TYPE, postHolder));
         compareFloat(
                 changes,
                 "widthCoefficient",
-                resolver.readField(BRUSH_UNDO_WIDTH_COEFF, undo),
+                readMember(resolver, BRUSH_UNDO_WIDTH_COEFF, undo),
                 readPost(resolver, useLivePost, LIVE_BRUSH_WIDTH_COEFF, BRUSH_UNDO_WIDTH_COEFF, postHolder));
         return finalizeDetail(historyTarget, label, changes, context);
     }
@@ -536,7 +609,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(SCENE_BASIC_ORIGINAL, target);
+        final Object source = readMember(resolver, SCENE_BASIC_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -555,47 +628,47 @@ final class BasicDataUndoDecoder {
         compareString(
                 changes,
                 "name",
-                resolver.readField(SCENE_BASIC_NAME, undo),
+                readMember(resolver, SCENE_BASIC_NAME, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_NAME, SCENE_BASIC_NAME, postHolder));
         compareNullableString(
                 changes,
                 "tag",
-                resolver.readField(SCENE_BASIC_TAG, undo),
+                readMember(resolver, SCENE_BASIC_TAG, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_TAG, SCENE_BASIC_TAG, postHolder));
         compareBoolean(
                 changes,
                 "lockMarker",
-                resolver.readField(SCENE_BASIC_LOCK_MARKER, undo),
+                readMember(resolver, SCENE_BASIC_LOCK_MARKER, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_LOCK_MARKER, SCENE_BASIC_LOCK_MARKER, postHolder));
         compareBoolean(
                 changes,
                 "lockOnionSkinMarker",
-                resolver.readField(SCENE_BASIC_LOCK_ONION, undo),
+                readMember(resolver, SCENE_BASIC_LOCK_ONION, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_LOCK_ONION, SCENE_BASIC_LOCK_ONION, postHolder));
         compareEnum(
                 changes,
                 "defaultParameterCurveType",
-                resolver.readField(SCENE_BASIC_PARAM_CURVE, undo),
+                readMember(resolver, SCENE_BASIC_PARAM_CURVE, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_PARAM_CURVE, SCENE_BASIC_PARAM_CURVE, postHolder));
         compareEnum(
                 changes,
                 "defaultPartCurveType",
-                resolver.readField(SCENE_BASIC_PART_CURVE, undo),
+                readMember(resolver, SCENE_BASIC_PART_CURVE, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_PART_CURVE, SCENE_BASIC_PART_CURVE, postHolder));
         compareBoolean(
                 changes,
                 "fixAspect",
-                resolver.readField(SCENE_BASIC_FIX_ASPECT, undo),
+                readMember(resolver, SCENE_BASIC_FIX_ASPECT, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_FIX_ASPECT, SCENE_BASIC_FIX_ASPECT, postHolder));
         compareEnum(
                 changes,
                 "targetVersion",
-                resolver.readField(SCENE_BASIC_TARGET_VER, undo),
+                readMember(resolver, SCENE_BASIC_TARGET_VER, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_TARGET_VER, SCENE_BASIC_TARGET_VER, postHolder));
         compareBoolean(
                 changes,
                 "exportMotionFile",
-                resolver.readField(SCENE_BASIC_EXPORT_MOTION, undo),
+                readMember(resolver, SCENE_BASIC_EXPORT_MOTION, undo),
                 readPost(resolver, useLivePost, LIVE_SCENE_EXPORT_MOTION, SCENE_BASIC_EXPORT_MOTION, postHolder));
         return finalizeDetail(historyTarget, label, changes, context);
     }
@@ -608,7 +681,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(SCENE_SEL_ORIGINAL, target);
+        final Object source = readMember(resolver, SCENE_SEL_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -630,53 +703,53 @@ final class BasicDataUndoDecoder {
         compareNullableInteger(
                 changes,
                 "selectStartFrame",
-                resolver.readField(SCENE_SEL_START_FRAME, undo),
+                readMember(resolver, SCENE_SEL_START_FRAME, undo),
                 readPost(resolver, useLivePost, LIVE_TL_START_FRAME, SCENE_SEL_START_FRAME, postHolder));
         compareNullableInteger(
                 changes,
                 "selectEndFrame",
-                resolver.readField(SCENE_SEL_END_FRAME, undo),
+                readMember(resolver, SCENE_SEL_END_FRAME, undo),
                 readPost(resolver, useLivePost, LIVE_TL_END_FRAME, SCENE_SEL_END_FRAME, postHolder));
         compareNullableInteger(
                 changes,
                 "selectStartRow",
-                resolver.readField(SCENE_SEL_START_ROW, undo),
+                readMember(resolver, SCENE_SEL_START_ROW, undo),
                 readPost(resolver, useLivePost, LIVE_TL_START_ROW, SCENE_SEL_START_ROW, postHolder));
         compareNullableInteger(
                 changes,
                 "selectEndRow",
-                resolver.readField(SCENE_SEL_END_ROW, undo),
+                readMember(resolver, SCENE_SEL_END_ROW, undo),
                 readPost(resolver, useLivePost, LIVE_TL_END_ROW, SCENE_SEL_END_ROW, postHolder));
         compareNullableInteger(
                 changes,
                 "absoluteRangeStart",
-                resolver.readField(SCENE_SEL_ABS_START, undo),
+                readMember(resolver, SCENE_SEL_ABS_START, undo),
                 readPost(resolver, useLivePost, LIVE_TL_ABS_START, SCENE_SEL_ABS_START, postHolder));
         compareNullableInteger(
                 changes,
                 "absoluteRangeEnd",
-                resolver.readField(SCENE_SEL_ABS_END, undo),
+                readMember(resolver, SCENE_SEL_ABS_END, undo),
                 readPost(resolver, useLivePost, LIVE_TL_ABS_END, SCENE_SEL_ABS_END, postHolder));
         compareTrackRef(
                 resolver,
                 changes,
                 "selectedTrack",
-                resolver.readField(SCENE_SEL_TRACK, undo),
+                readMember(resolver, SCENE_SEL_TRACK, undo),
                 readPost(resolver, useLivePost, LIVE_TL_TRACK, SCENE_SEL_TRACK, postHolder));
         compareBoolean(
                 changes,
                 "dragOn",
-                resolver.readField(SCENE_SEL_DRAG_ON, undo),
+                readMember(resolver, SCENE_SEL_DRAG_ON, undo),
                 readPost(resolver, useLivePost, LIVE_TL_DRAG_ON, SCENE_SEL_DRAG_ON, postHolder));
         compareNullableInteger(
                 changes,
                 "currentFramePos",
-                resolver.readField(SCENE_SEL_CUR_FRAME, undo),
+                readMember(resolver, SCENE_SEL_CUR_FRAME, undo),
                 readPost(resolver, useLivePost, LIVE_TL_CUR_FRAME, SCENE_SEL_CUR_FRAME, postHolder));
         compareNullableInteger(
                 changes,
                 "previousFramePos",
-                resolver.readField(SCENE_SEL_PREV_FRAME, undo),
+                readMember(resolver, SCENE_SEL_PREV_FRAME, undo),
                 readPost(resolver, useLivePost, LIVE_TL_PREV_FRAME, SCENE_SEL_PREV_FRAME, postHolder));
         return finalizeDetail(historyTarget, label, changes, context);
     }
@@ -689,7 +762,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(TRACK_BASIC_ORIGINAL, target);
+        final Object source = readMember(resolver, TRACK_BASIC_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -708,42 +781,42 @@ final class BasicDataUndoDecoder {
         compareString(
                 changes,
                 "name",
-                resolver.readField(TRACK_BASIC_NAME, undo),
+                readMember(resolver, TRACK_BASIC_NAME, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_NAME, TRACK_BASIC_NAME, postHolder));
         compareInteger(
                 changes,
                 "start",
-                resolver.readField(TRACK_BASIC_START, undo),
+                readMember(resolver, TRACK_BASIC_START, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_START, TRACK_BASIC_START, postHolder));
         compareInteger(
                 changes,
                 "internalOffset",
-                resolver.readField(TRACK_BASIC_OFFSET, undo),
+                readMember(resolver, TRACK_BASIC_OFFSET, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_OFFSET, TRACK_BASIC_OFFSET, postHolder));
         compareInteger(
                 changes,
                 "duration",
-                resolver.readField(TRACK_BASIC_DURATION, undo),
+                readMember(resolver, TRACK_BASIC_DURATION, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_DURATION, TRACK_BASIC_DURATION, postHolder));
         compareBoolean(
                 changes,
                 "editable",
-                resolver.readField(TRACK_BASIC_EDITABLE, undo),
+                readMember(resolver, TRACK_BASIC_EDITABLE, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_EDITABLE, TRACK_BASIC_EDITABLE, postHolder));
         compareBoolean(
                 changes,
                 "visible",
-                resolver.readField(TRACK_BASIC_VISIBLE, undo),
+                readMember(resolver, TRACK_BASIC_VISIBLE, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_VISIBLE, TRACK_BASIC_VISIBLE, postHolder));
         compareBoolean(
                 changes,
                 "mute",
-                resolver.readField(TRACK_BASIC_MUTE, undo),
+                readMember(resolver, TRACK_BASIC_MUTE, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_MUTE, TRACK_BASIC_MUTE, postHolder));
         compareBoolean(
                 changes,
                 "guide",
-                resolver.readField(TRACK_BASIC_GUIDE, undo),
+                readMember(resolver, TRACK_BASIC_GUIDE, undo),
                 readPost(resolver, useLivePost, LIVE_TRACK_GUIDE, TRACK_BASIC_GUIDE, postHolder));
         return finalizeDetail(historyTarget, label, changes, context);
     }
@@ -756,7 +829,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(TRACK_FORM_ANIM_ORIGINAL, target);
+        final Object source = readMember(resolver, TRACK_FORM_ANIM_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -769,14 +842,14 @@ final class BasicDataUndoDecoder {
         if (postState.kind() == PostStateKind.UNAVAILABLE) {
             return targetOnlyResult(historyTarget, label, context);
         }
-        final Object beforeSet = resolver.readField(TRACK_FORM_ANIM_SET, undo);
+        final Object beforeSet = readMember(resolver, TRACK_FORM_ANIM_SET, undo);
         final Object afterSet;
         if (postState.useLivePost()) {
             afterSet = resolver.isInstance(LIVE_TRACK_MODEL_CLASS, source)
                     ? resolver.invoke(LIVE_TRACK_FORM_ANIM_SET, source)
                     : null;
         } else {
-            afterSet = resolver.readField(TRACK_FORM_ANIM_SET, postState.holder());
+            afterSet = readMember(resolver, TRACK_FORM_ANIM_SET, postState.holder());
         }
         final String beforeSummary = formAnimationSummary(resolver, beforeSet);
         final String afterSummary = formAnimationSummary(resolver, afterSet);
@@ -801,7 +874,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = resolver.readField(TOPOLOGY_ORIGINAL, target);
+        final Object source = readMember(resolver, TOPOLOGY_ORIGINAL, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
@@ -816,8 +889,8 @@ final class BasicDataUndoDecoder {
         }
         final boolean useLivePost = postState.useLivePost();
         final Object postHolder = postState.holder();
-        final Object beforePos = resolver.readField(TOPOLOGY_POSITIONS, undo);
-        final Object beforeIdx = resolver.readField(TOPOLOGY_INDICES, undo);
+        final Object beforePos = readMember(resolver, TOPOLOGY_POSITIONS, undo);
+        final Object beforeIdx = readMember(resolver, TOPOLOGY_INDICES, undo);
         final Object afterPos = readPost(resolver, useLivePost, LIVE_MESH_POSITIONS, TOPOLOGY_POSITIONS, postHolder);
         final Object afterIdx = readPost(resolver, useLivePost, LIVE_MESH_INDICES, TOPOLOGY_INDICES, postHolder);
         if (!(beforePos instanceof float[] bPos)
@@ -1138,7 +1211,13 @@ final class BasicDataUndoDecoder {
             final Object postHolder) {
         return useLivePost
                 ? resolver.invoke(liveMethodAlias, postHolder)
-                : resolver.readField(payloadFieldAlias, postHolder);
+                : readMember(resolver, payloadFieldAlias, postHolder);
+    }
+
+    private static Object readMember(final VerifiedMemberResolver resolver, final String alias, final Object instance) {
+        return resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.FIELD
+                ? resolver.readField(alias, instance)
+                : resolver.invoke(alias, instance);
     }
 
     private record PayloadHandler(String classAlias, Set<String> requiredAliases, PayloadDecoder decoder) {}

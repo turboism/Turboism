@@ -20,6 +20,9 @@ final class ConversationHistory {
     static final String UPDATE = "result";
     static final String ATTACHMENT = "attachment";
     static final String USER_ATTACHMENT = "user-attachment";
+    /** Marks where the conversation continued on another harness; never sent back as context. */
+    static final String SWITCH = "switch";
+
     private static final String ROOT = "conversations";
     private static final String METADATA = "metadata.json";
     private static final String LOG = "messages.jsonl";
@@ -31,6 +34,7 @@ final class ConversationHistory {
     private static final String CREATED = "created";
     private static final String UPDATED = "updated";
     private static final String TITLE = "title";
+    private static final String MODEL = "model";
     private static final String ROLE = "role";
     private static final String AGENT = "agent";
     private static final String TIME = "time";
@@ -54,6 +58,8 @@ final class ConversationHistory {
     private static final String SPACE = " ";
     private static final String EARLIER = "Earlier requests and tool outcomes (extracts):\n";
     private static final String RECENT = "Recent records:\n";
+    private static final String SUMMARY_OPEN = "<chat-history-summary>\n";
+    private static final String SUMMARY_CLOSE = "</chat-history-summary>\n";
     private static final String BLANK = "";
     private static final String TOO_LARGE = "Conversation exceeds limit";
     private static final String INVALID_METADATA = "Invalid conversation metadata";
@@ -100,16 +106,18 @@ final class ConversationHistory {
         final Map<String, Binding> bindings = new LinkedHashMap<>();
         String title;
         String updated;
+        String model;
 
-        ThreadInfo(String id, String created, String title, String updated) {
+        ThreadInfo(String id, String created, String title, String updated, String model) {
             this.id = id;
             this.created = created;
             this.title = title;
             this.updated = updated;
+            this.model = model;
         }
 
         AcpSessionSummary summary() {
-            return new AcpSessionSummary(id, title, updated);
+            return new AcpSessionSummary(id, title, updated, model);
         }
     }
 
@@ -146,7 +154,8 @@ final class ConversationHistory {
         final var data = Json.parseObject(Files.readAllBytes(metadata));
         final String id = UUID.fromString(dir.getFileName().toString()).toString();
         final String created = Instant.parse(value(data, CREATED)).toString();
-        final var entry = new ThreadInfo(id, created, value(data, TITLE), value(data, UPDATED));
+        final String model = data.get(MODEL) instanceof String stored ? stored : BLANK;
+        final var entry = new ThreadInfo(id, created, value(data, TITLE), value(data, UPDATED), model);
         for (var pair : NativeAgentTransport.object(data.get(BINDINGS)).entrySet()) {
             final var binding = NativeAgentTransport.object(pair.getValue());
             final int position = Math.toIntExact((Long) binding.get(CURSOR));
@@ -180,7 +189,25 @@ final class ConversationHistory {
     }
 
     List<AcpSessionSummary> sessions() {
-        return threads.values().stream().map(ThreadInfo::summary).toList();
+        return threads.values().stream()
+                .sorted(java.util.Comparator.<ThreadInfo>comparingLong(ConversationHistory::activity)
+                        .thenComparingLong(entry -> instant(entry.created, Long.MIN_VALUE))
+                        .reversed())
+                .map(ThreadInfo::summary)
+                .toList();
+    }
+
+    /** Orders conversations by their most recent turn so the active one stays on top. */
+    private static long activity(final ThreadInfo entry) {
+        return instant(entry.updated, Long.MIN_VALUE);
+    }
+
+    private static long instant(final String value, final long fallback) {
+        try {
+            return Instant.parse(value).toEpochMilli();
+        } catch (RuntimeException failure) {
+            return fallback;
+        }
     }
 
     List<Message> messages() {
@@ -239,7 +266,7 @@ final class ConversationHistory {
         for (var item : entries) {
             if (owns(item.sessionId())) continue;
             final var thread = new ThreadInfo(
-                    UUID.randomUUID().toString(), Instant.now().toString(), item.title(), item.updatedAt());
+                    UUID.randomUUID().toString(), Instant.now().toString(), item.title(), item.updatedAt(), BLANK);
             thread.bindings.put(scope, new Binding(item.sessionId(), 0));
             save(thread);
             threads.put(thread.id, thread);
@@ -284,11 +311,18 @@ final class ConversationHistory {
         messages = rows;
     }
 
-    void bind(AcpSession session, boolean restored) throws IOException {
+    /**
+     * Binds the native session to the active conversation. The model document is recorded once,
+     * when the conversation first runs, so a chat keeps the model it was started in.
+     */
+    void bind(AcpSession session, boolean restored, String model) throws IOException {
         if (selected == null) {
             final String now = Instant.now().toString();
-            selected = new ThreadInfo(UUID.randomUUID().toString(), now, BLANK, now);
+            selected = new ThreadInfo(UUID.randomUUID().toString(), now, BLANK, now, BLANK);
             threads.put(selected.id, selected);
+        }
+        if (selected.model.isBlank() && model != null && !model.isBlank()) {
+            selected.model = model.strip();
         }
         final var old = selected.bindings.get(scope);
         final int cursor = restored && old != null ? old.cursor : 0;
@@ -311,6 +345,8 @@ final class ConversationHistory {
                         selected.title,
                         UPDATED,
                         selected.updated,
+                        MODEL,
+                        selected.model,
                         BINDINGS,
                         bindings)));
     }
@@ -321,7 +357,11 @@ final class ConversationHistory {
                 Files.createTempFile(path.getParent(), path.getFileName().toString(), TEMP);
         try {
             Files.writeString(temp, content);
-            Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            try {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
         } finally {
             Files.deleteIfExists(temp);
         }
@@ -351,30 +391,81 @@ final class ConversationHistory {
         save(selected);
     }
 
+    /**
+     * Context for a harness that has not seen these turns yet. Returns an empty string when the
+     * active conversation carries no records beyond what the current harness already received.
+     */
     String handoff() {
-        final int cursor = Math.min(messages.size(), selected.bindings.get(scope).cursor);
-        if (cursor == messages.size()) return BLANK;
+        if (selected == null) return BLANK;
+        final Binding binding = selected.bindings.get(scope);
+        if (binding == null) return BLANK;
+        final int cursor = Math.min(messages.size(), Math.max(0, binding.cursor));
+        if (cursor >= messages.size()) return BLANK;
         final var recent = new java.util.ArrayDeque<String>();
         int remaining = MAX_CONTEXT;
         int index = messages.size();
         while (index > cursor) {
-            final String line = messages.get(index - 1).excerpt(MAX_EXCERPT);
+            final Message row = messages.get(index - 1);
+            if (SWITCH.equals(row.role())) {
+                index--;
+                continue;
+            }
+            final String line = row.excerpt(MAX_EXCERPT);
             if (line.length() > remaining) break;
             recent.addFirst(line);
             remaining -= line.length();
             index--;
         }
-        final var summary = new StringBuilder(HANDOFF);
+        final var summary = new StringBuilder(HANDOFF).append(SUMMARY_OPEN);
+        summary.append("Earlier turns of this conversation");
+        final String previous = previousAgent(cursor);
+        if (!previous.isBlank() && !previous.equals(agent)) {
+            summary.append(" came from ").append(previous);
+        }
+        summary.append("; it now continues on ").append(agent).append('.').append(SEPARATOR);
+        if (!selected.title.isBlank()) {
+            summary.append("Conversation: ").append(selected.title).append(SEPARATOR);
+        }
+        summary.append(SEPARATOR);
+        int included = recent.size();
         if (index > cursor) {
             summary.append(EARLIER);
             for (int i = cursor; i < index && summary.length() < MAX_SUMMARY; i++) {
                 final Message row = messages.get(i);
-                if (USER.equals(row.role) || UPDATE.equals(row.role))
+                if (USER.equals(row.role()) || UPDATE.equals(row.role())) {
                     summary.append(row.excerpt(MAX_TITLE)).append(SEPARATOR);
+                    included++;
+                }
             }
         }
+        if (included == 0) return BLANK;
         summary.append(RECENT);
         for (String line : recent) summary.append(line).append(SEPARATOR);
+        summary.append(SUMMARY_CLOSE);
         return summary.toString();
+    }
+
+    private String previousAgent(final int cursor) {
+        for (int i = messages.size() - 1; i >= cursor; i--) {
+            final Message row = messages.get(i);
+            if (!SWITCH.equals(row.role()) && !row.agent().isBlank()) return row.agent();
+        }
+        return BLANK;
+    }
+
+    /** Records that the current harness received every record so far as handoff context. */
+    void markHandedOff() throws IOException {
+        if (selected == null) return;
+        final Binding binding = selected.bindings.get(scope);
+        if (binding == null || binding.cursor >= messages.size()) return;
+        selected.bindings.put(scope, new Binding(binding.session, messages.size()));
+        save(selected);
+    }
+
+    /** Appends the visible marker for a conversation that continued on another harness. */
+    void recordSwitch(final String from, final String to) throws IOException {
+        if (selected == null || messages.isEmpty() || from == null || to == null) return;
+        if (from.isBlank() || to.isBlank() || from.equals(to)) return;
+        append(List.of(new Message(SWITCH, to, Instant.now().toString(), from, BLANK, BLANK, BLANK)), false);
     }
 }

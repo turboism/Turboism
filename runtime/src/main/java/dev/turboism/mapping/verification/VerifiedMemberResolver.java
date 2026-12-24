@@ -216,6 +216,15 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Returns an immutable snapshot of all verified selectors in this access plan.
+     *
+     * @return immutable list of verified selectors
+     */
+    public java.util.List<StaticSelector> verifiedSelectors() {
+        return accessPlan.selectors();
+    }
+
+    /**
      * Reports whether this verified plan carries one selector alias.
      *
      * <p>An admission decision that only needs to know whether an alias is bound must use this

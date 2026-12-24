@@ -1,0 +1,237 @@
+package dev.turboism.adapter.cubism.editor.history;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import java.lang.instrument.Instrumentation;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
+
+/**
+ * Installs and owns the verified event-driven Swing {@code UndoManager} bytecode hook.
+ *
+ * <p>All target symbols are resolved from the verified {@code editor-swing-history} slice resolver.
+ * Calling {@link #close()} removes the transformer, clears the loader-neutral callback slot, and
+ * retransforms the host class to restore its original bytecode cleanly.</p>
+ */
+public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
+
+    /** System-property key holding the loader-neutral {@link BiConsumer} receiver. */
+    public static final String CALLBACK_KEY = "dev.turboism.editor-swing-history.undo-manager.ingress";
+
+    private static final String ADD_EDIT_NAME = "addEdit";
+    private static final String ADD_EDIT_DESC = "(Ljavax/swing/undo/UndoableEdit;)Z";
+    private static final String UNDO_NAME = "undo";
+    private static final String REDO_NAME = "redo";
+    private static final String UNDO_OR_REDO_NAME = "undoOrRedo";
+    private static final String DISCARD_ALL_EDITS_NAME = "discardAllEdits";
+    private static final String VOID_NO_ARGS_DESC = "()V";
+
+    private final Instrumentation instrumentation;
+    private final ClassLoader hostClassLoader;
+    private final String ownerInternalName;
+    private final SwingUndoTransformer transformer;
+    private final AtomicBoolean installed = new AtomicBoolean(false);
+    private volatile boolean transformerRegistered;
+    private Class<?> transformedClass;
+    private BiConsumer<Object, Object> publishedReceiver;
+
+    private VerifiedSwingUndoHookInstaller(
+            final Instrumentation instrumentation,
+            final ClassLoader hostClassLoader,
+            final String ownerInternalName,
+            final List<SwingUndoTransformer.MethodTarget> targets) {
+        this.instrumentation = instrumentation;
+        this.hostClassLoader = hostClassLoader;
+        this.ownerInternalName = ownerInternalName;
+        this.transformer = new SwingUndoTransformer(ownerInternalName, targets, hostClassLoader, CALLBACK_KEY);
+    }
+
+    /**
+     * Builds an installer for the verified {@code editor-swing-history} resolver.
+     *
+     * @param instrumentation the JVM instrumentation used to retransform the host class
+     * @param swingHistoryResolver verified resolver for the {@code editor-swing-history} slice
+     * @param hostClassLoader loader that defines the host Swing {@code UndoManager} class
+     * @return a configured, not-yet-installed hook installer
+     * @throws IllegalArgumentException if authorization or verified method selectors are invalid
+     */
+    public static VerifiedSwingUndoHookInstaller fromVerifiedResolver(
+            final Instrumentation instrumentation,
+            final VerifiedMemberResolver swingHistoryResolver,
+            final ClassLoader hostClassLoader) {
+        final VerifiedMemberResolver verified = Objects.requireNonNull(swingHistoryResolver, "swingHistoryResolver");
+        if (!verified.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.REQUIRED_HOOK_ALIASES)) {
+            throw new IllegalArgumentException("Swing undo ingress hook is not authorized.");
+        }
+        final List<SwingUndoTransformer.MethodTarget> targets = new ArrayList<>(5);
+        final String owner = validateMethodSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_ADD_EDIT_ALIAS, ADD_EDIT_NAME, ADD_EDIT_DESC, null);
+        targets.add(new SwingUndoTransformer.MethodTarget(ADD_EDIT_NAME, ADD_EDIT_DESC, SwingUndoBridge.OP_ADD_EDIT));
+
+        validateMethodSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_UNDO_ALIAS, UNDO_NAME, VOID_NO_ARGS_DESC, owner);
+        targets.add(new SwingUndoTransformer.MethodTarget(UNDO_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_UNDO));
+
+        validateMethodSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_REDO_ALIAS, REDO_NAME, VOID_NO_ARGS_DESC, owner);
+        targets.add(new SwingUndoTransformer.MethodTarget(REDO_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_REDO));
+
+        validateMethodSelector(
+                verified,
+                EditorSwingHistorySliceLoader.MANAGER_UNDO_OR_REDO_ALIAS,
+                UNDO_OR_REDO_NAME,
+                VOID_NO_ARGS_DESC,
+                owner);
+        targets.add(new SwingUndoTransformer.MethodTarget(
+                UNDO_OR_REDO_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_UNDO_OR_REDO));
+
+        validateMethodSelector(
+                verified,
+                EditorSwingHistorySliceLoader.MANAGER_DISCARD_ALL_EDITS_ALIAS,
+                DISCARD_ALL_EDITS_NAME,
+                VOID_NO_ARGS_DESC,
+                owner);
+        targets.add(new SwingUndoTransformer.MethodTarget(
+                DISCARD_ALL_EDITS_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_DISCARD_ALL_EDITS));
+
+        return new VerifiedSwingUndoHookInstaller(
+                Objects.requireNonNull(instrumentation, "instrumentation"),
+                Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
+                owner,
+                targets);
+    }
+
+    private static String validateMethodSelector(
+            final VerifiedMemberResolver verified,
+            final String alias,
+            final String expectedName,
+            final String expectedDescriptor,
+            final String expectedOwner) {
+        final StaticSelector selector = verified.verifiedSelector(alias);
+        if (selector.kind() != StaticSelector.Kind.METHOD
+                || !expectedName.equals(selector.memberName())
+                || !expectedDescriptor.equals(selector.descriptor())
+                || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
+            throw new IllegalArgumentException("Verified Swing undo method selector is invalid: " + alias);
+        }
+        if (expectedOwner != null && !expectedOwner.equals(selector.ownerInternalName())) {
+            throw new IllegalArgumentException("Swing undo method selectors must share one owner: " + alias);
+        }
+        return selector.ownerInternalName();
+    }
+
+    /**
+     * Publishes the loader-neutral callback and retransforms the host Swing {@code UndoManager}.
+     *
+     * @param receiver loader-neutral callback receiving {@code (undoManager, editOrOperationToken)}
+     * @throws IllegalStateException if retransformation is unavailable or fails
+     */
+    public synchronized void install(final BiConsumer<Object, Object> receiver) throws Exception {
+        Objects.requireNonNull(receiver, "receiver");
+        if (!installed.compareAndSet(false, true)) {
+            return;
+        }
+        if (!instrumentation.isRetransformClassesSupported()) {
+            installed.set(false);
+            throw new IllegalStateException("Class retransformation is unavailable.");
+        }
+        try {
+            if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+                throw new IllegalStateException("Swing undo callback slot is already owned by another installation");
+            }
+            publishedReceiver = receiver;
+            instrumentation.addTransformer(transformer, true);
+            transformerRegistered = true;
+            retransformTarget();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            try {
+                close();
+            } catch (Throwable cleanupFailure) {
+                FatalErrors.rethrowIfFatal(cleanupFailure);
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private void retransformTarget() {
+        final String binaryName = ownerInternalName.replace('/', '.');
+        try {
+            final Class<?> loaded = Class.forName(binaryName, false, hostClassLoader);
+            if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
+                throw new IllegalStateException("Swing undo target class is not modifiable: " + binaryName);
+            }
+            transformedClass = loaded;
+            final long before = transformer.successfulTransformationCount();
+            instrumentation.retransformClasses(loaded);
+            if (transformer.successfulTransformationCount() <= before) {
+                throw new IllegalStateException("Swing undo target class was not patched: " + binaryName);
+            }
+        } catch (Exception failure) {
+            throw new IllegalStateException("Swing undo hook retransformation failed: " + binaryName, failure);
+        }
+    }
+
+    /** {@return whether the hook is currently installed} */
+    public synchronized boolean isInstalled() {
+        return installed.get();
+    }
+
+    /** {@return the binary names of classes retransformed by this installer} */
+    public synchronized List<String> retransformedClassNames() {
+        return transformedClass == null ? List.of() : List.of(transformedClass.getName());
+    }
+
+    @Override
+    public synchronized void close() {
+        if (!installed.compareAndSet(true, false)) {
+            return;
+        }
+        Throwable failure = null;
+        if (transformerRegistered) {
+            transformerRegistered = false;
+            try {
+                instrumentation.removeTransformer(transformer);
+            } catch (Throwable removalFailure) {
+                FatalErrors.rethrowIfFatal(removalFailure);
+                failure = appendFailure(failure, removalFailure);
+            }
+        }
+        if (publishedReceiver != null) {
+            System.getProperties().remove(CALLBACK_KEY, publishedReceiver);
+            publishedReceiver = null;
+        }
+        final Class<?> toRestore = transformedClass;
+        transformedClass = null;
+        if (toRestore != null && instrumentation.isModifiableClass(toRestore)) {
+            try {
+                instrumentation.retransformClasses(toRestore);
+            } catch (Throwable restorationFailure) {
+                FatalErrors.rethrowIfFatal(restorationFailure);
+                failure = appendFailure(failure, restorationFailure);
+            }
+        }
+        if (failure != null) {
+            throw new IllegalStateException("Swing undo hook cleanup failed", failure);
+        }
+    }
+
+    private static Throwable appendFailure(final Throwable first, final Throwable next) {
+        if (first == null) {
+            return next;
+        }
+        if (first != next) {
+            first.addSuppressed(next);
+        }
+        return first;
+    }
+}

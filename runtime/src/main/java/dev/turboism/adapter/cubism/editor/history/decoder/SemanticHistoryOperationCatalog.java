@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -40,6 +42,7 @@ public final class SemanticHistoryOperationCatalog {
             form("ART_PATH", "opacity", ValueKind.NUMBER),
             form("ART_PATH", "drawOrder", ValueKind.INTEGER),
             form("ART_PATH", "controlPointPositions", ValueKind.BOUNDED_COLLECTION),
+            form("ART_PATH", "translation", ValueKind.TEXT),
             object("ART_PATH", "name", ValueKind.TEXT),
             object("ART_PATH", "id", ValueKind.TEXT),
             object("ART_PATH", "visible", ValueKind.BOOLEAN),
@@ -126,6 +129,8 @@ public final class SemanticHistoryOperationCatalog {
             object("WARP_DEFORMER", "col", ValueKind.INTEGER),
             object("WARP_DEFORMER", "row", ValueKind.INTEGER),
             object("WARP_DEFORMER", "keyforms", ValueKind.INTEGER),
+            object("WARP_DEFORMER", "autoYureConfig", ValueKind.TEXT),
+            object("WARP_DEFORMER", "originalShape", ValueKind.TEXT),
             form("ROTATION_DEFORMER", "opacity", ValueKind.NUMBER),
             form("ROTATION_DEFORMER", "multiplyColor", ValueKind.COLOR),
             form("ROTATION_DEFORMER", "screenColor", ValueKind.COLOR),
@@ -139,7 +144,17 @@ public final class SemanticHistoryOperationCatalog {
             object("ROTATION_DEFORMER", "visible", ValueKind.BOOLEAN),
             object("ROTATION_DEFORMER", "locked", ValueKind.BOOLEAN),
             object("ROTATION_DEFORMER", "keyforms", ValueKind.INTEGER),
-            document("DOCUMENT", "selection", ValueKind.INTEGER));
+            object("ROTATION_DEFORMER", "originalShape", ValueKind.TEXT),
+            object("DEFORMER", "originalShape", ValueKind.TEXT),
+            object("MORPH_TARGET", "keyValue", ValueKind.NUMBER),
+            object("MORPH_TARGET", "baseParameterMap", ValueKind.INTEGER),
+            object("FORM_ANIMATION", "frame", ValueKind.INTEGER),
+            object("FORM_ANIMATION", "frames", ValueKind.TEXT),
+            object("TEXTURE_ATLAS", "atlasLayout", ValueKind.INTEGER),
+            object("AUTO_FACE_DEFORMER", "sliderValue", ValueKind.INTEGER),
+            object("AUTO_YURE", "config", ValueKind.TEXT),
+            document("DOCUMENT", "selection", ValueKind.INTEGER),
+            document("DOCUMENT", "genericUndo", ValueKind.TEXT));
 
     private SemanticHistoryOperationCatalog() {}
 
@@ -162,6 +177,41 @@ public final class SemanticHistoryOperationCatalog {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Returns an unmodifiable view of every admitted descriptor in the catalog.
+     *
+     * @return all admitted descriptors
+     */
+    public static Collection<Descriptor> descriptors() {
+        return Collections.unmodifiableCollection(DESCRIPTORS.values());
+    }
+
+    /**
+     * Returns an unmodifiable set of every admitted target type in the catalog.
+     *
+     * @return all admitted target types
+     */
+    public static Set<String> targetTypes() {
+        final LinkedHashSet<String> types = new LinkedHashSet<>();
+        for (final Descriptor descriptor : DESCRIPTORS.values()) {
+            types.add(descriptor.targetType());
+        }
+        return Collections.unmodifiableSet(types);
+    }
+
+    /**
+     * Returns an unmodifiable set of every admitted property name in the catalog.
+     *
+     * @return all admitted property names
+     */
+    public static Set<String> properties() {
+        final LinkedHashSet<String> props = new LinkedHashSet<>();
+        for (final Descriptor descriptor : DESCRIPTORS.values()) {
+            props.add(descriptor.property());
+        }
+        return Collections.unmodifiableSet(props);
     }
 
     /**

@@ -5,26 +5,41 @@ import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorC
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * Decoder for the exact native Part-membership entry the Editor itself creates.
+ * Decoder for the exact native Part-membership entries the Editor itself creates.
  *
  * <p>A native Parts-tree drag is performed by the host, not by Turboism, so its history row would
- * otherwise carry only the host label. The admitted entry is exact: it names the Part the child
- * joins or leaves and the child itself. The opposite endpoint is genuinely not part of this entry,
- * so it stays {@link HistoryRelationChange.State#UNKNOWN} rather than being guessed, and the row is
+ * otherwise carry only the host label. Both {@code Editor_Part$Undo_AddOrRemovePartChild} and
+ * {@code ACParameterControllableHandler$Undo_AddOrRemovePartChild} expose the Part the child joins
+ * or leaves and the child itself. The opposite endpoint is genuinely not part of this entry, so it
+ * stays {@link HistoryRelationChange.State#UNKNOWN} rather than being guessed, and the row is
  * reported as {@code PARTIAL}. {@link GroupUndoDecoder} combines the sibling remove/join entries of
  * one host edit into the full previous-and-next relation when both are present.</p>
  */
 final class PartMembershipDecoder implements NativeHistoryDecoder {
 
-    private static final String CLASS_ALIAS = "cubism.editor-history.semantic.part-membership.class";
+    private static final List<PartMembershipVariant> VARIANTS = List.of(
+            new PartMembershipVariant(
+                    "cubism.editor-history.semantic.part-membership.class",
+                    "cubism.editor-history.semantic.part-membership.part",
+                    "cubism.editor-history.semantic.part-membership.child",
+                    "cubism.editor-history.semantic.part-membership.index",
+                    "cubism.editor-history.semantic.part-membership.is-add",
+                    EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES),
+            new PartMembershipVariant(
+                    "cubism.editor-history.semantic.part-membership.handler.class",
+                    "cubism.editor-history.semantic.part-membership.handler.part",
+                    "cubism.editor-history.semantic.part-membership.handler.child",
+                    "cubism.editor-history.semantic.part-membership.handler.index",
+                    "cubism.editor-history.semantic.part-membership.handler.is-add",
+                    EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_HANDLER_REQUIRED_ALIASES));
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
-        return NativeHistoryDecoderRegistry.authorized(
-                        resolver, EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES)
-                && resolver.isExactInstance(CLASS_ALIAS, entry);
+        return matchVariant(resolver, entry).isPresent();
     }
 
     @Override
@@ -35,9 +50,11 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object rawPart = resolver.invoke("cubism.editor-history.semantic.part-membership.part", entry);
-        final Object rawChild = resolver.invoke("cubism.editor-history.semantic.part-membership.child", entry);
-        final Object rawIsAdd = resolver.invoke("cubism.editor-history.semantic.part-membership.is-add", entry);
+        final PartMembershipVariant variant = matchVariant(resolver, entry).orElseThrow();
+        final Object rawPart = resolver.invoke(variant.partAlias(), entry);
+        final Object rawChild = resolver.invoke(variant.childAlias(), entry);
+        resolver.invoke(variant.indexAlias(), entry);
+        final Object rawIsAdd = resolver.invoke(variant.isAddAlias(), entry);
         if (!(rawIsAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.part-membership-shape-invalid");
         }
@@ -70,4 +87,23 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
                 HistoryAction.DetailLevel.PARTIAL,
                 Optional.of(isAdd ? "history.relation.before-unknown" : "history.relation.after-unknown")));
     }
+
+    private static Optional<PartMembershipVariant> matchVariant(
+            final VerifiedMemberResolver resolver, final Object entry) {
+        for (final PartMembershipVariant variant : VARIANTS) {
+            if (NativeHistoryDecoderRegistry.authorized(resolver, variant.requiredAliases())
+                    && resolver.isExactInstance(variant.classAlias(), entry)) {
+                return Optional.of(variant);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private record PartMembershipVariant(
+            String classAlias,
+            String partAlias,
+            String childAlias,
+            String indexAlias,
+            String isAddAlias,
+            Set<String> requiredAliases) {}
 }

@@ -1,0 +1,970 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryRelationChange;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies {@code ART_PATH} decoding across form list undo, basic-data undo, property undo,
+ * keyform-grid undo, part-membership undo, and fail-closed selector omission.
+ */
+class ArtPathHistoryDecoderTest {
+
+    @Test
+    void listUndoDecodesArtPathOpacityDrawOrderDeformationAndUniformTranslation() {
+        final ArtPathSource source = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final VerifiedMemberResolver resolver = resolver(allArtPathSelectors());
+
+        // Opacity change
+        final ArtPathForm opBefore = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(pt(0, 0), pt(10, 0)));
+        final ArtPathForm opAfter = new ArtPathForm(source, "f-def", 0.5f, 500, List.of(pt(0, 0), pt(10, 0)));
+        final var opRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(opBefore), List.of(opAfter)), "Opacity");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, opRes.outcome());
+        final var opDetail = opRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, opDetail.detailLevel());
+        assertEquals("ART_PATH", opDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtPath1"), opDetail.targets().get(0).id());
+        assertEquals(Optional.of("opacity"), opDetail.changes().get(0).property());
+        assertEquals(Optional.of("1.0"), opDetail.changes().get(0).before());
+        assertEquals(Optional.of("0.5"), opDetail.changes().get(0).after());
+
+        // DrawOrder change
+        final ArtPathForm doAfter = new ArtPathForm(source, "f-def", 1.0f, 520, List.of(pt(0, 0), pt(10, 0)));
+        final var doRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(opBefore), List.of(doAfter)), "DrawOrder");
+        final var doDetail = doRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, doDetail.detailLevel());
+        assertEquals("ART_PATH", doDetail.targets().get(0).type());
+        assertEquals(Optional.of("drawOrder"), doDetail.changes().get(0).property());
+        assertEquals(Optional.of("500"), doDetail.changes().get(0).before());
+        assertEquals(Optional.of("520"), doDetail.changes().get(0).after());
+
+        // Non-uniform control point deformation -> SET controlPointPositions
+        final ArtPathForm defAfter = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(pt(0, 0), pt(15, 3)));
+        final var defRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(opBefore), List.of(defAfter)), "Edit points");
+        final var defDetail = defRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, defDetail.detailLevel());
+        assertEquals(HistoryChange.Operation.SET, defDetail.changes().get(0).operation());
+        assertEquals(
+                Optional.of("controlPointPositions"), defDetail.changes().get(0).property());
+        assertEquals(Optional.of("points=2"), defDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of("points=2;changed=1"), defDetail.changes().get(0).after());
+
+        // Uniform translation of all control points -> MOVE translation
+        final ArtPathForm moveAfter = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(pt(4, -2), pt(14, -2)));
+        final var moveRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(opBefore), List.of(moveAfter)), "Move path");
+        final var moveDetail = moveRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, moveDetail.detailLevel());
+        assertEquals(HistoryChange.Operation.MOVE, moveDetail.changes().get(0).operation());
+        assertEquals(Optional.of("translation"), moveDetail.changes().get(0).property());
+        assertEquals(Optional.of("(4.0,-2.0)"), moveDetail.changes().get(0).after());
+    }
+
+    @Test
+    void basicDataUndoDecodesArtPathNameVisibleAndLocked() {
+        final ArtPathSource source = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final ArtPathBasicData target = new ArtPathBasicData(source, "Bang line", false, true);
+        final ArtPathBasicData before = new ArtPathBasicData(source, "Hair line", true, false);
+        final ArtPathBasicData after = new ArtPathBasicData(source, "Bang line", false, true);
+
+        final var result = new NativeHistoryDecoderRegistry()
+                .decode(resolver(allArtPathSelectors()), new SimpleEntry(target, before, after), "Edit ArtPath");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("ART_PATH", detail.targets().get(0).type());
+        assertEquals(Optional.of("ArtPath1"), detail.targets().get(0).id());
+        assertEquals(3, detail.changes().size());
+        assertEquals(Optional.of("name"), detail.changes().get(0).property());
+        assertEquals(Optional.of("Hair line"), detail.changes().get(0).before());
+        assertEquals(Optional.of("Bang line"), detail.changes().get(0).after());
+        assertEquals(Optional.of("visible"), detail.changes().get(1).property());
+        assertEquals(Optional.of("true"), detail.changes().get(1).before());
+        assertEquals(Optional.of("false"), detail.changes().get(1).after());
+        assertEquals(Optional.of("locked"), detail.changes().get(2).property());
+        assertEquals(Optional.of("false"), detail.changes().get(2).before());
+        assertEquals(Optional.of("true"), detail.changes().get(2).after());
+    }
+
+    @Test
+    void propertyUndoDecodesArtPathAndNewlyAllowlistedPropertiesAndRejectsBoundedCollections() {
+        final ArtPathSource artPath = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final GlueSource glue = new GlueSource("Glue1", "Neck glue");
+        final VerifiedMemberResolver resolver = resolver(allArtPathSelectors());
+
+        // ART_PATH brushGuid
+        final var brushRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new PropertyEntry("brushGuid", artPath, "guid-a", "guid-b"), "Set brush");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, brushRes.outcome());
+        final var brushDetail = brushRes.detail().orElseThrow();
+        assertEquals("ART_PATH", brushDetail.targets().get(0).type());
+        assertEquals(Optional.of("brushGuid"), brushDetail.changes().get(0).property());
+        assertEquals(Optional.of("guid-a"), brushDetail.changes().get(0).before());
+        assertEquals(Optional.of("guid-b"), brushDetail.changes().get(0).after());
+
+        // ART_PATH curveType
+        final var curveRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new PropertyEntry("curveType", artPath, "BEZIER", "CATMULL"), "Set curve");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, curveRes.outcome());
+        assertEquals(
+                Optional.of("curveType"),
+                curveRes.detail().orElseThrow().changes().get(0).property());
+
+        // GLUE drawableA
+        final var glueRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new PropertyEntry("drawableA", glue, "ArtMesh1", "ArtMesh2"), "Set glue target");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, glueRes.outcome());
+        final var glueDetail = glueRes.detail().orElseThrow();
+        assertEquals("GLUE", glueDetail.targets().get(0).type());
+        assertEquals(Optional.of("drawableA"), glueDetail.changes().get(0).property());
+        assertEquals(Optional.of("ArtMesh1"), glueDetail.changes().get(0).before());
+        assertEquals(Optional.of("ArtMesh2"), glueDetail.changes().get(0).after());
+
+        // BOUNDED_COLLECTION property stays rejected without calling toString()
+        final var explosive = new Object() {
+            @Override
+            public String toString() {
+                throw new AssertionError("toString must never be called on untrusted BOUNDED_COLLECTION value");
+            }
+        };
+        final var boundedRes = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolver,
+                        new PropertyEntry("controlPointPositions", artPath, explosive, explosive),
+                        "Set points");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, boundedRes.outcome());
+        assertTrue(boundedRes.detail().isEmpty());
+    }
+
+    @Test
+    void keyFormGridAndPartMembershipDecodeArtPathTargets() {
+        final ArtPathSource artPath = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final PartSource partA = new PartSource("PartA", "Head");
+        final VerifiedMemberResolver resolver = resolver(allArtPathSelectors());
+
+        // KeyFormGridUndo on ART_PATH
+        final var gridRes = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolver,
+                        new KeyFormGridUndoEntry(artPath, List.of("k1"), List.of("k1", "k2")),
+                        "Edit keyforms");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, gridRes.outcome());
+        final var gridDetail = gridRes.detail().orElseThrow();
+        assertEquals("ART_PATH", gridDetail.targets().get(0).type());
+        assertEquals(Optional.of("keyforms"), gridDetail.changes().get(0).property());
+        assertEquals(Optional.of("1"), gridDetail.changes().get(0).before());
+        assertEquals(Optional.of("2"), gridDetail.changes().get(0).after());
+
+        // Part membership on ART_PATH
+        final var leave = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new PartMembershipEntry(partA, artPath, 0, false), "Remove from part");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, leave.outcome());
+        final var leaveDetail = leave.detail().orElseThrow();
+        assertEquals("ART_PATH", leaveDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtPath1"), leaveDetail.targets().get(0).id());
+        assertEquals(
+                HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                leaveDetail.changes().get(0).relation().orElseThrow().kind());
+        assertEquals(
+                Optional.of("PartA"),
+                leaveDetail
+                        .changes()
+                        .get(0)
+                        .relation()
+                        .orElseThrow()
+                        .before()
+                        .target()
+                        .orElseThrow()
+                        .id());
+    }
+
+    @Test
+    void missingOptionalArtPathSelectorsFailClosedWithoutDegradingArtMesh() {
+        // Strip the two new ART_PATH-specific selectors; ART_PATH basic-data & form must fail closed
+        // while ART_MESH basic-data still decodes FULL.
+        final List<StaticSelector> withoutArtPathSpecific = allArtPathSelectors().stream()
+                .filter(s -> !s.alias().equals("cubism.editor-history.semantic.art-path-form.source")
+                        && !s.alias().equals("cubism.editor-history.semantic.basic-data.art-path.class"))
+                .toList();
+        final VerifiedMemberResolver resolver = resolver(withoutArtPathSpecific);
+
+        final ArtPathSource artPath = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final var artPathBasic = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolver,
+                        new SimpleEntry(
+                                new ArtPathBasicData(artPath, "B", true, false),
+                                new ArtPathBasicData(artPath, "A", true, false),
+                                new ArtPathBasicData(artPath, "B", true, false)),
+                        "Edit ArtPath");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, artPathBasic.outcome());
+
+        final ArtPathForm fBefore = new ArtPathForm(artPath, "f-def", 1.0f, 500, List.of(pt(0, 0)));
+        final ArtPathForm fAfter = new ArtPathForm(artPath, "f-def", 0.5f, 500, List.of(pt(0, 0)));
+        final var artPathForm = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(fBefore), List.of(fAfter)), "Opacity");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, artPathForm.outcome());
+
+        final ArtMeshSource mesh = new ArtMeshSource("ArtMesh1", "Face");
+        final var meshBasic = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolver,
+                        new SimpleEntry(
+                                new ArtMeshBasicData(mesh, "Face 2", true, false, false),
+                                new ArtMeshBasicData(mesh, "Face", true, false, false),
+                                new ArtMeshBasicData(mesh, "Face 2", true, false, false)),
+                        "Rename ArtMesh");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, meshBasic.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, meshBasic.detail().orElseThrow().detailLevel());
+        assertEquals(
+                "ART_MESH", meshBasic.detail().orElseThrow().targets().get(0).type());
+    }
+
+    private static ArtPathPoint pt(final float x, final float y) {
+        return new ArtPathPoint(new SplinePoint(new Vec(x, y)));
+    }
+
+    private static VerifiedMemberResolver resolver(final List<StaticSelector> selectors) {
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.semantic-read"),
+                selectors,
+                ArtPathHistoryDecoderTest.class.getClassLoader());
+    }
+
+    private static List<StaticSelector> allArtPathSelectors() {
+        final List<StaticSelector> selectors = new ArrayList<>();
+        // List / Simple / Property / PartMembership / KeyFormGrid undo classes & methods
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-history.semantic.list.class", internal(ListEntry.class)));
+        selectors.add(
+                method("cubism.editor-history.semantic.list.target", ListEntry.class, "target", "()Ljava/util/List;"));
+        selectors.add(
+                method("cubism.editor-history.semantic.list.undo", ListEntry.class, "undo", "()Ljava/util/List;"));
+        selectors.add(
+                method("cubism.editor-history.semantic.list.redo", ListEntry.class, "redo", "()Ljava/util/List;"));
+
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.simple.class", internal(SimpleEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.target", SimpleEntry.class, "target", "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.undo", SimpleEntry.class, "undo", "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.redo", SimpleEntry.class, "redo", "()Ljava/lang/Object;"));
+
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.property.class", internal(PropertyEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.property.name", PropertyEntry.class, "name", "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.property.object",
+                PropertyEntry.class,
+                "object",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.property.previous",
+                PropertyEntry.class,
+                "previous",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.property.post", PropertyEntry.class, "post", "()Ljava/lang/Object;"));
+
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.part-membership.class", internal(PartMembershipEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.part-membership.part",
+                PartMembershipEntry.class,
+                "part",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.part-membership.child",
+                PartMembershipEntry.class,
+                "child",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.part-membership.index", PartMembershipEntry.class, "index", "()I"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.part-membership.is-add", PartMembershipEntry.class, "isAdd", "()Z"));
+
+        // Model targets
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-mesh-source.class", internal(ArtMeshSource.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-path-source.class", internal(ArtPathSource.class)));
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpSource.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.rotation-source.class", internal(RotationSource.class)));
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(PartSource.class)));
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(GlueSource.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.id",
+                NamedSource.class,
+                "getId",
+                desc(HostId.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                NamedSource.class,
+                "getLocalName",
+                "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.visible", NamedSource.class, "isVisible", "()Z"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.locked", NamedSource.class, "isLocked", "()Z"));
+        selectors.add(method("cubism.editor-model.art-mesh-source.culling", ArtMeshSource.class, "isCulling", "()Z"));
+        selectors.add(method("cubism.editor-model.warp-source.col", WarpSource.class, "getCol", "()I"));
+        selectors.add(method("cubism.editor-model.warp-source.row", WarpSource.class, "getRow", "()I"));
+        selectors.add(method("cubism.editor-model.part-source.id", PartSource.class, "getId", desc(HostId.class)));
+        selectors.add(method("cubism.editor-model.part-id.value", HostId.class, "getString", "()Ljava/lang/String;"));
+        selectors.add(method("cubism.editor-model.id.value", HostId.class, "getString", "()Ljava/lang/String;"));
+
+        // Form context & ART_PATH form
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-model.art-path-form.class", internal(ArtPathForm.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.art-path-form.source",
+                ArtPathForm.class,
+                "getSource",
+                desc(ArtPathSource.class)));
+        selectors.add(
+                method("cubism.editor-history.semantic.form.guid", ArtPathForm.class, "getGuid", desc(FormGuid.class)));
+        selectors.add(
+                method("cubism.editor-model.form-guid.value", FormGuid.class, "getValue", "()Ljava/lang/String;"));
+        selectors.add(method("cubism.editor-model.drawable-form.opacity", ArtPathForm.class, "getOpacity", "()F"));
+        selectors.add(method("cubism.editor-model.drawable-form.draw-order", ArtPathForm.class, "getDrawOrder", "()I"));
+        selectors.add(method(
+                "cubism.editor-model.art-path-form.positions",
+                ArtPathForm.class,
+                "getPositions",
+                "()Ljava/util/List;"));
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-model.art-path-point.class", internal(ArtPathPoint.class)));
+        selectors.add(method(
+                "cubism.editor-model.art-path-point.curve-position",
+                ArtPathPoint.class,
+                "getCurvePosition",
+                desc(SplinePoint.class)));
+        selectors.add(
+                method("cubism.editor-model.spline-curve-point.point", SplinePoint.class, "getPoint", desc(Vec.class)));
+        selectors.add(method("cubism.editor-model.vector.x", Vec.class, "getX", "()F"));
+        selectors.add(method("cubism.editor-model.vector.y", Vec.class, "getY", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.red", FloatColor.class, "r", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.green", FloatColor.class, "g", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.blue", FloatColor.class, "b", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable.keyform-grid",
+                ArtPathSource.class,
+                "getKeyFormGrid",
+                desc(Grid.class)));
+        selectors.add(
+                method("cubism.editor-model.keyform-grid.bindings", Grid.class, "getBindings", "()Ljava/util/List;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+                Grid.class,
+                "formsForGuid",
+                "(" + desc(FormGuid.class).substring(2) + ")Ljava/util/List;"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.keyform-on-grid.class", internal(KeyformOnGrid.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-on-grid.access-key",
+                KeyformOnGrid.class,
+                "accessKey",
+                desc(AccessKey.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.keyform-access-key.class", internal(AccessKey.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-access-key.coordinates",
+                AccessKey.class,
+                "coordinates",
+                "()Ljava/util/List;"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.key-on-parameter.class", internal(KeyOnParam.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.key-on-parameter.binding",
+                KeyOnParam.class,
+                "binding",
+                desc(Binding.class)));
+        selectors.add(
+                method("cubism.editor-history.semantic.key-on-parameter.value", KeyOnParam.class, "value", "()F"));
+        selectors.add(
+                StaticSelector.classSelector("cubism.editor-model.keyform-binding.class", internal(Binding.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-binding.parameter",
+                Binding.class,
+                "parameter",
+                desc(ParamSource.class)));
+        selectors.add(
+                method("cubism.editor-model.parameter-source.id", ParamSource.class, "getId", desc(HostId.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.name", ParamSource.class, "getName", "()Ljava/lang/String;"));
+
+        // Basic data
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.class", internal(BasicDataBase.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.basic-data.original",
+                BasicDataBase.class,
+                "original",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.basic-data.local-name",
+                BasicDataBase.class,
+                "localName",
+                "()Ljava/lang/String;"));
+        selectors.add(
+                method("cubism.editor-history.semantic.basic-data.visible", BasicDataBase.class, "visible", "()Z"));
+        selectors.add(method("cubism.editor-history.semantic.basic-data.locked", BasicDataBase.class, "locked", "()Z"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.art-mesh.class", internal(ArtMeshBasicData.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.basic-data.art-mesh.culling",
+                ArtMeshBasicData.class,
+                "culling",
+                "()Z"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.art-path.class", internal(ArtPathBasicData.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.warp.class", internal(WarpBasicData.class)));
+        selectors.add(method("cubism.editor-history.semantic.basic-data.warp.col", WarpBasicData.class, "col", "()I"));
+        selectors.add(method("cubism.editor-history.semantic.basic-data.warp.row", WarpBasicData.class, "row", "()I"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.rotation.class", internal(RotationBasicData.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.part.class", internal(PartBasicData.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.basic-data.glue.class", internal(GlueBasicData.class)));
+
+        // KeyFormGrid undo
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.keyform-grid-undo.class", internal(KeyFormGridUndoEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.target",
+                KeyFormGridUndoEntry.class,
+                "target",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.before",
+                KeyFormGridUndoEntry.class,
+                "before",
+                "()Ljava/util/List;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.after",
+                KeyFormGridUndoEntry.class,
+                "after",
+                "()Ljava/util/List;"));
+
+        return selectors;
+    }
+
+    static final class HostId {
+        private final String value;
+
+        HostId(final String value) {
+            this.value = value;
+        }
+
+        public String getString() {
+            return value;
+        }
+    }
+
+    static final class FormGuid {
+        private final String value;
+
+        FormGuid(final String value) {
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+    }
+
+    static final class FloatColor {
+        public float r() {
+            return 1.0f;
+        }
+
+        public float g() {
+            return 1.0f;
+        }
+
+        public float b() {
+            return 1.0f;
+        }
+    }
+
+    abstract static class NamedSource {
+        private final HostId id;
+        private final String name;
+
+        NamedSource(final String id, final String name) {
+            this.id = new HostId(id);
+            this.name = name;
+        }
+
+        public HostId getId() {
+            return id;
+        }
+
+        public String getLocalName() {
+            return name;
+        }
+
+        public boolean isVisible() {
+            return true;
+        }
+
+        public boolean isLocked() {
+            return false;
+        }
+    }
+
+    static final class ArtMeshSource extends NamedSource {
+        ArtMeshSource(final String id, final String name) {
+            super(id, name);
+        }
+
+        public boolean isCulling() {
+            return false;
+        }
+    }
+
+    static final class ArtPathSource extends NamedSource {
+        private final Grid grid;
+
+        ArtPathSource(final String id, final String name, final Grid grid) {
+            super(id, name);
+            this.grid = grid;
+        }
+
+        public Grid getKeyFormGrid() {
+            return grid;
+        }
+    }
+
+    static final class WarpSource extends NamedSource {
+        WarpSource(final String id, final String name) {
+            super(id, name);
+        }
+
+        public int getCol() {
+            return 2;
+        }
+
+        public int getRow() {
+            return 2;
+        }
+    }
+
+    static final class RotationSource extends NamedSource {
+        RotationSource(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    static final class PartSource extends NamedSource {
+        PartSource(final String id, final String name) {
+            super(id, name);
+        }
+
+        @Override
+        public HostId getId() {
+            return super.getId();
+        }
+    }
+
+    static final class GlueSource extends NamedSource {
+        GlueSource(final String id, final String name) {
+            super(id, name);
+        }
+    }
+
+    static final class ParamSource {
+        private final HostId id;
+        private final String name;
+
+        ParamSource(final String id, final String name) {
+            this.id = new HostId(id);
+            this.name = name;
+        }
+
+        public HostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    static final class Binding {
+        public ParamSource parameter() {
+            return null;
+        }
+    }
+
+    static final class KeyOnParam {
+        public Binding binding() {
+            return null;
+        }
+
+        public float value() {
+            return 0f;
+        }
+    }
+
+    static final class AccessKey {
+        public List<KeyOnParam> coordinates() {
+            return List.of();
+        }
+    }
+
+    static final class KeyformOnGrid {
+        public AccessKey accessKey() {
+            return new AccessKey();
+        }
+    }
+
+    static final class Vec {
+        private final float x;
+        private final float y;
+
+        Vec(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+    }
+
+    static final class SplinePoint {
+        private final Vec point;
+
+        SplinePoint(final Vec point) {
+            this.point = point;
+        }
+
+        public Vec getPoint() {
+            return point;
+        }
+    }
+
+    static final class ArtPathPoint {
+        private final SplinePoint curvePosition;
+
+        ArtPathPoint(final SplinePoint curvePosition) {
+            this.curvePosition = curvePosition;
+        }
+
+        public SplinePoint getCurvePosition() {
+            return curvePosition;
+        }
+    }
+
+    static final class ArtPathForm {
+        private final ArtPathSource source;
+        private final FormGuid guid;
+        private final float opacity;
+        private final int drawOrder;
+        private final List<ArtPathPoint> positions;
+
+        ArtPathForm(
+                final ArtPathSource source,
+                final String id,
+                final float opacity,
+                final int drawOrder,
+                final List<ArtPathPoint> positions) {
+            this.source = source;
+            this.guid = new FormGuid(id);
+            this.opacity = opacity;
+            this.drawOrder = drawOrder;
+            this.positions = positions;
+        }
+
+        public ArtPathSource getSource() {
+            return source;
+        }
+
+        public FormGuid getGuid() {
+            return guid;
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public List<ArtPathPoint> getPositions() {
+            return positions;
+        }
+    }
+
+    static final class Grid {
+        private final List<Binding> bindings;
+        private final Map<String, List<KeyformOnGrid>> byGuid;
+
+        Grid(final List<Binding> bindings, final Map<String, List<KeyformOnGrid>> byGuid) {
+            this.bindings = bindings;
+            this.byGuid = byGuid;
+        }
+
+        public List<Binding> getBindings() {
+            return bindings;
+        }
+
+        public List<KeyformOnGrid> formsForGuid(final FormGuid guid) {
+            return byGuid.getOrDefault(guid.getValue(), List.of());
+        }
+    }
+
+    abstract static class BasicDataBase {
+        private final Object original;
+        private final String localName;
+        private final boolean visible;
+        private final boolean locked;
+
+        BasicDataBase(final Object original, final String localName, final boolean visible, final boolean locked) {
+            this.original = original;
+            this.localName = localName;
+            this.visible = visible;
+            this.locked = locked;
+        }
+
+        public Object original() {
+            return original;
+        }
+
+        public String localName() {
+            return localName;
+        }
+
+        public boolean visible() {
+            return visible;
+        }
+
+        public boolean locked() {
+            return locked;
+        }
+    }
+
+    static final class ArtMeshBasicData extends BasicDataBase {
+        private final boolean culling;
+
+        ArtMeshBasicData(
+                final Object original,
+                final String localName,
+                final boolean visible,
+                final boolean locked,
+                final boolean culling) {
+            super(original, localName, visible, locked);
+            this.culling = culling;
+        }
+
+        public boolean culling() {
+            return culling;
+        }
+    }
+
+    static final class ArtPathBasicData extends BasicDataBase {
+        ArtPathBasicData(final Object original, final String localName, final boolean visible, final boolean locked) {
+            super(original, localName, visible, locked);
+        }
+    }
+
+    static final class WarpBasicData extends BasicDataBase {
+        WarpBasicData(final Object original, final String localName, final boolean visible, final boolean locked) {
+            super(original, localName, visible, locked);
+        }
+
+        public int col() {
+            return 2;
+        }
+
+        public int row() {
+            return 2;
+        }
+    }
+
+    static final class RotationBasicData extends BasicDataBase {
+        RotationBasicData(final Object original, final String localName, final boolean visible, final boolean locked) {
+            super(original, localName, visible, locked);
+        }
+    }
+
+    static final class PartBasicData extends BasicDataBase {
+        PartBasicData(final Object original, final String localName, final boolean visible, final boolean locked) {
+            super(original, localName, visible, locked);
+        }
+    }
+
+    static final class GlueBasicData extends BasicDataBase {
+        GlueBasicData(final Object original, final String localName, final boolean visible, final boolean locked) {
+            super(original, localName, visible, locked);
+        }
+    }
+
+    static final class KeyFormGridUndoEntry {
+        private final Object target;
+        private final List<Object> before;
+        private final List<Object> after;
+
+        KeyFormGridUndoEntry(final Object target, final List<Object> before, final List<Object> after) {
+            this.target = target;
+            this.before = before;
+            this.after = after;
+        }
+
+        public Object target() {
+            return target;
+        }
+
+        public List<Object> before() {
+            return before;
+        }
+
+        public List<Object> after() {
+            return after;
+        }
+    }
+
+    static final class ListEntry {
+        private final List<Object> undo;
+        private final List<Object> redo;
+
+        ListEntry(final List<Object> undo, final List<Object> redo) {
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public List<Object> target() {
+            return redo;
+        }
+
+        public List<Object> undo() {
+            return undo;
+        }
+
+        public List<Object> redo() {
+            return redo;
+        }
+    }
+
+    static final class SimpleEntry {
+        private final Object target;
+        private final Object undo;
+        private final Object redo;
+
+        SimpleEntry(final Object target, final Object undo, final Object redo) {
+            this.target = target;
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public Object target() {
+            return target;
+        }
+
+        public Object undo() {
+            return undo;
+        }
+
+        public Object redo() {
+            return redo;
+        }
+    }
+
+    static final class PropertyEntry {
+        private final String name;
+        private final Object object;
+        private final Object previous;
+        private final Object post;
+
+        PropertyEntry(final String name, final Object object, final Object previous, final Object post) {
+            this.name = name;
+            this.object = object;
+            this.previous = previous;
+            this.post = post;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public Object object() {
+            return object;
+        }
+
+        public Object previous() {
+            return previous;
+        }
+
+        public Object post() {
+            return post;
+        }
+    }
+
+    static final class PartMembershipEntry {
+        private final Object part;
+        private final Object child;
+        private final int index;
+        private final boolean isAdd;
+
+        PartMembershipEntry(final Object part, final Object child, final int index, final boolean isAdd) {
+            this.part = part;
+            this.child = child;
+            this.index = index;
+            this.isAdd = isAdd;
+        }
+
+        public Object part() {
+            return part;
+        }
+
+        public Object child() {
+            return child;
+        }
+
+        public int index() {
+            return index;
+        }
+
+        public boolean isAdd() {
+            return isAdd;
+        }
+    }
+}

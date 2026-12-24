@@ -1,0 +1,161 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.List;
+import java.util.Optional;
+
+/** Decodes verified morph-target undo entries using passive getters only. */
+final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
+
+    private static final String ADD_CLASS = "cubism.editor-history.semantic.morph-target-add.class";
+    private static final String ADD_OBJ = "cubism.editor-history.semantic.morph-target-add.obj";
+    private static final String ADD_IS_ADD = "cubism.editor-history.semantic.morph-target-add.is-add";
+
+    private static final String PARAM_CLASS = "cubism.editor-history.semantic.morph-target-param.class";
+    private static final String PARAM_OLD = "cubism.editor-history.semantic.morph-target-param.old-value";
+    private static final String PARAM_NEW = "cubism.editor-history.semantic.morph-target-param.new-value";
+
+    private static final String BASE_MAP_CLASS = "cubism.editor-history.semantic.morph-target-base-param.class";
+    private static final String BASE_MAP_OLD = "cubism.editor-history.semantic.morph-target-base-param.old-entries";
+    private static final String BASE_MAP_NEW = "cubism.editor-history.semantic.morph-target-base-param.new-entries";
+
+    private static final String TYPE_MORPH_TARGET = "MORPH_TARGET";
+
+    boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
+        return isAddEntry(resolver, entry) || isParamEntry(resolver, entry) || isBaseMapEntry(resolver, entry);
+    }
+
+    @Override
+    public NativeHistoryDecodeResult decode(
+            final Object entry,
+            final String label,
+            final NativeHistoryDecodeContext context,
+            final int depth,
+            final NativeHistoryDecoderRegistry registry) {
+        final VerifiedMemberResolver resolver = context.resolver();
+        final String boundedLabel = context.boundedLabel(label);
+        if (isAddEntry(resolver, entry)) {
+            return decodeAdd(resolver, entry, boundedLabel);
+        }
+        if (isParamEntry(resolver, entry)) {
+            return decodeParam(resolver, entry, boundedLabel);
+        }
+        return decodeBaseMap(resolver, entry, boundedLabel);
+    }
+
+    private static NativeHistoryDecodeResult decodeAdd(
+            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+        final Object rawAdd = resolver.invoke(ADD_IS_ADD, entry);
+        if (!(rawAdd instanceof Boolean isAdd)) {
+            return NativeHistoryDecodeResult.failed("history.detail.morph-target-shape-invalid");
+        }
+        final Object rawObj = resolver.invoke(ADD_OBJ, entry);
+        final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawObj);
+        final HistoryTarget target =
+                resolved.orElseGet(() -> new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty()));
+        final boolean full = resolved.isPresent();
+        final HistoryChange change = new HistoryChange(
+                isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE,
+                Optional.of(0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                label,
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(change),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of("history.detail.native-target-unavailable")));
+    }
+
+    private static NativeHistoryDecodeResult decodeParam(
+            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+        final Optional<String> before = formatFloat(resolver.invoke(PARAM_OLD, entry));
+        final Optional<String> after = formatFloat(resolver.invoke(PARAM_NEW, entry));
+        final HistoryTarget target = new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
+        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                label,
+                HistoryOrigin.hostUnattributed(),
+                target,
+                "keyValue",
+                before,
+                after,
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
+    }
+
+    private static NativeHistoryDecodeResult decodeBaseMap(
+            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+        final Optional<String> before = countIterable(resolver.invoke(BASE_MAP_OLD, entry));
+        final Optional<String> after = countIterable(resolver.invoke(BASE_MAP_NEW, entry));
+        final HistoryTarget target = new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
+        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                label,
+                HistoryOrigin.hostUnattributed(),
+                target,
+                "baseParameterMap",
+                before,
+                after,
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
+    }
+
+    private static boolean isAddEntry(final VerifiedMemberResolver resolver, final Object entry) {
+        return NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_ADD_REQUIRED_ALIASES)
+                && resolver.isExactInstance(ADD_CLASS, entry);
+    }
+
+    private static boolean isParamEntry(final VerifiedMemberResolver resolver, final Object entry) {
+        return NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_PARAM_REQUIRED_ALIASES)
+                && resolver.isExactInstance(PARAM_CLASS, entry);
+    }
+
+    private static boolean isBaseMapEntry(final VerifiedMemberResolver resolver, final Object entry) {
+        return NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES)
+                && resolver.isExactInstance(BASE_MAP_CLASS, entry);
+    }
+
+    private static Optional<HistoryTarget> safeResolveModelTarget(
+            final VerifiedMemberResolver resolver, final Object rawObj) {
+        if (rawObj == null) {
+            return Optional.empty();
+        }
+        try {
+            return ModelTargetProjection.resolve(resolver, rawObj);
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> formatFloat(final Object raw) {
+        if (raw instanceof Float f && Float.isFinite(f)) {
+            return Optional.of(Float.toString(f));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> countIterable(final Object raw) {
+        if (!(raw instanceof Iterable<?> iterable)) {
+            return Optional.empty();
+        }
+        int count = 0;
+        for (final Object ignored : iterable) {
+            count++;
+            if (count >= 10_000) {
+                break;
+            }
+        }
+        return Optional.of(Integer.toString(count));
+    }
+}
