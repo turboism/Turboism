@@ -444,6 +444,13 @@ final class McpKeyformWritePlan {
                 grid.references.merge(m.formGuid(), 1, Integer::sum);
                 grid.morphForms.add(m.formGuid());
             });
+        } else if (snapshot instanceof ArtPathAuthoringSnapshot artPath) {
+            artPath.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
+            artPath.cells().forEach(c -> grid.cell(c.formGuid(), tupleArtPath(c.coordinates())));
+            artPath.morphKeys().forEach(m -> {
+                grid.references.merge(m.formGuid(), 1, Integer::sum);
+                grid.morphForms.add(m.formGuid());
+            });
         } else if (snapshot instanceof WarpAuthoringSnapshot warp) {
             warp.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
             warp.cells().forEach(c -> grid.cell(c.formGuid(), tupleWarp(c.coordinates())));
@@ -461,6 +468,10 @@ final class McpKeyformWritePlan {
         if (snapshot instanceof ArtMeshAuthoringSnapshot mesh)
             forms = mesh.forms().stream()
                     .map(ArtMeshAuthoringSnapshot.Form::formGuid)
+                    .toList();
+        else if (snapshot instanceof ArtPathAuthoringSnapshot artPath)
+            forms = artPath.forms().stream()
+                    .map(ArtPathAuthoringSnapshot.Form::formGuid)
                     .toList();
         else if (snapshot instanceof WarpAuthoringSnapshot warp)
             forms = warp.forms().stream()
@@ -557,6 +568,12 @@ final class McpKeyformWritePlan {
     }
 
     private static Map<String, Float> tupleMesh(List<ArtMeshAuthoringSnapshot.Coordinate> coordinates) {
+        var tuple = new HashMap<String, Float>();
+        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
+        return Map.copyOf(tuple);
+    }
+
+    private static Map<String, Float> tupleArtPath(List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
         var tuple = new HashMap<String, Float>();
         coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
         return Map.copyOf(tuple);

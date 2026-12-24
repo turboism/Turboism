@@ -143,9 +143,17 @@
 | `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPath#authoringSnapshot()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPath#ordinaryKeyform()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPath#setOrdinaryKeyformValues()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot#ArtPathAuthoringSnapshot()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathBrushPreset#ArtPathBrushPreset()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPathGeometry#ArtPathGeometry()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathKeyform` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPathKeyformValues#ArtPathKeyformValues()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPathPoint#ArtPathPoint()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPaths#brushes()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
@@ -153,6 +161,7 @@
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.BlendShapeOperations#artPath()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |

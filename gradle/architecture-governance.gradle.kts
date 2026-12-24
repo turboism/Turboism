@@ -22,6 +22,10 @@ tasks.register<Exec>("checkArchitectureRules") {
     inputs.files(fileTree("tooling/ast-grep/rules") { include("**/*.yml") })
     inputs.files(fileTree("tooling/ast-grep/tests") { include("**/*.yml") })
     inputs.files(fileTree("plugins") { include("**/src/main/java/**/*.java") })
+    inputs.files(fileTree("sdk/src/main/java") { include("**/*.java") })
+    inputs.files(fileTree("core") { include("*/src/main/java/**/*.java") })
+    inputs.files(fileTree("bootstrap/src/main/java") { include("**/*.java") })
+    inputs.files(fileTree("runtime/src/main/java") { include("**/*.java") })
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_ast_grep.py")
 }

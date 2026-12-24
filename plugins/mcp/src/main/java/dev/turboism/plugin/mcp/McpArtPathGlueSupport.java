@@ -52,24 +52,38 @@ final class McpArtPathGlueSupport {
     }
 
     McpVersionSupport readVersionSupport(final String listDescription, final String getDescription) {
-        return McpVersionSupport.exact(
-                "cubism.editor-model.objects.read",
+        return readVersionSupport(listDescription, getDescription, List.of());
+    }
+
+    McpVersionSupport readVersionSupport(
+            final String listDescription,
+            final String getDescription,
+            final List<Map.Entry<String, String>> extraOperations) {
+        final ArrayList<McpVersionSupport.OperationSupport> operations = new ArrayList<>(2 + extraOperations.size());
+        operations.add(McpVersionSupport.OperationSupport.available(
+                "list",
+                McpOperationEffect.READ,
+                true,
+                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                 supportedVersions,
-                List.of(
-                        McpVersionSupport.OperationSupport.available(
-                                "list",
-                                McpOperationEffect.READ,
-                                true,
-                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                supportedVersions,
-                                listDescription),
-                        McpVersionSupport.OperationSupport.available(
-                                "get",
-                                McpOperationEffect.READ,
-                                true,
-                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                supportedVersions,
-                                getDescription)));
+                listDescription));
+        operations.add(McpVersionSupport.OperationSupport.available(
+                "get",
+                McpOperationEffect.READ,
+                true,
+                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                supportedVersions,
+                getDescription));
+        for (Map.Entry<String, String> extra : extraOperations) {
+            operations.add(McpVersionSupport.OperationSupport.available(
+                    extra.getKey(),
+                    McpOperationEffect.READ,
+                    true,
+                    McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                    supportedVersions,
+                    extra.getValue()));
+        }
+        return McpVersionSupport.exact("cubism.editor-model.objects.read", supportedVersions, List.copyOf(operations));
     }
 
     McpVersionSupport writeVersionSupport(final List<String> writeOperations, final String description) {
@@ -95,6 +109,26 @@ final class McpArtPathGlueSupport {
             final String notFoundMessage,
             final String noProviderMessage,
             final Function<RuntimeException, String> fallbackCode) {
+        return dispatchRead(
+                arguments,
+                safeStateToken,
+                Map.of("list", listOp, "get", getOp),
+                "operation must be list or get",
+                notFoundCode,
+                notFoundMessage,
+                noProviderMessage,
+                fallbackCode);
+    }
+
+    Map<String, Object> dispatchRead(
+            final Map<String, Object> arguments,
+            final Supplier<Map<String, Object>> safeStateToken,
+            final Map<String, Function<Map<String, Object>, Map<String, Object>>> operations,
+            final String invalidOperationMessage,
+            final String notFoundCode,
+            final String notFoundMessage,
+            final String noProviderMessage,
+            final Function<RuntimeException, String> fallbackCode) {
         String operation = "unknown";
         try {
             final Map<String, Object> checked = copyObject(arguments, "arguments");
@@ -103,18 +137,16 @@ final class McpArtPathGlueSupport {
                 throw new IllegalArgumentException("operation must be a non-blank string");
             }
             operation = text;
+            final Function<Map<String, Object>, Map<String, Object>> handler = operations.get(operation);
             return envelope(
-                    switch (operation) {
-                        case "list" -> listOp.apply(checked);
-                        case "get" -> getOp.apply(checked);
-                        default ->
-                            readFailure(
+                    handler != null
+                            ? handler.apply(checked)
+                            : readFailure(
                                     operation,
                                     "AVAILABLE",
                                     "INVALID_ARGUMENT",
-                                    "operation must be list or get",
-                                    safeStateToken.get());
-                    });
+                                    invalidOperationMessage,
+                                    safeStateToken.get()));
         } catch (NoActiveModel failure) {
             return envelope(
                     readFailure(operation, "UNAVAILABLE", "NO_ACTIVE_MODEL", "No active Cubism model document", null));
@@ -458,30 +490,32 @@ final class McpArtPathGlueSupport {
     }
 
     Map<String, Object> readOutputSchema() {
+        return readOutputSchema(List.of());
+    }
+
+    Map<String, Object> readOutputSchema(final List<Map.Entry<String, Map<String, Object>>> extraResultSchemas) {
+        final ArrayList<Map<String, Object>> alternatives = new ArrayList<>(3 + extraResultSchemas.size());
+        alternatives.add(readSuccessSchema("list", pageSchema()));
+        alternatives.add(readSuccessSchema("get", itemSchema));
+        for (Map.Entry<String, Map<String, Object>> extra : extraResultSchemas) {
+            alternatives.add(readSuccessSchema(extra.getKey(), extra.getValue()));
+        }
+        alternatives.add(failureSchema());
         return immutableMap(
                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry(
-                        "oneOf",
-                        List.of(
-                                object(
-                                        linked(
-                                                entry("ok", constant(true)),
-                                                entry("operation", constant("list")),
-                                                entry("availability", constant("AVAILABLE")),
-                                                entry("provider", providerSchema()),
-                                                entry("stateToken", stateTokenSchema()),
-                                                entry("result", pageSchema())),
-                                        List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
-                                object(
-                                        linked(
-                                                entry("ok", constant(true)),
-                                                entry("operation", constant("get")),
-                                                entry("availability", constant("AVAILABLE")),
-                                                entry("provider", providerSchema()),
-                                                entry("stateToken", stateTokenSchema()),
-                                                entry("result", itemSchema)),
-                                        List.of("ok", "operation", "availability", "provider", "stateToken", "result")),
-                                failureSchema())));
+                entry("oneOf", List.copyOf(alternatives)));
+    }
+
+    private Map<String, Object> readSuccessSchema(final String operation, final Map<String, Object> resultSchema) {
+        return object(
+                linked(
+                        entry("ok", constant(true)),
+                        entry("operation", constant(operation)),
+                        entry("availability", constant("AVAILABLE")),
+                        entry("provider", providerSchema()),
+                        entry("stateToken", stateTokenSchema()),
+                        entry("result", resultSchema)),
+                List.of("ok", "operation", "availability", "provider", "stateToken", "result"));
     }
 
     Map<String, Object> writeOutputSchema(final List<String> writeOperations) {
@@ -556,9 +590,13 @@ final class McpArtPathGlueSupport {
     }
 
     Map<String, Object> pageSchema() {
+        return pageSchema(itemSchema);
+    }
+
+    Map<String, Object> pageSchema(final Map<String, Object> entrySchema) {
         return object(
                 linked(
-                        entry("items", array(itemSchema)),
+                        entry("items", array(entrySchema)),
                         entry("offset", nonNegativeInteger()),
                         entry("limit", integer(1, maxLimit)),
                         entry("total", nonNegativeInteger()),

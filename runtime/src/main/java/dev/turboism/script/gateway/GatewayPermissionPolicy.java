@@ -371,6 +371,8 @@ final class GatewayPermissionPolicy {
         return HandleCapabilityScope.unprivilegedReadOnly();
     }
 
+    @SuppressWarnings(
+            "deprecation") // Retains deprecated PhysicsEditorService permission policy for plugin compatibility
     private static String capabilityWritePermissionFor(final Class<?> api) {
         if (api == ViewContextMenuRegistry.class) {
             return PermissionIds.TURBOISM_UI_TOOLBAR_CONTRIBUTE;
@@ -1010,6 +1012,8 @@ final class GatewayPermissionPolicy {
         return ServiceGateInstaller.install(api, delegate, narrowedChecker, null, null, List.copyOf(effectiveRows));
     }
 
+    @SuppressWarnings(
+            "deprecation") // Retains deprecated PhysicsEditorService permission policy for plugin compatibility
     private static boolean isServicePermittedInNarrowedSession(final Class<?> serviceType, final Set<String> granted) {
         if (UNPRIVILEGED_DIRECTORY_SERVICES.contains(serviceType)) {
             return true;

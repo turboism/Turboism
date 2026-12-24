@@ -86,6 +86,32 @@ final class EditorOrdinaryKeyformWriteSupport {
                 operations);
     }
 
+    static OrdinaryKeyformWriteSupport readArtPath(VerifiedMemberResolver resolver, boolean coordinatorPresent) {
+        final boolean writer = resolver.authorizesFeature(
+                EditorArtPathKeyformSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathKeyformSelectorContract.CAPABILITY_ID,
+                EditorArtPathKeyformSelectorContract.REQUIRED_ALIASES);
+        final var operations = new java.util.EnumMap<Operation, Check>(Operation.class);
+        operations.put(Operation.ART_PATH_VALUES, check(writer));
+        operations.put(
+                Operation.ART_PATH_VALUES_WITH_OPACITY,
+                check(resolver.authorizesFeature(
+                        EditorArtPathKeyformSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathKeyformSelectorContract.CAPABILITY_ID,
+                        EditorArtPathKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)));
+        return new OrdinaryKeyformWriteSupport(
+                resolver.cubismVersion(),
+                check(EditorReviewedGeneration.admits(resolver)),
+                check(writer),
+                check(resolver.authorizesFeature(
+                        "adapter.editor-model.readwrite",
+                        "cubism.editor-history.read",
+                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)),
+                check(coordinatorPresent),
+                Check.UNKNOWN,
+                operations);
+    }
+
     private static Check check(boolean value) {
         return value ? Check.PRESENT : Check.ABSENT;
     }

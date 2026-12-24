@@ -23,11 +23,13 @@ public record EditorCanvasSettingsRequest(int widthPixels, int heightPixels) imp
     }
 
     /** @return the parameterized command this request drives: the model setting dialog */
+    @Override
     public EditorParameterizedCommand command() {
         return EditorParameterizedCommand.MODEL_SETTING;
     }
 
     /** @return the host command identifier of {@link #command()}, for logging and dispatch */
+    @Override
     public String commandId() {
         return command().id();
     }

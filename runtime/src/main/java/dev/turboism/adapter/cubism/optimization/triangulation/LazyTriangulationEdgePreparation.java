@@ -213,9 +213,9 @@ final class LazyTriangulationEdgePreparation {
             require(wantedOrigin.equals(origin(type.getProtectionDomain())), "live origin rejected: " + name);
             if (!name.startsWith("kotlin.")) require(type.getClassLoader() == loader, "split host loader: " + name);
             // Resolve metadata and verifier links without initializing official classes.
-            type.getDeclaredFields();
-            type.getDeclaredMethods();
-            type.getDeclaredConstructors();
+            final var unusedFields = type.getDeclaredFields();
+            final var unusedMethods = type.getDeclaredMethods();
+            final var unusedConstructors = type.getDeclaredConstructors();
             actual.put(name, type);
         }
         return actual.values().toArray(Class<?>[]::new);
@@ -246,7 +246,7 @@ final class LazyTriangulationEdgePreparation {
         require(
                 Modifier.isFinal(face.getModifiers()) && Modifier.isFinal(geometry.getModifiers()),
                 "dependency finality");
-        edge.getDeclaredConstructor(point, point);
+        final var unusedConstructor = edge.getDeclaredConstructor(point, point);
         for (String name :
                 new String[] {OptimizationHostNames.CAPTURE_MEMBER_A, OptimizationHostNames.CAPTURE_MEMBER_B})
             require(edge.getDeclaredMethod(name).getReturnType() == point, "edge endpoint link");

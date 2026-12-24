@@ -3,8 +3,14 @@ package dev.turboism.adapter.host;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathKeyform;
+import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.List;
@@ -44,6 +50,11 @@ final class SessionArtPaths implements ArtPaths {
     @Override
     public void remove(final ArtPathId id) {
         host.guardedVoid(generation, () -> delegate.remove(id));
+    }
+
+    @Override
+    public List<ArtPathBrushPreset> brushes() {
+        return host.guarded(generation, delegate::brushes);
     }
 
     @Override
@@ -171,5 +182,58 @@ final class SessionArtPath implements ArtPath {
     @Override
     public void setParent(final Deformer parent, final int index) {
         host.guardedVoid(generation, () -> delegate.setParent(host.unwrapDeformer(generation, parent), index));
+    }
+
+    @Override
+    public OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        return host.guarded(generation, delegate::ordinaryKeyformWriteSupport);
+    }
+
+    @Override
+    public ArtPathAuthoringSnapshot authoringSnapshot() {
+        return host.guarded(generation, delegate::authoringSnapshot);
+    }
+
+    @Override
+    public ArtPathKeyform ordinaryKeyform(final List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
+        final ArtPathKeyform target = host.guarded(generation, () -> delegate.ordinaryKeyform(coordinates));
+        return new ArtPathKeyform() {
+            @Override
+            public List<ArtPathAuthoringSnapshot.Coordinate> coordinates() {
+                return host.guarded(generation, target::coordinates);
+            }
+
+            @Override
+            public ArtPathAuthoringSnapshot.Form snapshot() {
+                return host.guarded(generation, target::snapshot);
+            }
+
+            @Override
+            public boolean defaultKeyform() {
+                return host.guarded(generation, target::defaultKeyform);
+            }
+
+            @Override
+            public void setControlPoints(final List<ArtPathPoint> controlPoints) {
+                host.guardedVoid(generation, () -> target.setControlPoints(controlPoints));
+            }
+
+            @Override
+            public void setDrawOrder(final int drawOrder) {
+                host.guardedVoid(generation, () -> target.setDrawOrder(drawOrder));
+            }
+
+            @Override
+            public void setOpacity(final float opacity) {
+                host.guardedVoid(generation, () -> target.setOpacity(opacity));
+            }
+        };
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
     }
 }

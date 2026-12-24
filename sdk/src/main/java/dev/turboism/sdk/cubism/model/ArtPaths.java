@@ -74,6 +74,18 @@ public interface ArtPaths {
     }
 
     /**
+     * Returns every verified Cubism 5.1+ ArtPath brush preset registered in this model's brush
+     * catalog ({@code CArtPathBrushSetting}), in host order.
+     *
+     * @return immutable list of brush presets with non-empty GUIDs and display names
+     * @throws UnsupportedOperationException when verified brush catalog discovery is unavailable on this host
+     */
+    @CubismEditor(from = "5.1.00")
+    default List<ArtPathBrushPreset> brushes() {
+        throw new UnsupportedOperationException("ArtPath brush catalog is unavailable.");
+    }
+
+    /**
      * Returns the exact Cubism Editor version of the verified ArtPath provider.
      *
      * <p>Core-only or otherwise unversioned providers return empty. Callers must compare the

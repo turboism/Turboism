@@ -97,6 +97,8 @@ tasks.withType<JavaCompile>().configureEach {
         options.compilerArgs =
             options.compilerArgs.orEmpty() +
                 listOf(
+                    "-Xlint:unchecked,rawtypes,cast,deprecation",
+                    "-Werror",
                     "-XDcompilePolicy=simple",
                     "--should-stop=ifError=FLOW",
                     "-Xplugin:ErrorProne " +
@@ -107,7 +109,13 @@ tasks.withType<JavaCompile>().configureEach {
                         "-Xep:ReferenceEquality:ERROR " +
                         "-Xep:CollectionIncompatibleType:ERROR " +
                         "-Xep:NarrowingCompoundAssignment:ERROR " +
-                        "-Xep:IdentityBinaryExpression:ERROR",
+                        "-Xep:IdentityBinaryExpression:ERROR " +
+                        "-Xep:MissingOverride:ERROR " +
+                        "-Xep:FallThrough:ERROR " +
+                        "-Xep:ReturnValueIgnored:ERROR " +
+                        "-Xep:SelfComparison:ERROR " +
+                        "-Xep:SelfEquals:ERROR " +
+                        "-Xep:InfiniteRecursion:ERROR",
                 )
     }
 }

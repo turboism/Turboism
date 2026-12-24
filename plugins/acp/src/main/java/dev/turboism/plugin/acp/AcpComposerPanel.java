@@ -157,14 +157,17 @@ final class AcpComposerPanel extends JPanel {
 
     static Icon submitIcon(final boolean stop) {
         return new Icon() {
+            @Override
             public int getIconWidth() {
                 return SUBMIT_ICON_SIZE;
             }
 
+            @Override
             public int getIconHeight() {
                 return SUBMIT_ICON_SIZE;
             }
 
+            @Override
             public void paintIcon(final Component component, final Graphics graphics, final int x, final int y) {
                 final Graphics2D g = (Graphics2D) graphics.create();
                 try {
