@@ -13,8 +13,15 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -271,6 +278,174 @@ class EditorSelectionReadAccessTest {
 
         assertTrue(access.selectionReadAuthorized());
         assertEquals(List.of("MeshA"), access.readHostSelection().selectedObjectIds());
+    }
+
+    @Test
+    void weakReferenceCacheAllowsModelSourceCollectionWithoutFurtherReadsOrClose() {
+        final EditorSelectionReadAccess access = access(true);
+        final List<WeakReference<?>> retainedTargets = populateCacheAndReleaseFixture(access);
+
+        boolean allCollected = false;
+        for (int attempt = 0; attempt < 40; attempt++) {
+            System.gc();
+            if (retainedTargets.stream().allMatch(ref -> ref.get() == null)) {
+                allCollected = true;
+                break;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertTrue(
+                allCollected,
+                "cached ModelSource, ObjectSource and ParameterSource must be GC-collectible without further reads");
+    }
+
+    private static List<WeakReference<?>> populateCacheAndReleaseFixture(final EditorSelectionReadAccess access) {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        Host.updateManager.selection = List.of(fixture.warp.guid, fixture.parameter.guid);
+        assertEquals(List.of("WarpA", "ParamA"), access.currentSelection().selectedObjectIds());
+
+        final WeakReference<ModelSource> modelSourceRef = new WeakReference<>(fixture.source);
+        final WeakReference<ObjectSource> objectSourceRef = new WeakReference<>(fixture.warp);
+        final WeakReference<ParameterSource> parameterSourceRef = new WeakReference<>(fixture.parameter);
+
+        Host.document = null;
+        Host.updateManager.selection = List.of();
+        return List.of(modelSourceRef, objectSourceRef, parameterSourceRef);
+    }
+
+    @Test
+    void emptySelectionClearsCacheAfterDocumentCloseOrSwitchWhilePreservingHotCacheInSameDocument() {
+        final Fixture first = new Fixture();
+        final Fixture second = new Fixture();
+        Host.document = first.document;
+        Host.updateManager.selection = List.of(first.warp.guid);
+        final EditorSelectionReadAccess access = access(true);
+
+        assertEquals(List.of("WarpA"), access.currentSelection().selectedObjectIds());
+        final int initialGuidReads = first.source.objects.stream()
+                .mapToInt(source -> source.guidReads)
+                .sum();
+        assertEquals(first.source.objects.size(), initialGuidReads);
+
+        // Clearing selection in the same open document must preserve the hot GUID cache.
+        Host.updateManager.selection = List.of();
+        assertEquals(HostSelection.empty(), access.currentSelection());
+        Host.updateManager.selection = List.of(first.mesh.guid);
+        assertEquals(List.of("MeshA"), access.currentSelection().selectedObjectIds());
+        assertEquals(
+                initialGuidReads,
+                first.source.objects.stream()
+                        .mapToInt(source -> source.guidReads)
+                        .sum(),
+                "empty selection within the same document must keep hot GUID cache");
+
+        // Closing the document and reading an empty selection must clear the cache cleanly without throwing.
+        Host.document = null;
+        Host.updateManager.selection = List.of();
+        assertEquals(HostSelection.empty(), access.currentSelection());
+
+        // Re-activating the first document must rebuild the cache (causing a fresh GUID scan).
+        Host.document = first.document;
+        Host.updateManager.selection = List.of(first.warp.guid);
+        assertEquals(List.of("WarpA"), access.currentSelection().selectedObjectIds());
+        final int afterCloseRescanReads = first.source.objects.stream()
+                .mapToInt(source -> source.guidReads)
+                .sum();
+        assertEquals(
+                initialGuidReads + first.source.objects.size(),
+                afterCloseRescanReads,
+                "closing document with empty selection must clear previous model cache");
+
+        // Switching to a different document with an empty selection must also clear the old cache.
+        Host.document = second.document;
+        Host.updateManager.selection = List.of();
+        assertEquals(HostSelection.empty(), access.currentSelection());
+
+        Host.document = first.document;
+        Host.updateManager.selection = List.of(first.part.guid);
+        assertEquals(List.of("PartA"), access.currentSelection().selectedObjectIds());
+        assertEquals(
+                afterCloseRescanReads + first.source.objects.size(),
+                first.source.objects.stream()
+                        .mapToInt(source -> source.guidReads)
+                        .sum(),
+                "switching document with empty selection must clear previous model cache");
+    }
+
+    @Test
+    void releaseUnboundBorrowedModelClearsSelectionCache() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        Host.updateManager.selection = List.of(fixture.warp.guid);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+
+        assertEquals(List.of("WarpA"), access.readHostSelection().selectedObjectIds());
+        final int initialGuidReads = fixture.source.objects.stream()
+                .mapToInt(source -> source.guidReads)
+                .sum();
+        assertEquals(fixture.source.objects.size(), initialGuidReads);
+
+        // Repeated read reuses hot cache.
+        Host.updateManager.selection = List.of(fixture.mesh.guid);
+        assertEquals(List.of("MeshA"), access.readHostSelection().selectedObjectIds());
+        assertEquals(
+                initialGuidReads,
+                fixture.source.objects.stream()
+                        .mapToInt(source -> source.guidReads)
+                        .sum());
+
+        // Document close / rebind release clears the selection cache immediately.
+        access.releaseUnboundBorrowedModel();
+
+        Host.updateManager.selection = List.of(fixture.part.guid);
+        assertEquals(List.of("PartA"), access.readHostSelection().selectedObjectIds());
+        assertEquals(
+                initialGuidReads + fixture.source.objects.size(),
+                fixture.source.objects.stream()
+                        .mapToInt(source -> source.guidReads)
+                        .sum(),
+                "releaseUnboundBorrowedModel must clear EditorSelectionReadAccess cache");
+    }
+
+    @Test
+    void concurrentClearCacheAndCurrentSelectionStayConsistentWithoutErrors() throws Exception {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        Host.updateManager.selection = List.of(fixture.warp.guid, fixture.parameter.guid);
+        final EditorSelectionReadAccess access = access(true);
+
+        final CountDownLatch start = new CountDownLatch(1);
+        final AtomicBoolean running = new AtomicBoolean(true);
+        final ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            final Future<?> reader = executor.submit(() -> {
+                start.await();
+                for (int i = 0; i < 400; i++) {
+                    final HostSelection selection = access.currentSelection();
+                    assertEquals(List.of("WarpA", "ParamA"), selection.selectedObjectIds());
+                }
+                running.set(false);
+                return null;
+            });
+            final Future<?> clearer = executor.submit(() -> {
+                start.await();
+                while (running.get()) {
+                    access.clearCache();
+                }
+                return null;
+            });
+            start.countDown();
+            reader.get(10, TimeUnit.SECONDS);
+            clearer.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private static EditorSelectionReadAccess access(final boolean authorized) {
