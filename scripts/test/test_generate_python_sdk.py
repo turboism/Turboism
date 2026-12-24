@@ -2042,6 +2042,302 @@ class GeneratePythonSdkTest(unittest.TestCase):
                         sys.modules.pop(k, None)
                 sys.modules.update(saved_mods)
 
+    def test_parameter_name_extraction_bytecode_and_javadoc_fallback(self) -> None:
+        # Unit check for sanitize_param_names precedence, keyword escaping, and deduplication
+        m_with_params = MethodInfo(
+            access=ACC_PUBLIC,
+            name="transfer",
+            descriptor="(Ljava/lang/String;Ljava/lang/String;I)V",
+            attributes=Attributes(method_parameters=[("from", 0), ("targetId", 0), ("targetId", 0)]),
+        )
+        self.assertEqual(
+            gen.sanitize_param_names(m_with_params, 3, fallback_names=["ignoredA", "ignoredB", "ignoredC"]),
+            ["from_", "target_id", "target_id_2"],
+        )
+
+        m_without_params = MethodInfo(
+            access=ACC_PUBLIC,
+            name="transfer",
+            descriptor="(Ljava/lang/String;I)V",
+            attributes=Attributes(),
+        )
+        self.assertEqual(
+            gen.sanitize_param_names(m_without_params, 2, fallback_names=["modelId", "class"]),
+            ["model_id", "class_"],
+        )
+        self.assertEqual(
+            gen.sanitize_param_names(m_without_params, 2, fallback_names=None),
+            ["arg_0", "arg_1"],
+        )
+
+        # Real javac compilation with and without -parameters
+        java_src = """package dev.turboism.sdk.demo;
+/** Demo service for parameter name extraction. */
+public interface ParamService {
+    /**
+     * Transfers data between models.
+     *
+     * @param sourceModelId the source model ID
+     * @param from the starting index
+     */
+    void transfer(String sourceModelId, int from);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src_root = tmp_path / "src"
+            java_file = src_root / "dev" / "turboism" / "sdk" / "demo" / "ParamService.java"
+            java_file.parent.mkdir(parents=True)
+            java_file.write_text(java_src, encoding="utf-8")
+
+            cls_with_params = tmp_path / "classes_with_params"
+            cls_without_params = tmp_path / "classes_without_params"
+            cls_with_params.mkdir()
+            cls_without_params.mkdir()
+
+            subprocess.run(
+                ["javac", "--release", "17", "-parameters", "-d", str(cls_with_params), str(java_file)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["javac", "--release", "17", "-d", str(cls_without_params), str(java_file)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+            catalog = gen.extract_javadoc_catalog(src_root)
+
+            # With -parameters: extracted directly from bytecode without needing javadoc_catalog
+            _cls1, members_bytecode, _c1, _b1 = gen.collect_sdk_model(cls_with_params)
+            transfer_bc = next(m for m in members_bytecode if m.name == "transfer")
+            self.assertEqual(transfer_bc.param_names, ["source_model_id", "from_"])
+
+            # Without -parameters and without catalog: falls back to synthetic arg_N
+            _cls2, members_no_cat, _c2, _b2 = gen.collect_sdk_model(cls_without_params)
+            transfer_no_cat = next(m for m in members_no_cat if m.name == "transfer")
+            self.assertEqual(transfer_no_cat.param_names, ["arg_0", "arg_1"])
+
+            # Without -parameters but with javadoc_catalog: falls back to Javadoc paramNames
+            _cls3, members_fallback, _c3, _b3 = gen.collect_sdk_model(
+                cls_without_params,
+                javadoc_catalog=catalog,
+            )
+            transfer_fb = next(m for m in members_fallback if m.name == "transfer")
+            self.assertEqual(transfer_fb.param_names, ["source_model_id", "from_"])
+
+    def test_same_arity_same_name_overload_docstrings_isolated(self) -> None:
+        svc = _make_class("dev/turboism/sdk/demo/LookupService")
+        param_id = _make_class("dev/turboism/sdk/demo/ParamId")
+        part_id = _make_class("dev/turboism/sdk/demo/PartId")
+        admitted = [svc, param_id, part_id]
+
+        members = [
+            _make_member(
+                0,
+                svc.name,
+                "find",
+                "(Ldev/turboism/sdk/demo/ParamId;)Ljava/lang/String;",
+                param_names=["id"],
+            ),
+            _make_member(
+                1,
+                svc.name,
+                "find",
+                "(Ldev/turboism/sdk/demo/PartId;)Ljava/lang/String;",
+                param_names=["id"],
+            ),
+        ]
+        catalog = {
+            "packages": {},
+            "types": {},
+            "methods": {
+                svc.name: {
+                    "find": [
+                        {
+                            "arity": 1,
+                            "paramNames": ["id"],
+                            "paramTypes": ["ParamId"],
+                            "summary": "Finds a parameter by ParamId.",
+                            "description": "Finds a parameter by ParamId.",
+                            "params": {"id": "the parameter identifier"},
+                            "returns": "the parameter label",
+                            "throws": [],
+                            "deprecated": "",
+                        },
+                        {
+                            "arity": 1,
+                            "paramNames": ["id"],
+                            "paramTypes": ["PartId"],
+                            "summary": "Finds a part by PartId.",
+                            "description": "Finds a part by PartId.",
+                            "params": {"id": "the part identifier"},
+                            "returns": "the part label",
+                            "throws": [],
+                            "deprecated": "",
+                        },
+                    ]
+                }
+            },
+            "fields": {},
+        }
+
+        admitted_by_name = {c.name: c for c in admitted}
+        kinds = gen._classify_admitted_classes(admitted)
+        emitted_bases = gen.compute_emitted_bases(admitted, admitted_by_name, kinds)
+        _py_code, pyi_code = gen.render_module_files(
+            "demo",
+            admitted,
+            [],
+            {},
+            {svc.name: members},
+            {},
+            admitted_by_name,
+            kinds,
+            emitted_bases,
+            javadoc_catalog=catalog,
+        )
+        tree = ast.parse(pyi_code)
+        svc_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "LookupService")
+        find_stubs = [n for n in svc_cls.body if isinstance(n, ast.FunctionDef) and n.name == "find"]
+        self.assertEqual(len(find_stubs), 2)
+
+        by_type = {
+            ast.unparse(fn.args.args[1].annotation): ast.get_docstring(fn) or ""
+            for fn in find_stubs
+            if fn.args.args[1].annotation is not None
+        }
+        self.assertIn("Finds a parameter by ParamId.", by_type["ParamId"])
+        self.assertIn("id: the parameter identifier", by_type["ParamId"])
+        self.assertNotIn("Finds a part by PartId.", by_type["ParamId"])
+
+        self.assertIn("Finds a part by PartId.", by_type["PartId"])
+        self.assertIn("id: the part identifier", by_type["PartId"])
+        self.assertNotIn("Finds a parameter by ParamId.", by_type["PartId"])
+
+    def test_field_and_enum_constant_attribute_docstrings(self) -> None:
+        enum_cls = _make_class(
+            "dev/turboism/sdk/demo/RenderMode",
+            super_name="java/lang/Enum",
+            access=ACC_PUBLIC | ACC_ENUM | ACC_FINAL,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="FAST",
+                    descriptor="Ldev/turboism/sdk/demo/RenderMode;",
+                    attributes=Attributes(),
+                    declaration_index=0,
+                ),
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="LEGACY",
+                    descriptor="Ldev/turboism/sdk/demo/RenderMode;",
+                    attributes=Attributes(),
+                    declaration_index=1,
+                ),
+            ],
+        )
+        const_cls = _make_class("dev/turboism/sdk/demo/Permissions")
+        str_type, _ = gen.parse_type("Ljava/lang/String;")
+        constants_by_owner = {
+            const_cls.name: [
+                gen.AdmittedConstant(
+                    owner_internal=const_cls.name,
+                    name="READ_MODEL",
+                    python_name="READ_MODEL",
+                    descriptor="Ljava/lang/String;",
+                    jvm_type=str_type,
+                    literal_expr="'turboism.model.read'",
+                    method_id=None,
+                ),
+                gen.AdmittedConstant(
+                    owner_internal=const_cls.name,
+                    name="from",
+                    python_name="from_",
+                    descriptor="Ljava/lang/String;",
+                    jvm_type=str_type,
+                    literal_expr=None,
+                    method_id=42,
+                ),
+            ]
+        }
+        catalog = {
+            "packages": {},
+            "types": {},
+            "methods": {},
+            "fields": {
+                enum_cls.name: {
+                    "FAST": {
+                        "summary": "Fast preview rendering mode.",
+                        "description": "Fast preview rendering mode.",
+                        "deprecated": "",
+                    },
+                    "LEGACY": {
+                        "summary": "Legacy renderer.",
+                        "description": "Legacy renderer.",
+                        "deprecated": "Use FAST instead.",
+                    },
+                },
+                const_cls.name: {
+                    "READ_MODEL": {
+                        "summary": "Grants read access to active models.",
+                        "description": "Grants read access to active models.",
+                        "deprecated": "",
+                    },
+                    "from": {
+                        "summary": "Reserved-keyword constant name test.",
+                        "description": "Reserved-keyword constant name test.",
+                        "deprecated": "Use READ_MODEL instead.",
+                    },
+                },
+            },
+        }
+        admitted = [enum_cls, const_cls]
+        admitted_by_name = {c.name: c for c in admitted}
+        kinds = gen._classify_admitted_classes(admitted)
+        emitted_bases = gen.compute_emitted_bases(admitted, admitted_by_name, kinds)
+        py_code, pyi_code = gen.render_module_files(
+            "demo",
+            admitted,
+            [],
+            {},
+            {},
+            constants_by_owner,
+            admitted_by_name,
+            kinds,
+            emitted_bases,
+            javadoc_catalog=catalog,
+        )
+
+        def _extract_attr_docs(code: str, class_name: str) -> dict[str, str]:
+            tree = ast.parse(code)
+            cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name)
+            docs: dict[str, str] = {}
+            for idx, stmt in enumerate(cls_node.body):
+                target_name: str | None = None
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                    target_name = stmt.target.id
+                elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                    target_name = stmt.targets[0].id
+                if target_name is not None and idx + 1 < len(cls_node.body):
+                    nxt = cls_node.body[idx + 1]
+                    if isinstance(nxt, ast.Expr) and isinstance(nxt.value, ast.Constant) and isinstance(nxt.value.value, str):
+                        docs[target_name] = inspect.cleandoc(nxt.value.value)
+            return docs
+
+        for code in (py_code, pyi_code):
+            enum_docs = _extract_attr_docs(code, "RenderMode")
+            self.assertEqual(enum_docs["FAST"], "Fast preview rendering mode.")
+            self.assertIn("Legacy renderer.", enum_docs["LEGACY"])
+            self.assertIn("Deprecated:\n    Use FAST instead.", enum_docs["LEGACY"])
+
+            const_docs = _extract_attr_docs(code, "Permissions")
+            self.assertEqual(const_docs["READ_MODEL"], "Grants read access to active models.")
+            self.assertIn("Reserved-keyword constant name test.", const_docs["from_"])
+            self.assertIn("Deprecated:\n    Use READ_MODEL instead.", const_docs["from_"])
+
 
 if __name__ == "__main__":
     unittest.main()

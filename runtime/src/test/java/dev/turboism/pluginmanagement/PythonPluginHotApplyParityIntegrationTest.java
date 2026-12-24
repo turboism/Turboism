@@ -548,7 +548,7 @@ final class PythonPluginHotApplyParityIntegrationTest {
 
     private PreparedPluginJar prepareForMetadata(final byte[] zipBytes, final String fileName) throws IOException {
         final Path file = Files.write(temporary.resolve(fileName), zipBytes);
-        return PythonPluginZipInstaller.prepareZip(file, temporary.resolve("prep-meta"))
+        return PythonPluginZipInstaller.prepareZip(file, temporary.resolve("prep-meta"), temporary)
                 .prepared();
     }
 

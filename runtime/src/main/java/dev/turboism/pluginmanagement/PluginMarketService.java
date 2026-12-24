@@ -629,7 +629,7 @@ public final class PluginMarketService implements AutoCloseable {
             final Optional<String> activeCubism) {
         final FrameworkBuildInfo.Channel activeChannel =
                 Objects.requireNonNull(frameworkChannelSupplier.get(), "frameworkChannel");
-        if (!PluginReleaseCompatibility.evaluate(release, turboismApiVersion, activeChannel, activeCubism)
+        if (!PluginReleaseCompatibility.evaluate(release, turboismApiVersion, activeChannel, activeCubism, home)
                 .compatible()) {
             return false;
         }
@@ -647,7 +647,7 @@ public final class PluginMarketService implements AutoCloseable {
         final FrameworkBuildInfo.Channel activeChannel =
                 Objects.requireNonNull(frameworkChannelSupplier.get(), "frameworkChannel");
         final PluginReleaseCompatibility.Verdict environment =
-                PluginReleaseCompatibility.evaluate(release, turboismApiVersion, activeChannel, activeCubism);
+                PluginReleaseCompatibility.evaluate(release, turboismApiVersion, activeChannel, activeCubism, home);
         if (!environment.compatible()) {
             return environment.detail().orElse("Release is incompatible");
         }
@@ -672,7 +672,7 @@ public final class PluginMarketService implements AutoCloseable {
             plugin.releases().stream()
                     .filter(CatalogRelease::isActive)
                     .filter(release -> PluginReleaseCompatibility.evaluate(
-                                    release, turboismApiVersion, activeChannel, activeCubism)
+                                    release, turboismApiVersion, activeChannel, activeCubism, home)
                             .compatible())
                     .max(Comparator.comparing((CatalogRelease release) -> PluginVersion.parse(release.version())))
                     .ifPresent(release -> targets.put(plugin.id(), PluginVersion.parse(release.version())));

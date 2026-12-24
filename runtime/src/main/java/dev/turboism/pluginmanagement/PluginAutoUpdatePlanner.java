@@ -5,9 +5,11 @@ import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogDependency;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -40,10 +42,11 @@ public final class PluginAutoUpdatePlanner {
     private final Optional<String> cubismVersion;
     private final PluginVersion turboismApiVersion;
     private final Optional<PluginVersion> targetApiVersion;
+    private final Path turboismHome;
 
     /** Creates a planner for the given framework channel and optional exact host Cubism version. */
     public PluginAutoUpdatePlanner(final FrameworkBuildInfo.Channel channel, final Optional<String> cubismVersion) {
-        this(channel, cubismVersion, DEFAULT_TURBOISM_API_VERSION, Optional.empty());
+        this(channel, cubismVersion, DEFAULT_TURBOISM_API_VERSION, Optional.empty(), null);
     }
 
     /** Creates a planner with an explicit runtime Turboism API version for focused testing. */
@@ -51,7 +54,7 @@ public final class PluginAutoUpdatePlanner {
             final FrameworkBuildInfo.Channel channel,
             final Optional<String> cubismVersion,
             final PluginVersion turboismApiVersion) {
-        this(channel, cubismVersion, turboismApiVersion, Optional.empty());
+        this(channel, cubismVersion, turboismApiVersion, Optional.empty(), null);
     }
 
     /** Creates a planner with dual API versions (current runtime and prospective target). */
@@ -60,12 +63,31 @@ public final class PluginAutoUpdatePlanner {
             final Optional<String> cubismVersion,
             final PluginVersion turboismApiVersion,
             final Optional<PluginVersion> targetApiVersion) {
+        this(channel, cubismVersion, turboismApiVersion, targetApiVersion, null);
+    }
+
+    /**
+     * Creates a planner with dual API versions and optional Turboism home for Python preflight.
+     *
+     * @param channel active framework release channel
+     * @param cubismVersion active Cubism Editor version, if known
+     * @param turboismApiVersion current runtime Turboism API version
+     * @param targetApiVersion prospective target Turboism API version for coordinated updates
+     * @param turboismHome optional Turboism home directory for Python runtime preflight
+     */
+    public PluginAutoUpdatePlanner(
+            final FrameworkBuildInfo.Channel channel,
+            final Optional<String> cubismVersion,
+            final PluginVersion turboismApiVersion,
+            final Optional<PluginVersion> targetApiVersion,
+            final Path turboismHome) {
         this.channel = Objects.requireNonNull(channel, "channel");
         this.cubismVersion = Objects.requireNonNull(cubismVersion, "cubismVersion")
                 .map(String::trim)
                 .filter(value -> !value.isEmpty());
         this.turboismApiVersion = Objects.requireNonNull(turboismApiVersion, "turboismApiVersion");
         this.targetApiVersion = Objects.requireNonNull(targetApiVersion, "targetApiVersion");
+        this.turboismHome = turboismHome;
     }
 
     /** Returns whether {@code pluginId} is an eligible first-party official plugin identifier. */
@@ -199,6 +221,12 @@ public final class PluginAutoUpdatePlanner {
                 continue;
             }
             if (!release.platforms().contains(PluginReleaseCompatibility.REQUIRED_PLATFORM)) {
+                continue;
+            }
+            if (turboismHome != null
+                    && release.requiresPython().isPresent()
+                    && !PythonInterpreterPreflight.checkRequiresPython(turboismHome, release.requiresPython())
+                            .compatible()) {
                 continue;
             }
             matches.add(new PlannedUpdate(plugin, release, installedVersion, releaseVersion));
