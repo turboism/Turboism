@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -948,13 +949,15 @@ final class MeshEditTopologyPatcher {
         @Override
         public void visitCode() {
             super.visitCode();
+            final BytecodeContractTable.MethodContract contract =
+                    BytecodeContractTable.load("mesh-edit-topology").method("checkCross");
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitVarInsn(Opcodes.ALOAD, 1);
             super.visitVarInsn(Opcodes.ILOAD, 2);
             super.visitVarInsn(Opcodes.ILOAD, 3);
-            super.visitVarInsn(Opcodes.ILOAD, 4);
-            super.visitVarInsn(Opcodes.ILOAD, 5);
-            super.visitVarInsn(Opcodes.ALOAD, 6);
+            super.visitVarInsn(Opcodes.ILOAD, contract.hostSlot("v2"));
+            super.visitVarInsn(Opcodes.ILOAD, contract.hostSlot("v3"));
+            super.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("out"));
             super.visitInsn(checkCollinear ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
             emitMinRequiredDeg(this, checkCollinear);
             super.visitMethodInsn(

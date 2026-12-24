@@ -1,0 +1,26 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "atlas-tile-bbox",
+  "status": "VERIFIED",
+  "cubismVersion": "5.2-5.3",
+  "methods": {
+    "draw": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics2D;Ljava/awt/image/BufferedImage;II)V",
+      "hostSlots": {
+        "arg4": 4,
+        "arg5": 5
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.atlas.image.AtlasTileBboxPatcher",
+    "description": "Host parameter slot bindings for AtlasTileBboxPatcher."
+  }
+}

@@ -65,6 +65,43 @@ class StaticGateTest(unittest.TestCase):
                 anim_req, _ = self.evaluate(f"animation-timeline:{version}@assisted")
                 self.assertIn("assisted", anim_req.variant)
 
+    def test_cubism5_domain_tasks_enforce_static_capability_boundaries(self):
+        # cubism5-art-path requires 5.1+ art-path capability slice (skips 5006, admits 5100).
+        art_task = self.manifest.tasks["cubism5-art-path"]
+        with self.assertRaises(gates.StaticGateRefusal) as art_caught:
+            gates.evaluate(
+                scheduler.Request(art_task, "5006", "assisted", "test-run"),
+                scheduler.Request,
+                self.manifest,
+                {},
+            )
+        self.assertEqual("SKIP_STATIC", art_caught.exception.skip)
+        self.assertEqual("admission", art_caught.exception.reason)
+        self.assertIn("cubism.editor-model.art-path.", art_caught.exception.detail)
+        art_req, _ = self.evaluate("cubism5-art-path:5100@assisted")
+        self.assertEqual("assisted", art_req.variant)
+
+        # cubism5-modeling-extensions requires 5.2+ modeling extension slices (skips 5103, admits 5200).
+        ext_task = self.manifest.tasks["cubism5-modeling-extensions"]
+        with self.assertRaises(gates.StaticGateRefusal) as ext_caught:
+            gates.evaluate(
+                scheduler.Request(ext_task, "5103", "assisted", "test-run"),
+                scheduler.Request,
+                self.manifest,
+                {},
+            )
+        self.assertEqual("SKIP_STATIC", ext_caught.exception.skip)
+        self.assertEqual("admission", ext_caught.exception.reason)
+        self.assertIn("cubism.editor-model.parameter-controller.read", ext_caught.exception.detail)
+        ext_req, _ = self.evaluate("cubism5-modeling-extensions:5200@assisted")
+        self.assertEqual("assisted", ext_req.variant)
+
+        # cubism5-deform-path and cubism5-moc-metadata-export are supported from 5.0.00 onward.
+        for spec in ("cubism5-deform-path:5000@assisted", "cubism5-moc-metadata-export:5000@assisted"):
+            with self.subTest(spec=spec):
+                req, _ = self.evaluate(spec)
+                self.assertEqual("assisted", req.variant)
+
     def test_free_license_refusal(self):
         # The observed-FREE table is empty today (every install runs FREE-start
         # mode and the parameter limit is non-blocking); inject a tier to prove
@@ -152,7 +189,13 @@ class StaticGateTest(unittest.TestCase):
             ("deformer-rename:5305", "assisted"),
             ("paste-in-place:5305", "assisted"),
             ("mirror-relation:5305", "assisted"),
-            ("physics-editor:5305", "assisted"),
+            ("physics-editor-group-batch:5305", "assisted"),
+            ("physics-gif-recorder:5305", "assisted"),
+            ("physics-runtime-parameter-monitor:5305", "assisted"),
+            ("cubism5-deform-path:5305", "assisted"),
+            ("cubism5-moc-metadata-export:5305", "assisted"),
+            ("cubism5-art-path:5305", "assisted"),
+            ("cubism5-modeling-extensions:5305", "assisted"),
             ("parameter-sync:5305", "assisted"),
             ("parameter-lock:5305", "assisted"),
             ("scene-palette-enhancer:5305", "assisted"),

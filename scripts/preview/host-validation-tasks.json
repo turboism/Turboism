@@ -1148,8 +1148,9 @@
       },
       "plugin": "mirror-relation"
     },
-    "physics-editor": {
-      "description": "Physics-editor real-host probe: PreviewFrameService.subscribeFocusChanges and PhysicsEditorService availability.",
+    "physics-editor-group-batch": {
+      "description": "Physics-editor-group-batch real-host probe: PreviewFrameService, PhysicsEditorService, and HostTableSurfaceService availability.",
+      "plugin": "physics-editor-group-batch",
       "command": "scripts/preview/run-physics-editor-host-validation.sh",
       "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
@@ -1157,10 +1158,37 @@
       },
       "defaultVariant": "standard",
       "variants": {
-        "standard": [ "{version}", "{runLabel}" ],
-        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+        "standard": [ "physics-editor-group-batch", "{version}", "{runLabel}" ],
+        "assisted": [ "physics-editor-group-batch", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
+    "physics-gif-recorder": {
+      "description": "Physics-gif-recorder real-host probe: PreviewFrameService.subscribeFocusChanges and PhysicsEditorService availability.",
+      "plugin": "physics-gif-recorder",
+      "command": "scripts/preview/run-physics-editor-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
       },
-      "plugin": "physics-editor"
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "physics-gif-recorder", "{version}", "{runLabel}" ],
+        "assisted": [ "physics-gif-recorder", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
+    "physics-runtime-parameter-monitor": {
+      "description": "Physics-runtime-parameter-monitor real-host probe: PreviewFrameService, PhysicsEditorService, and HostPanelSurfaceService availability.",
+      "plugin": "physics-runtime-parameter-monitor",
+      "command": "scripts/preview/run-physics-editor-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "physics-runtime-parameter-monitor", "{version}", "{runLabel}" ],
+        "assisted": [ "physics-runtime-parameter-monitor", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
     },
     "parameter-sync": {
       "description": "Parameter-sync real-host probe: ParameterValueEvent.On observation and grouped multi-parameter writes inside AuthoringTransactionService.",
@@ -1412,6 +1440,58 @@
       "variants": {
         "standard": [ "warp-row-column-deform", "{version}", "{runLabel}" ],
         "assisted": [ "warp-row-column-deform", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
+    "cubism5-deform-path": {
+      "description": "Cubism 5 Deform Path real-host probe: DeformPathService inspection and target availability.",
+      "command": "scripts/preview/run-cubism5-deform-path-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
+    "cubism5-moc-metadata-export": {
+      "description": "Cubism 5 MOC metadata export real-host probe: UserData, HitAreas, and model-side Expression/Pose export.",
+      "command": "scripts/preview/run-cubism5-moc-metadata-export-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
+    "cubism5-art-path": {
+      "description": "Cubism 5 ArtPath real-host probe: CubismModel.artPaths() inspection and provider verification on Cubism 5.1+.",
+      "command": "scripts/preview/run-cubism5-art-path-host-validation.sh",
+      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
+    "cubism5-modeling-extensions": {
+      "description": "Cubism 5 modeling extensions real-host probe: Rotate3D, ParameterControllers, and AutoFace bridges.",
+      "command": "scripts/preview/run-cubism5-modeling-extensions-host-validation.sh",
+      "versions": [ "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "{version}", "{runLabel}" ],
+        "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     }
   }
