@@ -469,6 +469,21 @@ public interface CubismModel {
     Drawables drawables();
 
     /**
+     * Applies one batch of ArtMesh draw-order shifts (relative delta or absolute) clamped to
+     * {@code [0, 1000]} inside a single Editor Undo step.
+     *
+     * <p>All targets are validated before mutation. Unselected ArtMeshes remain unchanged.</p>
+     *
+     * @param shifts the draw-order shifts to apply; each ArtMesh may appear at most once
+     * @throws IllegalArgumentException when {@code shifts} is null, repeats an ArtMesh, or references an unknown ArtMesh
+     * @throws UnsupportedOperationException when the backend does not support batch draw-order shifting
+     */
+    @CubismEditor(from = "5.0.00")
+    default void shiftDrawOrders(final List<DrawOrderShift> shifts) {
+        throw new UnsupportedOperationException("Cubism batch draw-order shifting is unavailable.");
+    }
+
+    /**
      * Applies one conditional clip-mask replacement batch as one Editor edit.
      * @throws UnsupportedOperationException when the backend does not support clip-mask authoring replacement
      * @param replacements the replacements

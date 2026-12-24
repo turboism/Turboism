@@ -65,6 +65,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setEditLevel",
                 "setName",
                 "setTargetVersion",
+                "shiftDrawOrders",
                 "statistics",
                 "supportedTargetVersions",
                 "targetVersion",
@@ -163,6 +164,7 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 Drawable.class,
                 "authoringSnapshot",
+                "autoConnectMesh",
                 "autoGenerateMesh",
                 "blendMode",
                 "constantFlag",
@@ -173,6 +175,7 @@ class CompleteCubismModelReadApiContractTest {
                 "dynamicFlag",
                 "evaluationSnapshot",
                 "evaluationState",
+                "fitMeshContour",
                 "geometry",
                 "getCombinedParameterBindings",
                 "getMorphParameterBindings",
@@ -202,6 +205,8 @@ class CompleteCubismModelReadApiContractTest {
                 "parentPartIndex",
                 "renderOrder",
                 "replaceGeometry",
+                "resetMesh",
+                "resizeWithScale",
                 "screenColor",
                 "setAlphaComposition",
                 "setClippingMaskIds",
@@ -234,12 +239,14 @@ class CompleteCubismModelReadApiContractTest {
                 "setOrdinaryKeyformValues");
         assertMethods(
                 Deformer.class,
+                "deleteOriginalShape",
                 "ordinaryKeyformWriteSupport",
                 "getCombinedParameterBindings",
                 "getMorphParameterBindings",
                 "getNormalParameterBindings",
                 "getOpacity",
                 "getParameterBindings",
+                "hasOriginalShape",
                 "id",
                 "index",
                 "locked",
@@ -252,6 +259,7 @@ class CompleteCubismModelReadApiContractTest {
                 "parentDeformerIndex",
                 "parentPartId",
                 "parentPartIndex",
+                "restoreOriginalShape",
                 "screenColor",
                 "setId",
                 "setLocked",
@@ -263,6 +271,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setTargetDeformer",
                 "setVisible",
                 "ui",
+                "updateOriginalShape",
                 "visible",
                 "visibleInHierarchy");
         assertMethods(
@@ -313,7 +322,10 @@ class CompleteCubismModelReadApiContractTest {
                 "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
-                "createMorphKeyform");
+                "createMorphKeyform",
+                "smartExpand",
+                "reshape",
+                "validateContainment");
         assertDeclaredMethods(
                 RotationDeformer.class,
                 "baseAngle",
@@ -326,7 +338,8 @@ class CompleteCubismModelReadApiContractTest {
                 "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
-                "createMorphKeyform");
+                "createMorphKeyform",
+                "addRotationParameter");
         assertMethods(
                 Glue.class,
                 "drawableA",
@@ -354,7 +367,16 @@ class CompleteCubismModelReadApiContractTest {
                 "transferMorphClamped",
                 "setInterpolations");
         assertMethods(Parts.class, "add", "all", "copy", "create", "createMany", "find", "remove");
-        assertMethods(Deformers.class, "all", "applyToChildren", "createRotation", "createWarp", "find", "remove");
+        assertMethods(
+                Deformers.class,
+                "all",
+                "applyToChildren",
+                "autoCreate",
+                "createRotation",
+                "createWarp",
+                "find",
+                "remove",
+                "validateContainment");
         assertMethods(
                 Drawables.class,
                 "all",

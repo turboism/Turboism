@@ -96,10 +96,14 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             CubismModel.class.getName() + "#bakePhysicsAsync",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
             CubismModel.class.getName() + "#replaceMotionSyncSettings",
+            Deformers.class.getName() + "#autoCreate",
             Deformers.class.getName() + "#createRotation",
             Deformers.class.getName() + "#createWarp",
+            Drawable.class.getName() + "#autoConnectMesh",
             Drawable.class.getName() + "#autoGenerateMesh",
             Drawable.class.getName() + "#createMorphKeyform",
+            Drawable.class.getName() + "#fitMeshContour",
+            Drawable.class.getName() + "#resetMesh",
             Drawables.class.getName() + "#create",
             Drawables.class.getName() + "#createManyWithSourceGeometry",
             Drawables.class.getName() + "#createWithSourceGeometry",
@@ -123,7 +127,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             Parts.class.getName() + "#add",
             Parts.class.getName() + "#copy",
             Parts.class.getName() + "#create",
-            Parts.class.getName() + "#createMany");
+            Parts.class.getName() + "#createMany",
+            RotationDeformer.class.getName() + "#addRotationParameter");
 
     private static final Set<Class<?>> CORE_MODEL_INTERFACES = Set.of(
             CubismModel.class,
@@ -291,6 +296,11 @@ final class CubismModelGatewayPermissionExhaustiveTest {
 
         // Non-void mutating methods remain blocked without MODEL_WRITE
         assertMutatingBlockedWithoutWrite(Drawable.class, "autoGenerateMesh", String.class);
+        assertMutatingBlockedWithoutWrite(
+                Drawable.class, "autoGenerateMesh", dev.turboism.sdk.cubism.model.NativeAutoMeshOptions.class);
+        assertMutatingBlockedWithoutWrite(Drawable.class, "fitMeshContour");
+        assertMutatingBlockedWithoutWrite(Drawable.class, "autoConnectMesh");
+        assertMutatingBlockedWithoutWrite(Drawable.class, "resetMesh");
         assertMutatingBlockedWithoutWrite(AnimationAttribute.class, "offsetKeyframes", int.class);
         assertMutatingBlockedWithoutWrite(AnimationAttribute.class, "quantizeKeyframes", int.class);
 

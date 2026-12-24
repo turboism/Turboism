@@ -1540,6 +1540,24 @@ final class PermissionCheckedModel implements CubismModel {
                         unwrapped.id().value(),
                         () -> values.applyToChildren(unwrapped));
             }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.AutoCreateDeformersResult autoCreate(
+                    final java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>
+                            assignments) {
+                facade.requireModelWrite("model.deformers.autoCreate");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_DEFORMERS, delegate.id().value(), () -> values.autoCreate(assignments));
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.DeformerContainmentReport> validateContainment() {
+                facade.requireModelRead("model.deformers.validateContainment");
+                return dev.turboism.sdk.cubism.model.DeformerContainmentValidator.validateAll(
+                        PermissionCheckedModel.this);
+            }
         };
     }
 
@@ -1801,5 +1819,16 @@ final class PermissionCheckedModel implements CubismModel {
                 CubismOperation.REPLACE_CLIP_MASKS,
                 delegate.id().value(),
                 () -> delegate.replaceArtMeshClipMasks(checked));
+    }
+
+    @Override
+    public void shiftDrawOrders(final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
+        facade.requireModelWrite("model.shiftDrawOrders");
+        final List<dev.turboism.sdk.cubism.model.DrawOrderShift> checked =
+                dev.turboism.sdk.cubism.model.DrawOrderShift.requireUnique(shifts);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
+                delegate.id().value(),
+                () -> delegate.shiftDrawOrders(checked));
     }
 }

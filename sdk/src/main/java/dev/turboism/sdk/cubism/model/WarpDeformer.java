@@ -203,4 +203,38 @@ public interface WarpDeformer extends Deformer {
             java.util.List<Point2> absoluteControlPoints) {
         throw new UnsupportedOperationException("Warp control morph creation is unavailable");
     }
+
+    /**
+     * Smart-expands this Warp Deformer frame to encompass its child elements while preserving
+     * child visual positions inside one native Undo entry without mutating editor selection
+     * state (Cubism 5.3.00+).
+     */
+    @CubismEditor(from = "5.3.00")
+    default void smartExpand() {
+        throw new UnsupportedOperationException("Smart Warp Deformer expansion is unavailable");
+    }
+
+    /**
+     * Reshapes this Warp Deformer's current active keyform from its Bezier edit lattice
+     * inside one native Undo entry without mutating editor selection state.
+     *
+     * @param editLevel the Bezier edit level ({@link BezierGrid#PRIMARY} or {@link BezierGrid#SECONDARY})
+     * @throws IllegalArgumentException when {@code editLevel} is neither {@link BezierGrid#PRIMARY}
+     *         nor {@link BezierGrid#SECONDARY}
+     */
+    @CubismEditor(from = "5.0.00")
+    default void reshape(int editLevel) {
+        throw new UnsupportedOperationException("Warp Deformer reshaping is unavailable");
+    }
+
+    /**
+     * Evaluates whether direct child ArtMeshes and child Deformers stay inside this Warp
+     * Deformer's evaluated canvas-space frame at the current pose.
+     *
+     * @return the read-only containment report for this Warp Deformer
+     */
+    @CubismEditor(from = "5.0.00")
+    default DeformerContainmentReport validateContainment() {
+        throw new UnsupportedOperationException("Warp Deformer containment validation is unavailable");
+    }
 }

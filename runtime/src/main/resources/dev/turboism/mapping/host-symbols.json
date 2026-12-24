@@ -515,7 +515,25 @@
       "coreParameterRepeat.supportedSince": "5.3.00",
       "nativeIconCatalog.supportedSince": "5.2.00",
       "modelingSelection.supportedSince": "5.0.00",
-      "textureAtlasNativeInvocation.supportedSince": "5.2.00"
+      "textureAtlasNativeInvocation.supportedSince": "5.2.00",
+      "meshGeneratorExtension.class": "com.live2d.cubism.doc.model.extension.meshGenerator.CMeshGeneratorExtension",
+      "meshGeneratorExtension.getSetting": "getMeshGenerateSetting",
+      "meshGeneratorExtension.updateMesh": "updateMesh",
+      "meshGeneratorExtension.updatedDirectly": "UPDATED_DIRECTLY",
+      "meshGeneratorExtension.kotlinUnitClass": "kotlin.Unit",
+      "meshGeneratorExtension.kotlinUnitInstance": "INSTANCE",
+      "meshGeneratorExtension.getCompletePack": "getCompletePack",
+      "meshGenerateSetting.setOuterDensity": "setPolygonOuterDensity",
+      "meshGenerateSetting.setInnerDensity": "setPolygonInnerDensity",
+      "meshGenerateSetting.setMargin": "setPolygonMargin",
+      "meshGenerateSetting.setInnerMargin": "setPolygonInnerMargin",
+      "meshGenerateSetting.setMinMargin": "setPolygonMinMargin",
+      "meshGenerateSetting.setDensityScale": "setPolygonDensityScale",
+      "meshGenerateSetting.setMinBoundsPt": "setPolygonMinBoundsPt",
+      "meshGenerateSetting.setThresholdAlpha": "setThresholdAlpha",
+      "editableMesh.autoConnectDefault": "autoConnect$default",
+      "editableMesh.setEdgeUpdated": "setEdgeUpdated",
+      "editableMesh.getPoints": "getPoints"
     },
     "overrides": {
       "5.0.00..5.0.06": {
