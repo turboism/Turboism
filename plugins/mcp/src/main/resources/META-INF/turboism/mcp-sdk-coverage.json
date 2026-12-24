@@ -4262,11 +4262,51 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#interpolatedForm(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#isSameTopology(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;)Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#removeKeyframe(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
     "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#resetKeyframe(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#timeRemappingAttribute(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;)Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
@@ -5107,6 +5147,26 @@
     "endpoint": "",
     "operation": "",
     "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#formEditEffect()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setFormEditEffect(Ldev/turboism/sdk/cubism/model/AnimationFormEditEffect;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],

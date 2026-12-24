@@ -118,4 +118,73 @@ public interface AnimationFormAnimation {
         throw new UnsupportedOperationException(
                 "Form Animation writes are unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Resets the Form Animation keyframe for {@code objectGuid} at {@code frame} in {@code scope}
+     * back to its default/original form inside a single native Undo step.
+     *
+     * @param objectGuid non-blank target drawable or deformer GUID
+     * @param scope non-null coordinate scope
+     * @param frame timeline frame index
+     * @throws UnsupportedOperationException when Form Animation writes lack exact verified host evidence
+     */
+    default void resetKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
+        if (objectGuid == null || objectGuid.isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank");
+        }
+        Objects.requireNonNull(scope, "scope");
+        throw new UnsupportedOperationException(
+                "Form Animation writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Returns the time-remapping easing curve ({@code CMvAttrF}) for {@code objectGuid} in
+     * {@code scope} projected as a standard {@link AnimationAttribute}.
+     *
+     * @param objectGuid non-blank target drawable or deformer GUID
+     * @param scope non-null coordinate scope
+     * @return projected time-remapping attribute, or empty if no object track or curve exists
+     */
+    default Optional<AnimationAttribute> timeRemappingAttribute(
+            final String objectGuid, final AnimationFormScope scope) {
+        if (objectGuid == null || objectGuid.isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank");
+        }
+        Objects.requireNonNull(scope, "scope");
+        return Optional.empty();
+    }
+
+    /**
+     * Checks whether the stored Form Animation topology for {@code objectGuid} in {@code scope}
+     * still matches the current model object topology.
+     *
+     * @param objectGuid non-blank target drawable or deformer GUID
+     * @param scope non-null coordinate scope
+     * @return {@code true} if topology matches, {@code false} if mismatched, or empty if unavailable
+     */
+    default Optional<Boolean> isSameTopology(final String objectGuid, final AnimationFormScope scope) {
+        if (objectGuid == null || objectGuid.isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank");
+        }
+        Objects.requireNonNull(scope, "scope");
+        return track(objectGuid, scope).flatMap(AnimationFormObjectTrack::topologyMatched);
+    }
+
+    /**
+     * Evaluates the interpolated Form Animation control points for {@code objectGuid} in
+     * {@code scope} at {@code frame}.
+     *
+     * @param objectGuid non-blank target drawable or deformer GUID
+     * @param scope non-null coordinate scope
+     * @param frame timeline frame index
+     * @return immutable list of interpolated control-point positions, or empty if unavailable
+     */
+    default Optional<List<AnimationFormPoint>> interpolatedForm(
+            final String objectGuid, final AnimationFormScope scope, final int frame) {
+        if (objectGuid == null || objectGuid.isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank");
+        }
+        Objects.requireNonNull(scope, "scope");
+        return Optional.empty();
+    }
 }

@@ -619,6 +619,101 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    void readsAndWritesFormAnimationEffectTimeRemappingAndDiagnostics() {
+        final var fixture = new Fixture();
+
+        // 1. projectTrack in animation.read includes formEditEffect
+        final var timelineRead =
+                fixture.call(McpAnimationDomain.READ, Map.of("sceneGuid", "scene-1", "includeFormAnimation", true));
+        assertEquals(true, timelineRead.get("ok"));
+        final var scenes = (List<?>) timelineRead.get("scenes");
+        final var sceneMap = (Map<?, ?>) scenes.get(0);
+        final var trackMap = (Map<?, ?>) ((List<?>) sceneMap.get("tracks")).get(0);
+        final var trackFormEdit = (Map<?, ?>) trackMap.get("formEditEffect");
+        assertEquals(true, trackFormEdit.get("applyEditResult"));
+        assertEquals(false, trackFormEdit.get("localFormAnimation"));
+        assertEquals(false, trackFormEdit.get("flattenView"));
+
+        // 2. formRead returns formEditEffect, diagnostics, originalPoints, timeRemapping, and sampleFrame
+        // interpolatedForm
+        final var formRead = fixture.call(
+                McpAnimationDomain.FORM_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5));
+        assertEquals(true, formRead.get("ok"));
+        assertEquals(true, ((Map<?, ?>) formRead.get("formEditEffect")).get("applyEditResult"));
+        final var formTracks = (List<?>) formRead.get("tracks");
+        assertEquals(1, formTracks.size());
+        final var ft = (Map<?, ?>) formTracks.get(0);
+        assertEquals("obj-form-1", ft.get("objectGuid"));
+        assertEquals("parent-deformer-9", ft.get("parentDeformerGuid"));
+        assertEquals(true, ft.get("topologyMatched"));
+        final var kfs = (List<?>) ft.get("keyframes");
+        assertEquals(1, kfs.size());
+        final var kf0 = (Map<?, ?>) kfs.get(0);
+        assertEquals(1, ((List<?>) kf0.get("originalPoints")).size());
+        final var timeRemap = (Map<?, ?>) ft.get("timeRemapping");
+        assertEquals("attr-timeremap-1", timeRemap.get("guid"));
+        final var interp = (List<?>) ft.get("interpolatedForm");
+        assertEquals(1, interp.size());
+        assertEquals(2.5, ((Number) ((Map<?, ?>) interp.get(0)).get("x")).doubleValue(), 1e-4);
+
+        // 3. keyframeWrite can target the time-remapping attribute GUID directly
+        final var remapWrite = fixture.call(
+                McpAnimationDomain.KEYFRAME_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-remap-kf-1",
+                        "action",
+                        "setScalar",
+                        "attributeGuid",
+                        "attr-timeremap-1",
+                        "frame",
+                        5,
+                        "value",
+                        0.5));
+        assertEquals(true, remapWrite.get("ok"));
+        assertTrue(fixture.calls.contains("timeRemap.setKeyframe:5:0.5"));
+
+        // 4. formWrite setFormEditEffect & resetFormKeyframe with operationId idempotency
+        final var setEffectArgs = Map.<String, Object>of(
+                "operationId",
+                "op-form-edit-1",
+                "action",
+                "setFormEditEffect",
+                "trackGuid",
+                "track-1",
+                "applyEditResult",
+                false,
+                "localFormAnimation",
+                true,
+                "flattenView",
+                true);
+        final var setEffect1 = fixture.call(McpAnimationDomain.FORM_WRITE, setEffectArgs);
+        assertEquals(true, setEffect1.get("ok"));
+        assertTrue(fixture.calls.contains("track.setFormEditEffect:false:true:true"));
+        final int callCountAfterSet = fixture.calls.size();
+        final var setEffectReplay = fixture.call(McpAnimationDomain.FORM_WRITE, setEffectArgs);
+        assertEquals(true, setEffectReplay.get("ok"));
+        assertEquals(callCountAfterSet, fixture.calls.size(), "idempotent replay must not re-invoke host");
+
+        final var resetArgs = Map.<String, Object>of(
+                "operationId",
+                "op-form-reset-1",
+                "action",
+                "resetFormKeyframe",
+                "trackGuid",
+                "track-1",
+                "objectGuid",
+                "obj-form-1",
+                "scope",
+                "GLOBAL",
+                "frame",
+                10);
+        final var reset1 = fixture.call(McpAnimationDomain.FORM_WRITE, resetArgs);
+        assertEquals(true, reset1.get("ok"));
+        assertTrue(fixture.calls.contains("form.resetKeyframe:obj-form-1:GLOBAL:10"));
+    }
+
+    @Test
     void physicsBakeDoesNotBlockUiThreadWhileAsyncStageIsPending() throws Exception {
         final var uiExecutor =
                 java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
@@ -1049,6 +1144,124 @@ class McpAnimationDomainTest {
                 public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
                     calls.add("track.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":"
                             + effect.relative());
+                }
+
+                @Override
+                public Optional<dev.turboism.sdk.cubism.model.AnimationFormEditEffect> formEditEffect() {
+                    return Optional.of(new dev.turboism.sdk.cubism.model.AnimationFormEditEffect(true, false, false));
+                }
+
+                @Override
+                public void setFormEditEffect(final dev.turboism.sdk.cubism.model.AnimationFormEditEffect effect) {
+                    calls.add("track.setFormEditEffect:"
+                            + effect.applyEditResult()
+                            + ":"
+                            + effect.localFormAnimation()
+                            + ":"
+                            + effect.flattenView());
+                }
+
+                @Override
+                public Optional<dev.turboism.sdk.cubism.model.AnimationFormAnimation> formAnimation() {
+                    final AnimationAttribute timeRemapAttr = new AnimationAttribute() {
+                        @Override
+                        public String id() {
+                            return "timeRemap";
+                        }
+
+                        @Override
+                        public String name() {
+                            return "Time Remapping";
+                        }
+
+                        @Override
+                        public String guid() {
+                            return "attr-timeremap-1";
+                        }
+
+                        @Override
+                        public String effectId() {
+                            return "form-time-remapping";
+                        }
+
+                        @Override
+                        public Optional<ParameterId> parameterId() {
+                            return Optional.empty();
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.cubism.model.AnimationAttributeKind kind() {
+                            return dev.turboism.sdk.cubism.model.AnimationAttributeKind.FLOAT;
+                        }
+
+                        @Override
+                        public boolean active() {
+                            return true;
+                        }
+
+                        @Override
+                        public boolean editable() {
+                            return true;
+                        }
+
+                        @Override
+                        public List<AnimationKeyframe> keyframes() {
+                            return List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(10, 1.0));
+                        }
+
+                        @Override
+                        public void setKeyframe(final int frame, final double value) {
+                            calls.add("timeRemap.setKeyframe:" + frame + ":" + value);
+                        }
+
+                        @Override
+                        public void setKeyframe(
+                                final int frame, final double value, final AnimationCurveType curveType) {
+                            calls.add("timeRemap.setKeyframe:" + frame + ":" + value);
+                        }
+                    };
+                    final var kf = new dev.turboism.sdk.cubism.model.AnimationFormKeyframe(
+                            10,
+                            List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(5.0, 6.0)),
+                            List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(0.0, 0.0)));
+                    final var objTrack = new dev.turboism.sdk.cubism.model.AnimationFormObjectTrack(
+                            "obj-form-1",
+                            "Mesh1",
+                            dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                            List.of(kf),
+                            Optional.of("parent-deformer-9"),
+                            Optional.of(true));
+                    return Optional.of(new dev.turboism.sdk.cubism.model.AnimationFormAnimation() {
+                        @Override
+                        public List<dev.turboism.sdk.cubism.model.AnimationFormObjectTrack> tracks() {
+                            return List.of(objTrack);
+                        }
+
+                        @Override
+                        public void resetKeyframe(
+                                final String objectGuid,
+                                final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                                final int frame) {
+                            calls.add("form.resetKeyframe:" + objectGuid + ":" + scope.name() + ":" + frame);
+                        }
+
+                        @Override
+                        public Optional<AnimationAttribute> timeRemappingAttribute(
+                                final String objectGuid, final dev.turboism.sdk.cubism.model.AnimationFormScope scope) {
+                            return "obj-form-1".equals(objectGuid)
+                                            && scope == dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL
+                                    ? Optional.of(timeRemapAttr)
+                                    : Optional.empty();
+                        }
+
+                        @Override
+                        public Optional<List<dev.turboism.sdk.cubism.model.AnimationFormPoint>> interpolatedForm(
+                                final String objectGuid,
+                                final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                                final int frame) {
+                            return Optional.of(List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(2.5, 3.0)));
+                        }
+                    });
                 }
             };
             final AnimationScene scene = new AnimationScene() {
