@@ -1626,7 +1626,12 @@ public final class PythonHostManager implements AutoCloseable {
             }
             return;
         }
-        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type) || "FUT_CANCEL".equals(type)) {
+        if ("INV".equals(type)
+                || "OVL".equals(type)
+                || "TXB".equals(type)
+                || "FUT_CANCEL".equals(type)
+                || "STREAM_READ".equals(type)
+                || "STREAM_CLOSE".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
             try {
                 callPool.execute(() -> dispatchRpcCall(worker, type, reqId, frame));
@@ -1695,6 +1700,15 @@ public final class PythonHostManager implements AutoCloseable {
             } else if ("FUT_CANCEL".equals(type)) {
                 final long futureHandleId = ((Number) frame.get("h")).longValue();
                 wireResult = session.handleFutureCancel(futureHandleId);
+            } else if ("STREAM_READ".equals(type)) {
+                final long streamHandleId = ((Number) frame.get("h")).longValue();
+                final int maxBytes = frame.get("n") instanceof Number n
+                        ? n.intValue()
+                        : PythonSdkGatewaySession.DEFAULT_STREAM_CHUNK_BYTES;
+                wireResult = session.handleStreamRead(streamHandleId, maxBytes);
+            } else if ("STREAM_CLOSE".equals(type)) {
+                final long streamHandleId = ((Number) frame.get("h")).longValue();
+                wireResult = session.handleStreamClose(streamHandleId);
             } else {
                 final String label = String.valueOf(frame.get("label"));
                 final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();

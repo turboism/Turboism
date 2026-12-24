@@ -10,6 +10,7 @@ import dev.turboism.sdk.appearance.AppearanceService;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.config.PluginConfigStore;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
@@ -110,6 +111,7 @@ final class GatewayPermissionPolicy {
 
     private static final String AVAILABLE_PROBE_METHOD = "isAvailable";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
+    private static final String CUBISM_EDIT_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.edit.";
     private static final String APPEARANCE_MODEL_PACKAGE_PREFIX = "dev.turboism.sdk.ui.appearance.model.";
 
     private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
@@ -576,12 +578,25 @@ final class GatewayPermissionPolicy {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
             return new DomainMatch(HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_PROJECT_READ));
         }
-        if (receiver instanceof EditorAutoBackupService) {
+        if (receiver instanceof EditorAutoBackupService || receiver instanceof BackupArtifactHandle) {
             if (argCount == 0 && TERMINAL_VERBS.contains(memberName)) {
                 return new DomainMatch(null);
             }
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
             return new DomainMatch(HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE));
+        }
+        if (receiver instanceof CubismFacade && "edit".equals(memberName) && argCount == 0) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+            return new DomainMatch(HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT));
+        }
+        if (!(receiver instanceof Record) && isCubismEditType(publicSdkTypes)) {
+            if (argCount == 0
+                    && TERMINAL_VERBS.contains(memberName)
+                    && declaresZeroArgTerminalOnPublicSdkType(publicSdkTypes, memberName)) {
+                return new DomainMatch(null);
+            }
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+            return new DomainMatch(HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT));
         }
         if (receiver instanceof FileChooserHistoryService) {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
@@ -742,6 +757,15 @@ final class GatewayPermissionPolicy {
         }
         for (final Class<?> type : publicSdkTypes) {
             if (type.getName().startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isCubismEditType(final List<Class<?>> publicSdkTypes) {
+        for (final Class<?> type : publicSdkTypes) {
+            if (type.getName().startsWith(CUBISM_EDIT_PACKAGE_PREFIX)) {
                 return true;
             }
         }

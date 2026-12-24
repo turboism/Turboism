@@ -21,11 +21,17 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.backup.BackupArtifact;
+import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
+import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.edit.EditSession;
+import dev.turboism.sdk.cubism.edit.EditSessionService;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -70,6 +76,7 @@ import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
 import dev.turboism.sdk.ui.settings.SettingsDecisionAction;
 import dev.turboism.sdk.ui.settings.SettingsLink;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -1371,6 +1378,253 @@ final class PythonBridgeProtocolV2ParityTest {
         @Override
         public void setValue(final float newValue) {
             this.value = newValue;
+        }
+    }
+
+    @Test
+    void backupObserveStreamProtocolAndEditOnlySessionWorkEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final byte[] smallBytes = "small-backup-payload-0123456789".getBytes(StandardCharsets.UTF_8);
+        final byte[] largeBytes = new byte[20_000];
+        for (int i = 0; i < largeBytes.length; i++) {
+            largeBytes[i] = (byte) ((i * 31 + 7) & 0xFF);
+        }
+        final AtomicInteger smallCloseCount = new AtomicInteger();
+        final AtomicInteger largeCloseCount = new AtomicInteger();
+        final AtomicInteger leakedCloseCount = new AtomicInteger();
+        final AtomicInteger discardCount = new AtomicInteger();
+
+        final BackupArtifactHandle smallHandle = new BackupArtifactHandle() {
+            @Override
+            public BackupArtifact artifact() {
+                return new BackupArtifact("small.cmo3", smallBytes.length, true);
+            }
+
+            @Override
+            public long lastModifiedMillis() {
+                return 1_700_000_000_000L;
+            }
+
+            @Override
+            public InputStream openStream() {
+                return new ByteArrayInputStream(smallBytes) {
+                    @Override
+                    public void close() {
+                        smallCloseCount.incrementAndGet();
+                    }
+                };
+            }
+
+            @Override
+            public void discard() {
+                discardCount.incrementAndGet();
+            }
+        };
+
+        final BackupArtifactHandle largeHandle = new BackupArtifactHandle() {
+            private final AtomicInteger opens = new AtomicInteger();
+
+            @Override
+            public BackupArtifact artifact() {
+                return new BackupArtifact("large.cmo3", largeBytes.length, false);
+            }
+
+            @Override
+            public long lastModifiedMillis() {
+                return 1_700_000_001_000L;
+            }
+
+            @Override
+            public InputStream openStream() {
+                final int call = opens.incrementAndGet();
+                final AtomicInteger counter = call == 3 ? leakedCloseCount : largeCloseCount;
+                return new ByteArrayInputStream(largeBytes) {
+                    @Override
+                    public void close() {
+                        counter.incrementAndGet();
+                    }
+                };
+            }
+
+            @Override
+            public void discard() {
+                throw new IllegalStateException("Host-owned artifact cannot be discarded");
+            }
+        };
+
+        final EditorAutoBackupService backupService = (EditorAutoBackupService) Proxy.newProxyInstance(
+                EditorAutoBackupService.class.getClassLoader(),
+                new Class<?>[] {EditorAutoBackupService.class},
+                (proxy, method, args) -> {
+                    if ("artifacts".equals(method.getName())) {
+                        return List.of(smallHandle, largeHandle);
+                    }
+                    return null;
+                });
+
+        final EditSession fakeEditSession = (EditSession) Proxy.newProxyInstance(
+                EditSession.class.getClassLoader(), new Class<?>[] {EditSession.class}, (proxy, method, args) -> {
+                    if ("isOpen".equals(method.getName())) {
+                        return Boolean.TRUE;
+                    }
+                    if ("document".equals(method.getName())) {
+                        return new DocumentId("doc-edit-1");
+                    }
+                    return null;
+                });
+
+        final EditSessionService fakeEditService = (EditSessionService) Proxy.newProxyInstance(
+                EditSessionService.class.getClassLoader(),
+                new Class<?>[] {EditSessionService.class},
+                (proxy, method, args) -> {
+                    if ("isEditApproved".equals(method.getName())) {
+                        return Boolean.TRUE;
+                    }
+                    if ("open".equals(method.getName())) {
+                        return fakeEditSession;
+                    }
+                    return null;
+                });
+
+        final CubismFacade editCapableFacade = (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
+                    if ("edit".equals(method.getName())) {
+                        return fakeEditService;
+                    }
+                    if ("activeModel".equals(method.getName())) {
+                        return Optional.empty();
+                    }
+                    if ("isHostPresent".equals(method.getName())) {
+                        return Boolean.TRUE;
+                    }
+                    return null;
+                });
+
+        final List<String> callerPermissions = List.of(
+                PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE,
+                PermissionIds.TURBOISM_CUBISM_EDIT,
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(editCapableFacade)
+                .disposableScope(scope)
+                .service(EditorAutoBackupService.class, backupService)
+                .permissions(callerPermissions.stream()
+                        .map(PythonBridgeProtocolV2ParityTest::perm)
+                        .toList())
+                .build();
+
+        writeScript(
+                "backup-stream-e2e",
+                "v2.backup_stream_e2e",
+                List.of(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE),
+                """
+                from turboism import active_context, SdkInputStream
+                from turboism.cubism.backup import EditorAutoBackupService
+
+                ctx = active_context()
+                svc = ctx.services().find(EditorAutoBackupService)
+                assert svc is not None
+                handles = svc.artifacts()
+                assert len(handles) == 2
+                small_h, large_h = handles[0], handles[1]
+                assert small_h.file_name() == "small.cmo3"
+                assert small_h.temporary() is True
+                assert large_h.file_name() == "large.cmo3"
+                assert large_h.size_bytes() == 20000
+
+                # 1. Small inline chunked read + context-manager auto-close
+                small_chunks = []
+                with small_h.open_stream() as s:
+                    assert isinstance(s, SdkInputStream)
+                    while True:
+                        part = s.read(10)
+                        if not part:
+                            break
+                        small_chunks.append(part)
+                assert s.closed is True
+                assert b"".join(small_chunks) == b"small-backup-payload-0123456789"
+
+                # 2. Large shared-memory multi-chunk read to EOF (> 4096 bytes per chunk)
+                large_chunks = []
+                with large_h.open_stream() as s_large:
+                    while True:
+                        part = s_large.read(6000)
+                        if not part:
+                            break
+                        large_chunks.append(part)
+                large_data = b"".join(large_chunks)
+                assert len(large_data) == 20000
+                expected = bytes(((i * 31 + 7) & 0xFF) for i in range(20000))
+                assert large_data == expected
+
+                # 3. read_all_bytes() over shared memory
+                with large_h.open_stream() as s_all:
+                    assert s_all.read_all_bytes() == expected
+
+                # 4. discard() with only backup.observe permission
+                small_h.discard()
+
+                # 5. Intentionally leave a stream unclosed to verify deterministic cleanup on script exit
+                _leaked = large_h.open_stream()
+                assert _leaked.read(16) == expected[:16]
+                print("BACKUP_STREAM_OK")
+                """);
+
+        writeScript("edit-only-e2e", "v2.edit_only_e2e", List.of(PermissionIds.TURBOISM_CUBISM_EDIT), """
+                from turboism import active_context
+                from turboism._runtime import SdkException
+                from turboism.cubism.id import DocumentId
+
+                ctx = active_context()
+                edit_svc = ctx.cubism().edit()
+                assert edit_svc.is_edit_approved(ctx) is True
+                sess = edit_svc.open(ctx, DocumentId("doc-edit-1"))
+                assert sess.is_open() is True
+                assert sess.document().value == "doc-edit-1"
+
+                denied = False
+                try:
+                    ctx.cubism().active_model()
+                except SdkException as err:
+                    denied = "PERMISSION" in err.code or "permission" in str(err).lower()
+                assert denied is True
+                print("EDIT_ONLY_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service = new RuntimeScriptService(home, context, scope, host, ignored -> {});
+
+            final ScriptRunResult backupResult = service.run(
+                            new ScriptRunRequest(new ScriptId("v2.backup_stream_e2e"), Map.of()))
+                    .completion()
+                    .toCompletableFuture()
+                    .get(20, TimeUnit.SECONDS);
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    backupResult.status(),
+                    () -> "Backup stream script failed: " + backupResult.failure() + " / " + backupResult.output());
+            assertTrue(backupResult.output().contains("BACKUP_STREAM_OK"), backupResult.output());
+            assertEquals(1, smallCloseCount.get(), "Small stream must be closed once");
+            assertEquals(2, largeCloseCount.get(), "Both large streams must be closed");
+            assertEquals(1, discardCount.get(), "discard() must succeed with backup.observe");
+            assertEquals(1, leakedCloseCount.get(), "Unclosed stream must be deterministically closed on script exit");
+
+            final ScriptRunResult editResult = service.run(
+                            new ScriptRunRequest(new ScriptId("v2.edit_only_e2e"), Map.of()))
+                    .completion()
+                    .toCompletableFuture()
+                    .get(20, TimeUnit.SECONDS);
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    editResult.status(),
+                    () -> "Edit-only script failed: " + editResult.failure() + " / " + editResult.output());
+            assertTrue(editResult.output().contains("EDIT_ONLY_OK"), editResult.output());
+        } finally {
+            scope.close();
         }
     }
 }
