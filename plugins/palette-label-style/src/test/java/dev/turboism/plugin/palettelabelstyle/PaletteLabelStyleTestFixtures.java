@@ -161,6 +161,29 @@ final class PaletteLabelStyleTestFixtures {
         final List<FakePart> parts = new ArrayList<>();
         final List<FakeDeformer> deformers = new ArrayList<>();
         final List<FakeDrawable> drawables = new ArrayList<>();
+        int openReadScopeCalls;
+        int closeReadScopeCalls;
+        int allParametersCalls;
+        int allParameterGroupsCalls;
+        int allPartsCalls;
+        int allDeformersCalls;
+        int allDrawablesCalls;
+
+        void resetScanCounts() {
+            openReadScopeCalls = 0;
+            closeReadScopeCalls = 0;
+            allParametersCalls = 0;
+            allParameterGroupsCalls = 0;
+            allPartsCalls = 0;
+            allDeformersCalls = 0;
+            allDrawablesCalls = 0;
+        }
+
+        @Override
+        public ReadScope openReadScope() {
+            openReadScopeCalls++;
+            return () -> closeReadScopeCalls++;
+        }
 
         FakeModel() {
             this(true);
@@ -267,6 +290,7 @@ final class PaletteLabelStyleTestFixtures {
             return new Parameters() {
                 @Override
                 public List<Parameter> all() {
+                    allParametersCalls++;
                     return List.copyOf(parameters);
                 }
 
@@ -285,6 +309,7 @@ final class PaletteLabelStyleTestFixtures {
             return new ParameterGroups() {
                 @Override
                 public List<ParameterGroup> all() {
+                    allParameterGroupsCalls++;
                     return List.copyOf(groups);
                 }
 
@@ -308,6 +333,7 @@ final class PaletteLabelStyleTestFixtures {
             return new Parts() {
                 @Override
                 public List<Part> all() {
+                    allPartsCalls++;
                     return List.copyOf(parts);
                 }
 
@@ -326,6 +352,7 @@ final class PaletteLabelStyleTestFixtures {
             return new Deformers() {
                 @Override
                 public List<Deformer> all() {
+                    allDeformersCalls++;
                     return List.copyOf(deformers);
                 }
 
@@ -344,6 +371,7 @@ final class PaletteLabelStyleTestFixtures {
             return new Drawables() {
                 @Override
                 public List<Drawable> all() {
+                    allDrawablesCalls++;
                     return List.copyOf(drawables);
                 }
 

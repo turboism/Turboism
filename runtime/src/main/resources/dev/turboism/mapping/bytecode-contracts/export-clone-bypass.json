@@ -1,0 +1,32 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "export-clone-bypass",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "serializeToBytes": {
+      "owner": "com/live2d/serialize/UUSerialize",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "target": 1,
+        "formatVersion": 2,
+        "compressOption": 3,
+        "writableImage": 4,
+        "map": 5,
+        "flagA": 6,
+        "flagB": 7
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.export.ExportCloneBypassPatcher",
+    "description": "Host parameter slot bindings for ExportCloneBypassPatcher.wrapFastSerializeToBytes."
+  }
+}

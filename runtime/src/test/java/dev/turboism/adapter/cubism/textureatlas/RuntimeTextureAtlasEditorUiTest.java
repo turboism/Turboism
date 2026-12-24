@@ -102,6 +102,60 @@ class RuntimeTextureAtlasEditorUiTest {
         assertEquals(0, ui.bindListenerCountForTest(), "close must clear remaining bind listeners");
     }
 
+    @Test
+    void eventBrokerReceivesLifecycleEventsOnViewBindAndTabSwitch() throws Exception {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final RuntimeTextureAtlasEditorUi ui = boundUi();
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("atlas-ui-observer");
+            final java.util.List<dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent> events =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch firstEvent = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch secondEvent = new java.util.concurrent.CountDownLatch(2);
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.class, event -> {
+                events.add(event);
+                firstEvent.countDown();
+                secondEvent.countDown();
+            });
+            owner.activate();
+            ui.attachEventBroker(broker);
+
+            final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+            tabs.addTab("Page 1", new JPanel());
+            tabs.addTab("Page 2", new JPanel());
+            final JPanel view = new JPanel(new BorderLayout());
+            view.add(tabs, BorderLayout.CENTER);
+
+            ui.ingress().accept(view);
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    firstEvent.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "view bind should publish TextureAtlasLifecycleEvent.After(OPEN_EDITOR)");
+            assertEquals(
+                    new dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After(
+                            dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR,
+                            true,
+                            java.util.Optional.empty()),
+                    events.get(0));
+
+            javax.swing.SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(1));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    secondEvent.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "tab switch should publish TextureAtlasLifecycleEvent.On(DATA_MODEL_CHANGED)");
+            assertEquals(
+                    new dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED),
+                    events.get(1));
+
+            ui.close();
+            javax.swing.SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(0));
+            assertEquals(2, events.size(), "close must detach JTabbedPane ChangeListener");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static RuntimeTextureAtlasEditorUi boundUi() {
         final RuntimeTextureAtlasEditorUi ui = new RuntimeTextureAtlasEditorUi();
         ui.bind(1, resolver());

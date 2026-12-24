@@ -27952,6 +27952,173 @@
       },
       "intermediary": "",
       "descriptor": "(Lcom/live2d/type/CSceneGuid;Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.model_source_art_path_brushes_setting",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.model-source.art-path-brushes-setting",
+      "runtime": "getArtPathBrushesSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.art_path_brush_setting_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush-setting.class",
+      "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_setting_brushes",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush-setting.brushes",
+      "runtime": "getBrushes",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.art_path_brush_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.class",
+      "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.guid",
+      "runtime": "getGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArtPathBrushGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.id",
+      "runtime": "getId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CArtPathBrushId;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_drawing_curve_type",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.drawing-curve-type",
+      "runtime": "getDrawingCurveType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathDrawingCurveType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_width_coefficient",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.width-coefficient",
+      "runtime": "getWidthCoefficient",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
     }
   ],
   "metadata": {
@@ -27961,9 +28128,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1501
+      "entryUnionCount": 1510
     },
-    "selectorCount": 1501,
+    "selectorCount": 1510,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",

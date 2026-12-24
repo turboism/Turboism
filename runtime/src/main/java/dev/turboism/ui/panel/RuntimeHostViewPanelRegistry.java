@@ -1,5 +1,7 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.sdk.ui.HostViewPanel;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
@@ -83,6 +86,19 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
      */
     public void bind(final String anchor, final Object view) {
         surface(anchor).bind(view);
+    }
+
+    /**
+     * Registers a listener notified whenever a host view is bound or becomes showing for
+     * {@code anchor}.
+     *
+     * @param anchor the host view anchor to observe
+     * @param listener callback receiving the bound host view, never {@code null}
+     * @return registration handle that unregisters the listener when closed
+     */
+    public Registration registerBindListener(final String anchor, final Consumer<Object> listener) {
+        Objects.requireNonNull(listener, "listener");
+        return surface(anchor).registerBindListener(listener);
     }
 
     /**
@@ -152,6 +168,7 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
 
         private final String anchor;
         private final List<Handle> handles = new ArrayList<>();
+        private final CopyOnWriteArrayList<Consumer<Object>> bindListeners = new CopyOnWriteArrayList<>();
         private WeakReference<Object> view = new WeakReference<>(null);
         private long sequence;
         private boolean closed;
@@ -189,6 +206,30 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
                 onEdtEventually("host view panel detach", () -> detach(previous));
             }
             onEdt("host view panel attach", () -> sync(next));
+            notifyBindListeners(next);
+        }
+
+        private Registration registerBindListener(final Consumer<Object> listener) {
+            synchronized (this) {
+                if (closed) {
+                    throw new IllegalStateException("host view panel anchor is closed: " + anchor);
+                }
+            }
+            bindListeners.add(listener);
+            return () -> bindListeners.remove(listener);
+        }
+
+        private void notifyBindListeners(final Object boundView) {
+            if (boundView == null || isClosed()) {
+                return;
+            }
+            for (final Consumer<Object> listener : bindListeners) {
+                try {
+                    listener.accept(boundView);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                }
+            }
         }
 
         private void deactivate() {
@@ -215,6 +256,7 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
                 view = new WeakReference<>(null);
             }
             registered.forEach(Handle::close);
+            bindListeners.clear();
             if (current != null) {
                 onEdtEventually("host view panel detach", () -> detach(current));
             }
@@ -382,7 +424,11 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
             // instead of overwriting the new component's visibility.
             component.addHierarchyListener(event -> {
                 if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && rendered == component) {
-                    visible = component.isShowing();
+                    final boolean showing = component.isShowing();
+                    visible = showing;
+                    if (showing) {
+                        surface.notifyBindListeners(surface.view());
+                    }
                 }
             });
             synchronized (this) {

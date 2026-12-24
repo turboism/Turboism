@@ -87,7 +87,7 @@ final class EditorObjectReadCore {
     private final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
 
     /** Thread-confined read-snapshot scope handle closed with try-with-resources. */
-    interface ReadSnapshotScope extends AutoCloseable {
+    interface ReadSnapshotScope extends dev.turboism.sdk.cubism.model.CubismModel.ReadScope {
         @Override
         void close();
     }
@@ -697,7 +697,6 @@ final class EditorObjectReadCore {
     }
 
     int artPathIndex(final String identity, final Object modelSource, final Object model, final Object artPathSource) {
-        artPathRefs(identity, modelSource, model);
         final Integer index = artPathSnapshot(identity, modelSource, model).index(artPathSource);
         if (index != null) {
             return index;

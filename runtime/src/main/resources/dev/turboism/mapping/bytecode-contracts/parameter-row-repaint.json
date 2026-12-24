@@ -8,7 +8,7 @@
     "default": {
       "owner": "*",
       "method": "*",
-      "descriptor": "*",
+      "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

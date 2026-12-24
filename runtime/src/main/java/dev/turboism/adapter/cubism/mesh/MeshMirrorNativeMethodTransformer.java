@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -179,11 +180,14 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
                                         visitInsn(Opcodes.RETURN);
                                         visitLabel(continueLabel);
                                     } else if (kind == Kind.DRAW) {
+                                        final int arg4Slot = BytecodeContractTable.load("mesh-mirror-native")
+                                                .method("drawAxis")
+                                                .hostSlot("arg4");
                                         visitVarInsn(Opcodes.ALOAD, 0);
                                         visitVarInsn(Opcodes.FLOAD, 1);
                                         visitVarInsn(Opcodes.ILOAD, 2);
                                         visitVarInsn(Opcodes.FLOAD, 3);
-                                        visitVarInsn(Opcodes.ALOAD, 4);
+                                        visitVarInsn(Opcodes.ALOAD, arg4Slot);
                                         visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
                                                 BRIDGE,

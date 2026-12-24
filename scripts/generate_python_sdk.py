@@ -1019,6 +1019,7 @@ _READ_ONLY_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportExpressionJson"),
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
+    ("dev/turboism/sdk/cubism/model/CubismModel", "openReadScope"),
     ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
     ("dev/turboism/sdk/cubism/model/Part", "editColor"),
@@ -1036,6 +1037,7 @@ _MUTATING_OVERRIDES = frozenset({
 # when a later SDK addition introduces another nested class with the same leaf name.
 _LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
     ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
+    ("cubism.model", "MorphKey"): "ArtMeshAuthoringSnapshot.MorphKey",
 }
 
 

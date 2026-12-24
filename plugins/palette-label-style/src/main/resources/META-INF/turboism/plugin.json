@@ -3,10 +3,10 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.palette-label-style",
   "name": "Palette Label Style Plugin",
-  "version": "0.68.4",
+  "version": "0.68.5",
   "description": "Label text and background colors for Deformer, Part, and Parameter palette entries via context menus.",
   "entrypoints": [ "dev.turboism.plugin.palettelabelstyle.PaletteLabelStylePlugin" ],
-  "turboismApi": "[0.67.0,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

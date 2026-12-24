@@ -2,6 +2,7 @@ package dev.turboism.plugin.psdclipmaskimport;
 
 import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -39,11 +40,8 @@ final class PsdSourceDialog {
     private PsdSourceDialog() {}
 
     static Selection choose(
-            PluginContext context,
-            List<PsdClipMaskDocumentSnapshot> internal,
-            List<Drawable> drawables,
-            PsdClipMaskPlanner planner,
-            PsdClipMaskImportProgress progress) {
+            PluginContext context, CubismModel model, PsdClipMaskPlanner planner, PsdClipMaskImportProgress progress) {
+        var internal = model.psdDocuments();
         var external = new ArrayList<PsdClipMaskDocumentSnapshot>();
         var expanded = new HashSet<String>();
         var internalIds = new LinkedHashSet<String>();
@@ -51,8 +49,14 @@ final class PsdSourceDialog {
         var excluded = new HashSet<PsdClipMaskPlan.SourceRef>();
         var i18n = context.localization();
         while (!progress.cancellationRequested()) {
-            var all = new PsdSources(internalIds, external).resolve(internal, drawables);
-            var state = PsdClipMaskPlanner.snapshot(all, drawables);
+            final List<Drawable> drawables;
+            final List<PsdClipMaskDocumentSnapshot> all;
+            final PsdClipMaskPlanner.ModelState state;
+            try (CubismModel.ReadScope ignored = model.openReadScope()) {
+                drawables = model.drawables().all();
+                all = new PsdSources(internalIds, external).resolve(internal, drawables);
+                state = PsdClipMaskPlanner.snapshot(all, drawables);
+            }
             var view = new View(i18n, all, excluded, expanded, planner, state, new PsdThumbnails(drawables));
             var prompt = new FutureTask<>(() -> {
                 try (var thumbnails = view.thumbnails) {

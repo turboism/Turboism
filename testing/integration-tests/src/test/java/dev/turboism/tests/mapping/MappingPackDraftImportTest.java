@@ -52,8 +52,8 @@ class MappingPackDraftImportTest {
         final var record = mapper.readTree(bytes);
         assertEquals("DRAFT", pack.path("status").asText());
         assertEquals("VERIFIED_STATIC", record.path("status").asText());
-        assertEquals(1537, record.path("selectors").size());
-        assertEquals(1537, pack.path("entries").size());
+        assertEquals(1546, record.path("selectors").size());
+        assertEquals(1546, pack.path("entries").size());
         assertEquals(
                 record.path("selectors").size(),
                 pack.path("metadata").path("selectorCount").asInt());

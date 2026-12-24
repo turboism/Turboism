@@ -203,6 +203,8 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bnew\s+(?:javax\.swing\.|java\.util\.)?Timer\s*\("
     r"|\.scheduleAtFixedRate\s*\("
     r"|\.scheduleWithFixedDelay\s*\("
+    r"|\.schedule\s*\((?=\s*[^)\s])"
+    r"|\bRuntimeThreads\.serialTimer\s*\("
     r"|\bThread\.sleep\s*\("
     r"|\bTimeUnit\.[A-Z_]+\.sleep\s*\("
 )
@@ -254,8 +256,8 @@ CONTROL_CHAR_JAVA_ROOTS = SOURCE_SCAN_ROOTS + ("buildSrc/src/main/java",)
 # documentation burns down safely.
 JAVADOC_BACKLOG_MAXIMUM = 0
 JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = 1380
-JAVADOC_MEMBER_BACKLOG_MAXIMUM = 2824
-JAVADOC_TAG_BACKLOG_MAXIMUM = 8769
+JAVADOC_MEMBER_BACKLOG_MAXIMUM = 2823
+JAVADOC_TAG_BACKLOG_MAXIMUM = 8767
 JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = 256
 
 JAVADOC_SCAN_RULES = (

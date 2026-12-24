@@ -1,0 +1,42 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "archive-writer",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "addRawBytesEntry": {
+      "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "path": 1,
+        "tag": 2,
+        "extra": 3,
+        "bytes": 4
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0,
+        "names": [ "freePath", "obfuscate", "info" ]
+      }
+    },
+    "addFileEntryExe": {
+      "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+      "method": "addFileEntry_exe",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;ZLcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
+      "hostSlots": {
+        "compressOption": 4
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.export.ArchiveWriterPatcher",
+    "description": "Host parameter slot bindings and scratch budget for ArchiveWriterPatcher."
+  }
+}

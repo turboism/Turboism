@@ -8,7 +8,7 @@
     "default": {
       "owner": "*",
       "method": "*",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/graphics3d/GCamera;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

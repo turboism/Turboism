@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, warp, editing, symmetry
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -19,7 +19,7 @@ Cubism ネイティブのバウンディングボックスにおける Alt 対�
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.5` |
+| 버전 | `0.68.6` |
 | 플러그인 ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, warp, editing, symmetry |
@@ -36,7 +36,7 @@ Cubism ネイティブのバウンディングボックスにおける Alt 対�
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.70.0,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在レビュー済みの Editor `5.0.00`〜`5.3.04` をサポートしており、宣言されたサービスと機能が利用可能な場合にのみ各機能を提供します。
 - **インターフェースモード:** `none`。
 - **プラグイン依存関係:** なし。

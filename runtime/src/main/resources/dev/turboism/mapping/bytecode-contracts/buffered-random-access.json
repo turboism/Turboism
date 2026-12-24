@@ -1,0 +1,26 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "buffered-random-access",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "writeBytes": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "([BIIIZ)V",
+      "hostSlots": {
+        "arg4": 4,
+        "arg5": 5
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.save.BufferedRandomAccessPatcher",
+    "description": "Host parameter slot bindings for BufferedRandomAccessPatcher."
+  }
+}

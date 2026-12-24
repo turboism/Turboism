@@ -41,6 +41,7 @@ class CompleteCubismModelReadApiContractTest {
                 "motionSyncSettings",
                 "name",
                 "namingIndex",
+                "openReadScope",
                 "parameterBindingBatch",
                 "parameterBindings",
                 "parameterControllers",
