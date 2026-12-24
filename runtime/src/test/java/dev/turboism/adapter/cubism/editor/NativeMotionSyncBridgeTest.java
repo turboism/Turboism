@@ -8,8 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures.Id;
+import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -17,6 +25,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSel
 import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
+import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -27,15 +36,32 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileRequest;
+import dev.turboism.task.RuntimePluginTaskScheduler;
+import dev.turboism.test.Stubs;
+import dev.turboism.testkit.RecordingHostSnapshotSource;
+import dev.turboism.userfile.RuntimeUserFileAccessService;
+import dev.turboism.userfile.UserFileGrantSource;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -256,6 +282,247 @@ final class NativeMotionSyncBridgeTest {
         assertEquals(1, host.completePack.projectUpdates);
         assertEquals(1, host.completePack.repaints);
         assertEquals(1, host.sceneDocument.modifiedUpdates);
+    }
+
+    @Test
+    void permissionCheckedUserFileBakeResolvesGrantAndRejectsInvalidGrantsBeforeBaking() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("grant-speech.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 20, 10);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final CubismModel baseSdkModel = host.sdkModel(resolver);
+        final CubismModel delegateModel = new CubismModel() {
+            @Override
+            public ModelId id() {
+                return baseSdkModel.id();
+            }
+
+            @Override
+            public String name() {
+                return baseSdkModel.name();
+            }
+
+            @Override
+            public Parameters parameters() {
+                return baseSdkModel.parameters();
+            }
+
+            @Override
+            public Parts parts() {
+                return baseSdkModel.parts();
+            }
+
+            @Override
+            public Drawables drawables() {
+                return baseSdkModel.drawables();
+            }
+
+            @Override
+            public Deformers deformers() {
+                return baseSdkModel.deformers();
+            }
+
+            @Override
+            public Glues glues() {
+                return baseSdkModel.glues();
+            }
+
+            @Override
+            public List<AnimationDocument> animationDocuments() {
+                return baseSdkModel.animationDocuments();
+            }
+
+            @Override
+            public void update() {
+                baseSdkModel.update();
+            }
+
+            @Override
+            public MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.BakeRequest request) {
+                return NativeMotionSyncBridge.bake(
+                        resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, baseSdkModel, request);
+            }
+        };
+
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(1, 32, ignored -> {}, Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final RuntimeUserFileAccessService ownerFiles = new RuntimeUserFileAccessService(
+                    "plugin.owner",
+                    Set.of(
+                            PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                            PermissionIds.TURBOISM_FILE_READ,
+                            PermissionIds.TURBOISM_FILE_WRITE),
+                    UserFileGrantSource.fixedSelection(wav),
+                    new RuntimePluginTaskScheduler("plugin.owner", scheduler, scope),
+                    scope);
+            final RuntimeUserFileAccessService otherFiles = new RuntimeUserFileAccessService(
+                    "plugin.other",
+                    Set.of(
+                            PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                            PermissionIds.TURBOISM_FILE_READ,
+                            PermissionIds.TURBOISM_FILE_WRITE),
+                    UserFileGrantSource.fixedSelection(wav),
+                    new RuntimePluginTaskScheduler("plugin.other", scheduler, scope),
+                    scope);
+
+            final CubismModel permittedModel = buildPermissionCheckedModel(
+                    "plugin.owner",
+                    delegateModel,
+                    List.of(
+                            grant(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            grant(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            grant(PermissionIds.TURBOISM_FILE_READ)));
+
+            final UserFileHandle activeGrant = ownerFiles
+                    .request(new UserFileRequest(
+                            "audio", "audio", List.of(), UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+
+            final MotionSyncSettings.UserFileBakeRequest validRequest = new MotionSyncSettings.UserFileBakeRequest(
+                    "Default", activeGrant, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+            final MotionSyncSettings.BakeResult result = permittedModel.bakeMotionSync(validRequest);
+            assertEquals(10, result.frameCount());
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+
+            // Revoked grant must be rejected before invoking NativeMotionSyncBridge.bake
+            activeGrant.revoke();
+            assertThrows(IllegalArgumentException.class, () -> permittedModel.bakeMotionSync(validRequest));
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+
+            // Closed grant must be rejected before invoking NativeMotionSyncBridge.bake
+            final UserFileHandle closedGrant = ownerFiles
+                    .request(new UserFileRequest(
+                            "audio2", "audio2", List.of(), UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            final MotionSyncSettings.UserFileBakeRequest closedRequest = new MotionSyncSettings.UserFileBakeRequest(
+                    "Default", closedGrant, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+            closedGrant.close();
+            assertThrows(IllegalArgumentException.class, () -> permittedModel.bakeMotionSync(closedRequest));
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+
+            // Forged UserFileHandle implementation must be rejected before baking
+            final UserFileHandle forgedHandle = new UserFileHandle() {
+                @Override
+                public String id() {
+                    return "forged";
+                }
+
+                @Override
+                public String displayName() {
+                    return "forged.wav";
+                }
+
+                @Override
+                public UserFileMode mode() {
+                    return UserFileMode.READ;
+                }
+
+                @Override
+                public UserFileLifetime lifetime() {
+                    return UserFileLifetime.UNTIL_DISABLE;
+                }
+
+                @Override
+                public UserFileHandleState state() {
+                    return UserFileHandleState.ACTIVE;
+                }
+
+                @Override
+                public void revoke() {}
+
+                @Override
+                public void close() {}
+            };
+            final MotionSyncSettings.UserFileBakeRequest forgedRequest = new MotionSyncSettings.UserFileBakeRequest(
+                    "Default", forgedHandle, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+            assertThrows(IllegalArgumentException.class, () -> permittedModel.bakeMotionSync(forgedRequest));
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+
+            // Cross-plugin grant must be rejected before baking
+            final UserFileHandle otherPluginGrant = otherFiles
+                    .request(new UserFileRequest(
+                            "other", "other", List.of(), UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            final MotionSyncSettings.UserFileBakeRequest crossPluginRequest =
+                    new MotionSyncSettings.UserFileBakeRequest(
+                            "Default",
+                            otherPluginGrant,
+                            30.0,
+                            0,
+                            MotionSyncSettings.BakeOptions.defaults(),
+                            Optional.empty());
+            assertThrows(IllegalArgumentException.class, () -> permittedModel.bakeMotionSync(crossPluginRequest));
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+
+            // Missing TURBOISM_FILE_READ permission must be rejected before baking
+            final UserFileHandle freshGrant = ownerFiles
+                    .request(new UserFileRequest(
+                            "audio3", "audio3", List.of(), UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
+            final MotionSyncSettings.UserFileBakeRequest freshRequest = new MotionSyncSettings.UserFileBakeRequest(
+                    "Default", freshGrant, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+            final CubismModel noFileReadModel = buildPermissionCheckedModel(
+                    "plugin.owner",
+                    delegateModel,
+                    List.of(
+                            grant(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            grant(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)));
+            assertThrows(CubismPermissionException.class, () -> noFileReadModel.bakeMotionSync(freshRequest));
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+
+            // Missing TURBOISM_CUBISM_MODEL_WRITE permission must be rejected before baking
+            final CubismModel noModelWriteModel = buildPermissionCheckedModel(
+                    "plugin.owner",
+                    delegateModel,
+                    List.of(grant(PermissionIds.TURBOISM_CUBISM_MODEL_READ), grant(PermissionIds.TURBOISM_FILE_READ)));
+            assertThrows(CubismPermissionException.class, () -> noModelWriteModel.bakeMotionSync(freshRequest));
+            assertEquals(1, FakeMotionSyncHost.analyzeCallCount.get());
+        } finally {
+            scope.close();
+            if (!scheduler.isClosed()) {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    private static dev.turboism.sdk.permission.PluginPermission grant(final String permissionId) {
+        return Stubs.permission(permissionId, "plugin", "test");
+    }
+
+    private static CubismModel buildPermissionCheckedModel(
+            final String pluginId,
+            final CubismModel delegate,
+            final List<dev.turboism.sdk.permission.PluginPermission> grants) {
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        RecordingHostSnapshotSource.empty(),
+                        new CubismPermissionGate(
+                                pluginId,
+                                grants,
+                                ignored -> {},
+                                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)))
+                .modelAccess((CubismModelAccess) () -> delegate)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new PartLifecycleCoordinator())
+                .textureAtlasLayouts(new TextureAtlasLayoutCoordinator())
+                .editorObjectLifecycle(new EditorObjectLifecycleCoordinator())
+                .activeScope(() -> true)
+                .build();
+        return facade.model().active();
     }
 
     @Test

@@ -21,14 +21,14 @@
 | 編集レベル | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 編集セッション | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | エディタ UI サーフェス | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| ジオメトリ読み取り | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| ジオメトリ読み取り | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 編集履歴 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 統合ブリッジ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールセッション | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールバー贡献 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | その他のモデルサーフェス | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデルインスタンス読み取り | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| モデリングカスタムツール | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| モデリングカスタムツール | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | オブジェクト階層 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | パラメータとバインド | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | パラメータコントローラー | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -52,12 +52,11 @@
 | ワークスペース | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 - `cubism.editor-model.animation-eval`: 検証済みレコードなし 5.0.00–5.1.03
-- `cubism.editor-model.animation-timeline.write`: 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.auto-yure.read` (自動揺れ読み取り): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.auto-yure.write` (自動揺れ書き込み): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.autobackup.backup` (自動バックアップ作成): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.autobackup.settings`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.geometry.read` (メッシュジオメトリ読み取り): 検証済みレコードなし 5.0.00–5.1.03
+- `cubism.geometry.read` (Core デフォーマ・グルージオメトリ読み取り): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.integration.edit-api-bridge.dispatch`: 検証済みレコードなし 5.0.00–5.1.01
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
@@ -68,7 +67,6 @@
 - `cubism.editor-model.motion-sync.bake`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.modeling-tool.selection-brush` (モデリング選択ブラシ): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.read` (パラメータコントローラー読み取り): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (パラメータコントローラー書き込み): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (パーツインスペクタ書き込み): 検証済みレコードなし 5.0.00–5.2.03
@@ -167,6 +165,7 @@
 | `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
@@ -188,6 +187,7 @@
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#PostProcessing()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#Setting()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#ShapeDetail()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.MotionSyncSettings#UserFileBakeRequest()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings.MappingDetail` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings.MappingType` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings.SyncType` | type | 5.1.00–5.3.05 |
@@ -338,11 +338,9 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `cubism.editor-model.parameter-controller.write` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00. |
 | `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.1.01 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all 10 dispatch selectors). On 5.1.00/5.1.01 the session-lookup com/live2d/cubism/doc/webSocket/l::b(Lorg/java_websocket/WebSocket;) is private (contract requires public+final) and the only public bridge is static (forbidden by the selector); the session class is webSocket/aa with a different auth manager call shape (CExternalAppAuthManager.getAuth(String) vs getAuth(String,String) on 5.1.02+). |
 | `cubism.integration.external-app-settings.edit-toggle` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar; the external-app settings dialog selectors are CLASS_MISSING on all 5.0.x. |
-| `cubism.editor-model.animation-timeline.write` | 5.0.00–5.1.03 | — | com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF::setValueAndCurveType(ID;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CCurveType;)V is absent on every 5.0.x/5.1.x jar — timeline curve-type writes were introduced in 5.2. |
-| `cubism.editor-model.animation-eval` | 5.0.00–5.1.03 | — | com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar, and the timeline-write roster (CMvAttrF::setValueAndCurveType) the eval bake path requires is also absent — evaluated-parameter recording cannot complete. |
+| `cubism.editor-model.animation-eval` | 5.0.00–5.1.03 | — | com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar — evaluated-parameter recording cannot complete. |
 | `cubism.editor-model.part-opacity.write` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | com/live2d/cubism/doc/model/parts/CPartForm::getOpacity()F / setOpacity(F)V are absent on every 5.0.x/5.1.x/5.2.x jar — part-form opacity accessors were introduced in 5.3. |
 | `cubism.geometry.read` | 5.0.00–5.1.03 | — | Core deformer/glue geometry read requires com/live2d/sdk/cubism/core/CubismDeformers and CubismGlues plus CubismModel.getDeformers/getGlues; both classes are absent from Live2DCubismCore.jar on all reviewed 5.0/5.1 builds and first appear in 5.2.00. |
-| `cubism.modeling-tool.selection-brush` | 5.0.00–5.1.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Selection-brush ingress requires com/live2d/cubism/CEAppCtrl.getCurrentViewContextChangedListeners()Ljava/util/ArrayList; and the currentViewContextChangedListeners field; both are absent on all reviewed 5.0/5.1 jars and first appear in 5.2.00 (the modeling-tool view listener API was added in 5.2). |
 | `dev.turboism.sdk.cubism.model.AutoYure` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |

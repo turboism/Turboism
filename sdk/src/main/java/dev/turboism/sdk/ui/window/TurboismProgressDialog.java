@@ -2,8 +2,6 @@ package dev.turboism.sdk.ui.window;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Frame;
-import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -90,7 +88,7 @@ public final class TurboismProgressDialog implements AutoCloseable {
         onEdt(() -> {
             if (closed.get()) return;
             if (dialog == null) {
-                final Window parent = owner != null ? owner : editorOwner();
+                final Window parent = owner != null ? owner : TurboismWindowFactory.editorOwner();
                 dialog = TurboismWindowFactory.dialog(parent, title, modal);
                 if (dialog == null) return;
                 dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -205,15 +203,6 @@ public final class TurboismProgressDialog implements AutoCloseable {
         dialog.validate();
         final JComponent root = dialog.getRootPane();
         root.paintImmediately(0, 0, root.getWidth(), root.getHeight());
-    }
-
-    private static Window editorOwner() {
-        for (Frame frame : Frame.getFrames()) {
-            if (frame.isShowing() && frame.getTitle().contains("Live2D Cubism Editor")) return frame;
-        }
-        Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        while (active != null && active.getOwner() != null) active = active.getOwner();
-        return active;
     }
 
     private static void onEdt(final Runnable action) {

@@ -12,6 +12,7 @@
       "cubism.editor-model.animation-playback",
       "cubism.editor-model.animation-scene-edit",
       "cubism.editor-model.animation-timeline.read",
+      "cubism.editor-model.animation-timeline.write",
       "cubism.editor-model.animation.read",
       "cubism.editor-model.art-mesh-clip-mask.read",
       "cubism.editor-model.art-mesh.evaluated-read",
@@ -123,6 +124,7 @@
       "cubism.editor-model.warp-mirror",
       "cubism.editor-model.write",
       "cubism.mesh-tool.session",
+      "cubism.modeling-tool.selection-brush",
       "cubism.texture-atlas.auto-layout-hook",
       "cubism.texture-atlas.data-model-hook",
       "cubism.texture-atlas.dialog-injection",
@@ -153,6 +155,9 @@
       ],
       "cubism.editor-model.animation-timeline.read": [
         "structure"
+      ],
+      "cubism.editor-model.animation-timeline.write": [
+        "declaredGeneration"
       ],
       "cubism.editor-model.animation.read": [
         "structure"
@@ -487,6 +492,10 @@
       "cubism.mesh-tool.session": [
         "hook:mesh-tool-session"
       ],
+      "cubism.modeling-tool.selection-brush": [
+        "hook:mesh-tool-session",
+        "hook:modeling-tool-lifecycle"
+      ],
       "cubism.texture-atlas.auto-layout-hook": [
         "hook:texture-atlas"
       ],
@@ -518,6 +527,7 @@
         "cubism.editor-model.animation-playback",
         "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
+        "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
         "cubism.editor-model.art-mesh-clip-mask.read",
         "cubism.editor-model.art-mesh.evaluated-read",
@@ -641,6 +651,7 @@
         "cubism.editor-model.write",
         "cubism.integration.external-app-settings.edit-toggle",
         "cubism.mesh-tool.session",
+        "cubism.modeling-tool.selection-brush",
         "cubism.texture-atlas.auto-layout-hook",
         "cubism.texture-atlas.data-model-hook",
         "cubism.texture-atlas.dialog-injection",
@@ -659,6 +670,7 @@
         "cubism.editor-model.animation-playback",
         "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
+        "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
         "cubism.editor-model.art-mesh-clip-mask.read",
         "cubism.editor-model.art-mesh.evaluated-read",
@@ -783,6 +795,7 @@
         "cubism.integration.edit-api-bridge.dispatch",
         "cubism.integration.external-app-settings.edit-toggle",
         "cubism.mesh-tool.session",
+        "cubism.modeling-tool.selection-brush",
         "cubism.texture-atlas.auto-layout-hook",
         "cubism.texture-atlas.data-model-hook",
         "cubism.texture-atlas.dialog-injection",
@@ -1118,6 +1131,9 @@
         ],
         "cubism.editor-model.animation-timeline.read": [
           "structure"
+        ],
+        "cubism.editor-model.animation-timeline.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.animation.read": [
           "structure"
@@ -1488,6 +1504,10 @@
         "cubism.mesh-tool.session": [
           "hook:mesh-tool-session"
         ],
+        "cubism.modeling-tool.selection-brush": [
+          "hook:mesh-tool-session",
+          "hook:modeling-tool-lifecycle"
+        ],
         "cubism.texture-atlas.auto-layout-hook": [
           "hook:texture-atlas"
         ],
@@ -1529,6 +1549,9 @@
         ],
         "cubism.editor-model.animation-timeline.read": [
           "structure"
+        ],
+        "cubism.editor-model.animation-timeline.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.animation.read": [
           "structure"
@@ -1901,6 +1924,10 @@
         ],
         "cubism.mesh-tool.session": [
           "hook:mesh-tool-session"
+        ],
+        "cubism.modeling-tool.selection-brush": [
+          "hook:mesh-tool-session",
+          "hook:modeling-tool-lifecycle"
         ],
         "cubism.texture-atlas.auto-layout-hook": [
           "hook:texture-atlas"

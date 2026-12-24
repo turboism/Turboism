@@ -8,11 +8,13 @@ how test-source coverage is proven.
 """
 from __future__ import annotations
 
+import ast
 import fnmatch
 import json
 import re
 import shlex
 import sys
+import textwrap
 import unittest
 from pathlib import Path
 from typing import NamedTuple
@@ -504,6 +506,99 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     check_fast_stable_promotion(release_workflow)
 
 
+def _workflow_path_matches(pattern: str, path: str) -> bool:
+    """Match a repository-relative path against a GitHub Actions `paths` glob."""
+    regex_parts: list[str] = ['^']
+    index = 0
+    length = len(pattern)
+    while index < length:
+        if pattern.startswith('**/', index):
+            regex_parts.append('(?:.+/)?')
+            index += 3
+        elif pattern[index:index + 2] == '**':
+            regex_parts.append('.*')
+            index += 2
+        elif pattern[index] == '*':
+            regex_parts.append('[^/]*')
+            index += 1
+        elif pattern[index] == '?':
+            regex_parts.append('[^/]')
+            index += 1
+        else:
+            regex_parts.append(re.escape(pattern[index]))
+            index += 1
+    regex_parts.append('$')
+    return re.match(''.join(regex_parts), path) is not None
+
+
+def _workflow_paths_cover(paths: list[str], candidate: str) -> bool:
+    """Return True if an ordered GitHub Actions `paths` list matches `candidate`."""
+    matched = False
+    for pattern in paths:
+        if pattern.startswith('!'):
+            if _workflow_path_matches(pattern[1:], candidate):
+                matched = False
+        elif _workflow_path_matches(pattern, candidate):
+            matched = True
+    return matched
+
+
+def _extract_scope_shared_inputs(scope_run: str) -> tuple[set[str], set[str]]:
+    """Extract `shared_exact` and `shared_prefixes` literals from the scope Python heredoc."""
+    match = re.search(
+        r"python3\s+-\s+<<['\"]?([A-Za-z_]\w*)['\"]?[^\n]*\n(.*?)\n[ \t]*\1[ \t]*(?:\n|\Z)",
+        scope_run,
+        re.DOTALL,
+    )
+    assert match, 'check-plugin-version-bumps.yml scope step must embed a Python heredoc'
+    tree = ast.parse(textwrap.dedent(match.group(2)))
+    extracted: dict[str, set[str]] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id in {'shared_exact', 'shared_prefixes'}:
+                value = ast.literal_eval(node.value)
+                assert isinstance(value, (set, frozenset, list, tuple)) and value, (
+                    f'check-plugin-version-bumps.yml scope step {target.id} must be a non-empty string collection'
+                )
+                assert all(isinstance(item, str) and item for item in value), (
+                    f'check-plugin-version-bumps.yml scope step {target.id} must contain only non-empty strings'
+                )
+                extracted[target.id] = set(value)
+    assert 'shared_exact' in extracted, 'check-plugin-version-bumps.yml scope step must define shared_exact'
+    assert 'shared_prefixes' in extracted, 'check-plugin-version-bumps.yml scope step must define shared_prefixes'
+    return extracted['shared_exact'], extracted['shared_prefixes']
+
+
+def _check_shared_inputs_covered(
+    workflow_name: str,
+    trigger_label: str,
+    paths: list[str],
+    shared_exact: set[str],
+    shared_prefixes: set[str],
+) -> None:
+    """Assert every scope shared_exact and shared_prefixes entry is covered by workflow `paths`."""
+    missing_exact = sorted(
+        entry for entry in shared_exact
+        if not _workflow_paths_cover(paths, entry)
+    )
+    assert not missing_exact, (
+        f'{workflow_name} {trigger_label} does not cover scope shared_exact entries: {missing_exact}'
+    )
+    missing_prefixes: list[str] = []
+    for prefix in sorted(shared_prefixes):
+        normalized = prefix if prefix.endswith('/') else f'{prefix}/'
+        if not (
+            _workflow_paths_cover(paths, f'{normalized}file')
+            and _workflow_paths_cover(paths, f'{normalized}nested/file')
+        ):
+            missing_prefixes.append(prefix)
+    assert not missing_prefixes, (
+        f'{workflow_name} {trigger_label} does not cover scope shared_prefixes entries: {missing_prefixes}'
+    )
+
+
 def check_plugin_version_bump_workflow(root: Path) -> None:
     """Guard the path-filtered PR live-catalog version-bump dry-run workflow."""
     workflow = workflow_document(root, 'check-plugin-version-bumps.yml')
@@ -511,9 +606,11 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
 
     triggers = workflow.get('on', workflow.get(True)) or {}
     assert set(triggers) == {'pull_request'}, 'version-bump dry-run workflow must trigger on pull_request only'
-    pr_paths = set((triggers.get('pull_request') or {}).get('paths') or [])
+    pr_path_list = list((triggers.get('pull_request') or {}).get('paths') or [])
+    pr_paths = set(pr_path_list)
     publish_triggers = publish_workflow.get('on', publish_workflow.get(True)) or {}
-    publish_paths = set((publish_triggers.get('push') or {}).get('paths') or [])
+    publish_path_list = list((publish_triggers.get('push') or {}).get('paths') or [])
+    publish_paths = set(publish_path_list)
     missing_paths = sorted(publish_paths - pr_paths)
     assert not missing_paths, f'check-plugin-version-bumps.yml missing publish-selected-plugins.yml paths: {missing_paths}'
 
@@ -569,6 +666,22 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
         )
     assert '"gradle/gates.txt"' in scope_run and 'non_plugin_gradle_exact' in scope_run, (
         'check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all'
+    )
+
+    shared_exact, shared_prefixes = _extract_scope_shared_inputs(scope_run)
+    _check_shared_inputs_covered(
+        'check-plugin-version-bumps.yml',
+        'on.pull_request.paths',
+        pr_path_list,
+        shared_exact,
+        shared_prefixes,
+    )
+    _check_shared_inputs_covered(
+        'publish-selected-plugins.yml',
+        'on.push.paths',
+        publish_path_list,
+        shared_exact,
+        shared_prefixes,
     )
 
 
@@ -1247,6 +1360,34 @@ def self_test() -> None:
             ],
         }}},
         'safe-fixture.yml')
+
+    # Workflow path coverage contract for scope shared_exact and shared_prefixes.
+    sample_exact = {'gradle.properties', 'plugins/build.gradle.kts'}
+    sample_prefixes = {'sdk/', 'plugins/shared/'}
+    _check_shared_inputs_covered(
+        'fixture.yml',
+        'on.pull_request.paths',
+        ['gradle.properties', 'plugins/**', 'sdk/**'],
+        sample_exact,
+        sample_prefixes,
+    )
+    for bad_paths, expected in (
+        (['plugins/**', 'sdk/**'], 'gradle.properties'),
+        (['gradle.properties', 'plugins/**'], 'sdk/'),
+        (['gradle.properties', 'plugins/**', 'sdk/*'], 'sdk/'),
+    ):
+        try:
+            _check_shared_inputs_covered(
+                'fixture.yml',
+                'on.pull_request.paths',
+                bad_paths,
+                sample_exact,
+                sample_prefixes,
+            )
+        except AssertionError as err:
+            assert expected in str(err), (bad_paths, expected, str(err))
+        else:
+            raise AssertionError(f'uncovered shared input accepted: {bad_paths}')
 
     self_test_affected_selector()
 

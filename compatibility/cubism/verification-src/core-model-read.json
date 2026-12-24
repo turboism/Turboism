@@ -6,15 +6,19 @@
     "schemaVersion": 1,
     "adapterSliceId": "adapter.core-model.readonly",
     "capabilityIds": [
-      "cubism.core.owned-moc.read"
+      "cubism.core.owned-moc.read",
+      "cubism.geometry.drawable.read"
     ],
     "evidenceType": "JAR_METADATA",
     "owner": "runtime-core-adapter",
     "status": "VERIFIED_STATIC",
     "verifiedBy": "turboism-core-public-api-static-verifier",
-    "safeMode": "Exact Core identity, selectors and observed native tuple required. Owned MOC canvas/parameters/parts and lifecycle only; complete Drawable relations, Glue, Deformer and borrowed geometry remain unavailable.",
+    "safeMode": "Exact Core identity, selectors and observed native tuple required. Owned MOC canvas/parameters/parts, Drawable geometry and lifecycle only; Glue and Deformer relation reads remain unavailable.",
     "capabilityConditions": {
       "cubism.core.owned-moc.read": [
+        "structure"
+      ],
+      "cubism.geometry.drawable.read": [
         "structure"
       ]
     }
@@ -25,6 +29,7 @@
       "versions": "5.2.00-",
       "value": [
         "cubism.core.owned-moc.read",
+        "cubism.geometry.drawable.read",
         "cubism.geometry.read"
       ]
     },
@@ -38,6 +43,9 @@
       "versions": "5.2.00-",
       "value": {
         "cubism.core.owned-moc.read": [
+          "structure"
+        ],
+        "cubism.geometry.drawable.read": [
           "structure"
         ],
         "cubism.geometry.read": [

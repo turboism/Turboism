@@ -7,6 +7,9 @@ dialog.anchor.top_left
 dialog.cancel
 dialog.file.addImages
 dialog.file.choose
+dialog.file.emptyState
+dialog.file.filter.images
+dialog.file.filter.spriteSheet
 dialog.file.moveDown
 dialog.file.moveUp
 dialog.file.noFile
@@ -57,6 +60,8 @@ progress.meshes
 progress.prepare
 progress.textures
 status.failed
+status.invalidImage
+status.loadSpriteSheetFailed
 status.noFrames
 status.noModel
 status.success

@@ -3,10 +3,10 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.boundingbox-warp-mirror",
   "name": "BoundingBox Warp Mirror",
-  "version": "0.68.4",
+  "version": "0.68.5",
   "description": "Adds a BoundingBox overlay button that opens a mirror-direction dialog and applies a one-shot whole-object Warp Deformer mirror, optionally preserving descendant geometry.",
   "entrypoints": [ "dev.turboism.plugin.boundingboxwarpmirror.BoundingBoxWarpMirrorPlugin" ],
-  "turboismApi": "[0.70.0,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

@@ -167,7 +167,9 @@ public final class RuntimeCoreModelBackend implements AutoCloseable {
         return dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract.capabilityIdsFor(
                         provider.artifactProfile())
                 .orElseThrow()
-                .contains("cubism.geometry.read");
+                .contains(
+                        dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract
+                                .DRAWABLE_GEOMETRY_CAPABILITY_ID);
     }
 
     private void requireGeometry() {

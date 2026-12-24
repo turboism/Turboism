@@ -3,10 +3,10 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.frame-animation-import",
   "name": "Frame Animation Import",
-  "version": "0.68.6",
+  "version": "0.68.7",
   "description": "Import sequence frame animations from sprite sheets or image lists and bind to parameters with keyframe visibility.",
   "entrypoints": [ "dev.turboism.plugin.frameanimation.FrameAnimationImportPlugin" ],
-  "turboismApi": "[0.70.14,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

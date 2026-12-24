@@ -27,6 +27,7 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
 import dev.turboism.sdk.ui.surface.SectionTone;
 import dev.turboism.sdk.ui.surface.SlotPosition;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Color;
@@ -48,6 +49,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
+import java.beans.PropertyChangeListener;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -118,7 +120,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private static final String BORDER_PANE_GET_TOP = "getTop";
     private static final String BORDER_PANE_SET_TOP = "setTop";
     private static final String PARAMETER_LABEL_GETTER = "getJLabel";
-    private static final String PANEL_BACKGROUND_KEY = "Panel.background";
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
     private static final String DIAGNOSTIC_COMPONENT = "physics-editor";
     private static final String LOG_REFRESH_FAILED = "Physics parameter panel surface refresh failed safely";
     private static final String LOG_REMOVE_FAILED = "Physics parameter panel surface removal failed safely";
@@ -140,45 +142,21 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private static final int SECTION_GAP = 3;
     private static final int ROW_GAP = 1;
     private static final int TITLE_FONT_SIZE = 12;
-    private static final float DARK_LUMINANCE_THRESHOLD = 0.5F;
-    private static final float LUMINANCE_RED_WEIGHT = 0.299F;
-    private static final float LUMINANCE_GREEN_WEIGHT = 0.587F;
-    private static final float LUMINANCE_BLUE_WEIGHT = 0.114F;
-    private static final float MAX_COLOR_VALUE = 255.0F;
-
-    private static final Color LIGHT_NEUTRAL_BG = new Color(0xE8E8E8);
-    private static final Color LIGHT_NEUTRAL_TEXT = new Color(0x222222);
-    private static final Color LIGHT_WARM_BG = new Color(0xFFE0B2);
-    private static final Color LIGHT_WARM_TEXT = new Color(0x4A2C00);
-    private static final Color LIGHT_COOL_BG = new Color(0xCCE5FF);
-    private static final Color LIGHT_COOL_TEXT = new Color(0x0D3153);
-    private static final Color LIGHT_POSITIVE_BG = new Color(0xD2EFD8);
-    private static final Color LIGHT_POSITIVE_TEXT = new Color(0x123D22);
-    private static final Color LIGHT_OUTER_BG = new Color(0xF2F2F2);
-
-    private static final Color DARK_NEUTRAL_BG = new Color(0x383A40);
-    private static final Color DARK_NEUTRAL_TEXT = new Color(0xE6E6E6);
-    private static final Color DARK_WARM_BG = new Color(0x5A4020);
-    private static final Color DARK_WARM_TEXT = new Color(0xFFE8C2);
-    private static final Color DARK_COOL_BG = new Color(0x1E3D5A);
-    private static final Color DARK_COOL_TEXT = new Color(0xDCEEFF);
-    private static final Color DARK_POSITIVE_BG = new Color(0x21452D);
-    private static final Color DARK_POSITIVE_TEXT = new Color(0xD9F6E0);
-    private static final Color DARK_OUTER_BG = new Color(0x2B2D30);
 
     private final Object parameterPanel;
     private final Object attributeOwner;
     private final Method modelGetter;
     private final Object borderPane;
     private final ClassLoader loader;
-    private final Palette palette;
     private final Runnable onClosed;
     private final AtomicBoolean refreshPending = new AtomicBoolean();
+    private final AtomicBoolean themeRefreshPending = new AtomicBoolean();
     private final List<Consumer<PhysicsSimulatorParameterState>> stateListeners = new CopyOnWriteArrayList<>();
     private final List<RowHandle> rows = new ArrayList<>();
     private final List<Container> observedContainers = new ArrayList<>();
 
     private final HierarchyListener hierarchyListener = this::handleHierarchyChanged;
+    private final PropertyChangeListener lookAndFeelListener = this::handleLookAndFeelChanged;
     private final ContainerListener containerListener = new ContainerAdapter() {
         @Override
         public void componentAdded(final ContainerEvent event) {
@@ -218,6 +196,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private Component observedComponent;
     private volatile Window boundWindow;
     private boolean awtListenerInstalled;
+    private boolean lookAndFeelListenerInstalled;
     private boolean rendering;
     private Object slotRoot;
     private SlotAttachment activeAttachment;
@@ -242,7 +221,6 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         this.modelGetter = modelGetter;
         this.borderPane = borderPane;
         this.loader = parameterPanel.getClass().getClassLoader();
-        this.palette = paletteFor(UIManager.getColor(PANEL_BACKGROUND_KEY));
         this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
     }
 
@@ -385,6 +363,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         }
         closed = true;
         refreshPending.set(false);
+        themeRefreshPending.set(false);
         detachListenersOnEdt();
         stateListeners.clear();
         rows.clear();
@@ -417,6 +396,37 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             awtListenerInstalled = true;
         } catch (SecurityException | HeadlessException ignored) {
             // Restricted or headless environments without toolkit listeners rely on direct Swing callbacks.
+        }
+        if (!lookAndFeelListenerInstalled) {
+            UIManager.addPropertyChangeListener(lookAndFeelListener);
+            lookAndFeelListenerInstalled = true;
+        }
+    }
+
+    private void handleLookAndFeelChanged(final java.beans.PropertyChangeEvent event) {
+        if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName()) && !closed) {
+            requestThemeRefresh();
+        }
+    }
+
+    private void requestThemeRefresh() {
+        if (closed) {
+            return;
+        }
+        if (themeRefreshPending.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                themeRefreshPending.set(false);
+                if (closed) {
+                    return;
+                }
+                final SlotAttachment current;
+                synchronized (slotLock) {
+                    current = activeAttachment;
+                }
+                if (current != null) {
+                    renderAttachmentSafely(current);
+                }
+            });
         }
     }
 
@@ -451,6 +461,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             } catch (SecurityException | HeadlessException ignored) {
                 // Toolkit listener already unavailable.
             }
+        }
+        if (lookAndFeelListenerInstalled) {
+            lookAndFeelListenerInstalled = false;
+            UIManager.removePropertyChangeListener(lookAndFeelListener);
         }
     }
 
@@ -688,18 +702,21 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private void renderAttachmentOnEdt(final SlotAttachment attachment) throws Exception {
         rendering = true;
         try {
+            final Palette currentPalette = resolvePalette(TurboismThemeTokens.isDark());
             if (slotRoot == null) {
                 if (invoke(borderPane, BORDER_PANE_GET_TOP) != null) {
                     return;
                 }
-                slotRoot = createSlotRoot();
+                slotRoot = createSlotRoot(currentPalette);
                 invoke(borderPane, BORDER_PANE_SET_TOP, slotRoot);
+            } else {
+                invoke(slotRoot, C_WIDGET_SET_BACKGROUND, toCColor(currentPalette.outerBackground()));
             }
             final RowIndex rowIndex = RowIndex.read(parameterPanel);
             invoke(slotRoot, C_CONTAINER_REMOVE_ALL);
             rows.clear();
             for (final HostPanelSection section : attachment.sections) {
-                addSection(section, rowIndex, attachment.onHeaderClick);
+                addSection(section, rowIndex, attachment.onHeaderClick, currentPalette);
             }
             invoke(slotRoot, C_WIDGET_REVALIDATE);
             invoke(slotRoot, C_WIDGET_REPAINT);
@@ -711,9 +728,12 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     }
 
     private void addSection(
-            final HostPanelSection section, final RowIndex rowIndex, final Consumer<String> onHeaderClick)
+            final HostPanelSection section,
+            final RowIndex rowIndex,
+            final Consumer<String> onHeaderClick,
+            final Palette currentPalette)
             throws Exception {
-        final ToneColors colors = palette.colorsFor(section.tone());
+        final ToneColors colors = currentPalette.colorsFor(section.tone());
         final Object container = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
         invoke(container, C_WIDGET_SET_OPAQUE, Boolean.TRUE);
         invoke(container, C_WIDGET_SET_BACKGROUND, toCColor(colors.background()));
@@ -782,10 +802,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         });
     }
 
-    private Object createSlotRoot() {
+    private Object createSlotRoot(final Palette currentPalette) {
         final Object root = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
         invoke(root, C_WIDGET_SET_OPAQUE, Boolean.TRUE);
-        invoke(root, C_WIDGET_SET_BACKGROUND, toCColor(palette.outerBackground()));
+        invoke(root, C_WIDGET_SET_BACKGROUND, toCColor(currentPalette.outerBackground()));
         invoke(root, C_WIDGET_SET_PADDING, newInsets(OUTER_PADDING, OUTER_PADDING, OUTER_PADDING, OUTER_PADDING));
         invoke(root, C_WIDGET_SET_SPACING, Integer.valueOf(SECTION_GAP));
         return root;
@@ -936,37 +956,22 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         return value instanceof String text ? text : rawGuid.toString();
     }
 
-    private static Palette paletteFor(final Color panelBackground) {
-        final Color base = panelBackground == null ? LIGHT_OUTER_BG : panelBackground;
-        final boolean dark = luminance(base) < DARK_LUMINANCE_THRESHOLD;
-        if (dark) {
-            return new Palette(
-                    DARK_OUTER_BG,
-                    new ToneColors(DARK_NEUTRAL_BG, DARK_NEUTRAL_TEXT),
-                    new ToneColors(DARK_WARM_BG, DARK_WARM_TEXT),
-                    new ToneColors(DARK_COOL_BG, DARK_COOL_TEXT),
-                    new ToneColors(DARK_POSITIVE_BG, DARK_POSITIVE_TEXT));
-        }
+    static Palette resolvePalette(final boolean dark) {
+        final TurboismThemeTokens.BannerColors warmBanner = TurboismThemeTokens.warningBanner(dark);
+        final TurboismThemeTokens.BannerColors coolBanner = TurboismThemeTokens.infoBanner(dark);
+        final TurboismThemeTokens.BannerColors positiveBanner = TurboismThemeTokens.successBanner(dark);
         return new Palette(
-                LIGHT_OUTER_BG,
-                new ToneColors(LIGHT_NEUTRAL_BG, LIGHT_NEUTRAL_TEXT),
-                new ToneColors(LIGHT_WARM_BG, LIGHT_WARM_TEXT),
-                new ToneColors(LIGHT_COOL_BG, LIGHT_COOL_TEXT),
-                new ToneColors(LIGHT_POSITIVE_BG, LIGHT_POSITIVE_TEXT));
+                TurboismThemeTokens.surfaceSubtleBackground(dark),
+                new ToneColors(TurboismThemeTokens.cardBackground(dark), TurboismThemeTokens.textPrimary(dark)),
+                new ToneColors(warmBanner.background(), warmBanner.foreground()),
+                new ToneColors(coolBanner.background(), coolBanner.foreground()),
+                new ToneColors(positiveBanner.background(), positiveBanner.foreground()));
     }
 
-    private static float luminance(final Color color) {
-        return (LUMINANCE_RED_WEIGHT * color.getRed()
-                        + LUMINANCE_GREEN_WEIGHT * color.getGreen()
-                        + LUMINANCE_BLUE_WEIGHT * color.getBlue())
-                / MAX_COLOR_VALUE;
-    }
+    record ToneColors(Color background, Color text) {}
 
-    private record ToneColors(Color background, Color text) {}
-
-    private record Palette(
-            Color outerBackground, ToneColors neutral, ToneColors warm, ToneColors cool, ToneColors positive) {
-        private ToneColors colorsFor(final SectionTone tone) {
+    record Palette(Color outerBackground, ToneColors neutral, ToneColors warm, ToneColors cool, ToneColors positive) {
+        ToneColors colorsFor(final SectionTone tone) {
             return switch (tone) {
                 case NEUTRAL -> neutral;
                 case ACCENT_WARM -> warm;

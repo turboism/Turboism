@@ -6,7 +6,7 @@
   "version": "0.68.6",
   "description": "ArtMesh context-menu entry that exports the complete raw PSD, opens it in a configured or system default application, and applies Cubism native explicit-target replacement on save.",
   "entrypoints": [ "dev.turboism.plugin.externalpsdedit.ExternalPsdEditPlugin" ],
-  "turboismApi": "[0.70.4,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

@@ -13,10 +13,12 @@ import dev.turboism.mapping.verification.TestVerificationRecords;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.ui.toolbar.PaletteToolbarContributionDescriptor;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
@@ -34,7 +36,12 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
+import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
+import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.metal.MetalLookAndFeel;
 import org.junit.jupiter.api.Test;
 
 /** Focused tests for the palette filter host operations: pure logic and Swing attachment. */
@@ -98,6 +105,129 @@ class PaletteFilterHostOperationsTest {
         onEdt(() -> box.clearButton.doClick());
         assertEquals("", box.field.getText());
         assertEquals("", lastText.get());
+    }
+
+    @Test
+    void paletteToolbarSupportResolvesThemeTokensAndUpdatesOnLiveLookAndFeelChange() {
+        assertEquals(TurboismThemeTokens.textMuted(false), PaletteToolbarSupport.placeholderColor(false));
+        assertEquals(TurboismThemeTokens.textMuted(true), PaletteToolbarSupport.placeholderColor(true));
+        assertEquals(TurboismThemeTokens.textPrimary(false), PaletteToolbarSupport.clearButtonColor(false));
+        assertEquals(TurboismThemeTokens.textPrimary(true), PaletteToolbarSupport.clearButtonColor(true));
+        assertTrue(TurboismThemeTokens.isDark(PaletteToolbarSupport.clearButtonColor(false)));
+        assertFalse(TurboismThemeTokens.isDark(PaletteToolbarSupport.clearButtonColor(true)));
+
+        final LookAndFeel previous = UIManager.getLookAndFeel();
+        final int baselineListeners = UIManager.getPropertyChangeListeners().length;
+        try {
+            onEdt(() -> setLookAndFeel(themedLookAndFeel("ToolbarLight", new Color(0xFFFFFF))));
+            final FilterBox box = onEdt(() -> {
+                final FilterBox created = PaletteToolbarSupport.createFilterBox("Filter", "", ignored -> {});
+                created.clearButton.addNotify();
+                return created;
+            });
+            assertEquals(TurboismThemeTokens.textPrimary(false), box.clearButton.getForeground());
+
+            onEdt(() -> setLookAndFeel(themedLookAndFeel("ToolbarDark", new Color(0x202020))));
+            onEdt(() -> {});
+            assertEquals(TurboismThemeTokens.textPrimary(true), box.clearButton.getForeground());
+            assertFalse(TurboismThemeTokens.isDark(box.clearButton.getForeground()));
+
+            onEdt(() -> box.clearButton.removeNotify());
+            assertEquals(baselineListeners, UIManager.getPropertyChangeListeners().length);
+        } finally {
+            onEdt(() -> {
+                if (previous != null) {
+                    setLookAndFeel(previous);
+                }
+            });
+        }
+    }
+
+    @Test
+    void paletteLogFilterResolvesThemeTokensAndUpdatesOnLiveLookAndFeelChange() {
+        assertEquals(
+                TurboismThemeTokens.successForeground(false),
+                PaletteLogFilter.logLevelColor(LogLevel.INFO, true, false));
+        assertEquals(
+                TurboismThemeTokens.warningForeground(false),
+                PaletteLogFilter.logLevelColor(LogLevel.WARN, true, false));
+        assertEquals(
+                TurboismThemeTokens.errorForeground(false),
+                PaletteLogFilter.logLevelColor(LogLevel.ERROR, true, false));
+        assertEquals(TurboismThemeTokens.textMuted(false), PaletteLogFilter.logLevelColor(LogLevel.INFO, false, false));
+
+        assertEquals(
+                TurboismThemeTokens.successForeground(true), PaletteLogFilter.logLevelColor(LogLevel.INFO, true, true));
+        assertEquals(
+                TurboismThemeTokens.warningForeground(true), PaletteLogFilter.logLevelColor(LogLevel.WARN, true, true));
+        assertEquals(
+                TurboismThemeTokens.errorForeground(true), PaletteLogFilter.logLevelColor(LogLevel.ERROR, true, true));
+        assertEquals(TurboismThemeTokens.textMuted(true), PaletteLogFilter.logLevelColor(LogLevel.INFO, false, true));
+
+        assertTrue(TurboismThemeTokens.isDark(PaletteLogFilter.logLevelColor(LogLevel.INFO, true, false)));
+        assertFalse(TurboismThemeTokens.isDark(PaletteLogFilter.logLevelColor(LogLevel.INFO, true, true)));
+        assertTrue(TurboismThemeTokens.isDark(PaletteLogFilter.logLevelColor(LogLevel.ERROR, true, false)));
+        assertFalse(TurboismThemeTokens.isDark(PaletteLogFilter.logLevelColor(LogLevel.ERROR, true, true)));
+
+        final LookAndFeel previous = UIManager.getLookAndFeel();
+        final int baselineListeners = UIManager.getPropertyChangeListeners().length;
+        try {
+            onEdt(() -> setLookAndFeel(themedLookAndFeel("LogLight", new Color(0xFFFFFF))));
+            final boolean[] active = {true};
+            final JButton infoButton = onEdt(() -> {
+                final JButton button =
+                        PaletteLogFilter.createLogLevelButton("info", LogLevel.INFO, () -> active[0], () -> {});
+                button.addNotify();
+                return button;
+            });
+            assertEquals(TurboismThemeTokens.successForeground(false), infoButton.getForeground());
+
+            onEdt(() -> setLookAndFeel(themedLookAndFeel("LogDark", new Color(0x202020))));
+            onEdt(() -> {});
+            assertEquals(TurboismThemeTokens.successForeground(true), infoButton.getForeground());
+
+            active[0] = false;
+            onEdt(() -> setLookAndFeel(themedLookAndFeel("LogDarkInactive", new Color(0x202020))));
+            onEdt(() -> {});
+            assertEquals(TurboismThemeTokens.textMuted(true), infoButton.getForeground());
+
+            onEdt(infoButton::removeNotify);
+            assertEquals(baselineListeners, UIManager.getPropertyChangeListeners().length);
+        } finally {
+            onEdt(() -> {
+                if (previous != null) {
+                    setLookAndFeel(previous);
+                }
+            });
+        }
+    }
+
+    private static void setLookAndFeel(final LookAndFeel lookAndFeel) {
+        try {
+            UIManager.setLookAndFeel(lookAndFeel);
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static LookAndFeel themedLookAndFeel(final String id, final Color panelBackground) {
+        return new MetalLookAndFeel() {
+            @Override
+            public String getID() {
+                return id;
+            }
+
+            @Override
+            public String getName() {
+                return id;
+            }
+
+            @Override
+            protected void initComponentDefaults(final UIDefaults table) {
+                super.initComponentDefaults(table);
+                table.put("Panel.background", new ColorUIResource(panelBackground));
+            }
+        };
     }
 
     @Test

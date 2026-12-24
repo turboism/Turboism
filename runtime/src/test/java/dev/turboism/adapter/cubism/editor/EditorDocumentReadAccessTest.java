@@ -711,6 +711,58 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void timelineWritesComposeWithoutSetValueCurveFastPathOnLegacyHostsWhileEvalStaysClosed() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var legacyCapabilities = new java.util.HashSet<String>();
+        legacyCapabilities.add(EditorPhysicsReadSelectorContract.CAPABILITY_ID);
+        legacyCapabilities.add(EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID);
+        legacyCapabilities.add(EditorAutoYureReadSelectorContract.CAPABILITY_ID);
+        legacyCapabilities.add(EditorAnimationReadSelectorContract.CAPABILITY_ID);
+        legacyCapabilities.add(EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID);
+        legacyCapabilities.add(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
+        legacyCapabilities.add(EditorAnimationSceneOperationSelectorContract.PLAYBACK_CAPABILITY_ID);
+        legacyCapabilities.add(EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID);
+        legacyCapabilities.add("cubism.editor-history.read");
+        final var legacySelectors = selectors().stream()
+                .filter(s ->
+                        !EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_FAST_PATH_ALIAS.equals(s.alias()))
+                .filter(s -> !"cubism.editor-model.track-model-instance.parameter-set".equals(s.alias()))
+                .toList();
+        final var resolver = TestVerifiedResolvers.create(
+                "5.1.03",
+                EditorPhysicsReadSelectorContract.ADAPTER_SLICE_ID,
+                legacyCapabilities,
+                legacySelectors,
+                Host.class.getClassLoader());
+        final var model = new EditorBackedCubismModelAccess(resolver, "session-legacy").active();
+        final AnimationAttribute parameter = scene1Parameter(model);
+        final AttrF attribute = (AttrF) hostAttribute(fixture, 0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
+
+        parameter.setKeyframe(15, 0.25, AnimationCurveType.STEP);
+
+        assertEquals(0.25, ((Number) attribute.values.get(15)).doubleValue(), 1e-6);
+        assertEquals(CurveType.STEP, attribute.valueData().curveType(15));
+        assertEquals(1, editMode.began);
+        assertEquals(1, editMode.ended);
+        assertFalse(editMode.lastCancelled);
+
+        assertEquals(3, parameter.applyCurveType(AnimationCurveType.SMOOTH, 0, 30));
+        assertEquals(CurveType.SMOOTH, attribute.valueData().curveType(0));
+        assertEquals(CurveType.SMOOTH, attribute.valueData().curveType(15));
+        assertEquals(CurveType.SMOOTH, attribute.valueData().curveType(30));
+        assertEquals(2, editMode.began);
+        assertEquals(2, editMode.ended);
+
+        assertThrows(
+                UnsupportedOperationException.class, () -> parameter.recordKeyframe(45, AnimationCurveType.LINEAR));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> parameter.bakeEvaluated(0, 10, 5, AnimationCurveType.LINEAR));
+    }
+
+    @Test
     void applyCurveTypeRejectsNonFloatAttributesAndBadRanges() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;

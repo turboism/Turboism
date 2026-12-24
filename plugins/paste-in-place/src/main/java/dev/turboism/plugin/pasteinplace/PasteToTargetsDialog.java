@@ -14,7 +14,6 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Frame;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -132,7 +131,7 @@ final class PasteToTargetsDialog extends JDialog {
             final UiResourceService uiResources,
             final List<InitialRow> initialRows,
             final List<TargetMatcher.TargetOption> targetOptions) {
-        super((Frame) null, i18n.text("dialog.title"), true);
+        super(TurboismWindowFactory.editorOwner(), i18n.text("dialog.title"), ModalityType.APPLICATION_MODAL);
         TurboismWindowFactory.style(this);
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.uiResources = Objects.requireNonNull(uiResources, "uiResources");
@@ -153,7 +152,7 @@ final class PasteToTargetsDialog extends JDialog {
         setPreferredSize(new Dimension(DIALOG_WIDTH, DIALOG_HEIGHT));
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         pack();
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(getOwner());
     }
 
     /** Shows the modal dialog and returns confirmed rows, or {@code null} when cancelled. */

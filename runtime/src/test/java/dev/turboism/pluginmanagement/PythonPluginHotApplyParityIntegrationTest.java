@@ -78,23 +78,39 @@ final class PythonPluginHotApplyParityIntegrationTest {
 
         // 1. Empty -> allowed
         assertTrue(pending.canHotApply(pluginId));
+        assertTrue(pending.canHotApply(pluginId, true));
+        assertTrue(pending.canHotApply(pluginId, false));
 
-        // 2. Non-canonical Python plugin directory -> rejected (needs startup consolidation)
+        // 2. Single non-canonical Python plugin directory -> admitted for Python ZIP hot-apply,
+        //    rejected for JAR format switch (needs startup consolidation)
         writePythonPluginDir(nonCanonicalDir, pluginId, "1.0.0", true, "v1", temporary.resolve("unused.txt"), false);
-        assertFalse(pending.canHotApply(pluginId));
+        assertTrue(pending.canHotApply(pluginId));
+        assertTrue(pending.canHotApply(pluginId, true));
+        assertFalse(pending.canHotApply(pluginId, false));
 
         // 3. Canonical + non-canonical duplicate -> rejected
         writePythonPluginDir(canonicalDir, pluginId, "1.0.0", true, "v1", temporary.resolve("unused.txt"), false);
         assertFalse(pending.canHotApply(pluginId));
+        assertFalse(pending.canHotApply(pluginId, true));
 
-        // 4. Only canonical Python plugin directory -> allowed
+        // 4. Only canonical Python plugin directory -> allowed for Python ZIP, rejected for JAR
         dev.turboism.update.UpdateFileSupport.deleteDirectoryTree(nonCanonicalDir);
         assertTrue(pending.canHotApply(pluginId));
+        assertTrue(pending.canHotApply(pluginId, true));
+        assertFalse(pending.canHotApply(pluginId, false));
 
         // 5. Mixed JAR + canonical Python directory -> rejected
         Files.write(
                 plugins.resolve(pluginId + ".jar"), PluginManagementPackageFixture.pluginJarBytes(pluginId, "1.0.0"));
         assertFalse(pending.canHotApply(pluginId));
+        assertFalse(pending.canHotApply(pluginId, true));
+        assertFalse(pending.canHotApply(pluginId, false));
+
+        // 6. Only canonical JAR -> rejected for Python ZIP format switch, allowed for JAR
+        dev.turboism.update.UpdateFileSupport.deleteDirectoryTree(canonicalDir);
+        assertTrue(pending.canHotApply(pluginId));
+        assertFalse(pending.canHotApply(pluginId, true));
+        assertTrue(pending.canHotApply(pluginId, false));
     }
 
     @Test
@@ -606,14 +622,16 @@ final class PythonPluginHotApplyParityIntegrationTest {
                         .formatted(requiredDepId);
         return """
                 {
-                  "schemaVersion": 2,
+                  "schemaVersion": 3,
                   "id": "%s",
                   "name": "Python Hot Parity Test",
                   "version": "%s",
+                  "category": "integration",
+                  "tags": ["official"],
                   "language": "python",
                   "entry": "main.py",
                   "turboismApi": "[0.67.0,2.0.0)",
-                  "hotReload": %s,
+                  "lifecycle": {"hotReload": %s},
                   "dependencies": %s,
                   "permissions": [{"id": "turboism.file.write", "scope": "application", "reason": "Write test state"}],
                   "environment": {"requiresCubism": false, "ui": "none"}
