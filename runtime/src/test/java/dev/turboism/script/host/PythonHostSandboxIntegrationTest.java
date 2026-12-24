@@ -659,8 +659,16 @@ final class PythonHostSandboxIntegrationTest {
         assertEquals("1001", supervisorCmd.get(4));
         assertEquals("2002", supervisorCmd.get(5));
         assertEquals("1", supervisorCmd.get(6));
-        assertTrue(supervisorCmd.get(3).contains("WaitForSingleObject"));
+        assertTrue(supervisorCmd.get(3).contains("WaitForMultipleObjects"));
+        assertTrue(supervisorCmd.get(3).contains("0x00100101"));
         assertTrue(supervisorCmd.get(3).contains("0x00002000"));
+
+        try (var sink = new java.io.PipedOutputStream();
+                var stalledStream = new java.io.PipedInputStream(sink)) {
+            final IOException timeoutErr =
+                    assertThrows(IOException.class, () -> WindowsWorkerJobHost.awaitReadyLine(stalledStream, 50L));
+            assertTrue(timeoutErr.getMessage().contains("Timed out"), timeoutErr.getMessage());
+        }
     }
 
     @Test

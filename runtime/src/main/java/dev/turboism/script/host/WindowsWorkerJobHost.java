@@ -2,25 +2,32 @@ package dev.turboism.script.host;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /**
  * Host-owned Win32 Job Object supervisor for Windows CPython worker processes.
  *
- * <p>Holds the Win32 Job Object handle outside the worker process and monitors the Java host PID
- * via kernel {@code WaitForSingleObject(hostHandle, INFINITE)}. When the Java host exits or
- * crashes, or when {@link Session#close()} is called, the Job Object handle is closed and
- * {@code JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE} terminates the worker and any child processes.</p>
+ * <p>Holds the Win32 Job Object handle outside the worker process and monitors both the Java host
+ * and worker PIDs via kernel {@code WaitForMultipleObjects}. When either process exits, or when
+ * {@link Session#close()} runs, the Job Object closes and {@code JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE}
+ * terminates the worker and all descendants.</p>
  */
 final class WindowsWorkerJobHost {
 
     private static final long READY_TIMEOUT_SECONDS = 5L;
+    private static final long READY_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(READY_TIMEOUT_SECONDS);
+    private static final String READY_SIGNAL = "READY";
+    private static final String READY_READER_THREAD_NAME = "turboism-win-job-ready";
 
     /**
      * Inline Python supervisor script executed by the host-owned supervisor process on Windows.
@@ -77,8 +84,8 @@ final class WindowsWorkerJobHost {
                 k32.OpenProcess.restype = ctypes.c_void_p
                 k32.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
                 k32.AssignProcessToJobObject.restype = ctypes.c_int
-                k32.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-                k32.WaitForSingleObject.restype = ctypes.c_uint32
+                k32.WaitForMultipleObjects.argtypes = (ctypes.c_uint32, ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32)
+                k32.WaitForMultipleObjects.restype = ctypes.c_uint32
                 k32.TerminateJobObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
                 k32.TerminateJobObject.restype = ctypes.c_int
                 k32.CloseHandle.argtypes = (ctypes.c_void_p,)
@@ -100,8 +107,8 @@ final class WindowsWorkerJobHost {
                     if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
                         print(f"ERROR:SetInformationJobObject:{ctypes.get_last_error()}", flush=True)
                         return 1
-                    # PROCESS_SET_QUOTA (0x0100) | PROCESS_TERMINATE (0x0001)
-                    worker_handle = k32.OpenProcess(0x0101, 0, worker_pid)
+                    # SYNCHRONIZE (0x00100000) | PROCESS_SET_QUOTA (0x0100) | PROCESS_TERMINATE (0x0001)
+                    worker_handle = k32.OpenProcess(0x00100101, 0, worker_pid)
                     if not worker_handle:
                         print(f"ERROR:OpenProcess(worker):{ctypes.get_last_error()}", flush=True)
                         return 1
@@ -114,8 +121,9 @@ final class WindowsWorkerJobHost {
                         print(f"ERROR:OpenProcess(host):{ctypes.get_last_error()}", flush=True)
                         return 1
                     print("READY", flush=True)
-                    # Kernel event-driven wait until the Java host exits or crashes.
-                    k32.WaitForSingleObject(host_handle, 0xFFFFFFFF)
+                    # Kernel event-driven wait until either the Java host or worker process exits.
+                    wait_handles = (ctypes.c_void_p * 2)(host_handle, worker_handle)
+                    k32.WaitForMultipleObjects(2, wait_handles, 0, 0xFFFFFFFF)
                     k32.TerminateJobObject(job, 1)
                     return 0
                 finally:
@@ -176,19 +184,15 @@ final class WindowsWorkerJobHost {
         Process supervisor = null;
         try {
             supervisor = pb.start();
-            try (BufferedReader reader =
-                    new BufferedReader(new InputStreamReader(supervisor.getInputStream(), StandardCharsets.UTF_8))) {
-                final String line = reader.readLine();
-                if ("READY".equals(line)) {
-                    return new Session(supervisor);
-                }
-                diagnostics.accept(
-                        "SECURITY WARNING: Host-owned Windows Job Object supervisor failed to attach worker pid="
-                                + workerPid
-                                + " ("
-                                + (line != null ? line : "EOF")
-                                + ")");
+            final String line = awaitReadyLine(supervisor.getInputStream(), READY_TIMEOUT_MILLIS);
+            if (READY_SIGNAL.equals(line)) {
+                return new Session(supervisor);
             }
+            diagnostics.accept("SECURITY WARNING: Host-owned Windows Job Object supervisor failed to attach worker pid="
+                    + workerPid
+                    + " ("
+                    + (line != null ? line : "EOF")
+                    + ")");
             destroySupervisorQuietly(supervisor);
             return null;
         } catch (IOException | RuntimeException failure) {
@@ -198,6 +202,46 @@ final class WindowsWorkerJobHost {
                 destroySupervisorQuietly(supervisor);
             }
             return null;
+        }
+    }
+
+    /**
+     * Reads the supervisor readiness handshake line with a strict upper bound so a stalled child
+     * process never blocks worker startup indefinitely.
+     */
+    static String awaitReadyLine(final InputStream stream, final long timeoutMillis) throws IOException {
+        Objects.requireNonNull(stream, "stream");
+        final CompletableFuture<String> lineFuture = new CompletableFuture<>();
+        final Thread readerThread = new Thread(
+                () -> {
+                    try (BufferedReader reader =
+                            new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                        lineFuture.complete(reader.readLine());
+                    } catch (IOException | RuntimeException failure) {
+                        lineFuture.completeExceptionally(failure);
+                    }
+                },
+                READY_READER_THREAD_NAME);
+        readerThread.setDaemon(true);
+        readerThread.start();
+        try {
+            return lineFuture.get(timeoutMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timedOut) {
+            throw new IOException(
+                    "Timed out waiting for Windows Job Object supervisor READY after " + timeoutMillis + "ms",
+                    timedOut);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted waiting for Windows Job Object supervisor READY", interrupted);
+        } catch (ExecutionException failed) {
+            final Throwable cause = failed.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IOException("Failed reading Windows Job Object supervisor output", cause);
         }
     }
 

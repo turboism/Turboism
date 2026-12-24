@@ -110,6 +110,8 @@ public final class PythonHostManager implements AutoCloseable {
     private static final long ACCEPT_POLL_INTERVAL_MS = 15L;
     private static final long CANCEL_GRACE_MS = 1500L;
     private static final long STDERR_JOIN_TIMEOUT_MS = 100L;
+    private static final int DIRECTORY_DELETE_MAX_ATTEMPTS = 10;
+    private static final long DIRECTORY_DELETE_RETRY_DELAY_MS = 25L;
     private static final Duration PLUGIN_LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
 
     private final PythonHostConfiguration configuration;
@@ -1855,14 +1857,34 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
+    // Retries transient Windows deletion failures while the kernel completes worker CWD handle teardown.
     private static void deleteDirectoryQuietly(final Path directory) {
         if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
+        for (int attempt = 0; attempt < DIRECTORY_DELETE_MAX_ATTEMPTS; attempt++) {
+            if (deleteDirectoryOnce(directory)) {
+                return;
+            }
+            if (attempt + 1 < DIRECTORY_DELETE_MAX_ATTEMPTS) {
+                try {
+                    Thread.sleep(DIRECTORY_DELETE_RETRY_DELAY_MS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean deleteDirectoryOnce(final Path directory) {
+        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
             for (Path entry : stream) {
                 if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                    deleteDirectoryQuietly(entry);
+                    deleteDirectoryOnce(entry);
                 } else {
                     try {
                         Files.deleteIfExists(entry);
@@ -1879,6 +1901,7 @@ public final class PythonHostManager implements AutoCloseable {
         } catch (IOException ignored) {
             // Best-effort cleanup
         }
+        return !Files.exists(directory, LinkOption.NOFOLLOW_LINKS);
     }
 
     private static void destroyProcessTree(final Process process) {
