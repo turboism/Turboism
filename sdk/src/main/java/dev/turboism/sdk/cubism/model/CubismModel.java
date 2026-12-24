@@ -655,6 +655,8 @@ public interface CubismModel {
      * @return summary of baked output parameters, resulting keyframe counts, and optional backup scene GUID
      * @throws IllegalArgumentException when {@code request} is null or references an unknown
      *     animation document, scene, track, physics group, or output parameter
+     * @throws IllegalStateException when invoked synchronously on the Swing EDT instead of
+     *     {@link #bakePhysicsAsync(PhysicsSettings.PhysicsBakeRequest)}
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
      *     physics baking
      */
