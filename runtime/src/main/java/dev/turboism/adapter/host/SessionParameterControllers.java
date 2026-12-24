@@ -45,4 +45,39 @@ final class SessionParameterControllers implements ParameterControllers {
         Objects.requireNonNull(json, "json");
         host.guardedVoid(generation, () -> delegate.importJson(json));
     }
+
+    @Override
+    public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
+        Objects.requireNonNull(startControllerGuid, "startControllerGuid");
+        Objects.requireNonNull(endControllerGuid, "endControllerGuid");
+        return host.guarded(generation, () -> delegate.convertToLineController(startControllerGuid, endControllerGuid));
+    }
+
+    @Override
+    public List<String> splitLineController(final String lineControllerGuid) {
+        Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
+        return host.guarded(generation, () -> delegate.splitLineController(lineControllerGuid));
+    }
+
+    @Override
+    public String reverseLineControllerDirection(final String lineControllerGuid) {
+        Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
+        return host.guarded(generation, () -> delegate.reverseLineControllerDirection(lineControllerGuid));
+    }
+
+    @Override
+    public List<CalculationOrderEntry> calculationOrder() {
+        return host.guarded(generation, delegate::calculationOrder);
+    }
+
+    @Override
+    public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
+        Objects.requireNonNull(order, "order");
+        host.guardedVoid(generation, () -> delegate.setCalculationOrder(order));
+    }
+
+    @Override
+    public PreviewBakeResult previewBake() {
+        return host.guarded(generation, delegate::previewBake);
+    }
 }

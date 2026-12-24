@@ -27952,6 +27952,610 @@
       },
       "intermediary": "",
       "descriptor": "(Lcom/live2d/type/CSceneGuid;Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_point",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-set.point",
+      "runtime": "getParamCtrlPoint",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParamCtrlPointGuid;)Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_track-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-marker.track-guid",
+      "runtime": "getTrackGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CTrackGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-single-marker_point-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-single-marker.point-guid",
+      "runtime": "getPointGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-single-marker_create-with-point",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-line-marker_start-point-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
+      "runtime": "getStartPointGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-line-marker_end-point-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+      "runtime": "getEndPointGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-line-marker_create-with-points",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-effect_add-marker-attrs",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
+      "runtime": "addParamCtrlMarkerAttrs",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/GroupUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-effect_remove-marker-attrs",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
+      "runtime": "removeParamCtrlMarkerAttrs",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/GroupUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.scene-source_param-ctrl-calc-order-set",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
+      "runtime": "getParamCtrlCalculationOrderSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_list",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-order-set.list",
+      "runtime": "getCalcGroupInfoList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_set-list",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-order-set.set-list",
+      "runtime": "setCalcGroupInfoList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CArrayList;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_refresh",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+      "runtime": "refresh",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_undo",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-order-set.undo",
+      "runtime": "getCalculationUndo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/undo/SimpleUndo;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_track-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+      "runtime": "getTrackGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CTrackGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_enabled",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+      "runtime": "getEnable",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_set-enabled",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-group-info.set-enabled",
+      "runtime": "setEnable",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_group-from-scene",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+      "runtime": "getParamCtrlGroupFromScene",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;)Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroup;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group_head-guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group.head-guid",
+      "runtime": "getHeadParamCtrlGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroup"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/ParamCtrlMarkerGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group_markers",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-group.markers",
+      "runtime": "getParamCtrlMarkerList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroup"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.param-ctrl-bake-utils_instance",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-bake-utils.instance",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_bake-groups",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;)Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_preview-bake",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;Ljava/util/List;Z)Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.model_source_art_path_brushes_setting",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.model-source.art-path-brushes-setting",
+      "runtime": "getArtPathBrushesSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.art_path_brush_setting_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush-setting.class",
+      "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_setting_brushes",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush-setting.brushes",
+      "runtime": "getBrushes",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrushSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.art_path_brush_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.class",
+      "runtime": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_guid",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.guid",
+      "runtime": "getGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArtPathBrushGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.id",
+      "runtime": "getId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CArtPathBrushId;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_drawing_curve_type",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.drawing-curve-type",
+      "runtime": "getDrawingCurveType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathDrawingCurveType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.art_path_brush_width_coefficient",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.art-path-brush.width-coefficient",
+      "runtime": "getWidthCoefficient",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
     }
   ],
   "metadata": {
@@ -27961,9 +28565,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1501
+      "entryUnionCount": 1533
     },
-    "selectorCount": 1501,
+    "selectorCount": 1533,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",

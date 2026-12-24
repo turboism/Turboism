@@ -26,7 +26,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final String ART_MESH_FORM_POSITIONS = "cubism.editor-model.art-mesh-form.positions";
     private static final String ART_PATH_FORM_POSITIONS = "cubism.editor-model.art-path-form.positions";
     private static final String ART_PATH_SOURCE_KEYFORMS = "cubism.editor-model.art-path-source.keyforms";
+    private static final String ART_PATH_POINT_ID = "cubism.editor-model.art-path-point.id";
     private static final String ART_PATH_POINT_CURVE_POS = "cubism.editor-model.art-path-point.curve-position";
+    private static final String ART_PATH_POINT_WIDTH = "cubism.editor-model.art-path-point.width";
+    private static final String ART_PATH_POINT_SET_WIDTH = "cubism.editor-model.art-path-point.set-width";
+    private static final String ART_PATH_POINT_OPACITY = "cubism.editor-model.art-path-point.opacity";
+    private static final String ART_PATH_POINT_SET_OPACITY = "cubism.editor-model.art-path-point.set-opacity";
+    private static final String ART_PATH_POINT_COLOR = "cubism.editor-model.art-path-point.color";
+    private static final String ART_PATH_POINT_CORNER = "cubism.editor-model.art-path-point.corner";
+    private static final String ART_PATH_POINT_SET_CORNER = "cubism.editor-model.art-path-point.set-corner";
     private static final String SPLINE_CURVE_POINT_POINT = "cubism.editor-model.spline-curve-point.point";
     private static final String SPLINE_CURVE_POINT_SET_POINT = "cubism.editor-model.spline-curve-point.set-point";
     private static final String VECTOR_X = "cubism.editor-model.vector.x";
@@ -580,12 +588,13 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             Geometry old = readGeometry(targetForm);
             if ((old.rotation() == null) != (geometry.rotation() == null)
                     || old.positions().size() != geometry.positions().size()) throw invalid();
-            if (old.equals(geometry)) return null;
+            Geometry expected = normalizeExpectedGeometry(old, geometry);
+            if (old.equals(expected)) return null;
             write(
                     beforeRead,
-                    () -> setGeometry(targetForm, geometry),
+                    () -> setGeometry(targetForm, expected),
                     () -> hasExpectedStructure(before, targetForm, targetGuid)
-                            && readGeometry(targetForm).equals(geometry),
+                            && readGeometry(targetForm).equals(expected),
                     () -> readMetadataWithoutLimits().snapshot().equals(before)
                             && readGeometry(nativeForm(targetGuid)).equals(old));
             return null;
@@ -990,6 +999,31 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         } else if (target.type() == ParameterBindingTargetType.ART_PATH) {
             List<?> rawPoints = list(call(ART_PATH_FORM_POSITIONS, nativeForm));
             if (rawPoints.size() > MAX_POINTS) throw unavailable();
+            boolean fullAttributes = resolver.hasAlias(ART_PATH_POINT_WIDTH)
+                    && resolver.hasAlias(ART_PATH_POINT_OPACITY)
+                    && resolver.hasAlias(ART_PATH_POINT_COLOR)
+                    && resolver.hasAlias(ART_PATH_POINT_CORNER);
+            if (fullAttributes) {
+                var artPathPoints = new ArrayList<ArtPathPoint>(rawPoints.size());
+                for (Object point : rawPoints) {
+                    Optional<String> pointId = Optional.empty();
+                    if (resolver.hasAlias(ART_PATH_POINT_ID)) {
+                        Object rawId = call(ART_PATH_POINT_ID, point);
+                        if (rawId instanceof String idText && !idText.isBlank()) {
+                            pointId = Optional.of(idText.trim());
+                        }
+                    }
+                    Object curvePos = call(ART_PATH_POINT_CURVE_POS, point);
+                    Object vec = call(SPLINE_CURVE_POINT_POINT, curvePos);
+                    Point2 position = new Point2(number(call(VECTOR_X, vec)), number(call(VECTOR_Y, vec)));
+                    float width = number(call(ART_PATH_POINT_WIDTH, point));
+                    float opacity = number(call(ART_PATH_POINT_OPACITY, point));
+                    Color color = readColor(call(ART_PATH_POINT_COLOR, point));
+                    boolean corner = Boolean.TRUE.equals(call(ART_PATH_POINT_CORNER, point));
+                    artPathPoints.add(new ArtPathPoint(pointId, position, width, opacity, color, corner));
+                }
+                return Geometry.artPath(artPathPoints);
+            }
             var points = new ArrayList<Point2>(rawPoints.size());
             for (Object point : rawPoints) {
                 Object curvePos = call(ART_PATH_POINT_CURVE_POS, point);
@@ -1022,11 +1056,24 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         } else if (target.type() == ParameterBindingTargetType.ART_PATH) {
             List<?> rawPoints = list(call(ART_PATH_FORM_POSITIONS, form));
             if (rawPoints.size() != geometry.positions().size()) throw unavailable();
+            boolean writeFullAttributes = !geometry.artPathPoints().isEmpty()
+                    && resolver.hasAlias(ART_PATH_POINT_SET_WIDTH)
+                    && resolver.hasAlias(ART_PATH_POINT_SET_OPACITY)
+                    && resolver.hasAlias(ART_PATH_POINT_COLOR)
+                    && resolver.hasAlias(ART_PATH_POINT_SET_CORNER);
             for (int index = FIRST_INDEX; index < rawPoints.size(); index++) {
+                Object nativePoint = rawPoints.get(index);
                 Point2 pos = geometry.positions().get(index);
-                Object curvePos = call(ART_PATH_POINT_CURVE_POS, rawPoints.get(index));
+                Object curvePos = call(ART_PATH_POINT_CURVE_POS, nativePoint);
                 Object vec = resolver.construct(VECTOR_CREATE, Float.valueOf(pos.x()), Float.valueOf(pos.y()));
                 call(SPLINE_CURVE_POINT_SET_POINT, curvePos, vec);
+                if (writeFullAttributes) {
+                    ArtPathPoint point = geometry.artPathPoints().get(index);
+                    call(ART_PATH_POINT_SET_WIDTH, nativePoint, Float.valueOf(point.width()));
+                    call(ART_PATH_POINT_SET_OPACITY, nativePoint, Float.valueOf(point.opacity()));
+                    setHostColor(call(ART_PATH_POINT_COLOR, nativePoint), point.color());
+                    call(ART_PATH_POINT_SET_CORNER, nativePoint, Boolean.valueOf(point.corner()));
+                }
             }
         } else {
             float[] positions = new float[geometry.positions().size() * COMPONENTS];
@@ -1042,6 +1089,40 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                     form,
                     positions);
         }
+    }
+
+    private Geometry normalizeExpectedGeometry(Geometry old, Geometry requested) {
+        if (target.type() != ParameterBindingTargetType.ART_PATH
+                || old.artPathPoints().isEmpty()) {
+            return requested;
+        }
+        var existing = old.artPathPoints();
+        if (requested.artPathPoints().isEmpty()) {
+            var updated = new ArrayList<ArtPathPoint>(existing.size());
+            for (int index = FIRST_INDEX; index < existing.size(); index++) {
+                ArtPathPoint prev = existing.get(index);
+                updated.add(new ArtPathPoint(
+                        prev.pointId(),
+                        requested.positions().get(index),
+                        prev.width(),
+                        prev.opacity(),
+                        prev.color(),
+                        prev.corner()));
+            }
+            return Geometry.artPath(updated);
+        }
+        var normalized = new ArrayList<ArtPathPoint>(existing.size());
+        for (int index = FIRST_INDEX; index < existing.size(); index++) {
+            ArtPathPoint req = requested.artPathPoints().get(index);
+            normalized.add(new ArtPathPoint(
+                    existing.get(index).pointId(),
+                    req.position(),
+                    req.width(),
+                    req.opacity(),
+                    req.color(),
+                    req.corner()));
+        }
+        return Geometry.artPath(normalized);
     }
 
     private String formsAlias() {

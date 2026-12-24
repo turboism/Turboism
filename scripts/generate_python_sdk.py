@@ -55,6 +55,23 @@ FORBIDDEN_DESCRIPTOR_TOKENS = (
 FORBIDDEN_PARAM_TYPES = (
     "java/nio/file/Path",
 )
+# Records that were already published as Python @dataclass(SdkRecord) types in
+# sdk/api-contracts/python-current.json before transitive FORBIDDEN_PARAM_TYPES
+# filtering was added. Kept as Python dataclasses solely for SDK API backward
+# compatibility; they remain excluded from GeneratedSdkDispatcher.java so they
+# cannot be decoded or dispatched over the gateway.
+LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset({
+    "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
+})
+# Deprecated .pyi overloads retained solely for SDK API backward compatibility
+# with sdk/api-contracts/python-current.json when a pre-existing method's only
+# parameter type was replaced by a capability-safe overload. The runtime .py
+# wrapper and GeneratedSdkDispatcher.java still dispatch only admitted overloads.
+LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("dev/turboism/sdk/cubism/model/CubismModel", "bake_motion_sync"): (
+        "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+    ),
+}
 
 PYTHON_RESERVED = set(keyword.kwlist) | {"None", "True", "False", "self", "cls"}
 
@@ -871,18 +888,112 @@ def is_admitted_class(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
     return is_globally_public(info, by_name)
 
 
+def _sig_contains_forbidden_param_type(
+    sig_type: SigType,
+    by_name: dict[str, ClassInfo],
+    visited: set[str],
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if isinstance(sig_type, SigClass):
+        if sig_type.internal_name in FORBIDDEN_PARAM_TYPES:
+            return True
+        if sig_type.internal_name == "java/util/Optional":
+            for arg in sig_type.type_args:
+                if (
+                    allow_optional_leaf
+                    and isinstance(arg, SigClass)
+                    and arg.internal_name in FORBIDDEN_PARAM_TYPES
+                    and not arg.type_args
+                ):
+                    continue
+                if _sig_contains_forbidden_param_type(
+                    arg, by_name, visited, allow_optional_leaf=allow_optional_leaf
+                ):
+                    return True
+            return False
+        for arg in sig_type.type_args:
+            if _sig_contains_forbidden_param_type(
+                arg, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            ):
+                return True
+        target = by_name.get(sig_type.internal_name)
+        if target is not None and target.is_record:
+            return _record_contains_forbidden_param_type(
+                target, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            )
+        return False
+    if isinstance(sig_type, SigArray):
+        return _sig_contains_forbidden_param_type(
+            sig_type.component, by_name, visited, allow_optional_leaf=allow_optional_leaf
+        )
+    if isinstance(sig_type, SigWildcard) and sig_type.bound is not None:
+        return _sig_contains_forbidden_param_type(
+            sig_type.bound, by_name, visited, allow_optional_leaf=allow_optional_leaf
+        )
+    return False
+
+
+def _jvm_type_contains_forbidden_param_type(
+    t: JvmType,
+    by_name: dict[str, ClassInfo],
+    visited: set[str],
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if t.base_kind == "L" and t.internal_name is not None:
+        if t.internal_name in FORBIDDEN_PARAM_TYPES:
+            return True
+        target = by_name.get(t.internal_name)
+        if target is not None and target.is_record:
+            return _record_contains_forbidden_param_type(
+                target, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            )
+    return False
+
+
+def _record_contains_forbidden_param_type(
+    rc: ClassInfo,
+    by_name: dict[str, ClassInfo],
+    visited: set[str] | None = None,
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if visited is None:
+        visited = set()
+    if rc.name in visited:
+        return False
+    visited.add(rc.name)
+    try:
+        for comp in rc.attributes.record_components:
+            t, _ = parse_type(comp.descriptor)
+            if _jvm_type_contains_forbidden_param_type(
+                t, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            ):
+                return True
+            if comp.attributes.signature:
+                sig_type = parse_strict_field_signature(comp.attributes.signature)
+                if _sig_contains_forbidden_param_type(
+                    sig_type, by_name, visited, allow_optional_leaf=allow_optional_leaf
+                ):
+                    return True
+        return False
+    finally:
+        visited.discard(rc.name)
+
+
 def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
     if any(tok in desc for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
         return False
     params, ret = parse_method_descriptor(desc) if desc.startswith("(") else ([], parse_type(desc)[0])
     for t in params:
-        if t.base_kind == "L" and t.internal_name in FORBIDDEN_PARAM_TYPES:
+        if _jvm_type_contains_forbidden_param_type(t, by_name, set()):
             return False
     for t in [*params, ret]:
         if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX):
-                target = by_name.get(t.internal_name)
-                if target is None or not is_admitted_class(target, by_name):
-                    return False
+            target = by_name.get(t.internal_name)
+            if target is None or not is_admitted_class(target, by_name):
+                return False
     return True
 
 
@@ -1085,6 +1196,9 @@ _READ_ONLY_OVERRIDES = frozenset({
 
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
     ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
@@ -1095,6 +1209,7 @@ _MUTATING_OVERRIDES = frozenset({
 # when a later SDK addition introduces another nested class with the same leaf name.
 _LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
     ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
+    ("cubism.model", "MorphKey"): "ArtMeshAuthoringSnapshot.MorphKey",
 }
 
 
@@ -1210,6 +1325,8 @@ def collect_sdk_model(
                     m_tparams,
                     by_name,
                 ):
+                    continue
+                if any(_sig_contains_forbidden_param_type(sp, by_name, set()) for sp in sig_params):
                     continue
                 method_type_env = {**class_type_env, **m_tparams}
                 param_type_descriptors = [
@@ -1851,7 +1968,7 @@ def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInf
             sig_type = parse_strict_field_signature(c.attributes.signature)
             if not signature_types_allowed([sig_type], {}, admitted_by_name, admitted_set):
                 return False
-    return True
+    return not _record_contains_forbidden_param_type(rc, admitted_by_name)
 
 
 def _escape_python_ident(name: str) -> str:
@@ -2196,7 +2313,10 @@ def _classify_admitted_classes(
     for cls in admitted_classes:
         if cls.access & ACC_ENUM:
             kinds[cls.name] = "enum"
-        elif cls.is_record and descriptor_allowed_for_record(cls, admitted_classes):
+        elif cls.is_record and (
+            descriptor_allowed_for_record(cls, admitted_classes)
+            or cls.name in LEGACY_PYTHON_COMPAT_RECORDS
+        ):
             kinds[cls.name] = "rec"
         elif (cls.super_name or "").endswith("Exception") or cls.name.endswith("Exception"):
             kinds[cls.name] = "exc"
@@ -3124,6 +3244,7 @@ def render_class_def(
             emitted_name = candidate
             used_names.add(emitted_name)
 
+        legacy_pyi_overloads = LEGACY_PYTHON_COMPAT_PYI_OVERLOADS.get((cls.name, emitted_name), ())
         if len(overloads) == 1:
             m = overloads[0]
             ret_hint = python_type_hint(
@@ -3148,8 +3269,14 @@ def render_class_def(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
                     for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
                 )
+                if legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
                 pyi_lines.append(f"{indent}    @staticmethod")
                 _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
@@ -3171,7 +3298,12 @@ def render_class_def(
                         ],
                     ]
                 )
+                if legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
                 _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
         else:
             java_name = overloads[0].name
             owner_bname = overloads[0].owner_binary
@@ -3180,6 +3312,7 @@ def render_class_def(
             common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
             ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+            has_multi_pyi = len(deduped) + len(legacy_pyi_overloads) > 1
             ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
@@ -3188,11 +3321,15 @@ def render_class_def(
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
-                    if len(deduped) > 1:
+                    if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
                     stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
                     _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
@@ -3201,10 +3338,13 @@ def render_class_def(
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
                     )
-                    if len(deduped) > 1:
+                    if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
                     _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
 
     if is_enum:
         for c_name in enum_constants:

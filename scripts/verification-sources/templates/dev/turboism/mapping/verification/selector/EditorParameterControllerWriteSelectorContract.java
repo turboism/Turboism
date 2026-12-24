@@ -66,7 +66,31 @@ public final class EditorParameterControllerWriteSelectorContract {
         "cubism.editor-model.param-ctrl-single-assessor.create",
         "cubism.editor-model.param-ctrl-direction-assessor.create",
         "cubism.editor-model.param-ctrl-json-serializer.companion",
-        "cubism.editor-model.param-ctrl-json-serializer.import"
+        "cubism.editor-model.param-ctrl-json-serializer.import",
+        "cubism.editor-model.c-array-list.create",
+        "cubism.editor-model.param-ctrl-group-set.point",
+        "cubism.editor-model.param-ctrl-marker.track-guid",
+        "cubism.editor-model.param-ctrl-single-marker.point-guid",
+        "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+        "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
+        "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+        "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+        "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
+        "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
+        "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
+        "cubism.editor-model.param-ctrl-calc-order-set.list",
+        "cubism.editor-model.param-ctrl-calc-order-set.set-list",
+        "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+        "cubism.editor-model.param-ctrl-calc-order-set.undo",
+        "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+        "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+        "cubism.editor-model.param-ctrl-calc-group-info.set-enabled",
+        "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+        "cubism.editor-model.param-ctrl-group.head-guid",
+        "cubism.editor-model.param-ctrl-group.markers",
+        "cubism.editor-model.param-ctrl-bake-utils.instance",
+        "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+        "cubism.editor-model.param-ctrl-bake-utils.preview-bake"
     );
 
     private EditorParameterControllerWriteSelectorContract() {

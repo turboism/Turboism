@@ -24,7 +24,7 @@ import java.util.function.Supplier;
 
 /**
  * Exposes Cubism Apply 3D Rotation Expression ({@code CRotate3DExtension}) inspection and
- * standalone native-Undo authoring on Cubism Editor 5.1.00 through 5.3.05.
+ * transaction-eligible native-Undo authoring on Cubism Editor 5.1.00 through 5.3.05.
  */
 final class McpRotate3DDomain {
 
@@ -100,7 +100,7 @@ final class McpRotate3DDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.rotate-3d.write",
                                 versions,
@@ -108,20 +108,20 @@ final class McpRotate3DDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_APPLY_BINDING,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Creates or updates one Apply 3D Rotation expression binding on a "
-                                                        + "deformer, ArtMesh, or ArtPath in a standalone native Undo "
-                                                        + "envelope."),
+                                                        + "deformer, ArtMesh, or ArtPath and joins active authoring "
+                                                        + "transactions."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_REMOVE_BINDING,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Removes one Apply 3D Rotation expression binding from a target "
-                                                        + "object in a standalone native Undo envelope."))),
+                                                        + "object and joins active authoring transactions."))),
                         execution,
                         this::apply)));
     }
@@ -540,8 +540,9 @@ final class McpRotate3DDomain {
                 entry(
                         "description",
                         "Applies or removes a native Apply 3D Rotation Expression (CRotate3DExtension) binding on a "
-                                + "deformer, ArtMesh, or ArtPath on Cubism 5.1.00–5.3.05 inside a standalone native "
-                                + "Undo envelope. Requires a fresh expectedState token from turboism.rotate_3d.read."),
+                                + "deformer, ArtMesh, or ArtPath on Cubism 5.1.00–5.3.05 inside native Undo and "
+                                + "joins active turboism.transaction.execute envelopes. Requires a fresh "
+                                + "expectedState token from turboism.rotate_3d.read."),
                 entry("inputSchema", inputSchema),
                 entry("outputSchema", applyOutputSchema()),
                 entry(

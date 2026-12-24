@@ -66,4 +66,70 @@ final class NativeParameterControllerBridgeTest {
                 UnsupportedOperationException.class,
                 () -> access.parameterControllers("model-1", new Object(), new Object()));
     }
+
+    @Test
+    void calculationOrderAndPreviewBakeRecordsValidateInvariants() {
+        final ParameterControllers.CalculationOrderEntry entry =
+                new ParameterControllers.CalculationOrderEntry("track-1", "head-1", List.of("head-1"), true);
+        assertEquals("track-1", entry.trackGuid());
+        assertEquals("head-1", entry.headControllerGuid());
+        assertEquals(List.of("head-1"), entry.controllerGuids());
+        assertEquals(true, entry.enabled());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ParameterControllers.CalculationOrderEntry("  ", "head-1", List.of(), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ParameterControllers.CalculationOrderEntry("track-1", "  ", List.of(), true));
+
+        final ParameterControllers.CalculationOrderUpdate update =
+                new ParameterControllers.CalculationOrderUpdate("head-1", false);
+        assertEquals("head-1", update.headControllerGuid());
+        assertEquals(false, update.enabled());
+        assertThrows(IllegalArgumentException.class, () -> new ParameterControllers.CalculationOrderUpdate("  ", true));
+
+        final ParameterControllers.PreviewBakeResult bakeResult =
+                new ParameterControllers.PreviewBakeResult(2, List.of("head-1", "head-2"), true);
+        assertEquals(2, bakeResult.bakedGroupCount());
+        assertEquals(List.of("head-1", "head-2"), bakeResult.bakedHeadControllerGuids());
+        assertEquals(true, bakeResult.succeeded());
+        assertThrows(
+                IllegalArgumentException.class, () -> new ParameterControllers.PreviewBakeResult(-1, List.of(), false));
+    }
+
+    @Test
+    void cubism52ParameterControllerMethodsFailClosedOn51OrUnauthorizedResolver() {
+        final VerifiedMemberResolver resolver51 = TestVerifiedResolvers.create(
+                "5.1.03",
+                "fixture",
+                Set.of("cubism.editor-model.objects.read"),
+                Map.of("cubism.editor-model.objects.read", List.of("cubism.editor-model.objects.read.dummy")),
+                List.of(EditorTestFixtures.method(
+                        "cubism.editor-model.objects.read.dummy", Object.class, "toString", "()Ljava/lang/String;")),
+                NativeParameterControllerBridgeTest.class.getClassLoader());
+        final Object doc = new Object();
+        final Object src = new Object();
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.convertToLineController(
+                        resolver51, (id, m) -> {}, null, "m1", doc, src, "p1", "p2"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.splitLineController(
+                        resolver51, (id, m) -> {}, null, "m1", doc, src, "l1"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.reverseLineControllerDirection(
+                        resolver51, (id, m) -> {}, null, "m1", doc, src, "l1"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.calculationOrder(resolver51, doc));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.setCalculationOrder(
+                        resolver51, (id, m) -> {}, null, "m1", doc, src, List.of()));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.previewBake(resolver51, (id, m) -> {}, null, "m1", doc));
+    }
 }
