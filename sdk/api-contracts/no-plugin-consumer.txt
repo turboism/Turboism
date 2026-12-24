@@ -103,11 +103,16 @@ dev.turboism.sdk.cubism.mesh.MeshEditor
 dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver
 dev.turboism.sdk.cubism.mesh.MirrorAxisState
 dev.turboism.sdk.cubism.mesh.VertexSelection
+dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot
+dev.turboism.sdk.cubism.model.AliasKeyform
+dev.turboism.sdk.cubism.model.AliasKeyformValues
+dev.turboism.sdk.cubism.model.Aliases
 dev.turboism.sdk.cubism.model.AnimationAttributeKind
 dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
+dev.turboism.sdk.cubism.model.GlueKeyform
 dev.turboism.sdk.cubism.model.InstanceRenderType
 dev.turboism.sdk.cubism.model.ModelEditLevel
 dev.turboism.sdk.cubism.model.ModelImageGroupRelation
@@ -118,6 +123,9 @@ dev.turboism.sdk.cubism.model.MorphTargets
 dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations
 dev.turboism.sdk.cubism.model.ParameterDefinitions
 dev.turboism.sdk.cubism.model.PartAppearanceAccess
+dev.turboism.sdk.cubism.model.PartAuthoringSnapshot
+dev.turboism.sdk.cubism.model.PartKeyform
+dev.turboism.sdk.cubism.model.PartKeyformValues
 dev.turboism.sdk.cubism.model.Parts
 dev.turboism.sdk.cubism.model.RawImageDetails
 dev.turboism.sdk.cubism.model.RawLayerBinding
@@ -137,6 +145,7 @@ dev.turboism.sdk.event.EventPriority
 dev.turboism.sdk.event.EventSubscriberHandler
 dev.turboism.sdk.event.EventSubscriberRegistrar
 dev.turboism.sdk.event.GeneratedSubscriberCatalog
+dev.turboism.sdk.event.PluginCustomEvent
 dev.turboism.sdk.hostread.AsyncHostReadErrorCode
 dev.turboism.sdk.hostread.AsyncHostReadService
 dev.turboism.sdk.hostread.AsyncHostReadStatus

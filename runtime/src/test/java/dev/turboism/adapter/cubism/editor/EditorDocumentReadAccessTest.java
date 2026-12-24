@@ -1386,6 +1386,91 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void formEditEffectAndExtendedFormAnimationCapabilitiesWorkWithSingleUndoAndInvalidation() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final var modelTrack = scene.tracks().get(0);
+
+        // 1. FormEditEffect read/write in a single Undo step
+        final var initialEffect = modelTrack.formEditEffect().orElseThrow();
+        assertTrue(initialEffect.applyEditResult());
+        assertFalse(initialEffect.localFormAnimation());
+        assertFalse(initialEffect.flattenView());
+
+        final var editMode = sceneDocument(fixture, 0).editMode;
+        final int undoBefore = editMode.began;
+        modelTrack.setFormEditEffect(new dev.turboism.sdk.cubism.model.AnimationFormEditEffect(false, true, true));
+        assertEquals(undoBefore + 1, editMode.began);
+        assertEquals(undoBefore + 1, editMode.ended);
+        final var updatedEffect = modelTrack.formEditEffect().orElseThrow();
+        assertFalse(updatedEffect.applyEditResult());
+        assertTrue(updatedEffect.localFormAnimation());
+        assertTrue(updatedEffect.flattenView());
+
+        // 2. FormAnimation diagnostics, originalPoints, interpolatedForm, resetKeyframe, and timeRemappingAttribute
+        final var formAnim = modelTrack.formAnimation().orElseThrow();
+        final String objectGuid = "00000000-0000-0000-0000-000000000002";
+        formAnim.createKeyframe(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+        formAnim.createKeyframe(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
+        formAnim.updateKeyframePoints(
+                objectGuid,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                10,
+                List.of(
+                        new dev.turboism.sdk.cubism.model.AnimationFormPoint(10.0, 20.0),
+                        new dev.turboism.sdk.cubism.model.AnimationFormPoint(30.0, 40.0)));
+
+        final var objectTrack = formAnim.track(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow();
+        assertEquals(java.util.Optional.of("parent-deformer-1"), objectTrack.parentDeformerGuid());
+        assertEquals(java.util.Optional.of(true), objectTrack.topologyMatched());
+        assertEquals(
+                java.util.Optional.of(true),
+                formAnim.isSameTopology(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL));
+        assertEquals(2, objectTrack.keyframes().get(1).originalPoints().size());
+        assertEquals(0.0, objectTrack.keyframes().get(1).originalPoints().get(0).x(), 1e-4);
+
+        final var midPoints = formAnim.interpolatedForm(
+                        objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 5)
+                .orElseThrow();
+        assertEquals(2, midPoints.size());
+        assertEquals(5.0, midPoints.get(0).x(), 1e-4);
+        assertEquals(10.0, midPoints.get(0).y(), 1e-4);
+
+        // 3. resetKeyframe restores target points back to original points in a single Undo step
+        final int undoBeforeReset = editMode.began;
+        formAnim.resetKeyframe(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10);
+        assertEquals(undoBeforeReset + 1, editMode.began);
+        assertEquals(undoBeforeReset + 1, editMode.ended);
+        final var resetKf = formAnim.track(objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1);
+        assertEquals(0.0, resetKf.points().get(0).x(), 1e-4);
+        assertEquals(1.0, resetKf.points().get(1).x(), 1e-4);
+
+        // 4. timeRemappingAttribute projects CMvAttrF as standard AnimationAttribute and writes cleanly
+        final var timeRemap = formAnim.timeRemappingAttribute(
+                        objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow();
+        assertEquals("attr-timeremap-" + objectGuid, timeRemap.guid());
+        assertEquals(2, timeRemap.keyframes().size());
+        final int undoBeforeRemap = editMode.began;
+        timeRemap.setKeyframe(5, 0.75);
+        assertEquals(undoBeforeRemap + 1, editMode.began);
+        assertEquals(undoBeforeRemap + 1, editMode.ended);
+        final var refreshedRemap = formAnim.timeRemappingAttribute(
+                        objectGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow();
+        assertTrue(refreshedRemap.keyframes().stream()
+                .anyMatch(kf -> kf.frame() == 5
+                        && kf.value().isPresent()
+                        && Math.abs(kf.value().getAsDouble() - 0.75) < 1e-4));
+    }
+
+    @Test
     void trackAssetBindingBindsTextSceneAndGrantedFile(
             @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
         final Fixture fixture = new Fixture();
@@ -1951,10 +2036,34 @@ class EditorDocumentReadAccessTest {
                 "formAnimationSet",
                 "()L" + internal(FormAnimationSet.class) + ";"));
         values.add(method(
+                "cubism.editor-model.track-model.form-edit",
+                ModelTrack.class,
+                "formEdit",
+                "()L" + internal(FormEditEffect.class) + ";"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-form-edit.class", internal(FormEditEffect.class)));
+        values.add(method(
+                "cubism.editor-model.effect-form-edit.apply-edit-result",
+                FormEditEffect.class,
+                "isApplyEditResult",
+                "()Z"));
+        values.add(method(
+                "cubism.editor-model.effect-form-edit.local-form-animation",
+                FormEditEffect.class,
+                "isLocalFormAnimation",
+                "()Z"));
+        values.add(method(
+                "cubism.editor-model.effect-form-edit.flatten-view", FormEditEffect.class, "isFlattenView", "()Z"));
+        values.add(method(
                 "cubism.editor-model.form-animation-set.form-map",
                 FormAnimationSet.class,
                 "formMap",
                 "(Z)Ljava/util/Map;"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.is-same-topology",
+                FormAnimationSet.class,
+                "isSameTopology",
+                "(L" + internal(Id.class) + ";Z)Z"));
         values.add(method(
                 "cubism.editor-model.form-key-forms.guid",
                 FormKeyForms.class,
@@ -1964,11 +2073,31 @@ class EditorDocumentReadAccessTest {
                 method("cubism.editor-model.form-key-forms.name", FormKeyForms.class, "name", "()Ljava/lang/String;"));
         values.add(method(
                 "cubism.editor-model.form-key-forms.keyframes", FormKeyForms.class, "keyframes", "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.form-key-forms.time-remapping",
+                FormKeyForms.class,
+                "timeRemapping",
+                "()L" + internal(AttrF.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.form-key-forms.parent-deformer-guid",
+                FormKeyForms.class,
+                "parentDeformerGuid",
+                "()L" + internal(Id.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.form-key-forms.interpolated-form",
+                FormKeyForms.class,
+                "interpolatedForm",
+                "(IL" + internal(FormObject.class) + ";)L" + internal(FormObject.class) + ";"));
         values.add(method("cubism.editor-model.form-frame.pos", FormFrame.class, "pos", "()I"));
         values.add(method(
                 "cubism.editor-model.form-frame.target-form",
                 FormFrame.class,
                 "targetForm",
+                "()L" + internal(FormObject.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.form-frame.original-form",
+                FormFrame.class,
+                "originalForm",
                 "()L" + internal(FormObject.class) + ";"));
         values.add(method(
                 "cubism.editor-model.form.all-point-ref", FormObject.class, "allPointRef", "()Ljava/util/List;"));
@@ -2456,6 +2585,26 @@ class EditorDocumentReadAccessTest {
                 FormAnimationSet.class,
                 "removeKeyFrame",
                 "(L" + internal(ParamControllableGuid.class) + ";IZ)V"));
+        values.add(method(
+                "cubism.editor-model.form-animation-set.reset-keyframe",
+                FormAnimationSet.class,
+                "resetKeyFrame",
+                "(L" + internal(ParamControllableGuid.class) + ";IZ)V"));
+        values.add(method(
+                "cubism.editor-model.effect-form-edit.set-apply-edit-result",
+                FormEditEffect.class,
+                "setApplyEditResult",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.effect-form-edit.set-local-form-animation",
+                FormEditEffect.class,
+                "setLocalFormAnimation",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.effect-form-edit.set-flatten-view",
+                FormEditEffect.class,
+                "setFlattenView",
+                "(Z)V"));
         values.add(method(
                 "cubism.editor-model.form-animation-set.update-track-instance",
                 FormAnimationSet.class,

@@ -140,4 +140,40 @@ final class ObjectHandleRegistryTest {
             scope.close();
         }
     }
+
+    @Test
+    void runsOnReleaseCallbackDeterministicallyAndAtMostOnce() throws Exception {
+        final ObjectHandleRegistry registry = new ObjectHandleRegistry();
+        final DisposableScope scope = new DisposableScope();
+        registry.openBucket("owner-stream", scope);
+
+        final AtomicInteger singleClosed = new AtomicInteger();
+        final AtomicInteger batchClosed = new AtomicInteger();
+        final AtomicInteger scopeClosed = new AtomicInteger();
+
+        final long hSingle = registry.register(
+                "owner-stream", new Object(), "java.io.InputStream", null, singleClosed::incrementAndGet);
+        final long hBatch = registry.register(
+                "owner-stream", new Object(), "java.io.InputStream", null, batchClosed::incrementAndGet);
+        final long hScope = registry.register(
+                "owner-stream", new Object(), "java.io.InputStream", null, scopeClosed::incrementAndGet);
+
+        // Cross-owner release must not invoke callback
+        assertEquals(false, registry.release("other-owner", hSingle));
+        assertEquals(0, singleClosed.get());
+
+        // Single release runs callback once; repeated release is a no-op
+        assertTrue(registry.release("owner-stream", hSingle));
+        assertEquals(false, registry.release("owner-stream", hSingle));
+        assertEquals(1, singleClosed.get());
+
+        // releaseMany runs callback once
+        registry.releaseMany("owner-stream", List.of(hBatch, hBatch));
+        assertEquals(1, batchClosed.get());
+
+        // DisposableScope close deterministically releases remaining handles and runs callback once
+        scope.close();
+        assertEquals(1, scopeClosed.get());
+        assertEquals(0, registry.liveHandleCount());
+    }
 }

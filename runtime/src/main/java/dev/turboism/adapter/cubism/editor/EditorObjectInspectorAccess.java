@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import java.util.EnumSet;

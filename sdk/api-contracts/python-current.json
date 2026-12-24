@@ -9,6 +9,7 @@
         "SdkEnum",
         "SdkException",
         "SdkFuture",
+        "SdkInputStream",
         "SdkObject",
         "SdkRecord",
         "SharedArrayView",
@@ -322,6 +323,42 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "stream_close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handle_id"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "stream_read": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handle_id"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_bytes"
+                  }
+                ],
+                "return_annotation": "Any"
               }
             ],
             "to_wire": [
@@ -715,6 +752,114 @@
             ]
           }
         },
+        "SdkInputStream": {
+          "bases": [],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__enter__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "SdkInputStream"
+              }
+            ],
+            "__exit__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "object",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "exc_type"
+                  },
+                  {
+                    "annotation": "object",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "exc"
+                  },
+                  {
+                    "annotation": "object",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tb"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handle_id"
+                  },
+                  {
+                    "annotation": "BridgeConnection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "connection"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": true,
+                    "kind": "kwonly",
+                    "name": "default_chunk_size"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "closed": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "read": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int | None",
+                    "has_default": true,
+                    "kind": "pos_or_kw",
+                    "name": "size"
+                  }
+                ],
+                "return_annotation": "bytes"
+              }
+            ],
+            "read_all_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bytes"
+              }
+            ]
+          }
+        },
         "SdkObject": {
           "bases": [],
           "fields": {},
@@ -894,6 +1039,9 @@
         }
       },
       "constants": {
+        "DEFAULT_STREAM_CHUNK_BYTES": {
+          "annotation": null
+        },
         "ENV_ALLOWED_WRITE_ROOTS": {
           "annotation": null
         },
@@ -921,6 +1069,9 @@
         "MAX_PROTOCOL_VERSION": {
           "annotation": null
         },
+        "MAX_STREAM_CHUNK_BYTES": {
+          "annotation": null
+        },
         "MIN_PROTOCOL_VERSION": {
           "annotation": null
         },
@@ -930,6 +1081,7 @@
       },
       "exports": [
         "BridgeConnection",
+        "DEFAULT_STREAM_CHUNK_BYTES",
         "DeferredAuthoringTransaction",
         "ENV_ALLOWED_WRITE_ROOTS",
         "ENV_AUTH_TOKEN",
@@ -940,6 +1092,7 @@
         "ENV_WORKERS_ROOT",
         "MAX_FRAME_BYTES",
         "MAX_PROTOCOL_VERSION",
+        "MAX_STREAM_CHUNK_BYTES",
         "MIN_PROTOCOL_VERSION",
         "PROTOCOL_VERSION",
         "ScriptCancelledError",
@@ -947,6 +1100,7 @@
         "SdkEnumValue",
         "SdkException",
         "SdkFuture",
+        "SdkInputStream",
         "SdkObject",
         "SdkRecord",
         "SharedArrayView",
@@ -1100,8 +1254,8 @@
             "kind": "function",
             "params": [
               {
-                "annotation": "type[Any] | str",
-                "has_default": false,
+                "annotation": "type[Any] | str | None",
+                "has_default": true,
                 "kind": "pos_or_kw",
                 "name": "event_type"
               },
@@ -1110,6 +1264,18 @@
                 "has_default": true,
                 "kind": "pos_or_kw",
                 "name": "priority"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "provider_id"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "event_id"
               }
             ],
             "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
@@ -5483,7 +5649,7 @@
                 "is_async": false,
                 "kind": "method",
                 "params": [],
-                "return_annotation": "bytes | bytearray | memoryview"
+                "return_annotation": "SdkInputStream"
               }
             ],
             "size_bytes": [
@@ -30797,6 +30963,54 @@
                 "return_annotation": "AnimationFormKeyframe"
               }
             ],
+            "interpolated_form": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "list[AnimationFormPoint] | None"
+              }
+            ],
+            "is_same_topology": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  }
+                ],
+                "return_annotation": "bool | None"
+              }
+            ],
             "remove_keyframe": [
               {
                 "is_async": false,
@@ -30822,6 +31036,54 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "reset_keyframe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "time_remapping_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  }
+                ],
+                "return_annotation": "AnimationAttribute | None"
               }
             ],
             "track": [
@@ -30901,6 +31163,30 @@
             ]
           }
         },
+        "AnimationFormEditEffect": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "apply_edit_result": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "flatten_view": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "local_form_animation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationFormKeyframe": {
           "bases": [
             "SdkRecord"
@@ -30910,6 +31196,11 @@
               "annotation": "int",
               "has_default": true,
               "order": 0
+            },
+            "original_points": {
+              "annotation": "list[AnimationFormPoint]",
+              "has_default": true,
+              "order": 2
             },
             "points": {
               "annotation": "list[AnimationFormPoint]",
@@ -30940,10 +31231,20 @@
               "has_default": true,
               "order": 1
             },
+            "parent_deformer_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            },
             "scope": {
               "annotation": "AnimationFormScope",
               "has_default": true,
               "order": 2
+            },
+            "topology_matched": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -31890,6 +32191,14 @@
                 "return_annotation": "AnimationFormAnimation | None"
               }
             ],
+            "form_edit_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationFormEditEffect | None"
+              }
+            ],
             "guid": [
               {
                 "is_async": false,
@@ -32050,6 +32359,21 @@
                 "params": [
                   {
                     "annotation": "AnimationEyeBlinkEffect",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "effect"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_form_edit_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationFormEditEffect",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "effect"
@@ -32510,6 +32834,11 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
@@ -32519,6 +32848,11 @@
               "annotation": "list[Point2]",
               "has_default": true,
               "order": 1
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -32776,6 +33110,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_opacity": [
               {
                 "is_async": false,
@@ -32801,6 +33150,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "positions"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
                   }
                 ],
                 "return_annotation": "None"
@@ -32884,6 +33248,11 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
@@ -32893,6 +33262,11 @@
               "annotation": "list[Point2] | None",
               "has_default": true,
               "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 6
             }
           },
           "is_dataclass": true,
@@ -33695,10 +34069,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -33844,6 +34228,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_opacity": [
               {
                 "is_async": false,
@@ -33854,6 +34253,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "opacity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
                   }
                 ],
                 "return_annotation": "None"
@@ -33894,10 +34308,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 4
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 6
             }
           },
           "is_dataclass": true,
@@ -38785,6 +39209,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "authoring_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "GlueAuthoringSnapshot"
+              }
+            ],
             "drawable_a": [
               {
                 "is_async": false,
@@ -38817,6 +39249,14 @@
                 "return_annotation": "_sdk_cubism_id.ArtMeshId"
               }
             ],
+            "get_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -38847,6 +39287,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "ordinary_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[GlueAuthoringSnapshot.Coordinate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "coordinates"
+                  }
+                ],
+                "return_annotation": "GlueKeyform"
+              }
+            ],
+            "ordinary_keyform_write_support": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OrdinaryKeyformWriteSupport"
               }
             ],
             "parameter_ids": [
@@ -38940,6 +39403,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_ordinary_keyform_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GlueAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected"
+                  },
+                  {
+                    "annotation": "list[GlueKeyformValues]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "edits"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_vertex_bindings": [
               {
                 "is_async": false,
@@ -38965,6 +39449,161 @@
             ]
           }
         },
+        "GlueAuthoringSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_FORMS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 9
+            },
+            "axes": {
+              "annotation": "list[GlueAuthoringSnapshot.Axis]",
+              "has_default": true,
+              "order": 6
+            },
+            "bind_vertex_uids": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4
+            },
+            "cells": {
+              "annotation": "list[GlueAuthoringSnapshot.Cell]",
+              "has_default": true,
+              "order": 7
+            },
+            "drawable_a_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "drawable_b_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "forms": {
+              "annotation": "list[GlueAuthoringSnapshot.Form]",
+              "has_default": true,
+              "order": 8
+            },
+            "glue_id": {
+              "annotation": "GlueId",
+              "has_default": true,
+              "order": 0
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "weights": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Axis": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "keys": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            },
+            "maximum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "minimum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Cell": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[GlueAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Coordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Form": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "intensity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "GlueId": {
           "bases": [
             "SdkRecord"
@@ -38974,6 +39613,78 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueKeyform": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "coordinates": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[GlueAuthoringSnapshot.Coordinate]"
+              }
+            ],
+            "default_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_intensity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "intensity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "GlueAuthoringSnapshot.Form"
+              }
+            ]
+          }
+        },
+        "GlueKeyformValues": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[GlueAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 0
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "intensity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -41739,6 +42450,11 @@
               "has_default": false,
               "order": 2
             },
+            "ART_MESH_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 12
+            },
             "ART_MESH_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
@@ -41749,10 +42465,20 @@
               "has_default": false,
               "order": 10
             },
+            "ART_PATH_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 15
+            },
             "ART_PATH_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 11
+            },
+            "GLUE_VALUES": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 16
             },
             "ROTATION_FORMS": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -41763,6 +42489,11 @@
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 8
+            },
+            "ROTATION_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 14
             },
             "ROTATION_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -41778,6 +42509,11 @@
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 5
+            },
+            "WARP_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 13
             },
             "WARP_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -46311,10 +47047,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
             },
             "value": {
               "annotation": "RotationDeformerForm",
@@ -46705,10 +47451,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             },
             "value": {
               "annotation": "RotationDeformerForm | None",
@@ -47448,10 +48204,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -47999,10 +48765,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -48385,6 +49161,7 @@
         "AnimationDocument",
         "AnimationEyeBlinkEffect",
         "AnimationFormAnimation",
+        "AnimationFormEditEffect",
         "AnimationFormKeyframe",
         "AnimationFormObjectTrack",
         "AnimationFormPoint",
@@ -48478,7 +49255,10 @@
         "FloatSequence",
         "Geometry",
         "Glue",
+        "GlueAuthoringSnapshot",
         "GlueId",
+        "GlueKeyform",
+        "GlueKeyformValues",
         "GlueVertexBinding",
         "Glues",
         "GroupSpec",
@@ -49199,6 +49979,21 @@
                 "return_annotation": "bool"
               }
             ],
+            "execute_random_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset_index"
+                  }
+                ],
+                "return_annotation": "list[str]"
+              }
+            ],
             "export_physics_json": [
               {
                 "is_async": false,
@@ -49289,6 +50084,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "PhysicsSimulatorService.PlaylistCatalog"
+              }
+            ],
+            "random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "rename_preset": [
@@ -49400,6 +50203,21 @@
                   }
                 ],
                 "return_annotation": "PhysicsSimulatorService.PresetEntry"
+              }
+            ],
+            "update_random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.RandomPoseUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "window_state": [
@@ -50009,6 +50827,11 @@
               "has_default": false,
               "order": 9
             },
+            "ADD_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 12
+            },
             "CREATE_PLAYLIST": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
@@ -50034,10 +50857,20 @@
               "has_default": false,
               "order": 2
             },
+            "DUPLICATE_SCENE_GROUP": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 11
+            },
             "REMOVE_PLAYLIST_ITEM": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
               "order": 10
+            },
+            "REMOVE_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 14
             },
             "RENAME_PLAYLIST": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
@@ -50049,6 +50882,16 @@
               "has_default": false,
               "order": 6
             },
+            "REORDER_PLAYLIST_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 15
+            },
+            "REORDER_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 16
+            },
             "SELECT_PLAYLIST": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
@@ -50058,6 +50901,11 @@
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
               "order": 8
+            },
+            "UPDATE_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 13
             }
           },
           "is_dataclass": false,
@@ -50072,6 +50920,11 @@
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": true,
               "order": 0
+            },
+            "blend_mode": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": true,
+              "order": 6
             },
             "item_id": {
               "annotation": "str",
@@ -50097,6 +50950,16 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            },
+            "target_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8
+            },
+            "weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7
             }
           },
           "is_dataclass": true,
@@ -50228,11 +51091,155 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "PhysicsSimulatorService.RandomPoseCatalog": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "current_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "presets": {
+              "annotation": "list[PhysicsSimulatorService.RandomPosePresetEntry]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPoseGroupEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "expanded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPoseParameterEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPosePresetEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "groups": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseGroupEntry]",
+              "has_default": true,
+              "order": 2
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "parameters": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseParameterEntry]",
+              "has_default": true,
+              "order": 1
+            },
+            "scroll_position": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPoseUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "current_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "groups": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseGroupEntry]",
+              "has_default": true,
+              "order": 3
+            },
+            "parameters": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseParameterEntry]",
+              "has_default": true,
+              "order": 2
+            },
+            "preset_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.SceneGroupBlendMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADDITIVE": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": false,
+              "order": 1
+            },
+            "OVERWRITE": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "PhysicsSimulatorService.SceneGroupEntry": {
           "bases": [
             "SdkRecord"
           ],
           "fields": {
+            "blend_items": {
+              "annotation": "list[PhysicsSimulatorService.SceneGroupItemEntry]",
+              "has_default": true,
+              "order": 3
+            },
             "id": {
               "annotation": "str",
               "has_default": true,
@@ -50247,6 +51254,40 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.SceneGroupItemEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_mode": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": true,
+              "order": 2
+            },
+            "duration_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "scene_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
             }
           },
           "is_dataclass": true,
@@ -50642,6 +51683,21 @@
                 "return_annotation": "bool"
               }
             ],
+            "execute_random_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset_index"
+                  }
+                ],
+                "return_annotation": "list[str]"
+              }
+            ],
             "export_physics_json": [
               {
                 "is_async": false,
@@ -50732,6 +51788,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "PhysicsSimulatorService.PlaylistCatalog"
+              }
+            ],
+            "random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "rename_preset": [
@@ -50835,6 +51899,21 @@
                   }
                 ],
                 "return_annotation": "PhysicsSimulatorService.PresetEntry"
+              }
+            ],
+            "update_random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.RandomPoseUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "window_state": [
@@ -51063,7 +52142,28 @@
         "PreviewMode": {
           "annotation": null
         },
+        "RandomPoseCatalog": {
+          "annotation": null
+        },
+        "RandomPoseGroupEntry": {
+          "annotation": null
+        },
+        "RandomPoseParameterEntry": {
+          "annotation": null
+        },
+        "RandomPosePresetEntry": {
+          "annotation": null
+        },
+        "RandomPoseUpdateRequest": {
+          "annotation": null
+        },
+        "SceneGroupBlendMode": {
+          "annotation": null
+        },
         "SceneGroupEntry": {
+          "annotation": null
+        },
+        "SceneGroupItemEntry": {
           "annotation": null
         },
         "SimulatedOutputMetric": {
@@ -51114,7 +52214,14 @@
         "PresetEntry",
         "PresetKind",
         "PreviewMode",
+        "RandomPoseCatalog",
+        "RandomPoseGroupEntry",
+        "RandomPoseParameterEntry",
+        "RandomPosePresetEntry",
+        "RandomPoseUpdateRequest",
+        "SceneGroupBlendMode",
         "SceneGroupEntry",
+        "SceneGroupItemEntry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -58498,6 +59605,27 @@
                 "return_annotation": "None"
               }
             ],
+            "publish_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "dict[str, Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "payload"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "subscribe": [
               {
                 "is_async": false,
@@ -58511,6 +59639,64 @@
                   },
                   {
                     "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "subscribe_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "Callable[[PluginCustomEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "Callable[[PluginCustomEvent], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "listener"
@@ -58673,6 +59859,66 @@
             ]
           }
         },
+        "PluginCustomEvent": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_PAYLOAD_BYTES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6
+            },
+            "MAX_PAYLOAD_DEPTH": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "MAX_PAYLOAD_ENTRIES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5
+            },
+            "contract_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "event_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "payload": {
+              "annotation": "dict[str, Any]",
+              "has_default": true,
+              "order": 3
+            },
+            "provider_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "sanitize_payload": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "dict[str, Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "payload"
+                  }
+                ],
+                "return_annotation": "dict[str, Any]"
+              }
+            ]
+          }
+        },
         "TurboismEvent": {
           "bases": [
             "EventBus.TurboismEvent"
@@ -58690,6 +59936,7 @@
         "EventSubscriberHandler",
         "EventSubscriberRegistrar",
         "GeneratedSubscriberCatalog",
+        "PluginCustomEvent",
         "SdkEnum",
         "SdkException",
         "SdkObject",

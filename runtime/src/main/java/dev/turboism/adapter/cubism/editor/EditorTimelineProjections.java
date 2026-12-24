@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
@@ -1792,6 +1793,79 @@ final class EditorTimelineProjections {
             });
         }
 
+        @Override
+        public Optional<AnimationFormEditEffect> formEditEffect() {
+            return EditorHostThread.dispatch("Cubism animation FormEdit effect read", () -> {
+                core.requireCurrent();
+                if (!isLive2dModelTrack()) {
+                    return Optional.empty();
+                }
+                final Object effect = core.resolver.invoke("cubism.editor-model.track-model.form-edit", trackSource);
+                if (effect == null) {
+                    return Optional.empty();
+                }
+                core.requireInstance(
+                        "cubism.editor-model.effect-form-edit.class",
+                        effect,
+                        "Editor animation FormEdit effect is invalid.");
+                return Optional.of(readFormEditEffectOnEdt(effect));
+            });
+        }
+
+        private AnimationFormEditEffect readFormEditEffectOnEdt(final Object effect) {
+            final boolean applyEditResult = core.flag(
+                    core.resolver.invoke("cubism.editor-model.effect-form-edit.apply-edit-result", effect),
+                    "Editor animation FormEdit applyEditResult flag");
+            final boolean localFormAnimation = core.flag(
+                    core.resolver.invoke("cubism.editor-model.effect-form-edit.local-form-animation", effect),
+                    "Editor animation FormEdit localFormAnimation flag");
+            final boolean flattenView = core.flag(
+                    core.resolver.invoke("cubism.editor-model.effect-form-edit.flatten-view", effect),
+                    "Editor animation FormEdit flattenView flag");
+            return new AnimationFormEditEffect(applyEditResult, localFormAnimation, flattenView);
+        }
+
+        @Override
+        public void setFormEditEffect(final AnimationFormEditEffect effect) {
+            Objects.requireNonNull(effect, "effect");
+            EditorHostThread.dispatch("Cubism animation FormEdit effect write", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireLive2dModelTrack();
+                final Object nativeEffect =
+                        core.resolver.invoke("cubism.editor-model.track-model.form-edit", trackSource);
+                if (nativeEffect == null) {
+                    throw new IllegalStateException("Live2D model track has no FormEdit effect: " + guid);
+                }
+                core.requireInstance(
+                        "cubism.editor-model.effect-form-edit.class",
+                        nativeEffect,
+                        "Editor animation FormEdit effect is invalid.");
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(
+                        sceneDocument,
+                        nativeEffect,
+                        "Turboism: Set FormEdit Effect",
+                        () -> {
+                            core.resolver.invoke(
+                                    "cubism.editor-model.effect-form-edit.set-apply-edit-result",
+                                    nativeEffect,
+                                    effect.applyEditResult());
+                            core.resolver.invoke(
+                                    "cubism.editor-model.effect-form-edit.set-local-form-animation",
+                                    nativeEffect,
+                                    effect.localFormAnimation());
+                            core.resolver.invoke(
+                                    "cubism.editor-model.effect-form-edit.set-flatten-view",
+                                    nativeEffect,
+                                    effect.flattenView());
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                        },
+                        () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
+                return null;
+            });
+        }
+
         private boolean isLive2dModelTrack() {
             return kind == AnimationTrackKind.LIVE2D_MODEL
                     && core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource);
@@ -1881,11 +1955,12 @@ final class EditorTimelineProjections {
                 if (keyForms == null) {
                     continue;
                 }
-                final String objectGuid = core.guidValue(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                        "Form animation object guid");
+                final Object rawObjectGuid = core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms);
+                final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
                 final Object rawName = core.resolver.invoke("cubism.editor-model.form-key-forms.name", keyForms);
                 final String objectName = rawName instanceof String text ? text : "";
+                final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
+                final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
                 final List<?> frameEntries = core.list(
                         core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
                         "Form animation keyframes");
@@ -1898,12 +1973,35 @@ final class EditorTimelineProjections {
                             core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
                             "Form animation keyframe pos");
                     final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                    final Object originalForm =
+                            core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
                     final List<AnimationFormPoint> points = readFormPoints(targetForm);
-                    keyframes.add(new AnimationFormKeyframe(frame, points));
+                    final List<AnimationFormPoint> originalPoints = readFormPoints(originalForm);
+                    keyframes.add(new AnimationFormKeyframe(frame, points, originalPoints));
                 }
                 keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
-                output.add(new AnimationFormObjectTrack(objectGuid, objectName, scope, keyframes));
+                output.add(new AnimationFormObjectTrack(
+                        objectGuid, objectName, scope, keyframes, parentDeformerGuid, topologyMatched));
             }
+        }
+
+        private Optional<String> readParentDeformerGuid(final Object keyForms) {
+            final Object rawParentGuid =
+                    core.resolver.invoke("cubism.editor-model.form-key-forms.parent-deformer-guid", keyForms);
+            if (rawParentGuid == null) {
+                return Optional.empty();
+            }
+            final String value = core.guidValue(rawParentGuid, "Form animation parent deformer guid");
+            return value.isBlank() ? Optional.empty() : Optional.of(value);
+        }
+
+        private Optional<Boolean> readTopologyMatched(final Object paramGuid, final boolean isLocal) {
+            if (paramGuid == null) {
+                return Optional.empty();
+            }
+            final Object rawResult = core.resolver.invoke(
+                    "cubism.editor-model.form-animation-set.is-same-topology", formAnimationSet, paramGuid, isLocal);
+            return rawResult instanceof Boolean matched ? Optional.of(matched) : Optional.empty();
         }
 
         private List<AnimationFormPoint> readFormPoints(final Object targetForm) {
@@ -2061,6 +2159,151 @@ final class EditorTimelineProjections {
                         () -> !hasFormKeyframe(objectGuid, scope, frame));
                 return null;
             });
+        }
+
+        @Override
+        public void resetKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
+            final UUID uuid = parseObjectGuid(objectGuid);
+            Objects.requireNonNull(scope, "scope");
+            EditorHostThread.dispatch("Cubism form animation keyframe reset", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object entry = findKeyframeEntry(objectGuid, scope, frame);
+                final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                final List<AnimationFormPoint> expectedOriginal = readFormPoints(originalForm);
+                final Object paramGuid =
+                        core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                final boolean isLocal = scope == AnimationFormScope.LOCAL;
+                core.write(
+                        sceneDocument,
+                        "Turboism: Reset Form Animation Keyframe",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> {
+                            core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.reset-keyframe",
+                                    formAnimationSet,
+                                    paramGuid,
+                                    frame,
+                                    isLocal);
+                            core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.update-track-instance",
+                                    formAnimationSet,
+                                    frame,
+                                    Boolean.TRUE);
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                        },
+                        () -> {
+                            if (!hasFormKeyframe(objectGuid, scope, frame)) {
+                                return false;
+                            }
+                            if (expectedOriginal.isEmpty()) {
+                                return true;
+                            }
+                            return matchesFormPoints(findTargetForm(objectGuid, scope, frame), expectedOriginal);
+                        });
+                return null;
+            });
+        }
+
+        @Override
+        public Optional<AnimationAttribute> timeRemappingAttribute(
+                final String objectGuid, final AnimationFormScope scope) {
+            if (objectGuid == null || objectGuid.isBlank()) {
+                throw new IllegalArgumentException("objectGuid must be non-blank");
+            }
+            Objects.requireNonNull(scope, "scope");
+            return EditorHostThread.dispatch("Cubism form animation time remapping read", () -> {
+                core.requireCurrent();
+                final Object keyForms = findKeyForms(objectGuid, scope);
+                if (keyForms == null) {
+                    return Optional.empty();
+                }
+                final Object attr = core.resolver.invoke("cubism.editor-model.form-key-forms.time-remapping", keyForms);
+                if (attr == null) {
+                    return Optional.empty();
+                }
+                return Optional.of(EditorAnimationTimelineAccess.projectAttribute(
+                        core, attr, "FormEdit", false, false, trackSource, sceneSource, fileContent, true));
+            });
+        }
+
+        @Override
+        public Optional<Boolean> isSameTopology(final String objectGuid, final AnimationFormScope scope) {
+            final UUID uuid = parseObjectGuid(objectGuid);
+            Objects.requireNonNull(scope, "scope");
+            return EditorHostThread.dispatch("Cubism form animation topology check", () -> {
+                core.requireCurrent();
+                final Object paramGuid =
+                        core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                final boolean isLocal = scope == AnimationFormScope.LOCAL;
+                return readTopologyMatched(paramGuid, isLocal);
+            });
+        }
+
+        @Override
+        public Optional<List<AnimationFormPoint>> interpolatedForm(
+                final String objectGuid, final AnimationFormScope scope, final int frame) {
+            if (objectGuid == null || objectGuid.isBlank()) {
+                throw new IllegalArgumentException("objectGuid must be non-blank");
+            }
+            Objects.requireNonNull(scope, "scope");
+            return EditorHostThread.dispatch("Cubism form animation interpolated form read", () -> {
+                core.requireCurrent();
+                final Object keyForms = findKeyForms(objectGuid, scope);
+                if (keyForms == null) {
+                    return Optional.empty();
+                }
+                final Object interpolated = core.resolver.invoke(
+                        "cubism.editor-model.form-key-forms.interpolated-form", keyForms, frame, null);
+                if (interpolated == null) {
+                    return Optional.empty();
+                }
+                return Optional.of(readFormPoints(interpolated));
+            });
+        }
+
+        private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {
+            final boolean isLocal = scope == AnimationFormScope.LOCAL;
+            final Object rawMap =
+                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            if (!(rawMap instanceof Map<?, ?> map)) {
+                return null;
+            }
+            for (Object keyForms : map.values()) {
+                if (keyForms == null) {
+                    continue;
+                }
+                final String candidateGuid = core.guidValue(
+                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
+                        "Form animation object guid");
+                if (objectGuid.equals(candidateGuid)) {
+                    return keyForms;
+                }
+            }
+            return null;
+        }
+
+        private Object findKeyframeEntry(final String objectGuid, final AnimationFormScope scope, final int frame) {
+            final Object keyForms = findKeyForms(objectGuid, scope);
+            if (keyForms != null) {
+                for (Object entry : core.list(
+                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
+                        "Form animation keyframes")) {
+                    if (entry == null) {
+                        continue;
+                    }
+                    final int entryFrame = core.intValue(
+                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
+                            "Form animation keyframe pos");
+                    if (entryFrame == frame) {
+                        return entry;
+                    }
+                }
+            }
+            throw new IllegalArgumentException(
+                    "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
         }
 
         private boolean hasFormKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
@@ -2440,6 +2683,7 @@ final class EditorTimelineProjections {
         private final boolean active;
         private final boolean editable;
         private final List<AnimationKeyframe> keyframes;
+        private final boolean invalidateFormAnimationOnMutation;
 
         ProjectedAttribute(
                 final EditorTimelineAccessCore core,
@@ -2457,6 +2701,42 @@ final class EditorTimelineProjections {
                 final boolean active,
                 final boolean editable,
                 final List<AnimationKeyframe> keyframes) {
+            this(
+                    core,
+                    attribute,
+                    trackSource,
+                    sceneSource,
+                    fileContent,
+                    id,
+                    name,
+                    guid,
+                    effectId,
+                    parameterId,
+                    partId,
+                    kind,
+                    active,
+                    editable,
+                    keyframes,
+                    false);
+        }
+
+        ProjectedAttribute(
+                final EditorTimelineAccessCore core,
+                final Object attribute,
+                final Object trackSource,
+                final Object sceneSource,
+                final Object fileContent,
+                final String id,
+                final String name,
+                final String guid,
+                final String effectId,
+                final Optional<ParameterId> parameterId,
+                final Optional<PartId> partId,
+                final AnimationAttributeKind kind,
+                final boolean active,
+                final boolean editable,
+                final List<AnimationKeyframe> keyframes,
+                final boolean invalidateFormAnimationOnMutation) {
             this.core = core;
             this.attribute = attribute;
             this.trackSource = trackSource;
@@ -2472,6 +2752,17 @@ final class EditorTimelineProjections {
             this.active = active;
             this.editable = editable;
             this.keyframes = keyframes;
+            this.invalidateFormAnimationOnMutation = invalidateFormAnimationOnMutation;
+        }
+
+        private Runnable attributeMutation(final Runnable mutation) {
+            if (!invalidateFormAnimationOnMutation) {
+                return mutation;
+            }
+            return () -> {
+                mutation.run();
+                AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+            };
         }
 
         @Override
@@ -2523,7 +2814,8 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Animation Attribute Active",
-                        () -> core.resolver.invoke("cubism.editor-model.attr.set-active", attribute, active),
+                        attributeMutation(
+                                () -> core.resolver.invoke("cubism.editor-model.attr.set-active", attribute, active)),
                         () -> core.flag(
                                         core.resolver.invoke("cubism.editor-model.attr.active", attribute),
                                         "Editor animation attribute active")
@@ -2546,7 +2838,8 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Animation Attribute Editable",
-                        () -> core.resolver.invoke("cubism.editor-model.attr.set-freeze-mode", attribute, !editable),
+                        attributeMutation(() ->
+                                core.resolver.invoke("cubism.editor-model.attr.set-freeze-mode", attribute, !editable)),
                         () -> core.flag(
                                         core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
                                         "Editor animation attribute editable")
@@ -2578,7 +2871,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value),
+                    attributeMutation(() ->
+                            core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value)),
                     () -> matchesScalarKeyframe(frame, value));
         }
 
@@ -2608,7 +2902,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframes",
-                    () -> {
+                    attributeMutation(() -> {
                         for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
                             core.resolver.invoke(
                                     "cubism.editor-model.attr.set-value-auto",
@@ -2616,7 +2910,7 @@ final class EditorTimelineProjections {
                                     entry.getKey(),
                                     entry.getValue());
                         }
-                    },
+                    }),
                     () -> {
                         for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
                             if (!matchesScalarKeyframe(entry.getKey(), entry.getValue())) {
@@ -2665,7 +2959,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant),
+                    attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
                     () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
         }
 
@@ -2690,7 +2984,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.attr-pt.set-value-auto", attribute, frame, x, y),
+                    attributeMutation(() ->
+                            core.resolver.invoke("cubism.editor-model.attr-pt.set-value-auto", attribute, frame, x, y)),
                     () -> matchesPointKeyframe(frame, x, y));
         }
 
@@ -2712,7 +3007,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Remove Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame),
+                    attributeMutation(
+                            () -> core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame)),
                     () -> !core.keyframeFrames(attribute).contains(frame));
         }
 
@@ -2778,7 +3074,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Copy Animation Keyframes",
-                    () -> replaceKeys(sourceKeys, replace),
+                    attributeMutation(() -> replaceKeys(sourceKeys, replace)),
                     () -> matchesKeyFrames(sourceKeys, replace));
             return sourceKeys.size();
         }
@@ -2823,7 +3119,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Apply Animation Curve Type",
-                    () -> {
+                    attributeMutation(() -> {
                         for (int frame : targets) {
                             core.resolver.invoke(
                                     "cubism.editor-model.mutable-sequence.set-curve-type",
@@ -2831,7 +3127,7 @@ final class EditorTimelineProjections {
                                     frame,
                                     curveConstant);
                         }
-                    },
+                    }),
                     () -> {
                         for (int frame : targets) {
                             if (!matchesCurveType(sequence, frame, curveConstant)) {
@@ -2879,7 +3175,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Bezier Handles",
-                    () -> {
+                    attributeMutation(() -> {
                         final Object point =
                                 core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
                         if (point == null) {
@@ -2901,7 +3197,7 @@ final class EditorTimelineProjections {
                                     new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
                         }
                         core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
-                    },
+                    }),
                     () -> matchesBezierHandles(sequence, frame, inHandle, outHandle));
         }
 
@@ -2925,7 +3221,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Record Animation Keyframe",
-                    () -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant),
+                    attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
                     () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
         }
 
@@ -2974,12 +3270,12 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Bake Evaluated Keyframes",
-                    () -> {
+                    attributeMutation(() -> {
                         for (BakedSample sample : samples) {
                             core.setFloatKeyframeWithCurveType(
                                     attribute, sample.frame(), sample.value(), curveConstant);
                         }
-                    },
+                    }),
                     () -> {
                         for (BakedSample sample : samples) {
                             if (!matchesScalarKeyframe(sample.frame(), sample.value())) {
@@ -3090,12 +3386,12 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     label,
-                    () -> {
+                    attributeMutation(() -> {
                         for (KeyData key : source) {
                             core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, key.frame());
                         }
                         insertKeys(mapped);
-                    },
+                    }),
                     () -> matchesKeyFrames(mapped, true));
             return mapped.size();
         }
@@ -3342,10 +3638,10 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Attribute Fade",
-                        () -> {
+                        attributeMutation(() -> {
                             writeFadeOptionOnEdt(inKey, fadeInMillis);
                             writeFadeOptionOnEdt(outKey, fadeOutMillis);
-                        },
+                        }),
                         () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))
                                 && fadeOutMillis.equals(readFadeOptionOnEdt(outKey)));
                 return null;
@@ -3364,7 +3660,7 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Attribute Fade-In",
-                        () -> writeFadeOptionOnEdt(inKey, fadeInMillis),
+                        attributeMutation(() -> writeFadeOptionOnEdt(inKey, fadeInMillis)),
                         () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey)));
                 return null;
             });
@@ -3382,7 +3678,7 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Attribute Fade-Out",
-                        () -> writeFadeOptionOnEdt(outKey, fadeOutMillis),
+                        attributeMutation(() -> writeFadeOptionOnEdt(outKey, fadeOutMillis)),
                         () -> fadeOutMillis.equals(readFadeOptionOnEdt(outKey)));
                 return null;
             });
@@ -3435,7 +3731,13 @@ final class EditorTimelineProjections {
             core.requireWriteAuthorization();
             core.requireCurrent();
             core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
-            if (core.resolver.invoke("cubism.editor-model.attr.track", attribute) != trackSource) {
+            final Object attrTrack = core.resolver.invoke("cubism.editor-model.attr.track", attribute);
+            if (invalidateFormAnimationOnMutation) {
+                if (attrTrack != null && attrTrack != trackSource) {
+                    throw new IllegalStateException(
+                            "Editor animation attribute reference is stale for the active scene.");
+                }
+            } else if (attrTrack != trackSource) {
                 throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
             }
             if (!core.flag(

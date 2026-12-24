@@ -35,10 +35,13 @@ final class McpKeyformPreview {
                     opacities++;
                     fields.add("opacity");
                 }
+                if (!a.multiplyColor().equals(b.multiplyColor())) fields.add("multiplyColor");
+                if (!a.screenColor().equals(b.screenColor())) fields.add("screenColor");
                 rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
             }
         } else if (plan instanceof McpKeyformWritePlan.Warp warp) {
             warp.edits().forEach(e -> ids.add(e.formGuid()));
+            warp.values().forEach(e -> ids.add(e.formGuid()));
             points = warp.edits().stream()
                     .mapToInt(e -> e.controlPoints().size())
                     .sum();
@@ -47,21 +50,33 @@ final class McpKeyformPreview {
             var after = new HashMap<String, WarpAuthoringSnapshot.Form>();
             warp.after().forms().forEach(f -> after.put(f.formGuid(), f));
             for (String id : ids) {
-                var diff = points(before.get(id).controlPoints(), after.get(id).controlPoints());
+                var a = before.get(id);
+                var b = after.get(id);
+                var fields = new ArrayList<String>();
+                var diff = points(a.controlPoints(), b.controlPoints());
                 changedPoints += diff.count();
                 maxPoint = Math.max(maxPoint, diff.maximum());
-                rows.add(Map.of(
-                        "formGuid", id, "changedFields", diff.count() > 0 ? List.of("controlPoints") : List.of()));
+                if (diff.count() > 0) fields.add("controlPoints");
+                if (!a.opacity().equals(b.opacity())) {
+                    opacities++;
+                    fields.add("opacity");
+                }
+                if (!a.multiplyColor().equals(b.multiplyColor())) fields.add("multiplyColor");
+                if (!a.screenColor().equals(b.screenColor())) fields.add("screenColor");
+                rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
             }
         } else if (plan instanceof McpKeyformWritePlan.Rotation rotation) {
             rotation.edits().forEach(e -> ids.add(e.formGuid()));
-            var before = new HashMap<String, RotationDeformerForm>();
-            rotation.before().forms().forEach(f -> before.put(f.formGuid(), f.value()));
-            var after = new HashMap<String, RotationDeformerForm>();
-            rotation.after().forms().forEach(f -> after.put(f.formGuid(), f.value()));
+            rotation.values().forEach(e -> ids.add(e.formGuid()));
+            var before = new HashMap<String, RotationAuthoringSnapshot.Form>();
+            rotation.before().forms().forEach(f -> before.put(f.formGuid(), f));
+            var after = new HashMap<String, RotationAuthoringSnapshot.Form>();
+            rotation.after().forms().forEach(f -> after.put(f.formGuid(), f));
             for (String id : ids) {
-                var a = before.get(id);
-                var b = after.get(id);
+                var fa = before.get(id);
+                var fb = after.get(id);
+                var a = fa.value();
+                var b = fb.value();
                 var fields = new ArrayList<String>();
                 double angle = Math.abs((double) a.angle() - b.angle());
                 maxAngle = Math.max(maxAngle, angle);
@@ -80,6 +95,25 @@ final class McpKeyformPreview {
                     reflections++;
                     fields.add("reflectedY");
                 }
+                if (!fa.opacity().equals(fb.opacity())) {
+                    opacities++;
+                    fields.add("opacity");
+                }
+                if (!fa.multiplyColor().equals(fb.multiplyColor())) fields.add("multiplyColor");
+                if (!fa.screenColor().equals(fb.screenColor())) fields.add("screenColor");
+                rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
+            }
+        } else if (plan instanceof McpKeyformWritePlan.Glue glue) {
+            glue.values().forEach(e -> ids.add(e.formGuid()));
+            var before = new HashMap<String, GlueAuthoringSnapshot.Form>();
+            glue.before().forms().forEach(f -> before.put(f.formGuid(), f));
+            var after = new HashMap<String, GlueAuthoringSnapshot.Form>();
+            glue.after().forms().forEach(f -> after.put(f.formGuid(), f));
+            for (String id : ids) {
+                var a = before.get(id);
+                var b = after.get(id);
+                var fields = new ArrayList<String>();
+                if (Float.compare(a.intensity(), b.intensity()) != 0) fields.add("intensity");
                 rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
             }
         } else throw new IllegalArgumentException();

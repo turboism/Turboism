@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
@@ -295,5 +296,18 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setLipSyncEffect");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setLipSyncEffect(effect));
+    }
+
+    @Override
+    public Optional<AnimationFormEditEffect> formEditEffect() {
+        facade.requireModelRead("model.animationTrack.formEditEffect");
+        return delegate.formEditEffect();
+    }
+
+    @Override
+    public void setFormEditEffect(final AnimationFormEditEffect effect) {
+        facade.requireModelWrite("model.animationTrack.setFormEditEffect");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setFormEditEffect(effect));
     }
 }

@@ -697,7 +697,8 @@ public final class EditorDocumentTestFixtures {
                                     List.of(new Id("live2dParam_ParamMouthOpenY")),
                                     null,
                                     false,
-                                    true)));
+                                    true),
+                            new FormEditEffect("effect-formedit", "FormEdit", true, false, false)));
             final GroupTrack subGroup = new GroupTrack(
                     "track-group",
                     "Nested",
@@ -1232,6 +1233,15 @@ public final class EditorDocumentTestFixtures {
             return null;
         }
 
+        public FormEditEffect formEdit() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof FormEditEffect fe) {
+                    return fe;
+                }
+            }
+            return null;
+        }
+
         public void setModel(final ResourceLinkedModel linked) {
             this.resourceRef = new ResourceFile(linked.file);
         }
@@ -1242,6 +1252,8 @@ public final class EditorDocumentTestFixtures {
         final java.util.Map<Object, FormKeyForms> localFormMap = new java.util.LinkedHashMap<>();
         int updateTrackInstanceCalls;
         int prepareUndoCalls;
+        int resetKeyFrameCalls;
+        boolean sameTopology = true;
 
         public java.util.Map<Object, FormKeyForms> formMap(final boolean isLocal) {
             return isLocal ? localFormMap : globalFormMap;
@@ -1269,16 +1281,23 @@ public final class EditorDocumentTestFixtures {
                 }
             }
             final java.util.List<PointRef> pts = new java.util.ArrayList<>();
+            final java.util.List<PointRef> origPts = new java.util.ArrayList<>();
             if (copyPrevious && !track.keyframes.isEmpty()) {
                 for (PointRef p : track.keyframes.get(track.keyframes.size() - 1).targetForm.points) {
                     pts.add(new PointRef(p.pos.x, p.pos.y));
                 }
+                for (PointRef p : track.keyframes.get(track.keyframes.size() - 1).originalForm.points) {
+                    origPts.add(new PointRef(p.pos.x, p.pos.y));
+                }
             } else {
                 pts.add(new PointRef(0.0f, 0.0f));
                 pts.add(new PointRef(1.0f, 1.0f));
+                origPts.add(new PointRef(0.0f, 0.0f));
+                origPts.add(new PointRef(1.0f, 1.0f));
             }
             final FormObject form = new FormObject(pts);
-            track.keyframes.add(new FormFrame(frame, form));
+            final FormObject origForm = new FormObject(origPts);
+            track.keyframes.add(new FormFrame(frame, form, origForm));
             return form;
         }
 
@@ -1290,6 +1309,28 @@ public final class EditorDocumentTestFixtures {
             if (track != null) {
                 track.keyframes.removeIf(kf -> kf.pos == frame);
             }
+        }
+
+        public void resetKeyFrame(final ParamControllableGuid guid, final int frame, final boolean local) {
+            resetKeyFrameCalls++;
+            final FormKeyForms track = formMap(local).values().stream()
+                    .filter(candidate -> candidate.guid.value().equals(guid.value()))
+                    .findFirst()
+                    .orElse(null);
+            if (track != null) {
+                for (FormFrame kf : track.keyframes) {
+                    if (kf.pos == frame) {
+                        for (int i = 0; i < kf.targetForm.points.size() && i < kf.originalForm.points.size(); i++) {
+                            final GVector2 orig = kf.originalForm.points.get(i).pos;
+                            kf.targetForm.points.get(i).pos = new GVector2(orig.x, orig.y);
+                        }
+                    }
+                }
+            }
+        }
+
+        public boolean isSameTopology(final Id guid, final boolean local) {
+            return sameTopology;
         }
 
         public void updateTrackInstance(final int frame, final boolean force) {
@@ -1306,11 +1347,20 @@ public final class EditorDocumentTestFixtures {
         final Id guid;
         final String name;
         final java.util.List<FormFrame> keyframes;
+        Id parentDeformerGuid = new Id("parent-deformer-1");
+        final AttrF timeRemapping;
 
         FormKeyForms(final String guid, final String name, final java.util.List<FormFrame> keyframes) {
             this.guid = new Id(guid);
             this.name = name;
             this.keyframes = keyframes;
+            this.timeRemapping = new AttrF(
+                    "timeRemap_" + guid,
+                    "Time Remapping",
+                    "attr-timeremap-" + guid,
+                    new int[] {0, 10},
+                    Map.of(0, 0.0, 10, 1.0),
+                    new MutableSequence(Map.of(0, CurveType.LINEAR, 10, CurveType.LINEAR), Map.of()));
         }
 
         public Id guid() {
@@ -1324,15 +1374,61 @@ public final class EditorDocumentTestFixtures {
         public java.util.List<FormFrame> keyframes() {
             return keyframes;
         }
+
+        public AttrF timeRemapping() {
+            return timeRemapping;
+        }
+
+        public Id parentDeformerGuid() {
+            return parentDeformerGuid;
+        }
+
+        public FormObject interpolatedForm(final int frame, final FormObject dst) {
+            if (keyframes.isEmpty()) {
+                return null;
+            }
+            FormFrame prev = keyframes.get(0);
+            FormFrame next = keyframes.get(keyframes.size() - 1);
+            for (FormFrame kf : keyframes) {
+                if (kf.pos <= frame) {
+                    prev = kf;
+                }
+                if (kf.pos >= frame) {
+                    next = kf;
+                    break;
+                }
+            }
+            if (prev.pos == next.pos) {
+                final java.util.List<PointRef> copy = new java.util.ArrayList<>();
+                for (PointRef p : prev.targetForm.points) {
+                    copy.add(new PointRef(p.pos.x, p.pos.y));
+                }
+                return new FormObject(copy);
+            }
+            final float t = (frame - prev.pos) / (float) (next.pos - prev.pos);
+            final java.util.List<PointRef> interp = new java.util.ArrayList<>();
+            for (int i = 0; i < prev.targetForm.points.size() && i < next.targetForm.points.size(); i++) {
+                final GVector2 a = prev.targetForm.points.get(i).pos;
+                final GVector2 b = next.targetForm.points.get(i).pos;
+                interp.add(new PointRef(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            }
+            return new FormObject(interp);
+        }
     }
 
     public static final class FormFrame {
         final int pos;
         final FormObject targetForm;
+        final FormObject originalForm;
 
         FormFrame(final int pos, final FormObject targetForm) {
+            this(pos, targetForm, targetForm);
+        }
+
+        FormFrame(final int pos, final FormObject targetForm, final FormObject originalForm) {
             this.pos = pos;
             this.targetForm = targetForm;
+            this.originalForm = originalForm;
         }
 
         public int pos() {
@@ -1341,6 +1437,10 @@ public final class EditorDocumentTestFixtures {
 
         public FormObject targetForm() {
             return targetForm;
+        }
+
+        public FormObject originalForm() {
+            return originalForm;
         }
     }
 
@@ -1609,6 +1709,48 @@ public final class EditorDocumentTestFixtures {
 
         public Attr[] attrList() {
             return attrList;
+        }
+    }
+
+    public static final class FormEditEffect extends Effect {
+        boolean applyEditResult;
+        boolean localFormAnimation;
+        boolean flattenView;
+
+        FormEditEffect(
+                final String id,
+                final String name,
+                final boolean applyEditResult,
+                final boolean localFormAnimation,
+                final boolean flattenView) {
+            super(id, name);
+            this.applyEditResult = applyEditResult;
+            this.localFormAnimation = localFormAnimation;
+            this.flattenView = flattenView;
+        }
+
+        public boolean isApplyEditResult() {
+            return applyEditResult;
+        }
+
+        public void setApplyEditResult(final boolean value) {
+            this.applyEditResult = value;
+        }
+
+        public boolean isLocalFormAnimation() {
+            return localFormAnimation;
+        }
+
+        public void setLocalFormAnimation(final boolean value) {
+            this.localFormAnimation = value;
+        }
+
+        public boolean isFlattenView() {
+            return flattenView;
+        }
+
+        public void setFlattenView(final boolean value) {
+            this.flattenView = value;
         }
     }
 

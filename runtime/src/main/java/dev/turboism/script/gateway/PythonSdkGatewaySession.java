@@ -16,15 +16,18 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginServiceUnavailableException;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
@@ -58,6 +61,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -65,6 +69,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
@@ -114,6 +119,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
+    /** Default chunk size in bytes advertised for {@code $stream} handles. */
+    public static final int DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024;
+
+    /** Hard upper bound in bytes for a single {@code STREAM_READ} request. */
+    public static final int MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024;
+
     /** Maximum host-issued {@link Path} tokens retained concurrently in a single gateway session. */
     public static final int MAX_ISSUED_PATH_TOKENS = 4_096;
 
@@ -125,10 +136,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
     private static final Runnable WAKEUP_SENTINEL = () -> {};
     private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
-            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p");
+            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream",
+            "$p");
 
     private final String ownerId;
     private final PluginContext effectiveContext;
+    private final PluginDescriptor pluginDescriptor;
     private final Set<String> grantedPermissionIds;
     private final boolean narrowed;
     private final ObjectHandleRegistry handles;
@@ -145,6 +158,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
+    private final Map<Long, ManagedStream> openStreams = new ConcurrentHashMap<>();
+    private final Map<Long, StreamCloseReason> closedStreams = new ConcurrentHashMap<>();
     private final Object pathTokensLock = new Object();
     private final Map<String, IssuedHostPath> issuedHostPaths = new LinkedHashMap<>(64, 0.75f, false) {
         @Override
@@ -402,8 +417,54 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Duration callbackTimeout,
             final int[] methodIdRemap,
             final String[] remappedMemberKeys) {
+        this(
+                ownerId,
+                callerContext,
+                allowedPermissions,
+                handles,
+                dispatcher,
+                sharedMemory,
+                callbackSender,
+                uiTimeout,
+                callbackTimeout,
+                methodIdRemap,
+                remappedMemberKeys,
+                null);
+    }
+
+    /**
+     * Creates a gateway session with an explicit synchronous callback timeout, optional method-ID
+     * remap table, and optional approved {@link PluginDescriptor} event-contract context.
+     *
+     * @param ownerId handle registry bucket owner identifier
+     * @param callerContext calling plugin's context
+     * @param allowedPermissions narrowed script permissions, or {@code null} to inherit full caller permissions
+     * @param handles shared handle registry (bucket must already be opened for {@code ownerId})
+     * @param dispatcher compile-time generated SDK dispatch table
+     * @param sharedMemory optional session shared-memory arena for zero-copy numerical buffers
+     * @param callbackSender sink for reverse callbacks
+     * @param uiTimeout bounded UI-thread wait timeout
+     * @param callbackTimeout strict per-call timeout for synchronous non-void Python callbacks
+     * @param methodIdRemap optional flat array mapping worker method IDs to host method IDs ({@code -1} if absent), or {@code null} when matched
+     * @param remappedMemberKeys optional worker canonical member keys aligned with {@code methodIdRemap} for diagnostics, or {@code null}
+     * @param pluginDescriptor optional approved plugin descriptor carrying event contracts, or {@code null} to use {@code callerContext.descriptor()}
+     */
+    public PythonSdkGatewaySession(
+            final String ownerId,
+            final PluginContext callerContext,
+            final Set<String> allowedPermissions,
+            final ObjectHandleRegistry handles,
+            final SdkDispatchTable dispatcher,
+            final SharedMemoryArena sharedMemory,
+            final CallbackSender callbackSender,
+            final Duration uiTimeout,
+            final Duration callbackTimeout,
+            final int[] methodIdRemap,
+            final String[] remappedMemberKeys,
+            final PluginDescriptor pluginDescriptor) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(callerContext, "callerContext");
+        this.pluginDescriptor = pluginDescriptor != null ? pluginDescriptor : callerContext.descriptor();
         this.handles = Objects.requireNonNull(handles, "handles");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.sharedMemory = sharedMemory;
@@ -475,6 +536,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      */
     public long rootContextHandleId() {
         return rootContextHandleId;
+    }
+
+    /**
+     * Returns the approved {@link PluginDescriptor} event-contract context bound to this session.
+     *
+     * @return approved plugin descriptor
+     */
+    public PluginDescriptor pluginDescriptor() {
+        return pluginDescriptor;
     }
 
     /**
@@ -550,6 +620,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final String member = dispatcher.memberName(methodId);
         final HandleCapabilityScope callScope =
                 checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
+        if (receiver instanceof EventBus bus && "publishCustom".equals(member) && args.length == 2) {
+            return withCapabilityScope(callScope, () -> {
+                final String eventId = fromWire(args[0], String.class);
+                final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
+                bus.publishCustom(eventId, payload);
+                return null;
+            });
+        }
         final Callable<Object> call =
                 () -> withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, args, this));
         final Object raw;
@@ -623,6 +701,136 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     /**
+     * Reads up to {@code maxBytes} from a managed {@link InputStream} handle owned by this session.
+     *
+     * <p>Chunks at or above {@link SharedMemoryArena#INLINE_ARRAY_THRESHOLD_BYTES} are transferred
+     * through the session shared-memory arena when available; smaller chunks transfer inline.
+     * Reaching EOF returns an empty {@code byte[]} and deterministically closes and releases the
+     * underlying host stream.</p>
+     *
+     * @param streamHandleId registered stream handle ID
+     * @param maxBytes maximum bytes to read (must be in {@code [1, MAX_STREAM_CHUNK_BYTES]})
+     * @return inline {@code byte[]} or {@code $shm} slice descriptor, or empty {@code byte[]} at EOF
+     * @throws Exception if handle validation, size bounds, or stream I/O fail
+     */
+    public Object handleStreamRead(final long streamHandleId, final int maxBytes) throws Exception {
+        if (maxBytes <= 0) {
+            throw new IllegalArgumentException("Stream read size must be positive: " + maxBytes);
+        }
+        if (maxBytes > MAX_STREAM_CHUNK_BYTES) {
+            throw new IllegalArgumentException(
+                    "Stream read size exceeds maximum of " + MAX_STREAM_CHUNK_BYTES + " bytes: " + maxBytes);
+        }
+        final ManagedStream managed = openStreams.get(streamHandleId);
+        if (managed == null) {
+            final StreamCloseReason reason = closedStreams.get(streamHandleId);
+            if (reason == StreamCloseReason.EOF) {
+                return new byte[0];
+            }
+            if (reason == StreamCloseReason.EXPLICIT) {
+                throw new IllegalStateException("SDK stream handle is closed: " + streamHandleId);
+            }
+            throw new IllegalArgumentException("Unknown or cross-owner SDK stream handle: " + streamHandleId);
+        }
+        handles.resolve(ownerId, streamHandleId);
+        final int readLimit = sharedMemory != null ? Math.min(maxBytes, sharedMemory.capacity()) : maxBytes;
+        final byte[] chunk;
+        boolean reachedEof = false;
+        synchronized (managed) {
+            if (managed.isClosed()) {
+                final StreamCloseReason reason = closedStreams.get(streamHandleId);
+                if (reason == StreamCloseReason.EOF) {
+                    return new byte[0];
+                }
+                throw new IllegalStateException("SDK stream handle is closed: " + streamHandleId);
+            }
+            chunk = managed.stream.readNBytes(readLimit);
+            if (chunk.length < readLimit) {
+                reachedEof = true;
+                closedStreams.put(streamHandleId, StreamCloseReason.EOF);
+                openStreams.remove(streamHandleId, managed);
+            }
+        }
+        if (reachedEof) {
+            handles.release(ownerId, streamHandleId);
+            managed.closeQuietly();
+        }
+        if (chunk.length == 0) {
+            return chunk;
+        }
+        return toWire(chunk);
+    }
+
+    /**
+     * Idempotently closes and releases a managed {@link InputStream} handle owned by this session.
+     *
+     * @param streamHandleId registered stream handle ID
+     * @return {@code true} if the stream was open and closed by this call, {@code false} if already closed
+     */
+    public boolean handleStreamClose(final long streamHandleId) {
+        final ManagedStream managed = openStreams.remove(streamHandleId);
+        if (managed != null) {
+            closedStreams.put(streamHandleId, StreamCloseReason.EXPLICIT);
+            handles.release(ownerId, streamHandleId);
+            managed.closeQuietly();
+            return true;
+        }
+        if (closedStreams.containsKey(streamHandleId)) {
+            closedStreams.put(streamHandleId, StreamCloseReason.EXPLICIT);
+            return false;
+        }
+        throw new IllegalArgumentException("Unknown or cross-owner SDK stream handle: " + streamHandleId);
+    }
+
+    private Map<String, Object> registerStreamHandle(final InputStream stream) {
+        final ManagedStream managed = new ManagedStream(stream);
+        final AtomicLong handleIdBox = new AtomicLong(-1L);
+        final long handleId = handles.register(ownerId, stream, InputStream.class.getName(), null, () -> {
+            final long id = handleIdBox.get();
+            if (id >= 0L) {
+                openStreams.remove(id, managed);
+                closedStreams.putIfAbsent(id, StreamCloseReason.EXPLICIT);
+            }
+            managed.closeQuietly();
+        });
+        handleIdBox.set(handleId);
+        openStreams.put(handleId, managed);
+        if (handles.ownerOf(handleId) == null) {
+            openStreams.remove(handleId, managed);
+            managed.closeQuietly();
+        }
+        return Map.of("$stream", handleId, "chunkSize", DEFAULT_STREAM_CHUNK_BYTES);
+    }
+
+    private enum StreamCloseReason {
+        EOF,
+        EXPLICIT
+    }
+
+    private static final class ManagedStream {
+        private final InputStream stream;
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        private ManagedStream(final InputStream stream) {
+            this.stream = Objects.requireNonNull(stream, "stream");
+        }
+
+        private boolean isClosed() {
+            return closed.get();
+        }
+
+        private void closeQuietly() {
+            if (closed.compareAndSet(false, true)) {
+                try {
+                    stream.close();
+                } catch (IOException ignored) {
+                    // Best-effort deterministic close on stream release
+                }
+            }
+        }
+    }
+
+    /**
      * Handles a dynamic overload invocation frame ({@code OVL}).
      *
      * @param ownerBinaryName public SDK class binary name
@@ -672,6 +880,31 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final Registration reg = bus instanceof PluginEventBus pluginBus
                         ? pluginBus.subscribe((Class) rawEventType, priority, listener)
                         : bus.subscribe((Class) rawEventType, listener);
+                return toWire(reg);
+            });
+        }
+        if (receiver instanceof EventBus bus && "publishCustom".equals(memberName) && args.length == 2) {
+            final HandleCapabilityScope callScope =
+                    checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
+            return withCapabilityScope(callScope, () -> {
+                final String eventId = fromWire(args[0], String.class);
+                final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
+                bus.publishCustom(eventId, payload);
+                return null;
+            });
+        }
+        if (receiver instanceof EventBus bus
+                && "subscribeCustom".equals(memberName)
+                && (args.length == 3 || args.length == 4)) {
+            final HandleCapabilityScope callScope =
+                    checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
+            return withCapabilityScope(callScope, () -> {
+                final String providerId = fromWire(args[0], String.class);
+                final String eventId = fromWire(args[1], String.class);
+                final EventPriority priority =
+                        args.length == 4 ? fromWire(args[2], EventPriority.class) : EventPriority.NORMAL;
+                final Consumer<PluginCustomEvent> listener = fromWire(args[args.length - 1], Consumer.class);
+                final Registration reg = bus.subscribeCustom(providerId, eventId, priority, listener);
                 return toWire(reg);
             });
         }
@@ -1310,6 +1543,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (targetType == Locale.class) {
             return (T) Locale.forLanguageTag(String.valueOf(wireValue));
         }
+        if (targetType == PluginCustomEvent.class) {
+            return (T) decodeCustomEvent(wireValue);
+        }
         if (targetType == Class.class) {
             if (wireValue instanceof Map<?, ?> map && map.get("$cls") instanceof String cname) {
                 return (T) dispatcher.resolveSdkClass(cname);
@@ -1352,6 +1588,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return (T) new ByteArrayInputStream(bytes);
             }
             if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$stream") instanceof Number sid) {
+                    return targetType.cast(handles.resolve(ownerId, sid.longValue()));
+                }
                 if (m.get("$h") instanceof Number hid) {
                     return targetType.cast(handles.resolve(ownerId, hid.longValue()));
                 }
@@ -1463,6 +1702,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return dispatcher.decodeValueType(etype, ename, this);
             }
             if (map.get("$r") instanceof String rtype) {
+                if (PluginCustomEvent.class.getName().equals(rtype)) {
+                    return decodeCustomEvent(map);
+                }
                 return dispatcher.decodeValueType(rtype, map.get("f"), this);
             }
             if (map.get("$cls") instanceof String cname) {
@@ -1669,6 +1911,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (javaValue instanceof CompletionStage<?> stage) {
             return wrapCompletionStage(stage);
         }
+        if (javaValue instanceof InputStream stream) {
+            return registerStreamHandle(stream);
+        }
         if (javaValue instanceof Throwable failure) {
             final Map<String, Object> out = new LinkedHashMap<>(6);
             out.put("$err", failure.getClass().getName());
@@ -1678,6 +1923,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 out.put("fields", fields);
             }
             return out;
+        }
+        if (javaValue instanceof PluginCustomEvent customEvent) {
+            return encodeCustomEvent(customEvent);
         }
         if (javaValue instanceof Record) {
             final Object encodedRecord = dispatcher.tryEncodeRecord(javaValue, this);
@@ -1726,6 +1974,181 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                         : null;
         final long handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
         return Map.of("$h", handleId, "$t", sdkType);
+    }
+
+    private static Map<String, Object> encodeCustomEvent(final PluginCustomEvent event) {
+        final Map<String, Object> fields = new LinkedHashMap<>(8);
+        fields.put("provider_id", event.providerId());
+        fields.put("event_id", event.eventId());
+        fields.put("contract_version", event.contractVersion());
+        fields.put("payload", encodeCustomEventPayload(event.payload()));
+        final Map<String, Object> envelope = new LinkedHashMap<>(4);
+        envelope.put("$r", PluginCustomEvent.class.getName());
+        envelope.put("f", fields);
+        return envelope;
+    }
+
+    private static Object encodeCustomEventPayload(final Object value) {
+        if (value == null
+                || value instanceof Boolean
+                || value instanceof Byte
+                || value instanceof Short
+                || value instanceof Integer
+                || value instanceof Long
+                || value instanceof Float
+                || value instanceof Double
+                || value instanceof String) {
+            return value;
+        }
+        if (value instanceof byte[] bytes) {
+            return bytes.clone();
+        }
+        if (value instanceof List<?> list) {
+            final List<Object> out = new ArrayList<>(list.size());
+            for (Object item : list) {
+                out.add(encodeCustomEventPayload(item));
+            }
+            return out;
+        }
+        if (value instanceof Map<?, ?> map) {
+            boolean allPlainStringKeys = true;
+            for (Object key : map.keySet()) {
+                if (!(key instanceof String s) || RESERVED_WIRE_TAGS.contains(s)) {
+                    allPlainStringKeys = false;
+                    break;
+                }
+            }
+            if (allPlainStringKeys) {
+                final Map<String, Object> out = new LinkedHashMap<>(map.size() * 2);
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    out.put((String) entry.getKey(), encodeCustomEventPayload(entry.getValue()));
+                }
+                return out;
+            }
+            final List<Object> entries = new ArrayList<>(map.size());
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                final List<Object> pair = new ArrayList<>(2);
+                pair.add(encodeCustomEventPayload(entry.getKey()));
+                pair.add(encodeCustomEventPayload(entry.getValue()));
+                entries.add(pair);
+            }
+            return Map.of("$map", entries);
+        }
+        throw new IllegalArgumentException("Unsupported PluginCustomEvent payload value type: "
+                + value.getClass().getName());
+    }
+
+    private static PluginCustomEvent decodeCustomEvent(final Object wireValue) {
+        if (wireValue instanceof PluginCustomEvent existing) {
+            return existing;
+        }
+        if (!(wireValue instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException("Expected PluginCustomEvent wire map, got "
+                    + wireValue.getClass().getName());
+        }
+        final Map<?, ?> fields;
+        if (rawMap.get("$r") instanceof String rtype) {
+            if (!PluginCustomEvent.class.getName().equals(rtype)) {
+                throw new IllegalArgumentException("Unexpected record type for PluginCustomEvent: " + rtype);
+            }
+            if (!(rawMap.get("f") instanceof Map<?, ?> fieldMap)) {
+                throw new IllegalArgumentException("Malformed PluginCustomEvent record fields");
+            }
+            fields = fieldMap;
+        } else {
+            if (isWireTagMap(rawMap)) {
+                throw new IllegalArgumentException("Host handles and wire tags are forbidden in PluginCustomEvent");
+            }
+            fields = rawMap;
+        }
+        final Object providerId =
+                fields.containsKey("provider_id") ? fields.get("provider_id") : fields.get("providerId");
+        final Object eventId = fields.containsKey("event_id") ? fields.get("event_id") : fields.get("eventId");
+        final Object contractVersion =
+                fields.containsKey("contract_version") ? fields.get("contract_version") : fields.get("contractVersion");
+        if (!(providerId instanceof String p)
+                || !(eventId instanceof String e)
+                || !(contractVersion instanceof String v)) {
+            throw new IllegalArgumentException(
+                    "PluginCustomEvent requires String providerId, eventId, and contractVersion");
+        }
+        final Map<String, ?> payload = decodeCustomEventPayload(fields.get("payload"));
+        return new PluginCustomEvent(p, e, v, payload);
+    }
+
+    private static Map<String, ?> decodeCustomEventPayload(final Object wireValue) {
+        if (wireValue == null) {
+            return Map.of();
+        }
+        if (!(wireValue instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("PluginCustomEvent payload must be a string-keyed map, got "
+                    + wireValue.getClass().getName());
+        }
+        final Map<String, Object> decoded = decodeCustomPayloadMap(map, 1);
+        return PluginCustomEvent.sanitizePayload(decoded);
+    }
+
+    private static Map<String, Object> decodeCustomPayloadMap(final Map<?, ?> map, final int depth) {
+        if (depth > PluginCustomEvent.MAX_PAYLOAD_DEPTH) {
+            throw new IllegalArgumentException("PluginCustomEvent payload nesting depth exceeds maximum of "
+                    + PluginCustomEvent.MAX_PAYLOAD_DEPTH);
+        }
+        if (map.size() == 1 && map.get("$map") instanceof List<?> entries) {
+            final Map<String, Object> out = new LinkedHashMap<>(entries.size() * 2);
+            for (Object rawPair : entries) {
+                if (!(rawPair instanceof List<?> pair) || pair.size() != 2 || !(pair.get(0) instanceof String key)) {
+                    throw new IllegalArgumentException(
+                            "PluginCustomEvent payload map keys must be non-null String values");
+                }
+                out.put(key, decodeCustomPayloadValue(pair.get(1), depth + 1));
+            }
+            return out;
+        }
+        if (isWireTagMap(map)) {
+            throw new IllegalArgumentException(
+                    "Host handles and reserved wire tags are forbidden in PluginCustomEvent payloads");
+        }
+        final Map<String, Object> out = new LinkedHashMap<>(map.size() * 2);
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (!(entry.getKey() instanceof String key)) {
+                throw new IllegalArgumentException("PluginCustomEvent payload map keys must be non-null String values");
+            }
+            out.put(key, decodeCustomPayloadValue(entry.getValue(), depth + 1));
+        }
+        return out;
+    }
+
+    private static Object decodeCustomPayloadValue(final Object wireValue, final int depth) {
+        if (wireValue == null
+                || wireValue instanceof Boolean
+                || wireValue instanceof Byte
+                || wireValue instanceof Short
+                || wireValue instanceof Integer
+                || wireValue instanceof Long
+                || wireValue instanceof Float
+                || wireValue instanceof Double
+                || wireValue instanceof String) {
+            return wireValue;
+        }
+        if (wireValue instanceof byte[] bytes) {
+            return bytes.clone();
+        }
+        if (wireValue instanceof List<?> list) {
+            if (depth > PluginCustomEvent.MAX_PAYLOAD_DEPTH) {
+                throw new IllegalArgumentException("PluginCustomEvent payload nesting depth exceeds maximum of "
+                        + PluginCustomEvent.MAX_PAYLOAD_DEPTH);
+            }
+            final List<Object> out = new ArrayList<>(list.size());
+            for (Object item : list) {
+                out.add(decodeCustomPayloadValue(item, depth + 1));
+            }
+            return out;
+        }
+        if (wireValue instanceof Map<?, ?> map) {
+            return decodeCustomPayloadMap(map, depth);
+        }
+        throw new IllegalArgumentException("Unsupported PluginCustomEvent payload value type: "
+                + wireValue.getClass().getName());
     }
 
     private static Map<String, Object> sliceToMap(final SharedMemoryArena.Slice slice) {

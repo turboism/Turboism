@@ -442,6 +442,7 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-model.track-model.class",
         "cubism.editor-model.track-model.form-animation-set",
         "cubism.editor-model.form-animation-set.form-map",
+        "cubism.editor-model.form-key-forms.keyframes",
         "cubism.editor-model.guid.value"
     );
 

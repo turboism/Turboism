@@ -52,11 +52,27 @@ public final class EditorArtPathKeyformSelectorContract {
     /** Opacity is an additive extension; geometry-only writers retain their admission. */
     public static final Set<String> OPACITY_REQUIRED_ALIASES;
 
+    /** Multiply/screen colors are an additive extension; geometry and opacity writers retain their admission. */
+    public static final Set<String> COLOR_REQUIRED_ALIASES;
+
     static {
         final HashSet<String> aliases = new HashSet<>(REQUIRED_ALIASES);
         aliases.add("cubism.editor-model.drawable-form.opacity");
         aliases.add("cubism.editor-model.drawable-form.set-opacity");
         OPACITY_REQUIRED_ALIASES = Set.copyOf(aliases);
+
+        final HashSet<String> colorAliases = new HashSet<>(REQUIRED_ALIASES);
+        colorAliases.add("cubism.editor-model.drawable-form.multiply-color");
+        colorAliases.add("cubism.editor-model.drawable-form.screen-color");
+        colorAliases.add("cubism.editor-model.float-color.red");
+        colorAliases.add("cubism.editor-model.float-color.green");
+        colorAliases.add("cubism.editor-model.float-color.blue");
+        colorAliases.add("cubism.editor-model.float-color.alpha");
+        colorAliases.add("cubism.editor-model.float-color.set-red");
+        colorAliases.add("cubism.editor-model.float-color.set-green");
+        colorAliases.add("cubism.editor-model.float-color.set-blue");
+        colorAliases.add("cubism.editor-model.float-color.set-alpha");
+        COLOR_REQUIRED_ALIASES = Set.copyOf(colorAliases);
     }
 
     private EditorArtPathKeyformSelectorContract() {

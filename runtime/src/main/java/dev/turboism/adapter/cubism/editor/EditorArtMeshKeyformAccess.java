@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtMeshKeyform;
 import dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,7 +48,9 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             String formGuid,
             Optional<List<Point2>> positions,
             Optional<Integer> drawOrder,
-            Optional<Float> opacity) {}
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {}
 
     private final VerifiedMemberResolver resolver;
     private final ArtMeshId id;
@@ -114,7 +117,13 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         }
         final var entries = input.stream()
                 .map(e -> new BatchEntry(
-                        e.coordinates(), e.formGuid(), Optional.of(e.positions()), Optional.empty(), Optional.empty()))
+                        e.coordinates(),
+                        e.formGuid(),
+                        Optional.of(e.positions()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()))
                 .toList();
         dispatchBatch(
                 resolver,
@@ -126,6 +135,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 "ArtMesh ordinary keyform position batch",
                 "keyformPositionsBatch",
                 "Set ArtMesh ordinary keyform positions",
+                false,
                 false,
                 requireTransaction,
                 writer);
@@ -185,6 +195,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     edit.formGuid(),
                     Optional.of(edit.positions()),
                     Optional.of(ordersByTuple.get(key)),
+                    Optional.empty(),
+                    Optional.empty(),
                     Optional.empty()));
         }
         dispatchBatch(
@@ -197,6 +209,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 "ArtMesh ordinary keyform position batch",
                 "keyformValuesBatch",
                 "Set ArtMesh ordinary keyform values",
+                false,
                 false,
                 requireTransaction,
                 writer);
@@ -230,7 +243,13 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         }
         final var entries = input.stream()
                 .map(e -> new BatchEntry(
-                        e.coordinates(), e.formGuid(), Optional.empty(), Optional.of(e.drawOrder()), Optional.empty()))
+                        e.coordinates(),
+                        e.formGuid(),
+                        Optional.empty(),
+                        Optional.of(e.drawOrder()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()))
                 .toList();
         dispatchBatch(
                 resolver,
@@ -242,6 +261,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 "ArtMesh ordinary draw order batch",
                 "keyformDrawOrdersBatch",
                 "Set ArtMesh ordinary keyform draw orders",
+                false,
                 false,
                 requireTransaction,
                 writer);
@@ -274,8 +294,17 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             throw new IllegalArgumentException("keyform batch exceeds target/vertex budget");
         }
         final boolean opacityWrite = input.stream().anyMatch(e -> e.opacity().isPresent());
+        final boolean colorWrite = input.stream()
+                .anyMatch(e -> e.multiplyColor().isPresent() || e.screenColor().isPresent());
         final var entries = input.stream()
-                .map(e -> new BatchEntry(e.coordinates(), e.formGuid(), e.positions(), e.drawOrder(), e.opacity()))
+                .map(e -> new BatchEntry(
+                        e.coordinates(),
+                        e.formGuid(),
+                        e.positions(),
+                        e.drawOrder(),
+                        e.opacity(),
+                        e.multiplyColor(),
+                        e.screenColor()))
                 .toList();
         dispatchBatch(
                 resolver,
@@ -288,6 +317,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 "keyformValuesBatch",
                 "Set ArtMesh ordinary keyform values",
                 opacityWrite,
+                colorWrite,
                 requireTransaction,
                 writer);
     }
@@ -303,6 +333,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final String property,
             final String actionLabel,
             final boolean opacityWrite,
+            final boolean colorWrite,
             final Runnable requireTransaction,
             final Writer writer) {
         EditorHostThread.dispatch(dispatchLabel, () -> {
@@ -314,13 +345,20 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                             EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)) {
                 throw new UnsupportedOperationException("verified stored ordinary opacity writing is unavailable");
             }
+            if (colorWrite
+                    && !resolver.authorizesFeature(
+                            EditorArtMeshKeyformSelectorContract.ADAPTER_SLICE_ID,
+                            EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
+                            EditorArtMeshKeyformSelectorContract.COLOR_REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException("verified stored ordinary color writing is unavailable");
+            }
             requireTransaction.run();
             final Object source = currentSource.get();
             if (!new EditorArtMeshAuthoringReadAccess(resolver).read(id, source).equals(expected)) throw stale();
             final var access = new EditorArtMeshKeyformAccess(
                     resolver, id, currentSource, modelSource, requireTransaction, writer);
             if (access.source != source || !access.layout.equals(expected)) throw stale();
-            access.writeBatchEntries(entries, property, actionLabel, opacityWrite);
+            access.writeBatchEntries(entries, property, actionLabel, opacityWrite, colorWrite);
             return null;
         });
     }
@@ -329,7 +367,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final List<BatchEntry> entries,
             final String property,
             final String actionLabel,
-            final boolean restoreOpacity) {
+            final boolean restoreOpacity,
+            final boolean restoreColor) {
         for (final var axis : layout.axes()) {
             if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
                 throw new IllegalArgumentException("ambiguous declared keys");
@@ -357,6 +396,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         final var replacements = new HashMap<String, List<Point2>>();
         final var orders = new HashMap<String, Integer>();
         final var opacities = new HashMap<String, Float>();
+        final var multiplyColors = new HashMap<String, Color>();
+        final var screenColors = new HashMap<String, Color>();
 
         for (var entry : entries) {
             final var coordinates = tuple(entry.coordinates());
@@ -392,6 +433,16 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
                 }
             });
+            entry.multiplyColor().ifPresent(value -> {
+                if (before.multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("stored ordinary multiply color is unknown");
+                }
+            });
+            entry.screenColor().ifPresent(value -> {
+                if (before.screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("stored ordinary screen color is unknown");
+                }
+            });
 
             editedCellsByForm
                     .computeIfAbsent(entry.formGuid(), ignored -> new HashSet<>())
@@ -403,6 +454,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             entry.positions().ifPresent(pos -> replacements.put(entry.formGuid(), pos));
             entry.drawOrder().ifPresent(order -> orders.put(entry.formGuid(), order));
             entry.opacity().ifPresent(opacity -> opacities.put(entry.formGuid(), opacity));
+            entry.multiplyColor().ifPresent(color -> multiplyColors.put(entry.formGuid(), color));
+            entry.screenColor().ifPresent(color -> screenColors.put(entry.formGuid(), color));
         }
 
         for (var edited : editedCellsByForm.entrySet()) {
@@ -430,7 +483,13 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                                 orders.getOrDefault(f.formGuid(), f.drawOrder()),
                                 opacities.containsKey(f.formGuid())
                                         ? Optional.of(opacities.get(f.formGuid()))
-                                        : f.opacity()))
+                                        : f.opacity(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
                         .toList(),
                 layout.morphKeys());
         if (expected.equals(layout)) return;
@@ -463,6 +522,22 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                                 && Float.compare(opacity, old.opacity().orElseThrow()) != 0) {
                             setNativeOpacity(nativeForms.get(old.formGuid()), opacity);
                         }
+                        final var multiplyColor = multiplyColors.get(old.formGuid());
+                        if (multiplyColor != null
+                                && !multiplyColor.equals(old.multiplyColor().orElseThrow())) {
+                            setNativeColor(
+                                    "cubism.editor-model.drawable-form.multiply-color",
+                                    nativeForms.get(old.formGuid()),
+                                    multiplyColor);
+                        }
+                        final var screenColor = screenColors.get(old.formGuid());
+                        if (screenColor != null
+                                && !screenColor.equals(old.screenColor().orElseThrow())) {
+                            setNativeColor(
+                                    "cubism.editor-model.drawable-form.screen-color",
+                                    nativeForms.get(old.formGuid()),
+                                    screenColor);
+                        }
                     }
                 },
                 () -> {
@@ -471,13 +546,16 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 },
                 () -> {
                     requireFormIdentities(nativeForms);
-                    restoreSnapshot(layout, restoreOpacity, admittedTargets);
+                    restoreSnapshot(layout, restoreOpacity, restoreColor, admittedTargets);
                 },
                 () -> read().equals(layout));
     }
 
     private static boolean samePayload(final BatchEntry a, final BatchEntry b) {
-        if (!a.positions().equals(b.positions()) || !a.drawOrder().equals(b.drawOrder())) {
+        if (!a.positions().equals(b.positions())
+                || !a.drawOrder().equals(b.drawOrder())
+                || !a.multiplyColor().equals(b.multiplyColor())
+                || !a.screenColor().equals(b.screenColor())) {
             return false;
         }
         if (a.opacity().isPresent() != b.opacity().isPresent()) {
@@ -591,6 +669,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     "keyformPositions",
                     "Set ArtMesh keyform positions",
                     () -> setNativePositions(form, input),
+                    false,
                     false);
             return null;
         });
@@ -611,7 +690,13 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             if (target(before).drawOrder() == drawOrder) return null;
             final var forms = before.forms().stream()
                     .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(value.formGuid(), value.positions(), drawOrder, value.opacity())
+                            ? new Form(
+                                    value.formGuid(),
+                                    value.positions(),
+                                    drawOrder,
+                                    value.opacity(),
+                                    value.multiplyColor(),
+                                    value.screenColor())
                             : value)
                     .toList();
             final var expected = new ArtMeshAuthoringSnapshot(
@@ -628,6 +713,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     "drawOrder",
                     "Set ArtMesh keyform draw order",
                     () -> setNativeDrawOrder(form, drawOrder),
+                    false,
                     false);
             return null;
         });
@@ -660,7 +746,13 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             if (Float.compare(currentOpacity, opacity) == 0) return null;
             final var forms = before.forms().stream()
                     .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(value.formGuid(), value.positions(), value.drawOrder(), Optional.of(opacity))
+                            ? new Form(
+                                    value.formGuid(),
+                                    value.positions(),
+                                    value.drawOrder(),
+                                    Optional.of(opacity),
+                                    value.multiplyColor(),
+                                    value.screenColor())
                             : value)
                     .toList();
             final var expected = new ArtMeshAuthoringSnapshot(
@@ -677,7 +769,80 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     "opacity",
                     "Set ArtMesh keyform opacity",
                     () -> setNativeOpacity(form, opacity),
-                    true);
+                    true,
+                    false);
+            return null;
+        });
+    }
+
+    @Override
+    public void setMultiplyColor(final Color color) {
+        requireUnitColor(color, "multiplyColor");
+        setSingleColor(
+                color,
+                "ArtMesh stored keyform multiply color edit",
+                "multiplyColor",
+                "Set ArtMesh keyform multiply color",
+                "cubism.editor-model.drawable-form.multiply-color",
+                true);
+    }
+
+    @Override
+    public void setScreenColor(final Color color) {
+        requireUnitColor(color, "screenColor");
+        setSingleColor(
+                color,
+                "ArtMesh stored keyform screen color edit",
+                "screenColor",
+                "Set ArtMesh keyform screen color",
+                "cubism.editor-model.drawable-form.screen-color",
+                false);
+    }
+
+    private void setSingleColor(
+            final Color color,
+            final String dispatchLabel,
+            final String property,
+            final String actionLabel,
+            final String colorAlias,
+            final boolean multiply) {
+        EditorHostThread.dispatch(dispatchLabel, () -> {
+            requireWriteAuthorized();
+            if (!resolver.authorizesFeature(
+                    EditorArtMeshKeyformSelectorContract.ADAPTER_SLICE_ID,
+                    EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
+                    EditorArtMeshKeyformSelectorContract.COLOR_REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException("verified stored ordinary color writing is unavailable");
+            }
+            requireTransaction.run();
+            final ArtMeshAuthoringSnapshot before = checked();
+            if (isDefaultForm(selection.formGuid())) {
+                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
+            }
+            final Form old = target(before);
+            final Color currentColor = (multiply ? old.multiplyColor() : old.screenColor())
+                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary color is unknown"));
+            if (currentColor.equals(color)) return null;
+            final var forms = before.forms().stream()
+                    .map(value -> value.formGuid().equals(selection.formGuid())
+                            ? new Form(
+                                    value.formGuid(),
+                                    value.positions(),
+                                    value.drawOrder(),
+                                    value.opacity(),
+                                    multiply ? Optional.of(color) : value.multiplyColor(),
+                                    multiply ? value.screenColor() : Optional.of(color))
+                            : value)
+                    .toList();
+            final var expected = new ArtMeshAuthoringSnapshot(
+                    before.artMeshId(),
+                    before.sourceGuid(),
+                    before.sourceGeometry(),
+                    before.axes(),
+                    before.cells(),
+                    forms,
+                    before.morphKeys());
+            write(before, expected, property, actionLabel, () -> setNativeColor(colorAlias, form, color), false, true);
             return null;
         });
     }
@@ -692,7 +857,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final String property,
             final String label,
             final Runnable mutation,
-            final boolean restoreOpacity) {
+            final boolean restoreOpacity,
+            final boolean restoreColor) {
         final Set<String> admittedTargets = Set.of(selection.formGuid());
         writer.write(
                 form,
@@ -703,12 +869,15 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     mutation.run();
                 },
                 () -> read().equals(expected),
-                () -> restoreSnapshot(before, restoreOpacity, admittedTargets),
+                () -> restoreSnapshot(before, restoreOpacity, restoreColor, admittedTargets),
                 () -> read().equals(before));
     }
 
     private void restoreSnapshot(
-            final ArtMeshAuthoringSnapshot before, final boolean restoreOpacity, final Set<String> admittedTargets) {
+            final ArtMeshAuthoringSnapshot before,
+            final boolean restoreOpacity,
+            final boolean restoreColor,
+            final Set<String> admittedTargets) {
         final ArtMeshAuthoringSnapshot now = read();
         if (!sameLayout(before, now)) throw stale();
         final Map<String, Integer> references = new HashMap<>();
@@ -753,11 +922,50 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                         || old.opacity().get() > 1) return;
                 setNativeOpacity(nativeForm(old.formGuid()), old.opacity().get());
             }
+            if (restoreColor && !old.multiplyColor().equals(current.multiplyColor())) {
+                if (!restorable.contains(old.formGuid()) || old.multiplyColor().isEmpty()) return;
+                setNativeColor(
+                        "cubism.editor-model.drawable-form.multiply-color",
+                        nativeForm(old.formGuid()),
+                        old.multiplyColor().get());
+            }
+            if (restoreColor && !old.screenColor().equals(current.screenColor())) {
+                if (!restorable.contains(old.formGuid()) || old.screenColor().isEmpty()) return;
+                setNativeColor(
+                        "cubism.editor-model.drawable-form.screen-color",
+                        nativeForm(old.formGuid()),
+                        old.screenColor().get());
+            }
         }
     }
 
     private void setNativeOpacity(final Object target, final float opacity) {
         resolver.invoke("cubism.editor-model.drawable-form.set-opacity", target, opacity);
+    }
+
+    private void setNativeColor(final String colorAlias, final Object target, final Color color) {
+        final Object nativeColor = resolver.invoke(colorAlias, target);
+        if (nativeColor == null) {
+            throw new IllegalStateException("stored drawable color is null");
+        }
+        resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
+        resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
+        resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
+        resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+    }
+
+    private static void requireUnitColor(final Color color, final String name) {
+        Objects.requireNonNull(color, name);
+        if (color.red() < 0.0f
+                || color.red() > 1.0f
+                || color.green() < 0.0f
+                || color.green() > 1.0f
+                || color.blue() < 0.0f
+                || color.blue() > 1.0f
+                || color.alpha() < 0.0f
+                || color.alpha() > 1.0f) {
+            throw new IllegalArgumentException(name + " channels outside 0..1");
+        }
     }
 
     private ArtMeshAuthoringSnapshot checked() {
@@ -944,7 +1152,13 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 snapshot.cells(),
                 snapshot.forms().stream()
                         .map(form -> form.formGuid().equals(guid)
-                                ? new Form(guid, positions, form.drawOrder(), form.opacity())
+                                ? new Form(
+                                        guid,
+                                        positions,
+                                        form.drawOrder(),
+                                        form.opacity(),
+                                        form.multiplyColor(),
+                                        form.screenColor())
                                 : form)
                         .toList(),
                 snapshot.morphKeys());

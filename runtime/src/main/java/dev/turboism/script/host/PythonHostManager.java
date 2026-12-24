@@ -18,6 +18,7 @@ import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptExecutionId;
@@ -485,6 +486,48 @@ public final class PythonHostManager implements AutoCloseable {
             final Path vendorDir,
             final String requiresPython)
             throws Exception {
+        return initPlugin(
+                pluginId,
+                entryPath,
+                entrySymbol,
+                permissions,
+                pluginContext,
+                pluginScope,
+                vendorDir,
+                requiresPython,
+                null);
+    }
+
+    /**
+     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
+     * to {@code pluginScope}, enforcing an optional PEP 440 {@code requiresPython} version constraint
+     * and propagating the approved {@link PluginDescriptor} event-contract context into the gateway
+     * session.
+     *
+     * @param pluginId unique plugin identifier
+     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
+     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param permissions granted permission identifiers for the plugin's gateway session
+     * @param pluginContext host plugin context exposed to the Python plugin
+     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
+     * @param requiresPython optional PEP 440 Python version specifier set, or {@code null}
+     * @param descriptor optional approved plugin descriptor carrying event contracts, or {@code null}
+     *     to fall back to {@code pluginContext.descriptor()}
+     * @return handle identifying the initialized plugin session inside its dedicated worker
+     * @throws Exception if spawning the worker, validating {@code requiresPython}, or running Python {@code init} fails
+     */
+    public PluginSession initPlugin(
+            final String pluginId,
+            final Path entryPath,
+            final String entrySymbol,
+            final Set<String> permissions,
+            final PluginContext pluginContext,
+            final DisposableScope pluginScope,
+            final Path vendorDir,
+            final String requiresPython,
+            final PluginDescriptor descriptor)
+            throws Exception {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(entryPath, "entryPath");
         Objects.requireNonNull(permissions, "permissions");
@@ -533,7 +576,8 @@ public final class PythonHostManager implements AutoCloseable {
                     PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT,
                     PythonSdkGatewaySession.DEFAULT_CALLBACK_TIMEOUT,
                     worker.methodIdRemap,
-                    worker.remappedMemberKeys);
+                    worker.remappedMemberKeys,
+                    descriptor);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             worker.closeQuietly();
@@ -1710,7 +1754,12 @@ public final class PythonHostManager implements AutoCloseable {
             }
             return;
         }
-        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type) || "FUT_CANCEL".equals(type)) {
+        if ("INV".equals(type)
+                || "OVL".equals(type)
+                || "TXB".equals(type)
+                || "FUT_CANCEL".equals(type)
+                || "STREAM_READ".equals(type)
+                || "STREAM_CLOSE".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
             final Runnable rpcTask = () -> dispatchRpcCall(worker, type, reqId, frame);
             if (tryDispatchToSyncCallbackTurn(worker, frame, reqId, rpcTask)) {
@@ -1809,6 +1858,15 @@ public final class PythonHostManager implements AutoCloseable {
             } else if ("FUT_CANCEL".equals(type)) {
                 final long futureHandleId = ((Number) frame.get("h")).longValue();
                 wireResult = session.handleFutureCancel(futureHandleId);
+            } else if ("STREAM_READ".equals(type)) {
+                final long streamHandleId = ((Number) frame.get("h")).longValue();
+                final int maxBytes = frame.get("n") instanceof Number n
+                        ? n.intValue()
+                        : PythonSdkGatewaySession.DEFAULT_STREAM_CHUNK_BYTES;
+                wireResult = session.handleStreamRead(streamHandleId, maxBytes);
+            } else if ("STREAM_CLOSE".equals(type)) {
+                final long streamHandleId = ((Number) frame.get("h")).longValue();
+                wireResult = session.handleStreamClose(streamHandleId);
             } else {
                 final String label = String.valueOf(frame.get("label"));
                 final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();

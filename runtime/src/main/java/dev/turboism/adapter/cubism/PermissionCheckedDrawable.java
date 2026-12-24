@@ -404,6 +404,28 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
                         target::snapshot,
                         () -> target.setOpacity(opacity));
             }
+
+            @Override
+            public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
+                facade.requireModelWrite("artMesh.keyform.setMultiplyColor");
+                Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
+                        delegate.id().value() + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> target.setMultiplyColor(color));
+            }
+
+            @Override
+            public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
+                facade.requireModelWrite("artMesh.keyform.setScreenColor");
+                Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
+                        delegate.id().value() + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> target.setScreenColor(color));
+            }
         };
     }
 
