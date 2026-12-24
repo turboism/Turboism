@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
@@ -264,6 +265,359 @@ final class ClipMaskScissorBridgeTest {
             bridge.close();
         }
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void textureAndGlBecomeCollectibleAfterEndedPassAndEndedFrame() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final WeakReference<?>[] refs = runCompletedPassAndDropReferences(bridge, clearSlot, loader);
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"));
+
+            // After endedPass(), pending and current pass references are cleared and dirtyTextures holds only weak
+            // keys.
+            assertCollected(refs[0], "GRenderTexture after endedPass()");
+
+            // endedFrame() clears viewportGl and expunges stale dirty-texture entries synchronously.
+            bridge.endedFrame();
+            assertEquals(0L, bridge.snapshot().get("trackedTextures"));
+            assertCollected(refs[1], "GL after endedFrame()");
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void textureAndGlBecomeCollectibleAfterFailedClear() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final WeakReference<?>[] refs = runFailedPassAndDropReferences(bridge, clearSlot, loader);
+            assertEquals(0L, bridge.snapshot().get("trackedTextures"));
+            assertCollected(refs[0], "GRenderTexture after failed clear");
+
+            bridge.endedFrame();
+            assertCollected(refs[1], "GL after failed clear and endedFrame()");
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void textureAndGlBecomeCollectibleAfterClose() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final WeakReference<?>[] refs = beginInFlightPassAndDropReferences(bridge, clearSlot, loader);
+            bridge.close();
+            assertEquals(0L, bridge.snapshot().get("trackedTextures"));
+            assertCollected(refs[0], "GRenderTexture after close()");
+            assertCollected(refs[1], "GL after close()");
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void liveTexturesReuseDirtyRectanglesAcrossFramesAndClearedGlForcesFullClear() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+            final Object liveTexture = newSyntheticTexture(loader, 1000, 1000, 7);
+
+            // Frame 1 and Frame 2 with the same live GL + texture reuse the dirty rectangle across frames.
+            final WeakReference<Object> firstGlRef =
+                    runTwoFramesWithLiveTextureAndDropGl(bridge, clearSlot, loader, liveTexture);
+            assertEquals(1L, bridge.snapshot().get("fullClearPasses"));
+            assertEquals(1L, bridge.snapshot().get("scissorPasses"));
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"));
+
+            // Once the first GL context is collected while the texture stays alive, the stale entry cannot match.
+            assertCollected(firstGlRef, "first GL after endedFrame()");
+
+            // Next pass with the same live texture and a fresh GL context triggers a safe full clear, then reuses it.
+            final Object secondGl = newSyntheticGl(loader, 1000, 1000);
+            final SyntheticScene scene = newSyntheticScene(loader, secondGl, liveTexture);
+            runSinglePass(bridge, clearSlot, scene, Boolean.TRUE);
+            assertEquals(2L, bridge.snapshot().get("fullClearPasses"));
+            assertEquals(1L, bridge.snapshot().get("scissorPasses"));
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"));
+
+            bridge.endedFrame();
+            runSinglePass(bridge, clearSlot, scene, Boolean.TRUE);
+            assertEquals(2L, bridge.snapshot().get("fullClearPasses"));
+            assertEquals(2L, bridge.snapshot().get("scissorPasses"));
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"));
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void nonPositiveViewportClearsCachedViewportGl() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final WeakReference<?>[] firstRefs = runCompletedPassAndDropReferences(bridge, clearSlot, loader);
+            // Second pass in the same frame reports a 0x0 viewport, invalidating viewportGl without endedFrame().
+            final Object zeroViewportGl = newSyntheticGl(loader, 0, 0);
+            final Object texture = newSyntheticTexture(loader, 1000, 1000, 9);
+            final SyntheticScene zeroViewportScene = newSyntheticScene(loader, zeroViewportGl, texture);
+            runSinglePass(bridge, clearSlot, zeroViewportScene, Boolean.TRUE);
+
+            assertCollected(firstRefs[0], "first GRenderTexture");
+            assertCollected(firstRefs[1], "first GL after non-positive viewport invalidation");
+        } finally {
+            bridge.close();
+        }
+    }
+
+    private static WeakReference<?>[] runCompletedPassAndDropReferences(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final Loader loader)
+            throws Exception {
+        final Object gl = newSyntheticGl(loader, 1000, 1000);
+        final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+        final SyntheticScene scene = newSyntheticScene(loader, gl, texture);
+        runSinglePass(bridge, clearSlot, scene, Boolean.TRUE);
+        return new WeakReference<?>[] {new WeakReference<>(texture), new WeakReference<>(gl)};
+    }
+
+    private static WeakReference<?>[] runFailedPassAndDropReferences(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final Loader loader)
+            throws Exception {
+        final Object gl = newSyntheticGl(loader, 1000, 1000);
+        final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+        final SyntheticScene scene = newSyntheticScene(loader, gl, texture);
+        runSinglePass(bridge, clearSlot, scene, Boolean.FALSE);
+        return new WeakReference<?>[] {new WeakReference<>(texture), new WeakReference<>(gl)};
+    }
+
+    private static WeakReference<?>[] beginInFlightPassAndDropReferences(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final Loader loader)
+            throws Exception {
+        final Object gl = newSyntheticGl(loader, 1000, 1000);
+        final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+        final SyntheticScene scene = newSyntheticScene(loader, gl, texture);
+        bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+        assertNotNull(clearSlot.apply(scene.context()));
+        return new WeakReference<?>[] {new WeakReference<>(texture), new WeakReference<>(gl)};
+    }
+
+    private static WeakReference<Object> runTwoFramesWithLiveTextureAndDropGl(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final Loader loader,
+            final Object liveTexture)
+            throws Exception {
+        final Object firstGl = newSyntheticGl(loader, 1000, 1000);
+        final SyntheticScene scene = newSyntheticScene(loader, firstGl, liveTexture);
+        runSinglePass(bridge, clearSlot, scene, Boolean.TRUE);
+        bridge.endedFrame();
+        runSinglePass(bridge, clearSlot, scene, Boolean.TRUE);
+        bridge.endedFrame();
+        return new WeakReference<>(firstGl);
+    }
+
+    private static void runSinglePass(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final SyntheticScene scene,
+            final Boolean clearResult) {
+        bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+        final Consumer<Boolean> restore = clearSlot.apply(scene.context());
+        assertNotNull(restore);
+        restore.accept(clearResult);
+        bridge.endedPass();
+    }
+
+    private static Object newSyntheticGl(final Loader loader, final int viewportWidth, final int viewportHeight)
+            throws Exception {
+        final AtomicBoolean scissorEnabled = new AtomicBoolean(false);
+        final int[] scissorBox = {0, 0, viewportWidth, viewportHeight};
+        return Proxy.newProxyInstance(
+                loader, new Class<?>[] {loader.loadClass("com.jogamp.opengl.GL")}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "glGetIntegerv" -> {
+                            final int pname = (int) args[0];
+                            final int[] out = (int[]) args[1];
+                            final int offset = (int) args[2];
+                            if (pname == 0x0BA2) {
+                                out[offset] = 0;
+                                out[offset + 1] = 0;
+                                out[offset + 2] = viewportWidth;
+                                out[offset + 3] = viewportHeight;
+                            } else if (pname == 0x0C10) {
+                                System.arraycopy(scissorBox, 0, out, offset, 4);
+                            }
+                            return null;
+                        }
+                        case "glIsEnabled" -> {
+                            return scissorEnabled.get();
+                        }
+                        case "glEnable" -> {
+                            scissorEnabled.set(true);
+                            return null;
+                        }
+                        case "glDisable" -> {
+                            scissorEnabled.set(false);
+                            return null;
+                        }
+                        case "glScissor" -> {
+                            scissorBox[0] = (int) args[0];
+                            scissorBox[1] = (int) args[1];
+                            scissorBox[2] = (int) args[2];
+                            scissorBox[3] = (int) args[3];
+                            return null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+    }
+
+    private static Object newSyntheticTexture(
+            final Loader loader, final int width, final int height, final int glTextureName) throws Exception {
+        return Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.texture.GRenderTexture")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getWidth" -> width;
+                    case "getHeight" -> height;
+                    case "getGlTextureName" -> glTextureName;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static SyntheticScene newSyntheticScene(final Loader loader, final Object gl, final Object texture)
+            throws Exception {
+        final Object lease = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.rendering.a")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "a" -> gl;
+                    case "b" -> texture;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final Class<?> renderSystemClass = loader.loadClass("com.live2d.graphics3d.rendering.e");
+        final Object renderSystem = renderSystemClass.getConstructor().newInstance();
+        renderSystemClass.getField("f").set(renderSystem, lease);
+
+        final float[] identity = {
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        };
+        final Object matrix = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.type.GMatrix44")},
+                (proxy, method, args) -> identity);
+        final Object camera = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.GCamera")},
+                (proxy, method, args) -> matrix);
+        final Object context = Proxy.newProxyInstance(
+                loader, new Class<?>[] {loader.loadClass("com.live2d.graphics3d.a")}, (proxy, method, args) -> camera);
+        final Object mesh = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.mesh.a")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPositions" -> new float[] {-0.25f, -0.25f, 0.25f, 0.25f};
+                    case "getStep" -> 2;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final Object container = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GMeshContainer")},
+                (proxy, method, args) -> mesh);
+        final Object transform = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GTransform")},
+                (proxy, method, args) -> matrix);
+
+        final Object[] maskEntityHolder = new Object[1];
+        final Object maskRenderer = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GMeshRenderer")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMeshContainer" -> container;
+                    case "getEntity" -> maskEntityHolder[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final Object maskEntity = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getRenderer" -> maskRenderer;
+                    case "getTransform" -> transform;
+                    case "getComponents" -> List.of();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        maskEntityHolder[0] = maskEntity;
+
+        final Object clipping = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GClipping")},
+                (proxy, method, args) -> List.of(maskEntity));
+        final Object clippedEntity = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getComponents" ->
+                        (Iterable<Object>) () -> List.of(clipping).iterator();
+                    default -> null;
+                });
+        final Object clippedRenderer = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.AGRenderer")},
+                (proxy, method, args) -> clippedEntity);
+        return new SyntheticScene(renderSystem, clippedRenderer, context);
+    }
+
+    private static void assertCollected(final WeakReference<?> ref, final String label) {
+        for (int attempt = 0; attempt < 50 && ref.get() != null; attempt++) {
+            System.gc();
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertNull(ref.get(), label + " should be garbage-collectible");
+    }
+
+    private record SyntheticScene(Object renderSystem, Object clippedRenderer, Object context) {}
 
     private static Loader syntheticHost() throws Exception {
         final Loader loader = new Loader();
