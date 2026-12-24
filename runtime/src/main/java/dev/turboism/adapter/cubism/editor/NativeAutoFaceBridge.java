@@ -15,10 +15,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Verifies local Auto Facial Motion ONNX model files without network downloads or native ONNX
@@ -74,6 +76,10 @@ final class NativeAutoFaceBridge {
     private static final String ALIAS_MOTION_CONTEXT_CREATE = "cubism.editor-model.auto-face-motion-context.create";
     private static final String ALIAS_MOTION_GENERATOR_CREATE = "cubism.editor-model.auto-face-motion-generator.create";
     private static final String ALIAS_MOTION_GENERATOR_APPLY = "cubism.editor-model.auto-face-motion-generator.apply";
+    private static final String ALIAS_KEYFORM_GRID = "cubism.editor-model.parameter-controllable.keyform-grid";
+    private static final String ALIAS_KEYFORM_GRID_BINDINGS = "cubism.editor-model.keyform-grid.bindings";
+    private static final String ALIAS_KEYFORM_BINDING_PARAM_ID = "cubism.editor-model.keyform-binding.parameter-id";
+    private static final String ALIAS_KEYFORM_BINDING_KEYS = "cubism.editor-model.keyform-binding.keys";
 
     private NativeAutoFaceBridge() {}
 
@@ -136,6 +142,7 @@ final class NativeAutoFaceBridge {
                     context.editMode(),
                     nativeParts,
                     Map.of());
+            final Set<Object> beforeDeformerGuids = collectDeformerGuids(resolver, model);
             final String subjectId = identity + ":auto-face:deformers";
 
             authoringRuntime
@@ -149,7 +156,7 @@ final class NativeAutoFaceBridge {
                                 resolver.invoke(ALIAS_DEFORMER_CREATOR_RUN, creator);
                                 refreshModel(resolver, modelSource);
                             })
-                            .verifyApplied(() -> true)
+                            .verifyApplied(() -> verifyDeformersCreated(resolver, model, beforeDeformerGuids))
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                             .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, DEFORMER_ACTION_NAME))
                             .build());
@@ -189,6 +196,7 @@ final class NativeAutoFaceBridge {
             final Object yParam = resolveParameter(resolver, model, request.yParameterId());
 
             final Map<Object, Object> nativeDeformerGuids = new LinkedHashMap<>();
+            final List<Object> assignedWarpSources = new ArrayList<>();
             final Class<?> motionSlotClass = loadVerifiedClass(resolver, ALIAS_MOTION_SLOT_CLASS);
             final Object slotArray = Array.newInstance(
                     motionSlotClass, request.deformerAssignments().size());
@@ -205,8 +213,9 @@ final class NativeAutoFaceBridge {
                 if (nativeSlot == null || !resolver.isInstance(ALIAS_MOTION_SLOT_CLASS, nativeSlot)) {
                     throw new IllegalStateException("Native AutoFace motion slot is unavailable: " + slot);
                 }
-                final Object deformerGuid = resolveWarpDeformerGuid(resolver, model, entry.getValue());
-                nativeDeformerGuids.put(nativeSlot, deformerGuid);
+                final WarpDeformerTarget target = resolveWarpDeformerTarget(resolver, model, entry.getValue());
+                nativeDeformerGuids.put(nativeSlot, target.guid());
+                assignedWarpSources.add(target.source());
                 Array.set(slotArray, index++, nativeSlot);
             }
 
@@ -232,7 +241,8 @@ final class NativeAutoFaceBridge {
                                 refreshModel(resolver, modelSource);
                             })
                             .mutate(() -> {})
-                            .verifyApplied(() -> true)
+                            .verifyApplied(() -> verifyMotionGenerated(
+                                    resolver, assignedWarpSources, request.xParameterId(), request.yParameterId()))
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                             .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, MOTION_ACTION_NAME))
                             .build());
@@ -290,7 +300,92 @@ final class NativeAutoFaceBridge {
         throw new NoSuchElementException("Part not found: " + partId.value());
     }
 
-    private static Object resolveWarpDeformerGuid(
+    private static Set<Object> collectDeformerGuids(final VerifiedMemberResolver resolver, final Object model) {
+        final Object rawDeformers = resolver.invoke(ALIAS_ALL_DEFORMERS, model);
+        if (!(rawDeformers instanceof List<?> deformers)) {
+            throw new IllegalStateException("Editor model deformer list is unavailable.");
+        }
+        final Set<Object> guids = new LinkedHashSet<>();
+        for (final Object deformer : deformers) {
+            if (deformer == null) continue;
+            final Object source = resolver.invoke(ALIAS_DEFORMER_SOURCE, deformer);
+            if (source == null) continue;
+            final Object guid = resolver.invoke(ALIAS_DEFORMER_SOURCE_GUID, source);
+            if (guid != null) {
+                guids.add(guid);
+            }
+        }
+        return guids;
+    }
+
+    private static boolean verifyDeformersCreated(
+            final VerifiedMemberResolver resolver, final Object model, final Set<Object> beforeDeformerGuids) {
+        final Set<Object> afterDeformerGuids = collectDeformerGuids(resolver, model);
+        if (afterDeformerGuids.size() <= beforeDeformerGuids.size()) {
+            return false;
+        }
+        for (final Object guid : afterDeformerGuids) {
+            if (!beforeDeformerGuids.contains(guid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean verifyMotionGenerated(
+            final VerifiedMemberResolver resolver,
+            final List<Object> assignedWarpSources,
+            final ParameterId xParameterId,
+            final ParameterId yParameterId) {
+        if (assignedWarpSources.isEmpty()) {
+            return false;
+        }
+        for (final Object warpSource : assignedWarpSources) {
+            final Object grid = resolver.invoke(ALIAS_KEYFORM_GRID, warpSource);
+            if (grid == null) {
+                return false;
+            }
+            final Object rawBindings = resolver.invoke(ALIAS_KEYFORM_GRID_BINDINGS, grid);
+            if (!(rawBindings instanceof List<?> bindings) || bindings.isEmpty()) {
+                return false;
+            }
+            boolean hasX = false;
+            boolean hasY = false;
+            for (final Object binding : bindings) {
+                if (binding == null) continue;
+                final String boundId = idValue(resolver, resolver.invoke(ALIAS_KEYFORM_BINDING_PARAM_ID, binding));
+                if (xParameterId.value().equals(boundId) && hasNonEmptyKeys(resolver, binding)) {
+                    hasX = true;
+                }
+                if (yParameterId.value().equals(boundId) && hasNonEmptyKeys(resolver, binding)) {
+                    hasY = true;
+                }
+            }
+            if (!hasX || !hasY) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasNonEmptyKeys(final VerifiedMemberResolver resolver, final Object binding) {
+        final Object rawKeys = resolver.invoke(ALIAS_KEYFORM_BINDING_KEYS, binding);
+        if (rawKeys instanceof List<?> list) {
+            return !list.isEmpty();
+        }
+        if (rawKeys instanceof float[] floats) {
+            return floats.length > 0;
+        }
+        if (rawKeys instanceof double[] doubles) {
+            return doubles.length > 0;
+        }
+        if (rawKeys instanceof Object[] objects) {
+            return objects.length > 0;
+        }
+        return false;
+    }
+
+    private static WarpDeformerTarget resolveWarpDeformerTarget(
             final VerifiedMemberResolver resolver, final Object model, final DeformerId deformerId) {
         final Object rawDeformers = resolver.invoke(ALIAS_ALL_DEFORMERS, model);
         if (!(rawDeformers instanceof List<?> deformers)) {
@@ -310,7 +405,7 @@ final class NativeAutoFaceBridge {
             if (guid == null) {
                 throw new IllegalStateException("Editor deformer GUID is unavailable for: " + deformerId.value());
             }
-            return guid;
+            return new WarpDeformerTarget(source, guid);
         }
         throw new NoSuchElementException("Deformer not found: " + deformerId.value());
     }
@@ -343,4 +438,6 @@ final class NativeAutoFaceBridge {
     }
 
     private record ModelingContext(Object completePack, Object editMode) {}
+
+    private record WarpDeformerTarget(Object source, Object guid) {}
 }

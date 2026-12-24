@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.editor.transaction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -18,67 +20,48 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins which authoring writes declare {@link EditorAuthoringWrite.Postcondition#ADMISSION_ONLY}.
+ * Enforces that every authoring write and animation timeline write declares a non-vacuous native
+ * readback postcondition.
  *
- * <p>Those writes report {@code applied = true} without reading the changed native value back, so
- * the runtime can report a write the user cannot see applied. That is a deliberate, enumerated
- * exception (design C2 §7 Q2): the point of this test is that a <em>new</em> write cannot join the
- * exception silently. Adding a site, or flipping an existing site to {@code admissionVerified()},
- * has to change this list in the same commit.</p>
+ * <p>No production authoring write may remain {@link EditorAuthoringWrite.Postcondition#ADMISSION_ONLY},
+ * no {@code .verifyApplied(...)} predicate may be constant-true or a trivial container/raw-getter
+ * non-null check, and every {@code EditorTimelineAccessCore} write caller must supply a non-vacuous
+ * postcondition predicate.</p>
  */
 class EditorWritePostconditionAllowlistTest {
 
-    /**
-     * Every site that only verifies admission, keyed {@code SimpleClassName#operationId}. A site is
-     * pinned individually because one operation identity may be shared with a readback site.
-     */
-    private static final Set<String> ADMISSION_ONLY_SITES = Set.of(
-            "EditorObjectHierarchyEditAccess#cubism.hierarchy.write",
-            "EditorObjectInspectorAccess#cubism.object.inspector-write",
-            "EditorObjectInspectorAccess#cubism.deformer.change-target",
-            "EditorObjectWriteAccess#cubism.object.write-envelope",
-            "EditorObjectWriteAccess#cubism.art-mesh.set-target-deformer",
-            "EditorParameterBindingBatchAccess#cubism.parameter-binding.mutate-morph",
-            "EditorParameterBindingBatchAccess#cubism.parameter-binding.mutate-batch",
-            "EditorParameterCombinedAccess#cubism.parameter.combine-edit",
-            "EditorParameterStructureAccess#cubism.parameter.structure-edit",
-            "EditorParameterStructureAccess#cubism.parameter.structure-edit-batch",
-            "EditorPartOpacityAccess#cubism.part.inspector-write",
-            "EditorPartOpacityAccess#cubism.part.basic-setting-write",
-            "EditorPartStructureAccess#cubism.part.structure-edit",
-            "EditorTextureLibraryAccess#cubism.texture.write",
-            "NativeMirrorOperations#turboism.cubism.mirror.sync-now");
+    /** Every site that only verifies admission must be empty once all writes verify readbacks. */
+    private static final Set<String> ADMISSION_ONLY_SITES = Set.of();
 
-    /** The same exception expressed as operation identities. */
-    private static final Set<String> ADMISSION_ONLY_OPERATION_IDS = Set.of(
-            "cubism.hierarchy.write",
-            "cubism.object.inspector-write",
-            "cubism.deformer.change-target",
-            "cubism.object.write-envelope",
-            "cubism.art-mesh.set-target-deformer",
-            "cubism.parameter-binding.mutate-morph",
-            "cubism.parameter-binding.mutate-batch",
-            "cubism.parameter.combine-edit",
-            "cubism.parameter.structure-edit",
-            "cubism.parameter.structure-edit-batch",
-            "cubism.part.inspector-write",
-            "cubism.part.basic-setting-write",
-            "cubism.part.structure-edit",
-            "cubism.texture.write",
-            "turboism.cubism.mirror.sync-now");
+    /** The same exception expressed as operation identities; must remain empty. */
+    private static final Set<String> ADMISSION_ONLY_OPERATION_IDS = Set.of();
 
     /** Every write that reads its result back, so a missing readback is visible as a site change. */
     private static final Set<String> READBACK_SITES = Set.of(
             "EditorBackedCubismModelAccess#turboism.cubism.parameter.set-value",
             "EditorBackedCubismModelAccess#turboism.cubism.parameter.update-definition",
             "EditorDefaultKeyformLockAccess#cubism.model.set-default-keyform-locked",
-            "EditorParameterBindingAccess#operationId",
-            "EditorParameterInterpolationAccess#operationId",
             "EditorModelProfileAccess#cubism.model.set-name",
             "EditorMorphTargetAccess#cubism.morph-target.set-parameter",
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
+            "EditorObjectHierarchyEditAccess#cubism.hierarchy.write",
+            "EditorObjectInspectorAccess#cubism.deformer.change-target",
+            "EditorObjectInspectorAccess#cubism.object.inspector-write",
+            "EditorObjectWriteAccess#cubism.art-mesh.set-target-deformer",
+            "EditorObjectWriteAccess#cubism.object.write-envelope",
+            "EditorParameterBindingAccess#operationId",
+            "EditorParameterBindingBatchAccess#cubism.parameter-binding.mutate-batch",
+            "EditorParameterBindingBatchAccess#cubism.parameter-binding.mutate-morph",
+            "EditorParameterCombinedAccess#cubism.parameter.combine-edit",
+            "EditorParameterInterpolationAccess#operationId",
+            "EditorParameterStructureAccess#cubism.parameter.structure-edit",
+            "EditorParameterStructureAccess#cubism.parameter.structure-edit-batch",
+            "EditorPartOpacityAccess#cubism.part.basic-setting-write",
+            "EditorPartOpacityAccess#cubism.part.inspector-write",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
+            "EditorPartStructureAccess#cubism.part.structure-edit",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
+            "EditorTextureLibraryAccess#cubism.texture.write",
             "NativeAutoFaceBridge#cubism.model.auto-face.create-deformers",
             "NativeAutoFaceBridge#cubism.model.auto-face.generate-motion",
             "NativeAutoYureBridge#cubism.model.auto-yure.apply",
@@ -89,6 +72,7 @@ class EditorWritePostconditionAllowlistTest {
             "NativeDeformPathBridge#cubism.deform-path.update",
             "NativeEffectParameterGroupsBridge#cubism.model.effect-parameter-groups.replace",
             "NativeMirrorOperations#turboism.cubism.mirror.duplicate-mirrored",
+            "NativeMirrorOperations#turboism.cubism.mirror.sync-now",
             "NativeModelTemplateBridge#cubism.template.apply",
             "NativeMotionSyncBridge#cubism.model.motion-sync.replace",
             "NativeParameterControllerBridge#cubism.model.parameter-controller.convert-to-line",
@@ -119,6 +103,15 @@ class EditorWritePostconditionAllowlistTest {
     private static final Set<String> COMPUTED_OPERATION_ID_SITES =
             Set.of("EditorParameterBindingAccess#operationId", "EditorParameterInterpolationAccess#operationId");
 
+    private static final Pattern TIMELINE_WRITE_CALL = Pattern.compile(
+            "\\bcore\\s*\\.\\s*(writeWithLambdaUndo|writeWithSceneBasicDataUndo|writeBatch|write)\\s*\\(");
+    private static final Pattern TIMELINE_FORWARDING_CALL =
+            Pattern.compile("(?<!void )\\b(mutateSceneBasicData|mutateTrack)\\s*\\(");
+    private static final Pattern SIMPLE_IDENTIFIER = Pattern.compile("[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*");
+    private static final Pattern RAW_INVOKE_EXPR = Pattern.compile("(?:[A-Za-z_$][\\w$]*\\.)*invoke(?:Static)?\\s*\\(");
+    private static final Pattern CONTAINER_GETTER_EXPR = Pattern.compile(
+            "(?:[A-Za-z_$][\\w$]*\\.)*(?:modelSource|readModelSource|sceneSource|document|container|getModelSource|getSceneSource|getRoot|getDocument)\\s*\\(");
+
     @Test
     void everyAuthoringWriteDeclaresExactlyOnePostcondition() throws IOException {
         final Map<String, Postcondition> sites = scanSites();
@@ -139,7 +132,6 @@ class EditorWritePostconditionAllowlistTest {
         assertEquals(new TreeSet<>(READBACK_SITES), new TreeSet<>(sitesOf(sites, Postcondition.READBACK)));
     }
 
-    /** Every postcondition-less site has to be listed above, and no site may be missing a probe. */
     @Test
     void admissionOnlyIsNeverTheDefaultOfAFreshWrite() throws IOException {
         final Map<String, Postcondition> sites = scanSites();
@@ -150,6 +142,284 @@ class EditorWritePostconditionAllowlistTest {
                     sites.get(site),
                     site + " is allowlisted as admission-only but now declares another postcondition");
         }
+    }
+
+    @Test
+    void everyVerifyAppliedPredicateIsNonVacuous() throws IOException {
+        final List<String> violations = new ArrayList<>();
+        for (final Path file : productionJavaFiles()) {
+            final String source = Files.readString(file);
+            if (!source.contains("EditorAuthoringWrite.of(")) continue;
+            final Map<String, String> constants = constants(source);
+            final String simpleName = file.getFileName().toString().replace(".java", "");
+            final Matcher writer =
+                    Pattern.compile("EditorAuthoringWrite\\s*\\.\\s*of\\s*\\(").matcher(source);
+            while (writer.find()) {
+                final String body = statement(source, writer.end());
+                final String site = simpleName + "#" + operationId(simpleName, body, constants);
+                final int verifyIdx = body.indexOf(".verifyApplied(");
+                if (verifyIdx < 0) continue;
+                final int openParen = body.indexOf('(', verifyIdx);
+                final String predicateExpr =
+                        extractBalancedContent(body, openParen).strip();
+                final String error = vacuousPredicateReason(predicateExpr);
+                if (error != null) {
+                    violations.add(site + ": " + error + " -> " + collapseWhitespace(predicateExpr));
+                }
+            }
+        }
+        assertEquals(List.of(), violations, "vacuous .verifyApplied(...) predicates are forbidden");
+    }
+
+    @Test
+    void everyTimelineWriteSuppliesNonVacuousPostcondition() throws IOException {
+        final List<String> violations = new ArrayList<>();
+        int scannedCalls = 0;
+        for (final Path file : productionJavaFiles()) {
+            final String source = Files.readString(file);
+            if (!source.contains("EditorTimelineAccessCore")) continue;
+            final String simpleName = file.getFileName().toString().replace(".java", "");
+            if ("EditorTimelineAccessCore".equals(simpleName)) continue;
+
+            final Matcher direct = TIMELINE_WRITE_CALL.matcher(source);
+            while (direct.find()) {
+                scannedCalls++;
+                final int openParen = direct.end() - 1;
+                final String argsText = extractBalancedContent(source, openParen);
+                final List<String> args = splitTopLevelArguments(argsText);
+                final int expectedMinArgs = "writeBatch".equals(direct.group(1)) ? 4 : 5;
+                final int line = lineNumber(source, direct.start());
+                final String site = simpleName + ":" + line + "#" + direct.group(1);
+                if (args.size() < expectedMinArgs) {
+                    violations.add(site + ": missing verifyApplied postcondition argument");
+                    continue;
+                }
+                final String predicateExpr = args.get(args.size() - 1).strip();
+                if ("verifyApplied".equals(predicateExpr)) {
+                    // Forwarding helper parameter; callers of mutateSceneBasicData/mutateTrack are checked below.
+                    continue;
+                }
+                final String error = vacuousPredicateReason(predicateExpr);
+                if (error != null) {
+                    violations.add(site + ": " + error + " -> " + collapseWhitespace(predicateExpr));
+                }
+            }
+
+            final Matcher forwarded = TIMELINE_FORWARDING_CALL.matcher(source);
+            while (forwarded.find()) {
+                scannedCalls++;
+                final int openParen = forwarded.end() - 1;
+                final String argsText = extractBalancedContent(source, openParen);
+                final List<String> args = splitTopLevelArguments(argsText);
+                final int line = lineNumber(source, forwarded.start());
+                final String site = simpleName + ":" + line + "#" + forwarded.group(1);
+                if (args.size() < 3) {
+                    violations.add(site + ": missing verifyApplied postcondition argument");
+                    continue;
+                }
+                final String predicateExpr = args.get(args.size() - 1).strip();
+                final String error = vacuousPredicateReason(predicateExpr);
+                if (error != null) {
+                    violations.add(site + ": " + error + " -> " + collapseWhitespace(predicateExpr));
+                }
+            }
+        }
+        assertTrue(scannedCalls >= 32, "expected to scan all timeline write calls, found " + scannedCalls);
+        assertEquals(List.of(), violations, "timeline writes must supply non-vacuous postcondition predicates");
+    }
+
+    @Test
+    void vacuousPredicateDetectorRejectsConstantTrueAndTrivialNullChecks() {
+        assertNotNull(vacuousPredicateReason("() -> true"));
+        assertNotNull(vacuousPredicateReason("() -> Boolean.TRUE"));
+        assertNotNull(vacuousPredicateReason("() -> { return true; }"));
+        assertNotNull(vacuousPredicateReason("() -> resolver.invoke(\"cubism.editor-model.foo\", target) != null"));
+        assertNotNull(vacuousPredicateReason("() -> modelSource != null"));
+        assertNotNull(vacuousPredicateReason("() -> Objects.nonNull(container)"));
+        assertNotNull(vacuousPredicateReason("() -> readModelSource(doc) != null"));
+
+        assertNull(vacuousPredicateReason("() -> expected.equals(readValue())"));
+        assertNull(vacuousPredicateReason("() -> findExtension(id) != null"));
+        assertNull(vacuousPredicateReason("() -> containsTrack(core, rootTrack, created)"));
+        assertNull(vacuousPredicateReason("verifyApplied"));
+    }
+
+    static String vacuousPredicateReason(final String rawExpr) {
+        final String expr = stripOuterParens(stripComments(rawExpr).strip());
+        if (expr.isEmpty()) {
+            return "empty predicate expression";
+        }
+        if (!expr.contains("->")) {
+            if ("true".equals(expr) || "Boolean.TRUE".equals(expr)) {
+                return "constant-true predicate";
+            }
+            return null;
+        }
+        final int arrow = expr.indexOf("->");
+        String body = stripOuterParens(expr.substring(arrow + 2).strip());
+        if (body.startsWith("{") && body.endsWith("}")) {
+            final String block = body.substring(1, body.length() - 1).strip();
+            if (block.matches("return\\s+(?:true|Boolean\\.TRUE)\\s*;")) {
+                return "constant-true block predicate";
+            }
+            if (block.startsWith("return ") && block.endsWith(";") && block.indexOf(';') == block.length() - 1) {
+                body = stripOuterParens(
+                        block.substring("return ".length(), block.length() - 1).strip());
+            } else {
+                // Multi-statement block: still reject if its only return is an unconditional constant true.
+                if (Pattern.compile("\\breturn\\s+(?:true|Boolean\\.TRUE)\\s*;\\s*$")
+                                .matcher(block)
+                                .find()
+                        && !block.contains("return false")
+                        && !block.contains("if")) {
+                    return "unconditional constant-true block predicate";
+                }
+                return null;
+            }
+        }
+        if ("true".equals(body) || "Boolean.TRUE".equals(body) || "Boolean.valueOf(true)".equals(body)) {
+            return "constant-true predicate";
+        }
+        final String nullCheckedTarget = extractSingleNullCheckTarget(body);
+        if (nullCheckedTarget != null) {
+            final String target = stripOuterParens(nullCheckedTarget.strip());
+            if (SIMPLE_IDENTIFIER.matcher(target).matches()) {
+                return "trivial null check on identifier/container";
+            }
+            if (RAW_INVOKE_EXPR.matcher(target).lookingAt()
+                    || CONTAINER_GETTER_EXPR.matcher(target).lookingAt()) {
+                return "trivial null check on raw host getter/container";
+            }
+        }
+        return null;
+    }
+
+    private static String extractSingleNullCheckTarget(final String body) {
+        if (body.contains("&&") || body.contains("||")) {
+            return null;
+        }
+        if (body.endsWith("!= null")) {
+            return body.substring(0, body.length() - "!= null".length()).strip();
+        }
+        if (body.startsWith("null !=")) {
+            return body.substring("null !=".length()).strip();
+        }
+        if (body.startsWith("Objects.nonNull(") && body.endsWith(")")) {
+            return body.substring("Objects.nonNull(".length(), body.length() - 1)
+                    .strip();
+        }
+        return null;
+    }
+
+    private static String stripOuterParens(final String text) {
+        String current = text.strip();
+        while (current.startsWith("(") && current.endsWith(")")) {
+            final String inner = extractBalancedContent(current, 0);
+            if (inner.length() + 2 == current.length()) {
+                current = inner.strip();
+            } else {
+                break;
+            }
+        }
+        return current;
+    }
+
+    private static String stripComments(final String text) {
+        return text.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\r\\n]*", " ");
+    }
+
+    private static String collapseWhitespace(final String text) {
+        return text.replaceAll("\\s+", " ").strip();
+    }
+
+    private static int lineNumber(final String source, final int offset) {
+        int line = 1;
+        for (int i = 0; i < offset && i < source.length(); i++) {
+            if (source.charAt(i) == '\n') line++;
+        }
+        return line;
+    }
+
+    private static String extractBalancedContent(final String text, final int openParenIndex) {
+        int depth = 0;
+        boolean inString = false;
+        boolean inChar = false;
+        boolean escaped = false;
+        for (int i = openParenIndex; i < text.length(); i++) {
+            final char ch = text.charAt(i);
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (inString) {
+                if (ch == '\\') escaped = true;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (inChar) {
+                if (ch == '\\') escaped = true;
+                else if (ch == '\'') inChar = false;
+                continue;
+            }
+            if (ch == '"') {
+                inString = true;
+            } else if (ch == '\'') {
+                inChar = true;
+            } else if (ch == '(') {
+                depth++;
+            } else if (ch == ')') {
+                depth--;
+                if (depth == 0) {
+                    return text.substring(openParenIndex + 1, i);
+                }
+            }
+        }
+        throw new IllegalStateException("Unbalanced parenthesis near offset " + openParenIndex);
+    }
+
+    private static List<String> splitTopLevelArguments(final String argsText) {
+        final List<String> args = new ArrayList<>();
+        int parenDepth = 0;
+        int braceDepth = 0;
+        int bracketDepth = 0;
+        boolean inString = false;
+        boolean inChar = false;
+        boolean escaped = false;
+        int start = 0;
+        for (int i = 0; i < argsText.length(); i++) {
+            final char ch = argsText.charAt(i);
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (inString) {
+                if (ch == '\\') escaped = true;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (inChar) {
+                if (ch == '\\') escaped = true;
+                else if (ch == '\'') inChar = false;
+                continue;
+            }
+            if (ch == '"') inString = true;
+            else if (ch == '\'') inChar = true;
+            else if (ch == '(') parenDepth++;
+            else if (ch == ')') parenDepth--;
+            else if (ch == '{') braceDepth++;
+            else if (ch == '}') braceDepth--;
+            else if (ch == '[') bracketDepth++;
+            else if (ch == ']') bracketDepth--;
+            else if (ch == ',' && parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+                args.add(argsText.substring(start, i).strip());
+                start = i + 1;
+            }
+        }
+        final String last = argsText.substring(start).strip();
+        if (!last.isEmpty()) {
+            args.add(last);
+        }
+        return args;
     }
 
     private static List<String> sitesOf(final Map<String, Postcondition> sites, final Postcondition postcondition) {
@@ -173,21 +443,23 @@ class EditorWritePostconditionAllowlistTest {
         return site.substring(site.indexOf('#') + 1);
     }
 
+    private static List<Path> productionJavaFiles() throws IOException {
+        final Path sources = repositoryRoot().resolve("runtime/src/main/java");
+        try (Stream<Path> paths = Files.walk(sources)) {
+            return paths.filter(path -> path.toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+        }
+    }
+
     /**
      * Reads every production {@code EditorAuthoringWrite.of(...)} building site and classifies the
      * postcondition it declares, resolving the operation identity through the declaring file's
      * {@code static final String} constants.
      */
     private static Map<String, Postcondition> scanSites() throws IOException {
-        final Path sources = repositoryRoot().resolve("runtime/src/main/java");
-        final List<Path> files;
-        try (Stream<Path> paths = Files.walk(sources)) {
-            files = paths.filter(path -> path.toString().endsWith(".java"))
-                    .sorted()
-                    .toList();
-        }
         final Map<String, Postcondition> sites = new LinkedHashMap<>();
-        for (final Path file : files) {
+        for (final Path file : productionJavaFiles()) {
             final String source = Files.readString(file);
             if (!source.contains("EditorAuthoringWrite.of(")) continue;
             final Map<String, String> constants = constants(source);

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Reads and mutates CTextureManager document state (raw images, model image groups,
@@ -225,7 +226,9 @@ final class EditorTextureLibraryAccess {
         envelope(
                 "Turboism: Add Model Image Group",
                 source,
-                edit -> resolver.invoke(ADD_MODEL_IMAGE_GROUP, handler(source), group, index));
+                edit -> resolver.invoke(ADD_MODEL_IMAGE_GROUP, handler(source), group, index),
+                () -> list(MODEL_IMAGE_GROUPS, textureManager(source), "model image group")
+                        .contains(group));
     }
 
     void removeModelImage(final String identity, final Object source, final Object model, final ModelImageId id) {
@@ -244,7 +247,8 @@ final class EditorTextureLibraryAccess {
         envelope(
                 "Turboism: Remove Model Image",
                 source,
-                edit -> resolver.invoke(REMOVE_MODEL_IMAGE, handler(source), imageGuid));
+                edit -> resolver.invoke(REMOVE_MODEL_IMAGE, handler(source), imageGuid),
+                () -> !hasModelImage(source, id));
     }
 
     TextureAtlasId addTextureAtlas(
@@ -279,7 +283,9 @@ final class EditorTextureLibraryAccess {
         envelope(
                 "Turboism: Add Texture Atlas",
                 source,
-                edit -> resolver.invoke(ADD_TEXTURE_ATLAS, handler(source), atlas, index));
+                edit -> resolver.invoke(ADD_TEXTURE_ATLAS, handler(source), atlas, index),
+                () -> list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                        .contains(atlas));
         final Object guid = resolver.invoke("cubism.editor-model.texture-atlas.guid", atlas);
         return new TextureAtlasId(guidValue(guid, "texture atlas"));
     }
@@ -300,7 +306,9 @@ final class EditorTextureLibraryAccess {
         envelope(
                 "Turboism: Remove Texture Atlas",
                 source,
-                edit -> resolver.invoke(REMOVE_TEXTURE_ATLAS, handler(source), atlas));
+                edit -> resolver.invoke(REMOVE_TEXTURE_ATLAS, handler(source), atlas),
+                () -> !list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                        .contains(atlas));
     }
 
     void removeRawImage(final String identity, final Object source, final Object model, final RawImageId id) {
@@ -320,21 +328,26 @@ final class EditorTextureLibraryAccess {
             // Match the 5.3 handler's false branch: clear this raw image's layer inputs,
             // then remove only its raw-image entry. Never invoke the 5.2 dialog or layer purge.
             final List<Object> prepared = prepareRawImageRemoval5203(source, id);
-            envelope("Turboism: Remove Raw Image", source, edit -> {
-                for (Object undoable : prepared) {
-                    if (!Boolean.TRUE.equals(resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE))) {
-                        throw new IllegalStateException("Cubism rejected the prepared texture Undo entry.");
-                    }
-                    resolver.invoke(UNDO_FORCE_REDO, undoable);
-                }
-                return edit;
-            });
+            envelope(
+                    "Turboism: Remove Raw Image",
+                    source,
+                    edit -> {
+                        for (Object undoable : prepared) {
+                            if (!Boolean.TRUE.equals(resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE))) {
+                                throw new IllegalStateException("Cubism rejected the prepared texture Undo entry.");
+                            }
+                            resolver.invoke(UNDO_FORCE_REDO, undoable);
+                        }
+                        return edit;
+                    },
+                    () -> !hasRawImage(source, id));
         } else {
             final Object guid = findRawImageGuid(source, id);
             envelope(
                     "Turboism: Remove Raw Image",
                     source,
-                    edit -> resolver.invoke(REMOVE_RAW_IMAGE, handler(source), guid, Boolean.FALSE));
+                    edit -> resolver.invoke(REMOVE_RAW_IMAGE, handler(source), guid, Boolean.FALSE),
+                    () -> !hasRawImage(source, id));
         }
     }
 
@@ -371,7 +384,8 @@ final class EditorTextureLibraryAccess {
         }
     }
 
-    private void envelope(final String label, final Object source, final Operation operation) {
+    private void envelope(
+            final String label, final Object source, final Operation operation, final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism texture write");
         final Object app = resolver.invokeStatic(APP_INSTANCE);
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, label)
@@ -391,7 +405,7 @@ final class EditorTextureLibraryAccess {
                     resolver.invoke(UNDO_ADD_LISTENER, undoable, listener);
                 })
                 .mutate(() -> {})
-                .admissionVerified()
+                .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PART_PALETTE,
@@ -399,6 +413,26 @@ final class EditorTextureLibraryAccess {
                         EditorRefreshRequirement.CANVAS,
                         EditorRefreshRequirement.MARK_DIRTY))
                 .build());
+    }
+
+    private boolean hasModelImage(final Object source, final ModelImageId id) {
+        for (Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
+            final Object guid = resolver.invoke("cubism.editor-model.model-image.guid", image);
+            if (id.value().equals(guidValue(guid, "model image"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasRawImage(final Object source, final RawImageId id) {
+        for (Object image : list(RAW_IMAGES, textureManager(source), "raw image")) {
+            final Object guid = resolver.invoke("cubism.editor-model.raw-image.guid", image);
+            if (id.value().equals(guidValue(guid, "raw image"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void registerAppliedUndo(final Object edit, final Object undoable) {

@@ -580,9 +580,14 @@ final class EditorDeformerAndGlueReadViews {
                     value.source(),
                     "Set Rotation base angle",
                     () -> resolver.invoke(
-                            "cubism.editor-model.rotation-source.set-base-angle",
-                            value.source(),
-                            Float.valueOf(angle)));
+                            "cubism.editor-model.rotation-source.set-base-angle", value.source(), Float.valueOf(angle)),
+                    () -> Float.compare(
+                                    number(
+                                            resolver.invoke(
+                                                    "cubism.editor-model.rotation-source.base-angle", value.source()),
+                                            "Rotation base angle"),
+                                    angle)
+                            == 0);
         }
 
         @Override
