@@ -26,7 +26,7 @@
 | 통합 브리지 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 메시 도구 세션 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 메시 도구 모음 기여 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 기타 모델 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 기타 모델 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 모델 인스턴스 읽기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 모델링 사용자 도구 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 오브젝트 계층 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -68,6 +68,8 @@
 - `cubism.editor-model.motion-sync.bake`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.model-guide-image.read`: 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.model-guide-image.write`: 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.modeling-tool.selection-brush` (모델링 선택 브러시): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.read` (파라미터 컨트롤러 읽기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (파라미터 컨트롤러 쓰기): 검증된 레코드 없음 5.0.00–5.1.03
@@ -84,6 +86,7 @@
 | API | 종류 | 버전 |
 |---|---|---|
 | `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.CubismFacade#modelGuideImages()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasEditorSession()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasPolygonLayouts()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService` | type | 5.1.00–5.3.05 |
@@ -142,6 +145,12 @@
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.GuideImageId#GuideImageId()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImage#ModelGuideImage()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageImportRequest#ModelGuideImageImportRequest()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageService` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageTransform#ModelGuideImageTransform()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageUpdate#ModelGuideImageUpdate()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |

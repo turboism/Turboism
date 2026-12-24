@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(137, toolDefinitions.size());
+            assertEquals(144, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(137, toolDefinitions.size());
+            assertEquals(144, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -336,7 +336,14 @@ final class McpHttpServerIntegrationTest {
                     McpAtlasDomain.RESULT,
                     McpMocExportDomain.PLAN,
                     McpMocExportDomain.EXECUTE,
-                    McpMocExportDomain.RESULT)));
+                    McpMocExportDomain.RESULT,
+                    McpOnionSkinGuideDomain.ONION_SKIN_GET,
+                    McpOnionSkinGuideDomain.ONION_SKIN_CONFIGURE,
+                    McpOnionSkinGuideDomain.ONION_SKIN_MARKERS,
+                    McpOnionSkinGuideDomain.GUIDE_IMAGES_LIST,
+                    McpOnionSkinGuideDomain.GUIDE_IMAGES_IMPORT,
+                    McpOnionSkinGuideDomain.GUIDE_IMAGES_UPDATE,
+                    McpOnionSkinGuideDomain.GUIDE_IMAGES_REMOVE)));
             assertFalse(toolNames.contains("turboism.history.move"));
             assertFalse(toolNames.contains(McpKeyformWriteDomain.WRITE));
             assertTrue(toolNames.containsAll(Set.of(

@@ -30,6 +30,28 @@ public interface CubismFacade {
         return dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
     }
 
+    /**
+     * Returns the optional native Onion Skin service.
+     *
+     * @return the Onion Skin service, or an unavailable sentinel when unsupported
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkin() {
+        return dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Model Guide Image service (Cubism 5.2.00 through 5.3.05).
+     *
+     * @return the Model Guide Image service, or an unavailable sentinel when unsupported
+     */
+    @dev.turboism.sdk.CubismEditor({
+        "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"
+    })
+    default dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImages() {
+        return dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable();
+    }
+
     /** Returns the host runtime identity and version snapshot. */
     CubismRuntimeSnapshot runtime();
 

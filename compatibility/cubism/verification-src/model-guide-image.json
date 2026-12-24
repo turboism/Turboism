@@ -1,0 +1,351 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "model-guide-image",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.cubism.model-guide-image",
+    "capabilityIds": [
+      "cubism.model-guide-image.read",
+      "cubism.model-guide-image.write"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-model-guide-image-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-model-guide-image-static-verifier",
+    "safeMode": "Fail closed and keep ModelGuideImageService unavailable on Cubism 5.0.00 through 5.1.03 or when exact artifact identity or selectors do not match.",
+    "capabilityConditions": {
+      "cubism.model-guide-image.read": [
+        "structure"
+      ],
+      "cubism.model-guide-image.write": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.model-source.root-part",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getRootPart",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.01"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.part-source.children",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "getChildren",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.02"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.part-source.is-sketch",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "isSketch",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.03"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.part-source.set-sketch",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "setSketch",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.04"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.controllable-source.is-visible",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "isVisible",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.05"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.controllable-source.set-visible",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "setVisible",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.controllable-source.get-local-name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getLocalName",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.07"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.model-guide-image.controllable-source.set-local-name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "setLocalName",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.model_guide_image.08"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.2.00-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.2.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.2.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    }
+  }
+}

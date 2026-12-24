@@ -35,6 +35,8 @@
   "performance-render-scene",
   "startup-suppression",
   "protected-export",
+  "onionskin",
+  "model-guide-image",
   "core-model-read"
  ],
  "overrides": {
@@ -63,7 +65,9 @@
     "cubism-${version}-workspace-control",
     "cubism-${version}-autobackup",
     "cubism-${version}-protected-export",
-    "cubism-${version}-startup-suppression"
+    "cubism-${version}-startup-suppression",
+    "cubism-${version}-onionskin",
+    "cubism-${version}-model-guide-image"
    ]
   },
   "5.3.02": {
@@ -92,7 +96,9 @@
     "cubism-${version}-editor-command-export",
     "cubism-${version}-editor-command-modeling",
     "cubism-${version}-workspace-control",
-    "cubism-${version}-startup-suppression"
+    "cubism-${version}-startup-suppression",
+    "cubism-${version}-onionskin",
+    "cubism-${version}-model-guide-image"
    ]
   },
   "5.3.03": {
@@ -117,7 +123,9 @@
     "cubism-${version}-core-model-read",
     "cubism-${version}-startup-suppression",
     "cubism-5.3.02-core-model-read",
-    "cubism-${version}-protected-export"
+    "cubism-${version}-protected-export",
+    "cubism-${version}-onionskin",
+    "cubism-${version}-model-guide-image"
    ]
   }
  }

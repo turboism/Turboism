@@ -4229,6 +4229,22 @@
                 "return_annotation": "_sdk_cubism_model.CubismModelAccess"
               }
             ],
+            "model_guide_images": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_guide.ModelGuideImageService"
+              }
+            ],
+            "onion_skin": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_onionskin.OnionSkinService"
+              }
+            ],
             "physics_simulator": [
               {
                 "is_async": false,
@@ -5337,6 +5353,7 @@
         "mirror",
         "model",
         "modeling",
+        "onionskin",
         "physics",
         "preview",
         "psd",
@@ -19045,6 +19062,36 @@
             ]
           }
         },
+        "GuideImageId": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "GuideImageId"
+              }
+            ]
+          }
+        },
         "GuideOrientation": {
           "bases": [
             "SdkEnum"
@@ -19072,6 +19119,394 @@
               }
             ]
           }
+        },
+        "ModelGuideImage": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 7
+            },
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "id": {
+              "annotation": "GuideImageId",
+              "has_default": true,
+              "order": 0
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "transform": {
+              "annotation": "ModelGuideImageTransform",
+              "has_default": true,
+              "order": 4
+            },
+            "visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelGuideImageImportRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "image_bytes": {
+              "annotation": "bytes | bytearray | memoryview",
+              "has_default": true,
+              "order": 1
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "transform": {
+              "annotation": "ModelGuideImageTransform",
+              "has_default": true,
+              "order": 4
+            },
+            "visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelGuideImageService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "import_image": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelGuideImageImportRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ModelGuideImage"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "list": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ModelGuideImage]"
+              }
+            ],
+            "observe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[list[ModelGuideImage]], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "remove": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GuideImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GuideImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ModelGuideImage"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelGuideImageService"
+              }
+            ],
+            "update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GuideImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ModelGuideImageUpdate",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ModelGuideImage"
+              }
+            ]
+          }
+        },
+        "ModelGuideImageService.Unavailable": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "INSTANCE": {
+              "annotation": "ModelGuideImageService.Unavailable",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "import_image": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelGuideImageImportRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ModelGuideImage"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "list": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ModelGuideImage]"
+              }
+            ],
+            "observe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[list[ModelGuideImage]], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "remove": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GuideImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GuideImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ModelGuideImage"
+              }
+            ],
+            "update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GuideImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ModelGuideImageUpdate",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ModelGuideImage"
+              }
+            ]
+          }
+        },
+        "ModelGuideImageTransform": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "rotation_degrees": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "scale_x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "scale_y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "translate_x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "translate_y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "identity": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelGuideImageTransform"
+              }
+            ]
+          }
+        },
+        "ModelGuideImageUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 1
+            },
+            "transform": {
+              "annotation": "ModelGuideImageTransform | None",
+              "has_default": true,
+              "order": 2
+            },
+            "visible": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "ModelingGuide": {
           "bases": [
@@ -19320,7 +19755,13 @@
       "constants": {},
       "exports": [
         "GuideId",
+        "GuideImageId",
         "GuideOrientation",
+        "ModelGuideImage",
+        "ModelGuideImageImportRequest",
+        "ModelGuideImageService",
+        "ModelGuideImageTransform",
+        "ModelGuideImageUpdate",
         "ModelingGuide",
         "ModelingGuideService",
         "SdkEnum",
@@ -42806,6 +43247,839 @@
         "ModelingTool",
         "ModelingToolContext",
         "ModelingToolRegistry",
+        "SdkEnum",
+        "SdkEnumValue",
+        "SdkException",
+        "SdkFuture",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.onionskin": {
+      "classes": {
+        "OnionSkinColor": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "alpha": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "blue": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "green": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "red": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "from_argb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinColor"
+              }
+            ],
+            "rgb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "OnionSkinColor"
+              }
+            ],
+            "to_argb": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "OnionSkinDisplayTarget": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_FRAMES": {
+              "annotation": "OnionSkinDisplayTarget",
+              "has_default": false,
+              "order": 0
+            },
+            "KEYFRAMES_ONLY": {
+              "annotation": "OnionSkinDisplayTarget",
+              "has_default": false,
+              "order": 1
+            },
+            "ONION_SKIN_MARKERS": {
+              "annotation": "OnionSkinDisplayTarget",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "OnionSkinFrameSideSettings": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_OPACITY_DROP_OFF": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "MIN_OPACITY_DROP_OFF": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "frame_count": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "opacity_drop_off": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "tint_color": {
+              "annotation": "OnionSkinColor",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OnionSkinMarkerDirection": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "NEXT": {
+              "annotation": "OnionSkinMarkerDirection",
+              "has_default": false,
+              "order": 1
+            },
+            "PREVIOUS": {
+              "annotation": "OnionSkinMarkerDirection",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "OnionSkinMarkerState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "frames": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 0
+            },
+            "locked": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "scene_available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ]
+          }
+        },
+        "OnionSkinService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "add_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "markers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "navigate_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinMarkerDirection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "int | None"
+              }
+            ],
+            "observe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[OnionSkinSnapshot], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "remove_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "set_enabled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_markers_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinViewSettings"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OnionSkinSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OnionSkinService"
+              }
+            ],
+            "update_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "OnionSkinSettingsPatch",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "OnionSkinViewSettings"
+              }
+            ]
+          }
+        },
+        "OnionSkinService.Unavailable": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "INSTANCE": {
+              "annotation": "OnionSkinService.Unavailable",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "add_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "markers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "navigate_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinMarkerDirection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "int | None"
+              }
+            ],
+            "observe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[OnionSkinSnapshot], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "remove_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "set_enabled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_markers_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinMarkerState"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OnionSkinSnapshot"
+              }
+            ],
+            "update_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "OnionSkinSettingsPatch",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "OnionSkinViewSettings"
+              }
+            ]
+          }
+        },
+        "OnionSkinSettingsPatch": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "display_in_front": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 11
+            },
+            "display_target": {
+              "annotation": "OnionSkinDisplayTarget | None",
+              "has_default": true,
+              "order": 1
+            },
+            "enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 0
+            },
+            "frame_interval": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2
+            },
+            "future_frame_count": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6
+            },
+            "future_opacity_drop_off": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 7
+            },
+            "future_tint_color": {
+              "annotation": "OnionSkinColor | None",
+              "has_default": true,
+              "order": 8
+            },
+            "keyform_size": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 15
+            },
+            "line_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 14
+            },
+            "model_image_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 13
+            },
+            "modeling_color": {
+              "annotation": "OnionSkinColor | None",
+              "has_default": true,
+              "order": 16
+            },
+            "offset_x": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 9
+            },
+            "offset_y": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 10
+            },
+            "past_frame_count": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3
+            },
+            "past_opacity_drop_off": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 4
+            },
+            "past_tint_color": {
+              "annotation": "OnionSkinColor | None",
+              "has_default": true,
+              "order": 5
+            },
+            "show_while_playing": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 12
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "apply_to": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinViewSettings",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinViewSettings"
+              }
+            ],
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OnionSkinSettingsPatch"
+              }
+            ]
+          }
+        },
+        "OnionSkinSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "animation": {
+              "annotation": "OnionSkinViewSettings",
+              "has_default": true,
+              "order": 1
+            },
+            "form_animation": {
+              "annotation": "OnionSkinViewSettings",
+              "has_default": true,
+              "order": 2
+            },
+            "markers": {
+              "annotation": "OnionSkinMarkerState",
+              "has_default": true,
+              "order": 3
+            },
+            "modeling": {
+              "annotation": "OnionSkinViewSettings",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OnionSkinSnapshot"
+              }
+            ],
+            "settings_for": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinViewSettings"
+              }
+            ]
+          }
+        },
+        "OnionSkinView": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ANIMATION": {
+              "annotation": "OnionSkinView",
+              "has_default": false,
+              "order": 1
+            },
+            "FORM_ANIMATION": {
+              "annotation": "OnionSkinView",
+              "has_default": false,
+              "order": 2
+            },
+            "MODELING": {
+              "annotation": "OnionSkinView",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "OnionSkinViewSettings": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "display_in_front": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "display_target": {
+              "annotation": "OnionSkinDisplayTarget",
+              "has_default": true,
+              "order": 2
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "frame_interval": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "future": {
+              "annotation": "OnionSkinFrameSideSettings",
+              "has_default": true,
+              "order": 5
+            },
+            "keyform_size": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 12
+            },
+            "line_enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11
+            },
+            "model_image_enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10
+            },
+            "modeling_color": {
+              "annotation": "OnionSkinColor",
+              "has_default": true,
+              "order": 13
+            },
+            "offset_x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6
+            },
+            "offset_y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7
+            },
+            "past": {
+              "annotation": "OnionSkinFrameSideSettings",
+              "has_default": true,
+              "order": 4
+            },
+            "show_while_playing": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "view": {
+              "annotation": "OnionSkinView",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "OnionSkinView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "OnionSkinViewSettings"
+              }
+            ]
+          }
+        }
+      },
+      "constants": {},
+      "exports": [
+        "OnionSkinColor",
+        "OnionSkinDisplayTarget",
+        "OnionSkinFrameSideSettings",
+        "OnionSkinMarkerDirection",
+        "OnionSkinMarkerState",
+        "OnionSkinService",
+        "OnionSkinSettingsPatch",
+        "OnionSkinSnapshot",
+        "OnionSkinView",
+        "OnionSkinViewSettings",
         "SdkEnum",
         "SdkEnumValue",
         "SdkException",

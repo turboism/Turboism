@@ -155,7 +155,9 @@ final class McpSdkCoverageGuardTest {
                                 McpMirrorDomain.APPLY,
                                 Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW)),
                         Map.entry(McpEffectParameterGroupsDomain.APPLY, Set.of("replace")),
-                        Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace")));
+                        Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace")),
+                        Map.entry(McpOnionSkinGuideDomain.GUIDE_IMAGES_UPDATE, Set.of("update")),
+                        Map.entry(McpOnionSkinGuideDomain.GUIDE_IMAGES_REMOVE, Set.of("remove")));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -180,7 +182,9 @@ final class McpSdkCoverageGuardTest {
                         McpMotionSyncDomain.APPLY,
                         Set.of("bake"),
                         McpAnimationDomain.BAKE,
-                        Set.of("animation_physics_bake"));
+                        Set.of("animation_physics_bake"),
+                        McpOnionSkinGuideDomain.GUIDE_IMAGES_IMPORT,
+                        Set.of("import"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

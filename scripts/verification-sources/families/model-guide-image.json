@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "model-guide-image",
+  "records": [ "cubism-5.2.00-model-guide-image.json", "cubism-5.2.01-model-guide-image.json", "cubism-5.2.02-model-guide-image.json", "cubism-5.2.03-model-guide-image.json", "cubism-5.3.00-model-guide-image.json", "cubism-5.3.01-model-guide-image.json", "cubism-5.3.02-model-guide-image.json", "cubism-5.3.03-model-guide-image.json", "cubism-5.3.04-model-guide-image.json", "cubism-5.3.05-model-guide-image.json" ],
+  "files": [ "dev/turboism/mapping/verification/ModelGuideImageVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "ModelGuideImageAliases",
+    "prefix": "cubism.model-guide-image."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

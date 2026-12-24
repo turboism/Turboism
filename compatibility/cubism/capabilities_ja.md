@@ -26,7 +26,7 @@
 | 統合ブリッジ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールセッション | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールバー贡献 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| その他のモデルサーフェス | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| その他のモデルサーフェス | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデルインスタンス読み取り | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデリングカスタムツール | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | オブジェクト階層 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -68,6 +68,8 @@
 - `cubism.editor-model.motion-sync.bake`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.model-guide-image.read`: 検証済みレコードなし 5.0.00–5.1.03
+- `cubism.model-guide-image.write`: 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.modeling-tool.selection-brush` (モデリング選択ブラシ): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.read` (パラメータコントローラー読み取り): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (パラメータコントローラー書き込み): 検証済みレコードなし 5.0.00–5.1.03
@@ -84,6 +86,7 @@
 | API | 種別 | バージョン |
 |---|---|---|
 | `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.CubismFacade#modelGuideImages()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasEditorSession()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasPolygonLayouts()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService` | type | 5.1.00–5.3.05 |
@@ -142,6 +145,12 @@
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.GuideImageId#GuideImageId()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImage#ModelGuideImage()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageImportRequest#ModelGuideImageImportRequest()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageService` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageTransform#ModelGuideImageTransform()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.guide.ModelGuideImageUpdate#ModelGuideImageUpdate()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |

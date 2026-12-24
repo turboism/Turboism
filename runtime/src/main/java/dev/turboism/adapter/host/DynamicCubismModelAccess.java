@@ -7,8 +7,10 @@ import dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeSkinningProvider;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
+import dev.turboism.adapter.cubism.guide.RuntimeModelGuideImageProvider;
 import dev.turboism.adapter.cubism.model.ModelObjectProviderUnavailableException;
 import dev.turboism.adapter.cubism.model.RuntimeModelObjectCreateProvider;
+import dev.turboism.adapter.cubism.onionskin.RuntimeOnionSkinProvider;
 import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -50,7 +52,9 @@ final class DynamicCubismModelAccess
                 RuntimeWarpMirrorProvider,
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
-                RuntimeDeformPathProvider {
+                RuntimeDeformPathProvider,
+                RuntimeOnionSkinProvider,
+                RuntimeModelGuideImageProvider {
 
     private final Object callGate = new Object();
     private CubismModelAccess current = UnavailableCubismModelAccess.INSTANCE;
@@ -463,6 +467,236 @@ final class DynamicCubismModelAccess
                             }
                             return provider.deformPathService().removeTarget(target, curveId);
                         });
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService() {
+        return new dev.turboism.sdk.cubism.onionskin.OnionSkinService() {
+            @Override
+            public boolean isAvailable() {
+                return withActiveLeaseOrFallback(
+                        () -> false,
+                        lease -> lease.modelAccess() instanceof RuntimeOnionSkinProvider provider
+                                && provider.onionSkinService().isAvailable());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinSnapshot snapshot() {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                                .snapshot(),
+                        lease -> lease.modelAccess() instanceof RuntimeOnionSkinProvider provider
+                                ? provider.onionSkinService().snapshot()
+                                : dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                                        .snapshot());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinViewSettings updateSettings(
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinView view,
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinSettingsPatch patch) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeOnionSkinProvider provider)) {
+                                throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                            }
+                            return provider.onionSkinService().updateSettings(view, patch);
+                        });
+            }
+
+            @Override
+            public boolean setEnabled(
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinView view, final boolean enabled) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeOnionSkinProvider provider)) {
+                                throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                            }
+                            return provider.onionSkinService().setEnabled(view, enabled);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState markers() {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                                .markers(),
+                        lease -> lease.modelAccess() instanceof RuntimeOnionSkinProvider provider
+                                ? provider.onionSkinService().markers()
+                                : dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                                        .markers());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState addMarker(final int frame) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeOnionSkinProvider provider)) {
+                                throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                            }
+                            return provider.onionSkinService().addMarker(frame);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState removeMarker(final int frame) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeOnionSkinProvider provider)) {
+                                throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                            }
+                            return provider.onionSkinService().removeMarker(frame);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState setMarkersLocked(final boolean locked) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeOnionSkinProvider provider)) {
+                                throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                            }
+                            return provider.onionSkinService().setMarkersLocked(locked);
+                        });
+            }
+
+            @Override
+            public java.util.Optional<Integer> navigateMarker(
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerDirection direction) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeOnionSkinProvider provider)) {
+                                throw new UnsupportedOperationException("OnionSkinService is unavailable");
+                            }
+                            return provider.onionSkinService().navigateMarker(direction);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration observe(
+                    final java.util.function.Consumer<dev.turboism.sdk.cubism.onionskin.OnionSkinSnapshot> listener) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                                .observe(listener),
+                        lease -> lease.modelAccess() instanceof RuntimeOnionSkinProvider provider
+                                ? provider.onionSkinService().observe(listener)
+                                : dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                                        .observe(listener));
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService() {
+        return new dev.turboism.sdk.cubism.guide.ModelGuideImageService() {
+            @Override
+            public boolean isAvailable() {
+                return withActiveLeaseOrFallback(
+                        () -> false,
+                        lease -> lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider
+                                && provider.modelGuideImageService().isAvailable());
+            }
+
+            @Override
+            public java.util.List<dev.turboism.sdk.cubism.guide.ModelGuideImage> list() {
+                return withActiveLeaseOrFallback(
+                        java.util.List::of,
+                        lease -> lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider
+                                ? provider.modelGuideImageService().list()
+                                : java.util.List.of());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.guide.ModelGuideImage importImage(
+                    final dev.turboism.sdk.cubism.guide.ModelGuideImageImportRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider)) {
+                                throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                            }
+                            return provider.modelGuideImageService().importImage(request);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.guide.ModelGuideImage setVisible(
+                    final dev.turboism.sdk.cubism.guide.GuideImageId id, final boolean visible) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider)) {
+                                throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                            }
+                            return provider.modelGuideImageService().setVisible(id, visible);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.guide.ModelGuideImage update(
+                    final dev.turboism.sdk.cubism.guide.GuideImageId id,
+                    final dev.turboism.sdk.cubism.guide.ModelGuideImageUpdate update) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider)) {
+                                throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                            }
+                            return provider.modelGuideImageService().update(id, update);
+                        });
+            }
+
+            @Override
+            public boolean remove(final dev.turboism.sdk.cubism.guide.GuideImageId id) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider)) {
+                                throw new UnsupportedOperationException("ModelGuideImageService is unavailable");
+                            }
+                            return provider.modelGuideImageService().remove(id);
+                        });
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration observe(
+                    final java.util.function.Consumer<java.util.List<dev.turboism.sdk.cubism.guide.ModelGuideImage>>
+                            listener) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable()
+                                .observe(listener),
+                        lease -> lease.modelAccess() instanceof RuntimeModelGuideImageProvider provider
+                                ? provider.modelGuideImageService().observe(listener)
+                                : dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable()
+                                        .observe(listener));
             }
         };
     }

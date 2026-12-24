@@ -80,6 +80,198 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String PHYSICS_WINDOW_CONFIGURE = "physics.window.configure";
     private static final String PHYSICS_PLAYLIST_READ = "physics.playlists.read";
     private static final String PHYSICS_PLAYLIST_WRITE = "physics.playlists.write";
+    private static final String ONION_SKIN_READ = "onionSkin.read";
+    private static final String ONION_SKIN_WRITE = "onionSkin.write";
+    private static final String GUIDE_IMAGE_READ = "modelGuideImages.read";
+    private static final String GUIDE_IMAGE_WRITE = "modelGuideImages.write";
+
+    @Override
+    public dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkin() {
+        requireActiveScope();
+        return new dev.turboism.sdk.cubism.onionskin.OnionSkinService() {
+            @Override
+            public boolean isAvailable() {
+                requireModelRead(ONION_SKIN_READ);
+                return source.isHostPresent() && onionSkinService.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinSnapshot snapshot() {
+                requireModelRead(ONION_SKIN_READ);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                            .snapshot();
+                }
+                return onionSkinService.snapshot();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinViewSettings updateSettings(
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinView view,
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinSettingsPatch patch) {
+                requireModelRead(ONION_SKIN_WRITE);
+                requireModelWrite(ONION_SKIN_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(ONION_SKIN_WRITE);
+                }
+                return onionSkinService.updateSettings(view, patch);
+            }
+
+            @Override
+            public boolean setEnabled(
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinView view, final boolean enabled) {
+                requireModelRead(ONION_SKIN_WRITE);
+                requireModelWrite(ONION_SKIN_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(ONION_SKIN_WRITE);
+                }
+                return onionSkinService.setEnabled(view, enabled);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState markers() {
+                requireModelRead(ONION_SKIN_READ);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                            .markers();
+                }
+                return onionSkinService.markers();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState addMarker(final int frame) {
+                requireModelRead(ONION_SKIN_WRITE);
+                requireModelWrite(ONION_SKIN_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(ONION_SKIN_WRITE);
+                }
+                return onionSkinService.addMarker(frame);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState removeMarker(final int frame) {
+                requireModelRead(ONION_SKIN_WRITE);
+                requireModelWrite(ONION_SKIN_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(ONION_SKIN_WRITE);
+                }
+                return onionSkinService.removeMarker(frame);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerState setMarkersLocked(final boolean locked) {
+                requireModelRead(ONION_SKIN_WRITE);
+                requireModelWrite(ONION_SKIN_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(ONION_SKIN_WRITE);
+                }
+                return onionSkinService.setMarkersLocked(locked);
+            }
+
+            @Override
+            public java.util.Optional<Integer> navigateMarker(
+                    final dev.turboism.sdk.cubism.onionskin.OnionSkinMarkerDirection direction) {
+                requireModelRead(ONION_SKIN_WRITE);
+                requireModelWrite(ONION_SKIN_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(ONION_SKIN_WRITE);
+                }
+                return onionSkinService.navigateMarker(direction);
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration observe(
+                    final java.util.function.Consumer<dev.turboism.sdk.cubism.onionskin.OnionSkinSnapshot> listener) {
+                requireModelRead(ONION_SKIN_READ);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable()
+                            .observe(listener);
+                }
+                return onionSkinService.observe(listener);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImages() {
+        requireActiveScope();
+        return new dev.turboism.sdk.cubism.guide.ModelGuideImageService() {
+            @Override
+            public boolean isAvailable() {
+                requireModelRead(GUIDE_IMAGE_READ);
+                return source.isHostPresent() && modelGuideImageService.isAvailable();
+            }
+
+            @Override
+            public java.util.List<dev.turboism.sdk.cubism.guide.ModelGuideImage> list() {
+                requireModelRead(GUIDE_IMAGE_READ);
+                if (!source.isHostPresent()) {
+                    return java.util.List.of();
+                }
+                return modelGuideImageService.list();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.guide.ModelGuideImage importImage(
+                    final dev.turboism.sdk.cubism.guide.ModelGuideImageImportRequest request) {
+                requireModelRead(GUIDE_IMAGE_WRITE);
+                requireModelWrite(GUIDE_IMAGE_WRITE);
+                permissionGate.require(EDIT_PERMISSION, GUIDE_IMAGE_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(GUIDE_IMAGE_WRITE);
+                }
+                return modelGuideImageService.importImage(request);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.guide.ModelGuideImage setVisible(
+                    final dev.turboism.sdk.cubism.guide.GuideImageId id, final boolean visible) {
+                requireModelRead(GUIDE_IMAGE_WRITE);
+                requireModelWrite(GUIDE_IMAGE_WRITE);
+                permissionGate.require(EDIT_PERMISSION, GUIDE_IMAGE_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(GUIDE_IMAGE_WRITE);
+                }
+                return modelGuideImageService.setVisible(id, visible);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.guide.ModelGuideImage update(
+                    final dev.turboism.sdk.cubism.guide.GuideImageId id,
+                    final dev.turboism.sdk.cubism.guide.ModelGuideImageUpdate update) {
+                requireModelRead(GUIDE_IMAGE_WRITE);
+                requireModelWrite(GUIDE_IMAGE_WRITE);
+                permissionGate.require(EDIT_PERMISSION, GUIDE_IMAGE_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(GUIDE_IMAGE_WRITE);
+                }
+                return modelGuideImageService.update(id, update);
+            }
+
+            @Override
+            public boolean remove(final dev.turboism.sdk.cubism.guide.GuideImageId id) {
+                requireModelRead(GUIDE_IMAGE_WRITE);
+                requireModelWrite(GUIDE_IMAGE_WRITE);
+                permissionGate.require(EDIT_PERMISSION, GUIDE_IMAGE_WRITE);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(GUIDE_IMAGE_WRITE);
+                }
+                return modelGuideImageService.remove(id);
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration observe(
+                    final java.util.function.Consumer<java.util.List<dev.turboism.sdk.cubism.guide.ModelGuideImage>>
+                            listener) {
+                requireModelRead(GUIDE_IMAGE_READ);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable()
+                            .observe(listener);
+                }
+                return modelGuideImageService.observe(listener);
+            }
+        };
+    }
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -476,6 +668,10 @@ public final class CubismFacadeImpl implements CubismFacade {
             dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
     private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
             dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+    private dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService =
+            dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable();
+    private dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService =
+            dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable();
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1130,6 +1326,92 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.skinningService = Objects.requireNonNull(skinningService, "skinningService");
         this.modelTemplateService = Objects.requireNonNull(modelTemplateService, "modelTemplateService");
         this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
+    }
+
+    /**
+     * Full production construction seam including Onion Skin and Model Guide Image services.
+     *
+     * @param source host snapshot source
+     * @param permissionGate Cubism permission gate
+     * @param modelAccess model access bridge
+     * @param coreRuntime Cubism Core runtime metadata
+     * @param parameterLifecycle parameter lifecycle coordinator
+     * @param partLifecycle part lifecycle coordinator
+     * @param textureAtlasLayouts texture atlas layout coordinator
+     * @param nativeInvocations texture atlas native invocation coordinator
+     * @param editorObjectLifecycle editor object lifecycle coordinator
+     * @param activeScope supplier reporting whether the plugin scope is active
+     * @param textureAtlasEditorUi texture atlas editor UI adapter
+     * @param textureAtlasEditorSession texture atlas editor session adapter
+     * @param textureAtlasAlgorithms texture atlas layout algorithm registry
+     * @param history Cubism history adapter
+     * @param authoringTransactions authoring transaction service
+     * @param psdExportService PSD export service
+     * @param psdReplaceService PSD replace service
+     * @param pluginScope plugin disposable scope
+     * @param pluginSealed supplier reporting whether plugin registration is sealed
+     * @param editSessions edit session service
+     * @param warpMirror warp mirror service
+     * @param skinningService native skinning service
+     * @param modelTemplateService native model template service
+     * @param deformPathService native deform path service
+     * @param onionSkinService native Onion Skin service
+     * @param modelGuideImageService native Model Guide Image service
+     */
+    public CubismFacadeImpl(
+            final HostSnapshotSource source,
+            final CubismPermissionGate permissionGate,
+            final CubismModelAccess modelAccess,
+            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final BooleanSupplier activeScope,
+            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
+            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
+            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
+            final CubismHistory history,
+            final AuthoringTransactionService authoringTransactions,
+            final RuntimePsdExportService psdExportService,
+            final RuntimePsdReplaceService psdReplaceService,
+            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
+            final BooleanSupplier pluginSealed,
+            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
+            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror,
+            final dev.turboism.sdk.cubism.skinning.SkinningService skinningService,
+            final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService,
+            final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService,
+            final dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService,
+            final dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService) {
+        this(
+                source,
+                permissionGate,
+                modelAccess,
+                coreRuntime,
+                parameterLifecycle,
+                partLifecycle,
+                textureAtlasLayouts,
+                nativeInvocations,
+                editorObjectLifecycle,
+                activeScope,
+                textureAtlasEditorUi,
+                textureAtlasEditorSession,
+                textureAtlasAlgorithms,
+                history,
+                authoringTransactions,
+                psdExportService,
+                psdReplaceService,
+                pluginScope,
+                pluginSealed,
+                editSessions,
+                warpMirror,
+                skinningService,
+                modelTemplateService,
+                deformPathService);
+        this.onionSkinService = Objects.requireNonNull(onionSkinService, "onionSkinService");
+        this.modelGuideImageService = Objects.requireNonNull(modelGuideImageService, "modelGuideImageService");
     }
 
     /** Full production construction seam with the optional runtime PSD observation service. */

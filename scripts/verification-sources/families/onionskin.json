@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "onionskin",
+  "records": [ "cubism-5.0.00-onionskin.json", "cubism-5.0.01-onionskin.json", "cubism-5.0.02-onionskin.json", "cubism-5.0.03-onionskin.json", "cubism-5.0.04-onionskin.json", "cubism-5.0.05-onionskin.json", "cubism-5.0.06-onionskin.json", "cubism-5.1.00-onionskin.json", "cubism-5.1.01-onionskin.json", "cubism-5.1.02-onionskin.json", "cubism-5.1.03-onionskin.json", "cubism-5.2.00-onionskin.json", "cubism-5.2.01-onionskin.json", "cubism-5.2.02-onionskin.json", "cubism-5.2.03-onionskin.json", "cubism-5.3.00-onionskin.json", "cubism-5.3.01-onionskin.json", "cubism-5.3.02-onionskin.json", "cubism-5.3.03-onionskin.json", "cubism-5.3.04-onionskin.json", "cubism-5.3.05-onionskin.json" ],
+  "files": [ "dev/turboism/mapping/verification/OnionSkinVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "OnionSkinAliases",
+    "prefix": "cubism.onionskin."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

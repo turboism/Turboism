@@ -251,6 +251,14 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider deformPathProvider
                         ? deformPathProvider.deformPathService()
                         : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+        final dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService =
+                modelAccess instanceof dev.turboism.adapter.cubism.onionskin.RuntimeOnionSkinProvider onionSkinProvider
+                        ? onionSkinProvider.onionSkinService()
+                        : dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable();
+        final dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService =
+                modelAccess instanceof dev.turboism.adapter.cubism.guide.RuntimeModelGuideImageProvider guideProvider
+                        ? guideProvider.modelGuideImageService()
+                        : dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable();
         final CubismModelAccess pluginModelAccess = PluginScopedCubismModelAccess.bind(
                 modelAccess,
                 dependencies.disposableScope(),
@@ -302,7 +310,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 warpMirror,
                 skinningService,
                 modelTemplateService,
-                deformPathService);
+                deformPathService,
+                onionSkinService,
+                modelGuideImageService);
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,
                 dependencies.m12ReadSnapshotSource(),

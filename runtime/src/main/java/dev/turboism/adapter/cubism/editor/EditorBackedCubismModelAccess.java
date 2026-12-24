@@ -16,8 +16,16 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionService;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
+import dev.turboism.adapter.cubism.guide.NativeModelGuideImageBridge;
+import dev.turboism.adapter.cubism.guide.RuntimeModelGuideImageProvider;
+import dev.turboism.adapter.cubism.guide.RuntimeModelGuideImageService;
+import dev.turboism.adapter.cubism.guide.RuntimeModelGuideImageState;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.model.RuntimeModelObjectCreateProvider;
+import dev.turboism.adapter.cubism.onionskin.NativeOnionSkinBridge;
+import dev.turboism.adapter.cubism.onionskin.RuntimeOnionSkinProvider;
+import dev.turboism.adapter.cubism.onionskin.RuntimeOnionSkinService;
+import dev.turboism.adapter.cubism.onionskin.RuntimeOnionSkinState;
 import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
 import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
 import dev.turboism.internal.Requirements;
@@ -91,6 +99,8 @@ public final class EditorBackedCubismModelAccess
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
                 RuntimeDeformPathProvider,
+                RuntimeOnionSkinProvider,
+                RuntimeModelGuideImageProvider,
                 dev.turboism.adapter.cubism.BorrowedModelRelease {
 
     private final VerifiedMemberResolver resolver;
@@ -132,6 +142,8 @@ public final class EditorBackedCubismModelAccess
     private final NativeSkinningBridge skinningBridge;
     private final NativeModelTemplateBridge modelTemplateBridge;
     private final NativeDeformPathBridge deformPathBridge;
+    private final RuntimeOnionSkinService onionSkinService;
+    private final RuntimeModelGuideImageService modelGuideImageService;
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
 
     private final EditorDocumentReadAccess documentReadAccess;
@@ -224,6 +236,14 @@ public final class EditorBackedCubismModelAccess
                 resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
         this.deformPathBridge =
                 new NativeDeformPathBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
+        final RuntimeOnionSkinState onionSkinState = new RuntimeOnionSkinState();
+        this.onionSkinService = new RuntimeOnionSkinService(
+                new NativeOnionSkinBridge(resolver.hostClassLoader(), resolver, onionSkinState), onionSkinState);
+        final RuntimeModelGuideImageState guideImageState = new RuntimeModelGuideImageState();
+        this.modelGuideImageService = new RuntimeModelGuideImageService(
+                new NativeModelGuideImageBridge(
+                        resolver.hostClassLoader(), resolver, this.authoringWriter, guideImageState),
+                guideImageState);
     }
 
     @Override
@@ -317,6 +337,16 @@ public final class EditorBackedCubismModelAccess
     @Override
     public dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService() {
         return deformPathBridge;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService() {
+        return onionSkinService;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService() {
+        return modelGuideImageService;
     }
 
     /**

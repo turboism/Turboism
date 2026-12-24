@@ -595,6 +595,8 @@ final class McpHttpServer implements AutoCloseable {
                 new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpModelTemplateDomain templates =
                 new McpModelTemplateDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
+        final McpOnionSkinGuideDomain onionSkinAndGuides =
+                new McpOnionSkinGuideDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
         final McpMaskDomain masks =
                 new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context, System::nanoTime, fileGrants);
         final McpMirrorDomain mirror = new McpMirrorDomain(
@@ -648,6 +650,7 @@ final class McpHttpServer implements AutoCloseable {
                         skinning.tools(),
                         deformPaths.tools(),
                         templates.tools(),
+                        onionSkinAndGuides.tools(),
                         keyforms.tools(),
                         masks.tools(),
                         mirror.tools(),
