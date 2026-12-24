@@ -11482,6 +11482,16 @@
     "supportedVersions": [ ],
     "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#executeRandomPose(Ljava/lang/Integer;)Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#exportPhysicsJson(Z)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PhysicsJsonExportResult;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -11562,6 +11572,16 @@
     "supportedVersions": [ ],
     "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#randomPoseConfig()Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$RandomPoseCatalog;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#renamePreset(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetKind;Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetEntry;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -11623,6 +11643,16 @@
     "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#updatePreset(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$CreatePresetRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetEntry;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#updateRandomPoseConfig(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$RandomPoseUpdateRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$RandomPoseCatalog;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",

@@ -30,7 +30,14 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetCatalog;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PreviewMode;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseCatalog;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseGroupEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseParameterEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPosePresetEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseUpdateRequest;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupBlendMode;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupItemEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatedOutputMetric;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulationRequest;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulationResult;
@@ -736,6 +743,114 @@ final class McpPhysicsDomainTest {
     }
 
     @Test
+    void serializesBlendItemsAndHandlesExtendedPlaylistMutationsAndRandomPose() {
+        final FakeSimulatorState state = emptyState();
+        state.playlists = new PlaylistCatalog(
+                true,
+                true,
+                "p1",
+                "sg1",
+                List.of(new PlaylistEntry("p1", "Main", List.of(new PlaylistItemEntry("s1", "Idle", "scene", 2.5F)))),
+                List.of(new SceneGroupEntry(
+                        "sg1",
+                        "Blend",
+                        List.of(new PlaylistItemEntry("s1", "Idle", "scene", 2.5F)),
+                        List.of(new SceneGroupItemEntry("s1", "Idle", SceneGroupBlendMode.ADDITIVE, 0.75F, 2.5F)))));
+        state.randomPose = new RandomPoseCatalog(
+                true,
+                1,
+                List.of(
+                        new RandomPosePresetEntry(0, List.of(), List.of(), 0),
+                        new RandomPosePresetEntry(
+                                1,
+                                List.of(new RandomPoseParameterEntry("ParamAngleX", true)),
+                                List.of(new RandomPoseGroupEntry("GroupHead", true)),
+                                16)));
+        state.randomizedParameters = List.of("ParamAngleX");
+        final Fixture fixture = fixture(state);
+
+        final Map<String, Object> readPlaylists =
+                call(fixture.tools(), McpPhysicsSimulatorTools.WINDOW, Map.of("action", "playlists_read"));
+        assertEquals(true, readPlaylists.get("ok"), readPlaylists.toString());
+        final Map<String, Object> sg =
+                asMap(element(list(asMap(readPlaylists.get("playlists")).get("sceneGroups")), 0));
+        final Map<String, Object> blendItem = asMap(element(list(sg.get("blendItems")), 0));
+        assertEquals("s1", blendItem.get("sceneId"));
+        assertEquals("Idle", blendItem.get("sceneName"));
+        assertEquals("additive", blendItem.get("blendMode"));
+        assertEquals(0.75, number(blendItem.get("weight")), 1e-6);
+        assertEquals(2.5, number(blendItem.get("durationSeconds")), 1e-6);
+
+        final Map<String, Object> addGroupItem = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.WINDOW,
+                Map.of(
+                        "action", "playlists_manage",
+                        "mutation", "add_scene_group_item",
+                        "targetId", "sg1",
+                        "itemId", "s1",
+                        "blendMode", "additive",
+                        "weight", 0.6));
+        assertEquals(true, addGroupItem.get("ok"), addGroupItem.toString());
+        final PlaylistMutationRequest addReq = (PlaylistMutationRequest) state.captured.get("managePlaylists");
+        assertEquals(PlaylistMutationAction.ADD_SCENE_GROUP_ITEM, addReq.action());
+        assertEquals(SceneGroupBlendMode.ADDITIVE, addReq.blendMode());
+        assertEquals(0.6F, addReq.weight(), 1e-6F);
+
+        final Map<String, Object> reorder = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.WINDOW,
+                Map.of(
+                        "action", "playlists_manage",
+                        "mutation", "reorder_scene_group_item",
+                        "targetId", "sg1",
+                        "itemIndex", 1,
+                        "targetIndex", 0));
+        assertEquals(true, reorder.get("ok"), reorder.toString());
+        final PlaylistMutationRequest reorderReq = (PlaylistMutationRequest) state.captured.get("managePlaylists");
+        assertEquals(PlaylistMutationAction.REORDER_SCENE_GROUP_ITEM, reorderReq.action());
+        assertEquals(1, reorderReq.itemIndex());
+        assertEquals(0, reorderReq.targetIndex());
+
+        final Map<String, Object> rpRead =
+                call(fixture.tools(), McpPhysicsSimulatorTools.WINDOW, Map.of("action", "random_pose_read"));
+        assertEquals(true, rpRead.get("ok"), rpRead.toString());
+        final Map<String, Object> rpCatalog = asMap(rpRead.get("randomPose"));
+        assertEquals(true, rpCatalog.get("available"));
+        assertEquals(1, rpCatalog.get("currentIndex"));
+        assertEquals(2, list(rpCatalog.get("presets")).size());
+
+        final Map<String, Object> rpWrite = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.WINDOW,
+                Map.of(
+                        "action",
+                        "random_pose_write",
+                        "currentIndex",
+                        1,
+                        "presetIndex",
+                        1,
+                        "parameters",
+                        List.of(Map.of("parameterId", "ParamAngleX", "enabled", false)),
+                        "groups",
+                        List.of(Map.of("groupId", "GroupHead", "expanded", true))));
+        assertEquals(true, rpWrite.get("ok"), rpWrite.toString());
+        final RandomPoseUpdateRequest rpReq = (RandomPoseUpdateRequest) state.captured.get("updateRandomPoseConfig");
+        assertEquals(1, rpReq.currentIndex());
+        assertEquals(1, rpReq.presetIndex());
+        assertEquals(false, rpReq.parameters().get(0).enabled());
+        assertEquals(true, rpReq.groups().get(0).expanded());
+
+        final Map<String, Object> rpExec = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.WINDOW,
+                Map.of("action", "random_pose_execute", "presetIndex", 1));
+        assertEquals(true, rpExec.get("ok"), rpExec.toString());
+        assertEquals(1, state.captured.get("executeRandomPose"));
+        assertEquals(List.of("ParamAngleX"), list(rpExec.get("randomizedParameters")));
+    }
+
+    @Test
     void prependsRootAnchorForMovingOnlyPendulumPresetsAndMapsLegacyInputs() {
         final List<PhysicsSettings.PendulumVertex> chain = McpPhysicsDomain.fromPresetVertices(List.of(
                 new PendulumPresetVertex(1, 0.0F, 10.0F, 0.95F, 0.9F, 1.0F, 10.0F),
@@ -936,6 +1051,15 @@ final class McpPhysicsDomainTest {
                     case "managePlaylists" -> {
                         state.captured.put("managePlaylists", arguments[0]);
                         yield state.playlists;
+                    }
+                    case "randomPoseConfig" -> state.randomPose;
+                    case "updateRandomPoseConfig" -> {
+                        state.captured.put("updateRandomPoseConfig", arguments[0]);
+                        yield state.randomPose;
+                    }
+                    case "executeRandomPose" -> {
+                        state.captured.put("executeRandomPose", arguments[0]);
+                        yield state.randomizedParameters;
                     }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
@@ -1176,6 +1300,8 @@ final class McpPhysicsDomainTest {
         byte[] exportXml = "<presets/>".getBytes(StandardCharsets.UTF_8);
         SimulatorWindowState window = SimulatorWindowState.closed(true);
         PlaylistCatalog playlists = new PlaylistCatalog(true, false, "", "", List.of(), List.of());
+        RandomPoseCatalog randomPose = new RandomPoseCatalog(true, 0, List.of());
+        List<String> randomizedParameters = List.of();
         List<CursorTrackingBinding> cursorBindings = List.of();
         int cleanedCount = 1;
         int resetFps = 60;

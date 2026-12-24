@@ -44,7 +44,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.JDialog;
-import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
 
 /**
@@ -76,7 +75,6 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
     private static final String VIEWER_PANEL_PHYSICS_GETTER = hostSymbol("viewerPanelPhysicsGetter");
     private static final String VIEWER_STATE_GETTER = hostSymbol("viewerStateGetter");
-    private static final String VIEWER_MENU_BAR_GETTER = hostSymbol("viewerMenuBarGetter");
     private static final String VIEWER_FPS_COMBO_FIELD = hostSymbol("viewerFpsComboField");
     private static final String VIEWER_MOTION_MANAGER_GETTER = hostSymbol("viewerMotionManagerGetter");
     private static final String VIEWER_PREVIEW_MODE_FIELD = hostSymbol("viewerPreviewModeField");
@@ -135,39 +133,12 @@ final class NativePhysicsWindowController {
     private static final String GROUP_GUID_GETTER = "getGuid";
     private static final String GUID_UUID_GETTER = "getUuidString";
 
-    private static final String SCENE_BLENDING_GETTER = "getSceneBlendingSettings";
-    private static final String ANIMATION_GETTER = "getAnimation";
-    private static final String ANIMATION_FILE_GETTER = hostSymbol("animationFileGetter");
-    private static final String PLAYLISTS_GETTER = "getPlaylists";
-    private static final String SCENE_GROUPS_GETTER = "getSceneGroups";
-    private static final String SELECTED_PLAYLIST_GETTER = "getSelectedPlaylistGuid";
-    private static final String SELECTED_PLAYLIST_SETTER = "setSelectedPlaylistGuid";
-    private static final String SELECTED_SCENE_GROUP_GETTER = "getSelectedSceneGroupGuid";
-    private static final String SELECTED_SCENE_GROUP_SETTER = "setSelectedSceneGroupGuid";
-    private static final String PLAYLIST_ITEMS_GETTER = "getList";
-    private static final String PLAYLIST_GUID_GETTER = "getGuid";
-    private static final String PLAYLIST_NAME_GETTER = "getName";
-    private static final String PLAYLIST_NAME_SETTER = "setName";
-    private static final String PLAYLIST_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.PlaylistData";
-    private static final String PLAYLIST_ITEM_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.PlaylistItemData";
-    private static final String SCENE_GROUP_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.SceneGroupData";
-    private static final String GUID_CLASS = "com.live2d.type.Guid";
-    private static final String ARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
     private static final String EDIT_MODE_MODELING_GETTER = "getEditMode_modeling";
     private static final String UNDO_MANAGER_GETTER = "getUndoManager";
     private static final String UNDO_ACTION = "undo";
     private static final String REDO_ACTION = "redo";
     private static final String OUTPUT_ROWS_COPY = hostSymbol("outputRowsCopy");
     private static final String OUTPUT_ROWS_PASTE = hostSymbol("outputRowsPaste");
-    private static final String RANDOM_POSE_LABEL_KEY = "CUB3-3266";
-
-    private static final String MESSAGE_BUNDLE_CLASS = hostSymbol("nativePhysicsWindowController.messageBundleClass");
-    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD =
-            hostSymbol("nativePhysicsWindowController.messageBundleInstanceField");
-    private static final String MESSAGE_BUNDLE_LOOKUP = hostSymbol("nativePhysicsWindowController.messageBundleLookup");
 
     private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
     private static final String CONFIG_SINGLETON_FIELD =
@@ -187,7 +158,6 @@ final class NativePhysicsWindowController {
     private static final String OP_REPLACE_CURSOR = "cubism.model.physics.replace-cursor-tracking";
     private static final String LABEL_REPLACE_CURSOR = "Turboism: Replace Physics Cursor Tracking";
     private static final float CURSOR_WEIGHT_TOLERANCE = 1.0E-5F;
-    private static final String PLAYLIST_ITEMS_SETTER = "setList";
     private static final String APP_CONTROLLER_CLASS = hostSymbol("nativePhysicsWindowController.appControllerClass");
     private static final String APP_CONTROLLER_SINGLETON_FIELD =
             hostSymbol("nativePhysicsWindowController.appControllerSingletonField");
@@ -218,11 +188,8 @@ final class NativePhysicsWindowController {
     private static final String OPERATION_OPEN_WINDOW = "Open physics simulator window";
     private static final String OPERATION_CLOSE_WINDOW = "Close physics simulator window";
     private static final String OPERATION_CONFIGURE_WINDOW = "Configure physics simulator window";
-    private static final String OPERATION_PLAYLISTS = "Read physics playlists";
-    private static final String OPERATION_MANAGE_PLAYLISTS = "Manage physics playlists";
     private static final String ERR_WINDOW_CLOSED = "The Physics Simulator window is not open.";
     private static final String ERR_UNKNOWN_PARAMETER = "The requested parameter does not exist.";
-    private static final String ERR_NO_ANIMATION = "The Physics Simulator has no linked animation document.";
     private static final String ERR_PLAYLIST_MISSING = "The requested playlist or scene group does not exist.";
     private static final String ERR_UNSUPPORTED_ACTION = "The host does not expose this physics window action.";
 
@@ -554,29 +521,13 @@ final class NativePhysicsWindowController {
 
     /** Reads playlists and scene groups of the linked animation document. */
     static PhysicsSimulatorService.PlaylistCatalog playlists() {
-        return EditorHostThread.dispatch(OPERATION_PLAYLISTS, () -> {
-            final ViewerWindow window = ViewerWindow.find();
-            final Object settings = sceneBlendingSettings(window);
-            if (settings == null) {
-                return new PhysicsSimulatorService.PlaylistCatalog(false, false, "", "", List.of(), List.of());
-            }
-            return catalogOf(settings);
-        });
+        return NativeSceneBlendingBridge.playlists();
     }
 
     /** Mutates playlists or scene groups of the linked animation document. */
     static PhysicsSimulatorService.PlaylistCatalog managePlaylists(
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
-        Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_MANAGE_PLAYLISTS, () -> {
-            final ViewerWindow window = ViewerWindow.find();
-            final Object settings = sceneBlendingSettings(window);
-            if (settings == null) {
-                throw new UnsupportedOperationException(ERR_NO_ANIMATION);
-            }
-            applyPlaylistMutation(window, settings, request);
-            return catalogOf(settings);
-        });
+        return NativeSceneBlendingBridge.managePlaylists(request);
     }
 
     private static void applyModelScopedControls(
@@ -738,10 +689,10 @@ final class NativePhysicsWindowController {
         }
         if (request.selectedPlaylistId() != null
                 && !request.selectedPlaylistId().isBlank()) {
-            selectPlaylist(window, request.selectedPlaylistId());
+            NativeSceneBlendingBridge.selectPlaylist(window, request.selectedPlaylistId());
         }
         if (request.selectedSceneItem() != null && !request.selectedSceneItem().isBlank()) {
-            selectSceneGroup(window, request.selectedSceneItem());
+            NativeSceneBlendingBridge.selectSceneGroup(window, request.selectedSceneItem());
         }
     }
 
@@ -758,34 +709,6 @@ final class NativePhysicsWindowController {
             throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
         }
         invoke(slidable, SLIDABLE_VALUE_WRITE, Integer.valueOf(value));
-    }
-
-    private static void selectPlaylist(final ViewerWindow window, final String playlistId) {
-        final Object settings = sceneBlendingSettings(window);
-        if (settings == null) {
-            throw new UnsupportedOperationException(ERR_NO_ANIMATION);
-        }
-        for (final Object playlist : asList(invoke(settings, PLAYLISTS_GETTER))) {
-            if (playlist != null && playlistId.equals(guidText(invoke(playlist, PLAYLIST_GUID_GETTER)))) {
-                invoke(settings, SELECTED_PLAYLIST_SETTER, invoke(playlist, PLAYLIST_GUID_GETTER));
-                return;
-            }
-        }
-        throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-    }
-
-    private static void selectSceneGroup(final ViewerWindow window, final String sceneGroupId) {
-        final Object settings = sceneBlendingSettings(window);
-        if (settings == null) {
-            throw new UnsupportedOperationException(ERR_NO_ANIMATION);
-        }
-        for (final Object sceneGroup : asList(invoke(settings, SCENE_GROUPS_GETTER))) {
-            if (sceneGroup != null && sceneGroupId.equals(guidText(invoke(sceneGroup, PLAYLIST_GUID_GETTER)))) {
-                invoke(settings, SELECTED_SCENE_GROUP_SETTER, invoke(sceneGroup, PLAYLIST_GUID_GETTER));
-                return;
-            }
-        }
-        throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
     }
 
     private static void applyEditingActions(
@@ -819,83 +742,10 @@ final class NativePhysicsWindowController {
     }
 
     /**
-     * Triggers the simulator random-pose menu item resolved from the host message bundle.
-     * Fails closed with {@link UnsupportedOperationException} when the menu item is absent.
+     * Triggers the simulator random-pose menu item via {@link NativeRandomPoseBridge}.
      */
     static void triggerRandomPose(final ViewerWindow window) {
-        if (window == null || window.viewer() == null) {
-            throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
-        }
-        clickMenuItem(window, RANDOM_POSE_LABEL_KEY);
-    }
-
-    /** Clicks the simulator menu item whose localized label matches the requested host key. */
-    private static void clickMenuItem(final ViewerWindow window, final String labelKey) {
-        final String label = localizedLabel(window.viewer().getClass().getClassLoader(), labelKey);
-        final Object menuBar = ReflectAccess.tryInvokeZeroArg(window.viewer(), VIEWER_MENU_BAR_GETTER);
-        final JMenuItem item = findMenuItem(menuBar, label);
-        if (item == null) {
-            throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
-        }
-        item.doClick();
-    }
-
-    private static JMenuItem findMenuItem(final Object menuBar, final String label) {
-        if (menuBar == null) {
-            return null;
-        }
-        final Object swingMenuBar = ReflectAccess.tryInvokeZeroArg(menuBar, "getJMenuBar");
-        if (!(swingMenuBar instanceof javax.swing.JMenuBar bar)) {
-            return null;
-        }
-        for (int menuIndex = 0; menuIndex < bar.getMenuCount(); menuIndex++) {
-            final javax.swing.JMenu menu = bar.getMenu(menuIndex);
-            if (menu == null) {
-                continue;
-            }
-            for (int itemIndex = 0; itemIndex < menu.getItemCount(); itemIndex++) {
-                final JMenuItem item = menu.getItem(itemIndex);
-                if (item != null && label != null && label.equals(item.getText())) {
-                    return item;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static String localizedLabel(final ClassLoader loader, final String key) {
-        try {
-            final Object bundle = NativePhysicsSimulatorBridge.getStaticField(
-                    type(loader, MESSAGE_BUNDLE_CLASS), MESSAGE_BUNDLE_INSTANCE_FIELD);
-            final Object text = invoke(bundle, MESSAGE_BUNDLE_LOOKUP, key, new String[0]);
-            return text instanceof String resolved ? resolved : key;
-        } catch (RuntimeException | LinkageError failure) {
-            return key;
-        }
-    }
-
-    private static void applyPlaylistMutation(
-            final ViewerWindow window,
-            final Object settings,
-            final PhysicsSimulatorService.PlaylistMutationRequest request) {
-        final List<Object> playlists = mutableList(invoke(settings, PLAYLISTS_GETTER));
-        final List<Object> sceneGroups = mutableList(invoke(settings, SCENE_GROUPS_GETTER));
-        final ClassLoader loader = window.viewer().getClass().getClassLoader();
-        switch (request.action()) {
-            case CREATE_PLAYLIST -> playlists.add(newNamed(loader, PLAYLIST_CLASS, request.name()));
-            case CREATE_SCENE_GROUP -> sceneGroups.add(newNamed(loader, SCENE_GROUP_CLASS, request.name()));
-            case RENAME_PLAYLIST -> rename(playlists, request, PLAYLIST_GUID_GETTER);
-            case RENAME_SCENE_GROUP -> rename(sceneGroups, request, PLAYLIST_GUID_GETTER);
-            case DUPLICATE_PLAYLIST -> duplicate(loader, playlists, request);
-            case DELETE_PLAYLIST -> remove(playlists, request.targetId());
-            case DELETE_SCENE_GROUP -> remove(sceneGroups, request.targetId());
-            case SELECT_PLAYLIST ->
-                select(playlists, settings, request, SELECTED_PLAYLIST_SETTER, PLAYLIST_GUID_GETTER);
-            case SELECT_SCENE_GROUP ->
-                select(sceneGroups, settings, request, SELECTED_SCENE_GROUP_SETTER, PLAYLIST_GUID_GETTER);
-            case ADD_PLAYLIST_ITEM -> addPlaylistItem(loader, playlists, request);
-            case REMOVE_PLAYLIST_ITEM -> removePlaylistItem(playlists, request);
-        }
+        NativeRandomPoseBridge.triggerRandomPose(window);
     }
 
     private static List<Object> mutableList(final Object value) {
@@ -913,127 +763,6 @@ final class NativePhysicsWindowController {
         } catch (RuntimeException | LinkageError failure) {
             return null;
         }
-    }
-
-    private static Object newNamed(final ClassLoader loader, final String className, final String name) {
-        final Class<?> type = type(loader, className);
-        return newInstance(type, new Class<?>[] {String.class}, name == null ? "" : name);
-    }
-
-    private static void rename(
-            final List<Object> entries,
-            final PhysicsSimulatorService.PlaylistMutationRequest request,
-            final String guidGetter) {
-        final Object entry = findById(entries, request.targetId(), guidGetter);
-        if (entry == null) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        invoke(entry, PLAYLIST_NAME_SETTER, request.newName());
-    }
-
-    private static void duplicate(
-            final ClassLoader loader,
-            final List<Object> playlists,
-            final PhysicsSimulatorService.PlaylistMutationRequest request) {
-        final Object source = findById(playlists, request.targetId(), PLAYLIST_GUID_GETTER);
-        if (source == null) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        final Object copy = newNamed(loader, PLAYLIST_CLASS, request.newName());
-        final Object items = invoke(source, PLAYLIST_ITEMS_GETTER);
-        if (items != null) {
-            invoke(copy, PLAYLIST_ITEMS_SETTER, items);
-        }
-        playlists.add(copy);
-    }
-
-    private static void remove(final List<Object> entries, final String targetId) {
-        final Object entry = findById(entries, targetId, PLAYLIST_GUID_GETTER);
-        if (entry == null) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        entries.remove(entry);
-    }
-
-    private static void select(
-            final List<Object> entries,
-            final Object settings,
-            final PhysicsSimulatorService.PlaylistMutationRequest request,
-            final String setter,
-            final String guidGetter) {
-        final Object entry = findById(entries, request.targetId(), guidGetter);
-        if (entry == null) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        invoke(settings, setter, invoke(entry, guidGetter));
-    }
-
-    private static void addPlaylistItem(
-            final ClassLoader loader,
-            final List<Object> playlists,
-            final PhysicsSimulatorService.PlaylistMutationRequest request) {
-        final Object playlist = findById(playlists, request.targetId(), PLAYLIST_GUID_GETTER);
-        if (playlist == null) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        final Object item = newInstance(
-                type(loader, PLAYLIST_ITEM_CLASS),
-                new Class<?>[] {type(loader, GUID_CLASS)},
-                newInstance(type(loader, GUID_CLASS), new Class<?>[0]));
-        mutableList(invoke(playlist, PLAYLIST_ITEMS_GETTER)).add(item);
-    }
-
-    private static void removePlaylistItem(
-            final List<Object> playlists, final PhysicsSimulatorService.PlaylistMutationRequest request) {
-        final Object playlist = findById(playlists, request.targetId(), PLAYLIST_GUID_GETTER);
-        if (playlist == null) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        final List<Object> items = mutableList(invoke(playlist, PLAYLIST_ITEMS_GETTER));
-        if (request.itemIndex() < 0 || request.itemIndex() >= items.size()) {
-            throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
-        }
-        items.remove(request.itemIndex());
-    }
-
-    private static Object findById(final List<Object> entries, final String targetId, final String guidGetter) {
-        for (final Object entry : entries) {
-            if (entry != null && targetId.equals(guidText(invoke(entry, guidGetter)))) {
-                return entry;
-            }
-        }
-        return null;
-    }
-
-    private static PhysicsSimulatorService.PlaylistCatalog catalogOf(final Object settings) {
-        final List<PhysicsSimulatorService.PlaylistEntry> playlists = new ArrayList<>();
-        for (final Object playlist : asList(invoke(settings, PLAYLISTS_GETTER))) {
-            if (playlist == null) {
-                continue;
-            }
-            playlists.add(new PhysicsSimulatorService.PlaylistEntry(
-                    guidText(invoke(playlist, PLAYLIST_GUID_GETTER)), nameOf(playlist), List.of()));
-        }
-        final List<PhysicsSimulatorService.SceneGroupEntry> sceneGroups = new ArrayList<>();
-        for (final Object sceneGroup : asList(invoke(settings, SCENE_GROUPS_GETTER))) {
-            if (sceneGroup == null) {
-                continue;
-            }
-            sceneGroups.add(new PhysicsSimulatorService.SceneGroupEntry(
-                    guidText(invoke(sceneGroup, PLAYLIST_GUID_GETTER)), nameOf(sceneGroup), List.of()));
-        }
-        return new PhysicsSimulatorService.PlaylistCatalog(
-                true,
-                true,
-                guidText(invoke(settings, SELECTED_PLAYLIST_GETTER)),
-                guidText(invoke(settings, SELECTED_SCENE_GROUP_GETTER)),
-                playlists,
-                sceneGroups);
-    }
-
-    private static String nameOf(final Object entry) {
-        final Object name = invoke(entry, PLAYLIST_NAME_GETTER);
-        return name instanceof String text ? text : "";
     }
 
     private static PhysicsSimulatorService.SimulatorWindowState snapshot(final ViewerWindow window) {
@@ -1075,7 +804,6 @@ final class NativePhysicsWindowController {
         final Object panel = invoke(viewer, VIEWER_PANEL_GETTER);
         final Object drawPanel = invoke(panel, VIEWER_PANEL_MODEL_DRAW_GETTER);
         final Object tabs = invoke(invoke(panel, VIEWER_PANEL_TABS_GETTER), TABS_SWING_GETTER);
-        final Object settings = sceneBlendingSettings(window);
         final Object motionManager = invoke(viewer, VIEWER_MOTION_MANAGER_GETTER);
         final Object shuffle = invoke(motionManager, MOTION_MANAGER_SHUFFLE_GETTER);
         return new PhysicsSimulatorService.SimulatorWindowState(
@@ -1102,8 +830,8 @@ final class NativePhysicsWindowController {
                 readFadeType(viewer),
                 readSlidableInt(viewer, VIEWER_FADE_DURATION_GETTER, DEFAULT_FADE_DURATION_MILLIS),
                 readSlidableInt(viewer, VIEWER_INTERVAL_GETTER, DEFAULT_INTERVAL_MILLIS),
-                settings == null ? "" : guidText(invoke(settings, SELECTED_PLAYLIST_GETTER)),
-                settings == null ? "" : guidText(invoke(settings, SELECTED_SCENE_GROUP_GETTER)));
+                NativeSceneBlendingBridge.selectedPlaylistId(window),
+                NativeSceneBlendingBridge.selectedSceneGroupId(window));
     }
 
     private static boolean readPlayingState(final Object viewerState) {
@@ -1280,23 +1008,7 @@ final class NativePhysicsWindowController {
         return rawGuid.toString();
     }
 
-    private static Object sceneBlendingSettings(final ViewerWindow window) {
-        if (window == null) {
-            return null;
-        }
-        final Object viewerState = invoke(window.viewer(), VIEWER_STATE_GETTER);
-        if (viewerState == null) {
-            return null;
-        }
-        final Object animationFile = invoke(viewerState, ANIMATION_FILE_GETTER);
-        if (animationFile == null) {
-            return null;
-        }
-        final Object animation = invoke(animationFile, ANIMATION_GETTER);
-        return animation == null ? null : invoke(animation, SCENE_BLENDING_GETTER);
-    }
-
-    private static void repaintCanvas(final NativePhysicsSimulatorBridge.HostContext context) {
+    static void repaintCanvas(final NativePhysicsSimulatorBridge.HostContext context) {
         final Object pack = invoke(context.app(), COMPLETE_PACK_GETTER);
         if (pack == null) {
             return;

@@ -48450,6 +48450,21 @@
                 "return_annotation": "bool"
               }
             ],
+            "execute_random_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset_index"
+                  }
+                ],
+                "return_annotation": "list[str]"
+              }
+            ],
             "export_physics_json": [
               {
                 "is_async": false,
@@ -48540,6 +48555,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "PhysicsSimulatorService.PlaylistCatalog"
+              }
+            ],
+            "random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "rename_preset": [
@@ -48651,6 +48674,21 @@
                   }
                 ],
                 "return_annotation": "PhysicsSimulatorService.PresetEntry"
+              }
+            ],
+            "update_random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.RandomPoseUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "window_state": [
@@ -49260,6 +49298,11 @@
               "has_default": false,
               "order": 9
             },
+            "ADD_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 12
+            },
             "CREATE_PLAYLIST": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
@@ -49285,10 +49328,20 @@
               "has_default": false,
               "order": 2
             },
+            "DUPLICATE_SCENE_GROUP": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 11
+            },
             "REMOVE_PLAYLIST_ITEM": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
               "order": 10
+            },
+            "REMOVE_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 14
             },
             "RENAME_PLAYLIST": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
@@ -49300,6 +49353,16 @@
               "has_default": false,
               "order": 6
             },
+            "REORDER_PLAYLIST_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 15
+            },
+            "REORDER_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 16
+            },
             "SELECT_PLAYLIST": {
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
@@ -49309,6 +49372,11 @@
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": false,
               "order": 8
+            },
+            "UPDATE_SCENE_GROUP_ITEM": {
+              "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
+              "has_default": false,
+              "order": 13
             }
           },
           "is_dataclass": false,
@@ -49323,6 +49391,11 @@
               "annotation": "PhysicsSimulatorService.PlaylistMutationAction",
               "has_default": true,
               "order": 0
+            },
+            "blend_mode": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": true,
+              "order": 6
             },
             "item_id": {
               "annotation": "str",
@@ -49348,6 +49421,16 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            },
+            "target_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8
+            },
+            "weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7
             }
           },
           "is_dataclass": true,
@@ -49479,11 +49562,155 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "PhysicsSimulatorService.RandomPoseCatalog": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "current_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "presets": {
+              "annotation": "list[PhysicsSimulatorService.RandomPosePresetEntry]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPoseGroupEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "expanded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPoseParameterEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPosePresetEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "groups": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseGroupEntry]",
+              "has_default": true,
+              "order": 2
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "parameters": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseParameterEntry]",
+              "has_default": true,
+              "order": 1
+            },
+            "scroll_position": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.RandomPoseUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "current_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "groups": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseGroupEntry]",
+              "has_default": true,
+              "order": 3
+            },
+            "parameters": {
+              "annotation": "list[PhysicsSimulatorService.RandomPoseParameterEntry]",
+              "has_default": true,
+              "order": 2
+            },
+            "preset_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.SceneGroupBlendMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADDITIVE": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": false,
+              "order": 1
+            },
+            "OVERWRITE": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "PhysicsSimulatorService.SceneGroupEntry": {
           "bases": [
             "SdkRecord"
           ],
           "fields": {
+            "blend_items": {
+              "annotation": "list[PhysicsSimulatorService.SceneGroupItemEntry]",
+              "has_default": true,
+              "order": 3
+            },
             "id": {
               "annotation": "str",
               "has_default": true,
@@ -49498,6 +49725,40 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.SceneGroupItemEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_mode": {
+              "annotation": "PhysicsSimulatorService.SceneGroupBlendMode",
+              "has_default": true,
+              "order": 2
+            },
+            "duration_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "scene_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
             }
           },
           "is_dataclass": true,
@@ -49893,6 +50154,21 @@
                 "return_annotation": "bool"
               }
             ],
+            "execute_random_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset_index"
+                  }
+                ],
+                "return_annotation": "list[str]"
+              }
+            ],
             "export_physics_json": [
               {
                 "is_async": false,
@@ -49983,6 +50259,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "PhysicsSimulatorService.PlaylistCatalog"
+              }
+            ],
+            "random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "rename_preset": [
@@ -50086,6 +50370,21 @@
                   }
                 ],
                 "return_annotation": "PhysicsSimulatorService.PresetEntry"
+              }
+            ],
+            "update_random_pose_config": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.RandomPoseUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.RandomPoseCatalog"
               }
             ],
             "window_state": [
@@ -50314,7 +50613,28 @@
         "PreviewMode": {
           "annotation": null
         },
+        "RandomPoseCatalog": {
+          "annotation": null
+        },
+        "RandomPoseGroupEntry": {
+          "annotation": null
+        },
+        "RandomPoseParameterEntry": {
+          "annotation": null
+        },
+        "RandomPosePresetEntry": {
+          "annotation": null
+        },
+        "RandomPoseUpdateRequest": {
+          "annotation": null
+        },
+        "SceneGroupBlendMode": {
+          "annotation": null
+        },
         "SceneGroupEntry": {
+          "annotation": null
+        },
+        "SceneGroupItemEntry": {
           "annotation": null
         },
         "SimulatedOutputMetric": {
@@ -50365,7 +50685,14 @@
         "PresetEntry",
         "PresetKind",
         "PreviewMode",
+        "RandomPoseCatalog",
+        "RandomPoseGroupEntry",
+        "RandomPoseParameterEntry",
+        "RandomPosePresetEntry",
+        "RandomPoseUpdateRequest",
+        "SceneGroupBlendMode",
         "SceneGroupEntry",
+        "SceneGroupItemEntry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
