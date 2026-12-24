@@ -49,8 +49,8 @@ final class NativeDeformerLifecycleBridge {
     private static final String ALIAS_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
     private static final String ALIAS_UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String ALIAS_MODEL_ALL_ART_MESHES = "cubism.editor-model.model.all-art-meshes";
-    private static final String ALIAS_DRAWABLE_SOURCE = "cubism.editor-model.drawable.source";
-    private static final String ALIAS_DRAWABLE_SOURCE_GUID = "cubism.editor-model.drawable-source.guid";
+    private static final String ALIAS_DRAWABLE_SOURCE = "cubism.editor-model.art-mesh.source";
+    private static final String ALIAS_DRAWABLE_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
     private static final String ALIAS_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
     private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
 

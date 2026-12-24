@@ -291,14 +291,54 @@ public final class DeformerLifecycleVerificationManifest {
         "cubism.deformer-lifecycle.smart-expand.helper.expand"
     );
 
-    /** Reviewed exact Cubism versions this deformer-lifecycle trust root can serve. */
+    private static final Set<ReviewedSliceRecord> RECORDS_5_0 = Set.of(
+        RECORD_5_0_00, RECORD_5_0_01, RECORD_5_0_02, RECORD_5_0_03,
+        RECORD_5_0_04, RECORD_5_0_05, RECORD_5_0_06
+    );
+
+    private static final Set<ReviewedSliceRecord> RECORDS_5_1 = Set.of(
+        RECORD_5_1_00, RECORD_5_1_01, RECORD_5_1_02, RECORD_5_1_03
+    );
+
+    private static final Set<ReviewedSliceRecord> RECORDS_5_2 = Set.of(
+        RECORD_5_2_00, RECORD_5_2_01, RECORD_5_2_02, RECORD_5_2_03
+    );
+
+    /**
+     * Reviewed exact Cubism versions this deformer-lifecycle trust root can serve.
+     *
+     * @return the reviewed Cubism Editor versions covered by this manifest
+     */
     public static Set<String> reviewedCubismVersions() {
         return ReviewedVersions.since("5.0.00");
     }
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
-        return ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "deformer-lifecycle")
-            .toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "deformer-lifecycle");
+        final java.util.LinkedHashSet<String> capabilities = new java.util.LinkedHashSet<>(CAPABILITY_IDS);
+        final java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>(REQUIRED_ALIASES);
+        if (RECORDS_5_0.contains(record)) {
+            aliases.addAll(ROTATION_PARAM_V50_ALIASES);
+        } else if (RECORDS_5_1.contains(record)) {
+            capabilities.add("cubism.deformer.lifecycle.auto-create");
+            aliases.addAll(ROTATION_PARAM_V50_ALIASES);
+            aliases.addAll(AUTO_CREATE_ALIASES);
+        } else if (RECORDS_5_2.contains(record)) {
+            capabilities.add("cubism.deformer.lifecycle.auto-create");
+            capabilities.add("cubism.deformer.lifecycle.original-shape");
+            aliases.addAll(ROTATION_PARAM_V50_ALIASES);
+            aliases.addAll(AUTO_CREATE_ALIASES);
+            aliases.addAll(ORIGINAL_SHAPE_ALIASES);
+        } else {
+            capabilities.add("cubism.deformer.lifecycle.auto-create");
+            capabilities.add("cubism.deformer.lifecycle.original-shape");
+            capabilities.add("cubism.deformer.lifecycle.smart-expand");
+            aliases.addAll(ROTATION_PARAM_V53_ALIASES);
+            aliases.addAll(AUTO_CREATE_ALIASES);
+            aliases.addAll(ORIGINAL_SHAPE_ALIASES);
+            aliases.addAll(SMART_EXPAND_ALIASES);
+        }
+        return record.toManifest(ADAPTER_SLICE_ID, Set.copyOf(capabilities), Set.copyOf(aliases));
     }
 
     private DeformerLifecycleVerificationManifest() {
