@@ -12672,6 +12672,16 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bakes MotionSync WAV analysis into timeline keyframes non-dialog via NativeMotionSyncBridge with standalone native Undo and path-free WAV grant."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Path-free UserFileHandle MotionSync bake overload for sandboxed Python and plugin callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest overload."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()Ldev/turboism/sdk/cubism/model/MotionSyncSettings;",
     "classification": "MCP_READ",
     "endpoint": "turboism.motion_sync.read",
