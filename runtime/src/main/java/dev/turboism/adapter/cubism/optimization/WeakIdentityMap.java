@@ -165,6 +165,16 @@ public final class WeakIdentityMap<K, V> {
     }
 
     /**
+     * Returns {@code true} when no live entries are present after expunging collected keys.
+     *
+     * @return {@code true} when the map has no remaining entries
+     */
+    public boolean isEmpty() {
+        expungeStale();
+        return entries.isEmpty();
+    }
+
+    /**
      * Removes every entry whose key was collected or whose value satisfies {@code predicate}.
      *
      * @param predicate predicate evaluated against each live entry's value
@@ -175,6 +185,22 @@ public final class WeakIdentityMap<K, V> {
         expungeStale();
         return entries.entrySet()
                 .removeIf(entry -> entry.getKey().referent() == null || predicate.test(entry.getValue()));
+    }
+
+    /**
+     * Removes every entry whose key was collected or whose live key satisfies {@code predicate}.
+     *
+     * @param predicate predicate evaluated against each live entry's key
+     * @return {@code true} when at least one entry was removed
+     */
+    @SuppressWarnings("unchecked")
+    public boolean removeIfKey(final Predicate<? super K> predicate) {
+        Objects.requireNonNull(predicate, "predicate");
+        expungeStale();
+        return entries.entrySet().removeIf(entry -> {
+            final Object referent = entry.getKey().referent();
+            return referent == null || predicate.test((K) referent);
+        });
     }
 
     /**

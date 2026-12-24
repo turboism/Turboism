@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -323,8 +322,9 @@ final class EditSubtreeCoordinator {
     boolean shouldSkipCleanArtMeshAppearance(final Object artMesh, final Object model) {
         final EditModelTopologyCache recent = latestCacheSnapshot();
         if (recent == null
+                || model == null
                 || recent.skipThread != Thread.currentThread()
-                || recent.model != model
+                || !recent.matchesModel(model)
                 || recent.activeDirtyMeshes == null
                 || recent.visibleMeshes == null) {
             return false;
@@ -492,22 +492,15 @@ final class EditSubtreeCoordinator {
 
         for (int i = 0; i < nDef; i++) {
             if (needsReinterp[i]) {
-                final Object src = acc.deformerGetSource(c.deformers[i]);
+                final Object deformer = EditModelTopologyCache.deref(c.deformers[i]);
+                if (deformer == null) {
+                    return false;
+                }
+                final Object src = acc.deformerGetSource(deformer);
                 final List<?> targets = acc.sourceGetMorphTargets(src);
                 if (targets != null && !targets.isEmpty() && h.morphTargetApply == null) {
                     return false;
                 }
-            }
-        }
-
-        // Update model timestamp without clearing clean siblings' parameter-outside flags.
-        acc.modelSetLastUpdatedTime(model, System.currentTimeMillis());
-
-        // Canvas translations can preserve both keyform versions and position hashes.
-        for (int i = 0; i < nDef; i++) {
-            if (needsReinterp[i]) {
-                reinterpolateDeformer(
-                        c.deformers[i], c.deformerParentIdx[i] >= 0, c.isWarp[i], c.isRotation[i], paramSet, updCtx);
             }
         }
 
@@ -525,6 +518,63 @@ final class EditSubtreeCoordinator {
             return false;
         }
         final int[] dirtyMeshIndices = collectTrueIndices(dirtyMesh);
+
+        // Materialize strong local snapshots for dirty nodes before mutating host state or dispatching workers.
+        final Object[] resolvedDeformers = new Object[nDef];
+        for (final int defIdx : dirtyDefIndices) {
+            final Object d = EditModelTopologyCache.deref(c.deformers[defIdx]);
+            if (d == null) {
+                return false;
+            }
+            resolvedDeformers[defIdx] = d;
+            final int pIdx = c.deformerParentIdx[defIdx];
+            if (pIdx >= 0 && resolvedDeformers[pIdx] == null) {
+                final Object p = EditModelTopologyCache.deref(c.deformers[pIdx]);
+                if (p == null) {
+                    return false;
+                }
+                resolvedDeformers[pIdx] = p;
+            }
+        }
+        final Object[] resolvedDirtyMeshes = new Object[dirtyMeshIndices.length];
+        final Object[] resolvedDirtyMeshParents = new Object[dirtyMeshIndices.length];
+        for (int pos = 0; pos < dirtyMeshIndices.length; pos++) {
+            final int mIdx = dirtyMeshIndices[pos];
+            final Object mesh = EditModelTopologyCache.deref(c.visibleMeshes[mIdx]);
+            if (mesh == null) {
+                return false;
+            }
+            resolvedDirtyMeshes[pos] = mesh;
+            final int pIdx = c.meshParentDeformerIdx[mIdx];
+            if (pIdx >= 0) {
+                Object p = resolvedDeformers[pIdx];
+                if (p == null) {
+                    p = EditModelTopologyCache.deref(c.deformers[pIdx]);
+                    if (p == null) {
+                        return false;
+                    }
+                    resolvedDeformers[pIdx] = p;
+                }
+                resolvedDirtyMeshParents[pos] = p;
+            }
+        }
+
+        // Update model timestamp without clearing clean siblings' parameter-outside flags.
+        acc.modelSetLastUpdatedTime(model, System.currentTimeMillis());
+
+        // Canvas translations can preserve both keyform versions and position hashes.
+        for (int i = 0; i < nDef; i++) {
+            if (needsReinterp[i]) {
+                reinterpolateDeformer(
+                        resolvedDeformers[i],
+                        c.deformerParentIdx[i] >= 0,
+                        c.isWarp[i],
+                        c.isRotation[i],
+                        paramSet,
+                        updCtx);
+            }
+        }
+
         final Object canvasCoordType = h.canvasCoordType.get();
         fastMeshTransformThread.set(Boolean.TRUE);
         try {
@@ -542,12 +592,10 @@ final class EditSubtreeCoordinator {
                         dirtyDef,
                         c.deformerChildren,
                         c.deformerParentIdx,
-                        defIdx -> evaluateDirtyDeformerUnchecked(c, defIdx, acc),
+                        defIdx -> evaluateDirtyDeformerUnchecked(c, resolvedDeformers, defIdx, acc),
                         dirtyMeshIndices.length,
                         pos -> acc.prepareAndTransformArtMesh(
-                                c.visibleMeshes[dirtyMeshIndices[pos]],
-                                parentOrNull(c, c.meshParentDeformerIdx[dirtyMeshIndices[pos]]),
-                                canvasCoordType));
+                                resolvedDirtyMeshes[pos], resolvedDirtyMeshParents[pos], canvasCoordType));
             }
             dirtyDeformersProcessed.add(dirtyDefCount);
             skippedDeformers.add(nDef - dirtyDefCount);
@@ -561,19 +609,29 @@ final class EditSubtreeCoordinator {
                     if (!dirtyGlue[g]) {
                         continue;
                     }
-                    dirtyGlues.add(c.affecters[g]);
+                    final Object aff = EditModelTopologyCache.deref(c.affecters[g]);
+                    if (aff == null) {
+                        return false;
+                    }
+                    dirtyGlues.add(aff);
                     final int a = c.glueMeshAVisibleIdx[g];
                     final int b = c.glueMeshBVisibleIdx[g];
                     if (a >= 0 && !glueMeshAdded[a]) {
                         glueMeshAdded[a] = true;
-                        final Object meshA = c.visibleMeshes[a];
+                        final Object meshA = EditModelTopologyCache.deref(c.visibleMeshes[a]);
+                        if (meshA == null) {
+                            return false;
+                        }
                         h.meshSetAffectedForm.invokeExact(meshA, (Object) null);
                         glueMeshes.add(meshA);
                         dirtyMesh[a] = true;
                     }
                     if (b >= 0 && !glueMeshAdded[b]) {
                         glueMeshAdded[b] = true;
-                        final Object meshB = c.visibleMeshes[b];
+                        final Object meshB = EditModelTopologyCache.deref(c.visibleMeshes[b]);
+                        if (meshB == null) {
+                            return false;
+                        }
                         h.meshSetAffectedForm.invokeExact(meshB, (Object) null);
                         glueMeshes.add(meshB);
                         dirtyMesh[b] = true;
@@ -596,8 +654,11 @@ final class EditSubtreeCoordinator {
                 continue;
             }
             finalDirtyMeshes++;
-            final boolean isSel = activeEditSources.containsKey(c.visibleMeshSources[m]);
-            c.recordMeshSnapshot(m, isSel, meshKfMutated || isSel, h, fullArrayHashes);
+            final Object meshSrc = EditModelTopologyCache.deref(c.visibleMeshSources[m]);
+            final boolean isSel = meshSrc != null && activeEditSources.containsKey(meshSrc);
+            if (!c.recordMeshSnapshot(m, isSel, meshKfMutated || isSel, h, fullArrayHashes)) {
+                return false;
+            }
         }
         c.armAppearanceSkip(Thread.currentThread(), dirtyMesh);
         dirtyMeshesProcessed.add(finalDirtyMeshes);
@@ -611,15 +672,20 @@ final class EditSubtreeCoordinator {
             final Long epochBoxed = Long.valueOf(c.nextEpoch);
             for (int i = 0; i < nDef; i++) {
                 if (dirtyDef[i]) {
-                    final Object src = c.deformerSources[i];
+                    final Object src = EditModelTopologyCache.deref(c.deformerSources[i]);
+                    if (src == null) {
+                        return false;
+                    }
                     final boolean isSel = activeEditSources.containsKey(src);
                     final boolean recomputeDefKf =
                             checkAllDefKf || isSel || (mutatedDefSources != null && mutatedDefSources.containsKey(src));
-                    c.recordDeformerSnapshot(i, isSel, recomputeDefKf, h, fullArrayHashes);
-                    c.deformerEpochs.put(c.deformers[i], epochBoxed);
+                    if (!c.recordDeformerSnapshot(i, isSel, recomputeDefKf, h, fullArrayHashes)) {
+                        return false;
+                    }
+                    c.deformerEpochs.put(resolvedDeformers[i], epochBoxed);
                     final int pIdx = c.deformerParentIdx[i];
                     if (c.isRotation[i] && pIdx >= 0 && c.isRotation[pIdx]) {
-                        c.deformerEpochs.put(c.deformers[pIdx], epochBoxed);
+                        c.deformerEpochs.put(resolvedDeformers[pIdx], epochBoxed);
                     }
                 }
             }
@@ -654,7 +720,11 @@ final class EditSubtreeCoordinator {
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
         pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
         for (int i = 0; i < c.deformers.length; i++) {
-            final Object d = c.deformers[i];
+            final Object d = EditModelTopologyCache.deref(c.deformers[i]);
+            final Object src = EditModelTopologyCache.deref(c.deformerSources[i]);
+            if (d == null || src == null) {
+                return false;
+            }
             if (acc.deformerGetAnimatedForm(d) != null || acc.deformerGetLocalAnimatedForm(d) != null) {
                 return false;
             }
@@ -664,7 +734,6 @@ final class EditSubtreeCoordinator {
             if (c.deformerParentIdx[i] >= 0 && acc.deformerGetDeformedForm(d) == null) {
                 return false;
             }
-            final Object src = c.deformerSources[i];
             final int srcVer = acc.sourceGetUpdateVersion(src);
             final int copiedVer = acc.deformerGetCopiedUpdateVersion(d);
             final boolean mutatedHook = mutatedDefSources != null && mutatedDefSources.containsKey(src);
@@ -680,7 +749,7 @@ final class EditSubtreeCoordinator {
             boolean formMutated = versionOrKeyformChanged || acc.deformerGetDirtyDeformedForm(d);
             final Object form = acc.deformerGetInterpolatedForm(d);
             if (!formMutated
-                    && (form != c.lastDefInterpForm[i]
+                    && (!EditModelTopologyCache.matchesWeakRef(c.lastDefInterpForm[i], form)
                             || (form != null && acc.formGetEditVersion(form) != c.lastDefInterpEditVer[i]))) {
                 formMutated = true;
             }
@@ -747,11 +816,19 @@ final class EditSubtreeCoordinator {
             }
             return true;
         }
-        final Object[] partSources = c.partSources;
+        final WeakReference<Object>[] partSources = c.partSources;
         final boolean[] partVisHierarchy = c.partVisHierarchy;
         for (int p = 0; p < partSources.length; p++) {
-            final Object pSrc = partSources[p];
-            partVisHierarchy[p] = pSrc != null && acc.controllableSourceIsVisibleHierarchy(pSrc);
+            final WeakReference<Object> pSrcRef = partSources[p];
+            if (pSrcRef != null) {
+                final Object pSrc = pSrcRef.get();
+                if (pSrc == null) {
+                    return false;
+                }
+                partVisHierarchy[p] = acc.controllableSourceIsVisibleHierarchy(pSrc);
+            } else {
+                partVisHierarchy[p] = false;
+            }
         }
         final boolean checkAllKeyforms =
                 startMeshKfEpoch != c.lastMeshKeyformEpoch || startGridEpoch != c.lastGridMutationEpoch;
@@ -771,14 +848,17 @@ final class EditSubtreeCoordinator {
             final IdentityHashMap<Object, Boolean> activeEditSources,
             final EditSubtreeCompiledAccessors.HostOps acc)
             throws Throwable {
-        final Object mesh = c.visibleMeshes[m];
+        final Object mesh = EditModelTopologyCache.deref(c.visibleMeshes[m]);
+        final Object src = EditModelTopologyCache.deref(c.visibleMeshSources[m]);
+        if (mesh == null || src == null) {
+            return false;
+        }
         if (acc.meshGetAnimatedForm(mesh) != null || acc.meshGetLocalAnimatedForm(mesh) != null) {
             return false;
         }
         if (acc.meshGetDeformedForm(mesh) == null && c.meshParentDeformerIdx[m] >= 0) {
             return false;
         }
-        final Object src = c.visibleMeshSources[m];
         final int kfCount;
         final boolean isSelected = activeEditSources.containsKey(src);
         if (checkAllKeyforms || isSelected) {
@@ -799,7 +879,7 @@ final class EditSubtreeCoordinator {
         final boolean visHierarchy;
         if (hasParentGuidHandle) {
             final Object parentGuid = acc.controllableSourceGetParentGuid(src);
-            if (parentPartIdx >= 0 && parentGuid == c.lastMeshParentGuid[m]) {
+            if (parentPartIdx >= 0 && EditModelTopologyCache.matchesWeakRef(c.lastMeshParentGuid[m], parentGuid)) {
                 visHierarchy = srcVisible && c.partVisHierarchy[parentPartIdx];
             } else if (parentPartIdx < 0 && parentGuid == null) {
                 visHierarchy = acc.controllableSourceIsVisibleHierarchy(src);
@@ -813,7 +893,7 @@ final class EditSubtreeCoordinator {
             return false;
         }
         final Object form = acc.meshGetInterpolatedForm(mesh);
-        if (form != c.lastMeshInterpForm[m]
+        if (!EditModelTopologyCache.matchesWeakRef(c.lastMeshInterpForm[m], form)
                 || (form != null && acc.formGetEditVersion(form) != c.lastMeshInterpEditVer[m])) {
             return false;
         }
@@ -842,14 +922,14 @@ final class EditSubtreeCoordinator {
     }
 
     private static <V> void pruneUnselected(
-            final Map<Object, V> baselines, final IdentityHashMap<Object, Boolean> activeEditSources) {
+            final WeakIdentityMap<Object, V> baselines, final IdentityHashMap<Object, Boolean> activeEditSources) {
         if (baselines.isEmpty()) {
             return;
         }
         if (activeEditSources.isEmpty()) {
             baselines.clear();
         } else {
-            baselines.keySet().retainAll(activeEditSources.keySet());
+            baselines.removeIfKey(key -> !activeEditSources.containsKey(key));
         }
     }
 
@@ -1210,14 +1290,17 @@ final class EditSubtreeCoordinator {
         return v > max ? max : v;
     }
 
-    private static Object parentOrNull(final EditModelTopologyCache c, final int pIdx) {
-        return pIdx < 0 ? null : c.deformers[pIdx];
+    private static Object parentOrNull(final Object[] resolvedDeformers, final int pIdx) {
+        return pIdx < 0 ? null : resolvedDeformers[pIdx];
     }
 
     private static void evaluateDirtyDeformerUnchecked(
-            final EditModelTopologyCache c, final int defIdx, final EditSubtreeCompiledAccessors.HostOps acc) {
-        final Object parent = parentOrNull(c, c.deformerParentIdx[defIdx]);
-        final Object deformer = c.deformers[defIdx];
+            final EditModelTopologyCache c,
+            final Object[] resolvedDeformers,
+            final int defIdx,
+            final EditSubtreeCompiledAccessors.HostOps acc) {
+        final Object parent = parentOrNull(resolvedDeformers, c.deformerParentIdx[defIdx]);
+        final Object deformer = resolvedDeformers[defIdx];
         acc.updateDeformerTotals(deformer, parent, c.isRotation[defIdx]);
         acc.transformDeformerIfChild(deformer, parent);
     }
@@ -1466,13 +1549,13 @@ final class EditSubtreeCoordinator {
         private static final int RING_MASK = RING_CAPACITY - 1;
 
         final AtomicLong epoch = new AtomicLong();
-        private final Object[] sources = new Object[RING_CAPACITY];
+        private final WeakReference<Object>[] sources = EditModelTopologyCache.newWeakArray(RING_CAPACITY);
         private final long[] slotEpochs = new long[RING_CAPACITY];
 
         synchronized void record(final Object source) {
             final long next = epoch.incrementAndGet();
             final int slot = (int) (next & RING_MASK);
-            sources[slot] = source;
+            sources[slot] = EditModelTopologyCache.toWeakRef(source);
             slotEpochs[slot] = next;
         }
 
@@ -1495,7 +1578,7 @@ final class EditSubtreeCoordinator {
             }
             for (long s = sinceEpoch + 1L; s <= current; s++) {
                 final int slot = (int) (s & RING_MASK);
-                final Object src = sources[slot];
+                final Object src = EditModelTopologyCache.deref(sources[slot]);
                 if (slotEpochs[slot] != s || src == null) {
                     return -1;
                 }

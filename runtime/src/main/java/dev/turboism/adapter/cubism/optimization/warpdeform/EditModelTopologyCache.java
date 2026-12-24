@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
@@ -11,19 +13,22 @@ import java.util.concurrent.atomic.LongAdder;
  * Per-model cached DAG topology, parameter/form snapshots, and deformer overlay epochs.
  *
  * <p>Rebuilt whenever model membership, parent linkage, visible ArtMesh set, or glue wiring
- * changes, so steady edit drag frames detect dirty roots without reconstructing maps.</p>
+ * changes, so steady edit drag frames detect dirty roots without reconstructing maps. All host
+ * model, document, context, and node references are held weakly so cached values never pin their
+ * {@link WeakIdentityMap} key {@code CModel}.</p>
  */
 final class EditModelTopologyCache {
 
     private static final int INITIAL_LIST_CAPACITY = 4;
     private static final int ROTATION_SCALAR_STRIDE = 4;
     private static final int HASH_PRIME = 31;
+    private static final WeakReference<Object>[] EMPTY_WEAK_ARRAY = newWeakArray(0);
 
-    Object model;
-    Object modelSource;
-    Object document;
-    Object viewContext;
-    Object renderContext;
+    WeakReference<Object> modelRef;
+    WeakReference<Object> modelSourceRef;
+    WeakReference<Object> documentRef;
+    WeakReference<Object> viewContextRef;
+    WeakReference<Object> renderContextRef;
     boolean lastEditing;
 
     int lastParamUpdateVersion;
@@ -31,7 +36,7 @@ final class EditModelTopologyCache {
 
     int lastModelOpacityBits;
     long lastBaseColorHash;
-    Object lastRenderType;
+    WeakReference<Object> lastRenderTypeRef;
     int lastZOffsetBits;
     boolean lastSubDivision;
     boolean lastSyncPartVis;
@@ -45,13 +50,12 @@ final class EditModelTopologyCache {
     boolean lastMaskWarning;
     boolean lastBlendModeWarning;
     int lastAppearanceOpacityBits;
-    Object[] lastUpdCtxSelection = new Object[0];
+    WeakReference<Object>[] lastUpdCtxSelection = EMPTY_WEAK_ARRAY;
     int lastPartsCount;
     int[] lastPartSignatures = new int[0];
-    Object[] parts = new Object[0];
-    Object[] partSources = new Object[0];
+    WeakReference<Object>[] parts = EMPTY_WEAK_ARRAY;
+    WeakReference<Object>[] partSources = EMPTY_WEAK_ARRAY;
     boolean[] partVisHierarchy = new boolean[0];
-    final IdentityHashMap<Object, Integer> partSourceIndexByRef = new IdentityHashMap<>();
     long lastDeformerKeyformEpoch;
     long lastMeshKeyformEpoch;
     long lastGridMutationEpoch;
@@ -63,7 +67,7 @@ final class EditModelTopologyCache {
     boolean hasAnyConflictPolygon;
 
     // Deformer DAG topology partitioned strictly by tree depth.
-    Object[] deformers;
+    WeakReference<Object>[] deformers;
     boolean[] isWarp;
     boolean[] isRotation;
     int[] deformerParentIdx;
@@ -72,46 +76,46 @@ final class EditModelTopologyCache {
     int maxDepth;
 
     // Exact visible ArtMesh snapshot and parent/glue wiring.
-    Object[] allArtMeshes;
-    Object[] visibleMeshes;
-    Object[] visibleMeshSources;
-    final IdentityHashMap<Object, Integer> visibleMeshIndexByRef = new IdentityHashMap<>();
-    final IdentityHashMap<Object, int[]> visibleMeshIndicesBySource = new IdentityHashMap<>();
+    WeakReference<Object>[] allArtMeshes;
+    WeakReference<Object>[] visibleMeshes;
+    WeakReference<Object>[] visibleMeshSources;
+    final WeakIdentityMap<Object, Integer> visibleMeshIndexByRef = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, int[]> visibleMeshIndicesBySource = new WeakIdentityMap<>();
     int[] meshParentDeformerIdx;
     boolean hasArtPaths;
     int[] artPathDeformerIdx;
 
-    Object[] affecters;
+    WeakReference<Object>[] affecters;
     boolean allAffectersGlue;
     int[] glueMeshAVisibleIdx;
     int[] glueMeshBVisibleIdx;
     int[][] meshGlueAdjacency;
 
-    // O(1) per-deformer baseline fingerprints (version stamps and form references only).
-    Object[] deformerSources;
+    // O(1) per-deformer baseline fingerprints (version stamps and weak form references only).
+    WeakReference<Object>[] deformerSources;
     int[] lastDefSourceUpdateVer;
     int[] lastDefCopiedUpdateVer;
     int[] lastDefKeyformVersionStamp;
-    Object[] lastDefInterpForm;
+    WeakReference<Object>[] lastDefInterpForm;
     int[] lastDefInterpEditVer;
 
-    // O(1) per-visible-ArtMesh baseline fingerprints (version stamps and buffer identity only).
+    // O(1) per-visible-ArtMesh baseline fingerprints (version stamps and weak references only).
     int[] lastMeshVer;
     int[] lastMeshCopiedVer;
     int[] lastMeshKeyformVersionStamp;
-    Object[] lastMeshInterpForm;
+    WeakReference<Object>[] lastMeshInterpForm;
     int[] lastMeshInterpEditVer;
     int[] lastMeshDrawOrder;
     boolean[] lastMeshVisible;
     boolean[] lastMeshVisHierarchy;
     int[] meshParentPartIdx;
-    Object[] lastMeshParentGuid;
+    WeakReference<Object>[] lastMeshParentGuid;
     int[] lastMeshKeyformCount;
     float[][] lastMeshGMeshPosRefs;
 
     // Deep float[]/color baselines tracked strictly for currently selected or hovered objects.
-    final IdentityHashMap<Object, SelectedDeformerBaseline> selectedDeformerBaselines = new IdentityHashMap<>();
-    final IdentityHashMap<Object, SelectedMeshBaseline> selectedMeshBaselines = new IdentityHashMap<>();
+    final WeakIdentityMap<Object, SelectedDeformerBaseline> selectedDeformerBaselines = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, SelectedMeshBaseline> selectedMeshBaselines = new WeakIdentityMap<>();
 
     // Per-glue baseline fingerprints.
     int[] lastGlueCachedVer;
@@ -121,9 +125,9 @@ final class EditModelTopologyCache {
     long[][] lastGlueBindUids;
     int[][] lastGlueKeyformIntensityBits;
 
-    // Per-deformer geometry epochs shared with overlay elision (identity-indexed).
-    final IdentityHashMap<Object, Long> deformerEpochs = new IdentityHashMap<>();
-    final IdentityHashMap<Object, Integer> deformerIndexByRef = new IdentityHashMap<>();
+    // Per-deformer geometry epochs shared with overlay elision (weakly identity-indexed).
+    final WeakIdentityMap<Object, Long> deformerEpochs = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, Integer> deformerIndexByRef = new WeakIdentityMap<>();
     long nextEpoch = 1L;
     boolean validBaseline;
 
@@ -131,6 +135,45 @@ final class EditModelTopologyCache {
     Thread skipThread;
     int remainingAppearanceChecks;
     boolean[] activeDirtyMeshes;
+
+    boolean matchesModel(final Object candidate) {
+        return candidate != null && matchesWeakRef(modelRef, candidate);
+    }
+
+    Object viewContext() {
+        return deref(viewContextRef);
+    }
+
+    static <T> T deref(final WeakReference<T> ref) {
+        return ref == null ? null : ref.get();
+    }
+
+    static <T> WeakReference<T> toWeakRef(final T target) {
+        return target == null ? null : new WeakReference<>(target);
+    }
+
+    static <T> WeakReference<T> updateWeakRef(final WeakReference<T> existing, final T target) {
+        if (target == null) {
+            return null;
+        }
+        if (existing != null && existing.get() == target) {
+            return existing;
+        }
+        return new WeakReference<>(target);
+    }
+
+    static boolean matchesWeakRef(final WeakReference<?> ref, final Object current) {
+        if (ref == null) {
+            return current == null;
+        }
+        final Object recorded = ref.get();
+        return recorded != null && recorded == current;
+    }
+
+    @SuppressWarnings("unchecked")
+    static WeakReference<Object>[] newWeakArray(final int length) {
+        return (WeakReference<Object>[]) new WeakReference<?>[length];
+    }
 
     void armAppearanceSkip(final Thread thread, final boolean[] dirtyMeshes) {
         this.skipThread = thread;
@@ -156,18 +199,18 @@ final class EditModelTopologyCache {
             final EditSubtreeHandles h)
             throws Throwable {
         if (!validBaseline
-                || this.model != model
-                || this.modelSource != modelSource
-                || this.document != doc
-                || this.viewContext != viewCtx
-                || this.renderContext != renderCtx) {
+                || !matchesWeakRef(modelRef, model)
+                || !matchesWeakRef(modelSourceRef, modelSource)
+                || !matchesWeakRef(documentRef, doc)
+                || !matchesWeakRef(viewContextRef, viewCtx)
+                || !matchesWeakRef(renderContextRef, renderCtx)) {
             return false;
         }
-        if (visibleMeshesArg == null || visibleMeshesArg.size() != visibleMeshes.length) {
+        if (visibleMeshes == null || visibleMeshesArg == null || visibleMeshesArg.size() != visibleMeshes.length) {
             return false;
         }
         for (int i = 0; i < visibleMeshes.length; i++) {
-            if (visibleMeshesArg.get(i) != visibleMeshes[i]) {
+            if (!matchesWeakRef(visibleMeshes[i], visibleMeshesArg.get(i))) {
                 return false;
             }
         }
@@ -187,7 +230,7 @@ final class EditModelTopologyCache {
         final int ctxGlueIntensityBits = Float.floatToRawIntBits((float) h.updCtxGetGlueIntensity.invokeExact(updCtx));
         if (opacityBits != lastModelOpacityBits
                 || baseHash != lastBaseColorHash
-                || renderType != lastRenderType
+                || !matchesWeakRef(lastRenderTypeRef, renderType)
                 || zBits != lastZOffsetBits
                 || subDiv != lastSubDivision
                 || syncPartVis != lastSyncPartVis
@@ -217,18 +260,20 @@ final class EditModelTopologyCache {
         }
         for (int i = 0; i < parts.size(); i++) {
             final Object part = parts.get(i);
-            if (part != this.parts[i] || partSignature(part, acc) != lastPartSignatures[i]) {
+            if (!matchesWeakRef(this.parts[i], part)
+                    || !matchesWeakRef(this.partSources[i], acc.partGetSource(part))
+                    || partSignature(part, acc) != lastPartSignatures[i]) {
                 return false;
             }
         }
 
         final List<?> defList = acc.modelGetAllDeformers(model);
-        if (defList == null || defList.size() != deformers.length) {
+        if (defList == null || deformers == null || defList.size() != deformers.length) {
             return false;
         }
         for (int i = 0; i < deformers.length; i++) {
             final Object d = defList.get(i);
-            if (d != deformers[i]) {
+            if (!matchesWeakRef(deformers[i], d) || !matchesWeakRef(deformerSources[i], acc.deformerGetSource(d))) {
                 return false;
             }
             final Object pGuid = acc.deformerGetTargetGuid(d);
@@ -240,25 +285,27 @@ final class EditModelTopologyCache {
                 if (resolvedParent != null) {
                     return false;
                 }
-            } else if (resolvedParent != deformers[expectedParent]) {
+            } else if (!matchesWeakRef(deformers[expectedParent], resolvedParent)) {
                 return false;
             }
         }
 
         final List<?> meshList = acc.modelGetAllArtMeshes(model);
-        if (meshList == null || meshList.size() != allArtMeshes.length) {
+        if (meshList == null || allArtMeshes == null || meshList.size() != allArtMeshes.length) {
             return false;
         }
         int visCursor = 0;
         for (int i = 0; i < meshList.size(); i++) {
             final Object m = meshList.get(i);
-            if (m != allArtMeshes[i]) {
+            if (!matchesWeakRef(allArtMeshes[i], m)) {
                 return false;
             }
             final Object src = acc.meshGetSource(m);
             final boolean vis = !optimizeMesh || acc.controllableSourceIsVisibleHierarchy(src);
             if (vis) {
-                if (visCursor >= visibleMeshes.length || visibleMeshes[visCursor] != m) {
+                if (visCursor >= visibleMeshes.length
+                        || !matchesWeakRef(visibleMeshes[visCursor], m)
+                        || !matchesWeakRef(visibleMeshSources[visCursor], src)) {
                     return false;
                 }
                 final Object pGuid = acc.meshGetTargetGuid(m);
@@ -270,7 +317,7 @@ final class EditModelTopologyCache {
                     if (resolvedParent != null) {
                         return false;
                     }
-                } else if (resolvedParent != deformers[expectedParent]) {
+                } else if (!matchesWeakRef(deformers[expectedParent], resolvedParent)) {
                     return false;
                 }
                 visCursor++;
@@ -281,11 +328,11 @@ final class EditModelTopologyCache {
         }
 
         final List<?> affList = acc.modelGetAllAffecters(model);
-        if (affList == null || affList.size() != affecters.length) {
+        if (affList == null || affecters == null || affList.size() != affecters.length) {
             return false;
         }
         for (int i = 0; i < affecters.length; i++) {
-            if (affList.get(i) != affecters[i]) {
+            if (!matchesWeakRef(affecters[i], affList.get(i))) {
                 return false;
             }
         }
@@ -301,7 +348,8 @@ final class EditModelTopologyCache {
             final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : acc.modelGetDeformer(model, pGuid);
-            final int idx = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -2);
+            final Integer found = parent == null ? null : deformerIndexByRef.get(parent);
+            final int idx = parent == null ? -1 : (found == null ? -2 : found);
             if (idx != artPathDeformerIdx[i]) {
                 return false;
             }
@@ -316,7 +364,7 @@ final class EditModelTopologyCache {
         lastMaskWarning = readMaskWarning(h);
         lastBlendModeWarning = readBlendModeWarning(h);
         lastAppearanceOpacityBits = readAppearanceOpacityBits(viewCtx, h);
-        lastUpdCtxSelection = lastHighLightDeformerChild ? snapshotSelection(updCtx, h) : new Object[0];
+        lastUpdCtxSelection = lastHighLightDeformerChild ? snapshotSelection(updCtx, h) : EMPTY_WEAK_ARRAY;
     }
 
     private boolean matchesAppearanceGlobals(final Object viewCtx, final Object updCtx, final EditSubtreeHandles h)
@@ -374,24 +422,25 @@ final class EditModelTopologyCache {
         return setting == null ? 0 : Float.floatToRawIntBits((float) h.appearanceSettingGetD.invokeExact(setting));
     }
 
-    private static Object[] snapshotSelection(final Object updCtx, final EditSubtreeHandles h) throws Throwable {
+    private static WeakReference<Object>[] snapshotSelection(final Object updCtx, final EditSubtreeHandles h)
+            throws Throwable {
         if (updCtx == null || h.updCtxGetSelection == null) {
-            return new Object[0];
+            return EMPTY_WEAK_ARRAY;
         }
         final Object raw = (Object) h.updCtxGetSelection.invokeExact(updCtx);
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            return new Object[0];
+            return EMPTY_WEAK_ARRAY;
         }
         final int size = list.size();
-        final Object[] copy = new Object[size];
+        final WeakReference<Object>[] copy = newWeakArray(size);
         for (int i = 0; i < size; i++) {
-            copy[i] = list.get(i);
+            copy[i] = toWeakRef(list.get(i));
         }
         return copy;
     }
 
-    private static boolean selectionMatches(final Object updCtx, final EditSubtreeHandles h, final Object[] expected)
-            throws Throwable {
+    private static boolean selectionMatches(
+            final Object updCtx, final EditSubtreeHandles h, final WeakReference<Object>[] expected) throws Throwable {
         if (updCtx == null || h.updCtxGetSelection == null) {
             return expected.length == 0;
         }
@@ -404,7 +453,7 @@ final class EditModelTopologyCache {
             return false;
         }
         for (int i = 0; i < size; i++) {
-            if (list.get(i) != expected[i]) {
+            if (!matchesWeakRef(expected[i], list.get(i))) {
                 return false;
             }
         }
@@ -426,11 +475,11 @@ final class EditModelTopologyCache {
             final LongAdder fullArrayHashes)
             throws Throwable {
         validBaseline = false;
-        this.model = model;
-        this.modelSource = modelSource;
-        this.document = doc;
-        this.viewContext = viewCtx;
-        this.renderContext = renderCtx;
+        this.modelRef = updateWeakRef(this.modelRef, model);
+        this.modelSourceRef = updateWeakRef(this.modelSourceRef, modelSource);
+        this.documentRef = updateWeakRef(this.documentRef, doc);
+        this.viewContextRef = updateWeakRef(this.viewContextRef, viewCtx);
+        this.renderContextRef = updateWeakRef(this.renderContextRef, renderCtx);
         this.lastEditing = editing;
 
         captureParameters(paramSet, h);
@@ -438,7 +487,7 @@ final class EditModelTopologyCache {
         final Object baseColor = (Object) h.modelGetBaseColor.invokeExact(model);
         lastBaseColorHash = EditSubtreeHandles.packCColorRgba(h, baseColor);
         lastModelOpacityBits = Float.floatToRawIntBits((float) h.modelGetOpacity.invokeExact(model));
-        lastRenderType = (Object) h.modelGetRenderType.invokeExact(model);
+        lastRenderTypeRef = updateWeakRef(lastRenderTypeRef, (Object) h.modelGetRenderType.invokeExact(model));
         lastZOffsetBits = Float.floatToRawIntBits((float) h.modelGetZOffset.invokeExact(model));
         lastSubDivision = (boolean) h.modelGetSubDivisionEnabled.invokeExact(model);
         lastSyncPartVis = (boolean) h.modelGetSyncPartVis.invokeExact(model);
@@ -460,15 +509,15 @@ final class EditModelTopologyCache {
         }
         lastPartsCount = parts.size();
         lastPartSignatures = new int[parts.size()];
-        this.parts = new Object[lastPartsCount];
-        partSources = new Object[lastPartsCount];
+        this.parts = newWeakArray(lastPartsCount);
+        partSources = newWeakArray(lastPartsCount);
         partVisHierarchy = new boolean[lastPartsCount];
-        partSourceIndexByRef.clear();
+        final IdentityHashMap<Object, Integer> partSourceIndexByRef = new IdentityHashMap<>(lastPartsCount);
         for (int i = 0; i < parts.size(); i++) {
             final Object part = parts.get(i);
             final Object pSrc = h.acc.partGetSource(part);
-            this.parts[i] = part;
-            partSources[i] = pSrc;
+            this.parts[i] = toWeakRef(part);
+            partSources[i] = toWeakRef(pSrc);
             if (pSrc != null) {
                 partSourceIndexByRef.put(pSrc, i);
                 partVisHierarchy[i] = h.acc.controllableSourceIsVisibleHierarchy(pSrc);
@@ -496,13 +545,17 @@ final class EditModelTopologyCache {
         selectedDeformerBaselines.clear();
         selectedMeshBaselines.clear();
         snapshotAllDeformerStates(activeEditSources, h, fullArrayHashes);
-        snapshotAllMeshStates(activeEditSources, h, fullArrayHashes);
+        snapshotAllMeshStates(partSourceIndexByRef, activeEditSources, h, fullArrayHashes);
         snapshotAllGlueStates(h);
 
         // Advance deformer epochs so overlay elision detects refreshed post-native forms.
         nextEpoch++;
-        for (final Object d : deformers) {
-            deformerEpochs.put(d, nextEpoch);
+        deformerEpochs.clear();
+        for (final WeakReference<Object> dRef : deformers) {
+            final Object d = deref(dRef);
+            if (d != null) {
+                deformerEpochs.put(d, nextEpoch);
+            }
         }
         validBaseline = true;
     }
@@ -511,8 +564,8 @@ final class EditModelTopologyCache {
         final Object defObj = (Object) h.modelGetAllDeformers.invokeExact(model);
         final List<?> defList = defObj instanceof List<?> list ? list : List.of();
         final int n = defList.size();
-        deformers = new Object[n];
-        deformerSources = new Object[n];
+        deformers = newWeakArray(n);
+        deformerSources = newWeakArray(n);
         isWarp = new boolean[n];
         isRotation = new boolean[n];
         deformerParentIdx = new int[n];
@@ -520,11 +573,13 @@ final class EditModelTopologyCache {
 
         for (int i = 0; i < n; i++) {
             final Object d = defList.get(i);
-            deformers[i] = d;
-            deformerSources[i] = (Object) h.deformerGetSource.invokeExact(d);
+            deformers[i] = toWeakRef(d);
+            deformerSources[i] = toWeakRef((Object) h.deformerGetSource.invokeExact(d));
             isWarp[i] = h.warpDeformerClass.isInstance(d);
             isRotation[i] = h.rotDeformerClass.isInstance(d);
-            deformerIndexByRef.put(d, i);
+            if (d != null) {
+                deformerIndexByRef.put(d, i);
+            }
         }
 
         @SuppressWarnings("unchecked")
@@ -533,11 +588,12 @@ final class EditModelTopologyCache {
             childLists[i] = new ArrayList<>(INITIAL_LIST_CAPACITY);
         }
         for (int i = 0; i < n; i++) {
-            final Object pGuid = (Object) h.deformerGetTargetGuid.invokeExact(deformers[i]);
+            final Object pGuid = (Object) h.deformerGetTargetGuid.invokeExact(defList.get(i));
             final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : (Object) h.modelGetDeformer.invokeExact(model, pGuid);
-            final int pIdx = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -1);
+            final Integer found = parent == null ? null : deformerIndexByRef.get(parent);
+            final int pIdx = found == null ? -1 : found;
             deformerParentIdx[i] = pIdx;
             if (pIdx >= 0) {
                 childLists[pIdx].add(i);
@@ -610,7 +666,7 @@ final class EditModelTopologyCache {
     private void buildMeshAndGlueTopology(final Object model, final EditSubtreeHandles h) throws Throwable {
         final Object allObj = (Object) h.modelGetAllArtMeshes.invokeExact(model);
         final List<?> allList = allObj instanceof List<?> list ? list : List.of();
-        allArtMeshes = allList.toArray();
+        allArtMeshes = newWeakArray(allList.size());
         final List<Object> visible = new ArrayList<>(allList.size());
         final List<Object> visibleSources = new ArrayList<>(allList.size());
         final List<Integer> parentIndices = new ArrayList<>(allList.size());
@@ -619,7 +675,9 @@ final class EditModelTopologyCache {
         final Map<Object, Integer> visibleIndexByGuid = new java.util.HashMap<>(allList.size());
         final IdentityHashMap<Object, List<Integer>> bySourceLists = new IdentityHashMap<>(allList.size());
 
-        for (final Object m : allArtMeshes) {
+        for (int i = 0; i < allList.size(); i++) {
+            final Object m = allList.get(i);
+            allArtMeshes[i] = toWeakRef(m);
             final Object src = (Object) h.meshGetSource.invokeExact(m);
             final boolean isVis = !lastOptimizeArtMesh || (boolean) h.meshSourceIsVisibleHierarchy.invokeExact(src);
             if (!isVis) {
@@ -629,12 +687,15 @@ final class EditModelTopologyCache {
             final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : (Object) h.modelGetDeformer.invokeExact(model, pGuid);
-            final int pIdx = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -1);
+            final Integer foundParent = parent == null ? null : deformerIndexByRef.get(parent);
+            final int pIdx = foundParent == null ? -1 : foundParent;
             final int visIdx = visible.size();
             visible.add(m);
             visibleSources.add(src);
             parentIndices.add(pIdx);
-            visibleMeshIndexByRef.put(m, visIdx);
+            if (m != null) {
+                visibleMeshIndexByRef.put(m, visIdx);
+            }
             if (src != null) {
                 bySourceLists.computeIfAbsent(src, unused -> new ArrayList<>(1)).add(visIdx);
             }
@@ -648,8 +709,12 @@ final class EditModelTopologyCache {
             }
             visibleMeshIndicesBySource.put(entry.getKey(), arr);
         }
-        visibleMeshes = visible.toArray();
-        visibleMeshSources = visibleSources.toArray();
+        visibleMeshes = newWeakArray(visible.size());
+        visibleMeshSources = newWeakArray(visibleSources.size());
+        for (int i = 0; i < visible.size(); i++) {
+            visibleMeshes[i] = toWeakRef(visible.get(i));
+            visibleMeshSources[i] = toWeakRef(visibleSources.get(i));
+        }
         meshParentDeformerIdx = new int[parentIndices.size()];
         for (int i = 0; i < parentIndices.size(); i++) {
             meshParentDeformerIdx[i] = parentIndices.get(i);
@@ -657,14 +722,15 @@ final class EditModelTopologyCache {
 
         final Object affObj = (Object) h.modelGetAllAffecters.invokeExact(model);
         final List<?> affList = affObj instanceof List<?> list ? list : List.of();
-        affecters = affList.toArray();
+        affecters = newWeakArray(affList.size());
         allAffectersGlue = true;
         glueMeshAVisibleIdx = new int[affecters.length];
         glueMeshBVisibleIdx = new int[affecters.length];
         @SuppressWarnings("unchecked")
         final List<Integer>[] adj = new List[visibleMeshes.length];
-        for (int i = 0; i < affecters.length; i++) {
-            final Object aff = affecters[i];
+        for (int i = 0; i < affList.size(); i++) {
+            final Object aff = affList.get(i);
+            affecters[i] = toWeakRef(aff);
             if (!h.glueClass.isInstance(aff)) {
                 allAffectersGlue = false;
                 glueMeshAVisibleIdx[i] = -1;
@@ -716,7 +782,8 @@ final class EditModelTopologyCache {
             final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : (Object) h.modelGetDeformer.invokeExact(model, pGuid);
-            artPathDeformerIdx[i] = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -1);
+            final Integer found = parent == null ? null : deformerIndexByRef.get(parent);
+            artPathDeformerIdx[i] = found == null ? -1 : found;
         }
     }
 
@@ -729,11 +796,12 @@ final class EditModelTopologyCache {
         lastDefSourceUpdateVer = new int[n];
         lastDefCopiedUpdateVer = new int[n];
         lastDefKeyformVersionStamp = new int[n];
-        lastDefInterpForm = new Object[n];
+        lastDefInterpForm = newWeakArray(n);
         lastDefInterpEditVer = new int[n];
         for (int i = 0; i < n; i++) {
+            final Object src = deref(deformerSources[i]);
             final boolean captureSelected =
-                    activeEditSources != null && activeEditSources.containsKey(deformerSources[i]);
+                    activeEditSources != null && src != null && activeEditSources.containsKey(src);
             recordDeformerSnapshot(i, captureSelected, true, h, fullArrayHashes);
         }
     }
@@ -744,7 +812,7 @@ final class EditModelTopologyCache {
         recordDeformerSnapshot(i, captureSelectedDeep, true, h, fullArrayHashes);
     }
 
-    void recordDeformerSnapshot(
+    boolean recordDeformerSnapshot(
             final int i,
             final boolean captureSelectedDeep,
             final boolean recomputeKeyformStamp,
@@ -752,23 +820,28 @@ final class EditModelTopologyCache {
             final LongAdder fullArrayHashes)
             throws Throwable {
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
-        final Object d = deformers[i];
-        final Object src = deformerSources[i];
+        final Object d = deref(deformers[i]);
+        final Object src = deref(deformerSources[i]);
+        if (d == null || src == null) {
+            return false;
+        }
         lastDefSourceUpdateVer[i] = acc.sourceGetUpdateVersion(src);
         lastDefCopiedUpdateVer[i] = acc.deformerGetCopiedUpdateVersion(d);
         if (recomputeKeyformStamp) {
             lastDefKeyformVersionStamp[i] = computeKeyformVersionStamp(src, h);
         }
         final Object form = acc.deformerGetInterpolatedForm(d);
-        lastDefInterpForm[i] = form;
+        lastDefInterpForm[i] = updateWeakRef(lastDefInterpForm[i], form);
         lastDefInterpEditVer[i] = form == null ? -1 : acc.formGetEditVersion(form);
         if (captureSelectedDeep) {
             selectedDeformerBaselines.put(
                     src, SelectedDeformerBaseline.capture(src, form, isWarp[i], isRotation[i], h, fullArrayHashes));
         }
+        return true;
     }
 
     private void snapshotAllMeshStates(
+            final IdentityHashMap<Object, Integer> partSourceIndexByRef,
             final IdentityHashMap<Object, Boolean> activeEditSources,
             final EditSubtreeHandles h,
             final LongAdder fullArrayHashes)
@@ -777,22 +850,23 @@ final class EditModelTopologyCache {
         lastMeshVer = new int[mCount];
         lastMeshCopiedVer = new int[mCount];
         lastMeshKeyformVersionStamp = new int[mCount];
-        lastMeshInterpForm = new Object[mCount];
+        lastMeshInterpForm = newWeakArray(mCount);
         lastMeshInterpEditVer = new int[mCount];
         lastMeshDrawOrder = new int[mCount];
         lastMeshVisible = new boolean[mCount];
         lastMeshVisHierarchy = new boolean[mCount];
         meshParentPartIdx = new int[mCount];
-        lastMeshParentGuid = new Object[mCount];
+        lastMeshParentGuid = newWeakArray(mCount);
         lastMeshKeyformCount = new int[mCount];
         lastMeshGMeshPosRefs = new float[mCount][];
         emptyOrNullGMeshCount = mCount;
         for (int i = 0; i < mCount; i++) {
-            final Object mSrc = visibleMeshSources[i];
-            final Object parentSrc = h.acc.controllableSourceGetParent(mSrc);
+            final Object mSrc = deref(visibleMeshSources[i]);
+            final Object parentSrc = mSrc == null ? null : h.acc.controllableSourceGetParent(mSrc);
             final Integer pIdx = parentSrc == null ? null : partSourceIndexByRef.get(parentSrc);
             meshParentPartIdx[i] = pIdx != null ? pIdx : -1;
-            final boolean captureSelected = activeEditSources != null && activeEditSources.containsKey(mSrc);
+            final boolean captureSelected =
+                    activeEditSources != null && mSrc != null && activeEditSources.containsKey(mSrc);
             recordMeshSnapshot(i, captureSelected, true, h, fullArrayHashes);
         }
     }
@@ -803,7 +877,7 @@ final class EditModelTopologyCache {
         recordMeshSnapshot(i, captureSelectedDeep, true, h, fullArrayHashes);
     }
 
-    void recordMeshSnapshot(
+    boolean recordMeshSnapshot(
             final int i,
             final boolean captureSelectedDeep,
             final boolean recomputeKeyformStamp,
@@ -811,8 +885,11 @@ final class EditModelTopologyCache {
             final LongAdder fullArrayHashes)
             throws Throwable {
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
-        final Object m = visibleMeshes[i];
-        final Object src = visibleMeshSources[i];
+        final Object m = deref(visibleMeshes[i]);
+        final Object src = deref(visibleMeshSources[i]);
+        if (m == null || src == null) {
+            return false;
+        }
         lastMeshVer[i] = acc.meshSourceGetMeshVersion(src);
         lastMeshCopiedVer[i] = acc.meshGetCopiedMeshVersion(m);
         if (recomputeKeyformStamp) {
@@ -820,9 +897,9 @@ final class EditModelTopologyCache {
             final List<?> kfs = acc.sourceGetKeyforms(src);
             lastMeshKeyformCount[i] = kfs == null ? 0 : kfs.size();
         }
-        lastMeshParentGuid[i] = acc.controllableSourceGetParentGuid(src);
+        lastMeshParentGuid[i] = updateWeakRef(lastMeshParentGuid[i], acc.controllableSourceGetParentGuid(src));
         final Object form = acc.meshGetInterpolatedForm(m);
-        lastMeshInterpForm[i] = form;
+        lastMeshInterpForm[i] = updateWeakRef(lastMeshInterpForm[i], form);
         lastMeshInterpEditVer[i] = form == null ? -1 : acc.formGetEditVersion(form);
         lastMeshDrawOrder[i] = acc.meshGetDrawOrder(m);
         lastMeshVisible[i] = acc.controllableSourceIsVisible(src);
@@ -840,6 +917,7 @@ final class EditModelTopologyCache {
             emptyOrNullGMeshCount += newEmpty ? 1 : -1;
         }
         lastMeshGMeshPosRefs[i] = newPos;
+        return true;
     }
 
     private void snapshotAllGlueStates(final EditSubtreeHandles h) throws Throwable {
@@ -857,8 +935,8 @@ final class EditModelTopologyCache {
 
     void recordGlueSnapshot(final int i, final EditSubtreeHandles h) throws Throwable {
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
-        final Object aff = affecters[i];
-        if (!h.glueClass.isInstance(aff)) {
+        final Object aff = deref(affecters[i]);
+        if (aff == null || !h.glueClass.isInstance(aff)) {
             return;
         }
         lastGlueCachedVer[i] = acc.glueGetCachedEditVersion(aff);
@@ -875,7 +953,10 @@ final class EditModelTopologyCache {
     /** Detects versioned and unversioned in-place glue weight, bind-UID, and keyform intensity edits. */
     boolean isGlueDirty(final int i, final EditSubtreeHandles h) {
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
-        final Object aff = affecters[i];
+        final Object aff = deref(affecters[i]);
+        if (aff == null) {
+            return true;
+        }
         final Object src = acc.glueGetSource(aff);
         final Object form = acc.glueGetInterpolatedForm(aff);
         if (acc.glueGetCachedEditVersion(aff) != lastGlueCachedVer[i]
@@ -1097,7 +1178,7 @@ final class EditModelTopologyCache {
         static final int DIFF_KEYFORM = 2;
 
         final int keyformSig;
-        final Object interpForm;
+        final WeakReference<Object> interpFormRef;
         final int opacityBits;
         final float[] multiplyRgba = new float[ROTATION_SCALAR_STRIDE];
         final float[] screenRgba = new float[ROTATION_SCALAR_STRIDE];
@@ -1115,7 +1196,7 @@ final class EditModelTopologyCache {
                 final boolean rotReflectX,
                 final boolean rotReflectY) {
             this.keyformSig = keyformSig;
-            this.interpForm = interpForm;
+            this.interpFormRef = toWeakRef(interpForm);
             this.opacityBits = opacityBits;
             this.warpPositions = warpPositions;
             this.rotScalars = rotScalars;
@@ -1168,7 +1249,7 @@ final class EditModelTopologyCache {
                 final EditSubtreeHandles h,
                 final LongAdder fullArrayHashes)
                 throws Throwable {
-            if (curForm != interpForm) {
+            if (!matchesWeakRef(interpFormRef, curForm)) {
                 return DIFF_LOCAL;
             }
             final int curKfSig = computeDeformerKeyformSignature(src, isWarp, isRotation, h, fullArrayHashes);
@@ -1216,14 +1297,14 @@ final class EditModelTopologyCache {
     /** Deep baseline scoped to a single selected or hovered ArtMesh. */
     static final class SelectedMeshBaseline {
         final int keyformSig;
-        final Object interpForm;
+        final WeakReference<Object> interpFormRef;
         final int opacityBits;
         final long colorHash;
 
         private SelectedMeshBaseline(
                 final int keyformSig, final Object interpForm, final int opacityBits, final long colorHash) {
             this.keyformSig = keyformSig;
-            this.interpForm = interpForm;
+            this.interpFormRef = toWeakRef(interpForm);
             this.opacityBits = opacityBits;
             this.colorHash = colorHash;
         }
@@ -1246,7 +1327,7 @@ final class EditModelTopologyCache {
         boolean matches(
                 final Object src, final Object curForm, final EditSubtreeHandles h, final LongAdder fullArrayHashes)
                 throws Throwable {
-            if (curForm != interpForm) {
+            if (!matchesWeakRef(interpFormRef, curForm)) {
                 return false;
             }
             if (computeMeshKeyformSignature(src, h, fullArrayHashes) != keyformSig) {
