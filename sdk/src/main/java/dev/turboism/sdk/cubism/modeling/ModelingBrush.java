@@ -3,7 +3,7 @@ package dev.turboism.sdk.cubism.modeling;
 import dev.turboism.sdk.CubismEditor;
 
 /** Runtime-owned point selection brush for one ordinary modeling-tool activation. */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public interface ModelingBrush extends AutoCloseable {
     /** Minimum radius in active component pixels. */
     int MIN_RADIUS_PIXELS = 8;

@@ -376,6 +376,11 @@ val checkSdkCubismEditorAnnotations by
         inputs.files(
             "scripts/check_sdk_cubism_annotations.py",
             "sdk/api-contracts/cubism-annotation-baseline.json",
+            "compatibility/cubism/reviewed-releases.json",
+            "compatibility/cubism/version-boundaries.json",
+            "scripts/version-monotonicity-exceptions.json",
+            fileTree("scripts/compat_matrix") { include("*.py") },
+            fileTree("compatibility/cubism/verification-src") { include("*.json") },
             fileTree("sdk/src/main/java") { include("**/*.java") },
         )
         VerificationStamps.apply(this)
