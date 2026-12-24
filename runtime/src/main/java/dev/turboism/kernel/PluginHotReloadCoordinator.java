@@ -356,6 +356,7 @@ public final class PluginHotReloadCoordinator {
         final HotReloadResult unloaded = hotUnload(pluginId);
         if (!unloaded.succeeded()) {
             // Disposal is unproven: keep both files, and never start an overlapping generation.
+            deleteBackup(backup);
             return unloaded;
         }
         boolean replaced = false;

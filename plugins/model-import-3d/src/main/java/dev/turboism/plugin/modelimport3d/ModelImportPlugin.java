@@ -10,8 +10,13 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.*;
 import dev.turboism.sdk.ui.*;
+import dev.turboism.sdk.ui.window.TurboismProgressDialog;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.*;
@@ -53,8 +58,45 @@ public final class ModelImportPlugin implements TurboismPlugin {
      */
     public record AtlasSummary(int pageCount, int width, int height) {}
 
+    /** Progress surface shown during asynchronous 3D model preparation before confirmation. */
+    interface PrepareProgress extends AutoCloseable {
+        void show(String cancelLabel, Runnable onCancel);
+
+        void setMessage(String message);
+
+        void focus();
+
+        @Override
+        void close();
+    }
+
     interface Ui {
         int appearance();
+
+        default PrepareProgress createPrepareProgress(String title, String initialMessage) {
+            final var dialog = new TurboismProgressDialog(title, initialMessage);
+            return new PrepareProgress() {
+                @Override
+                public void show(String cancelLabel, Runnable onCancel) {
+                    dialog.show(cancelLabel, onCancel);
+                }
+
+                @Override
+                public void setMessage(String message) {
+                    dialog.setMessage(message);
+                }
+
+                @Override
+                public void focus() {
+                    dialog.focus();
+                }
+
+                @Override
+                public void close() {
+                    dialog.close();
+                }
+            };
+        }
 
         default Optional<ModelPreset> preset() {
             return Optional.empty();
@@ -421,6 +463,8 @@ public final class ModelImportPlugin implements TurboismPlugin {
     private final Object importExecutorLock = new Object();
     private ExecutorService importExecutor;
     private long busyEpoch; // EDT only; an old enable cycle cannot unlock a new request.
+    private volatile PrepareProgress activePrepareProgress;
+    private volatile AtomicBoolean activePrepareCancelled;
     private static final String ACTION = "model-import-3d.import";
     private static final String PRESET_ACTION = "model-import-3d.import-preset";
 
@@ -571,6 +615,12 @@ public final class ModelImportPlugin implements TurboismPlugin {
     public void disable() {
         enabled = false;
         ++epoch;
+        final AtomicBoolean cancelled = activePrepareCancelled;
+        activePrepareCancelled = null;
+        if (cancelled != null) cancelled.set(true);
+        final PrepareProgress progress = activePrepareProgress;
+        activePrepareProgress = null;
+        if (progress != null) progress.close();
         shutdownImportExecutor();
     }
 
@@ -588,7 +638,12 @@ public final class ModelImportPlugin implements TurboismPlugin {
     }
 
     private void start(long token, boolean fromPreset) {
-        if (!active(token) || busyEpoch == token) return;
+        if (!active(token)) return;
+        if (busyEpoch == token) {
+            final PrepareProgress progress = activePrepareProgress;
+            if (progress != null) progress.focus();
+            return;
+        }
         busyEpoch = token; // Set before opening a modal dialog (which pumps nested events).
         try {
             var document = context.cubism()
@@ -630,14 +685,20 @@ public final class ModelImportPlugin implements TurboismPlugin {
             String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, REQUEST_SUFFIX_HEX_LENGTH);
             var request = importRequest(suffix);
             final ExecutorService workerPool = importExecutor();
+            final AtomicBoolean runCancelled = new AtomicBoolean();
+            final AtomicReference<PrepareProgress> runProgress = new AtomicReference<>();
+            final BooleanSupplier isCancelled = () -> runCancelled.get() || !active(token);
+            final BooleanSupplier isActive = () -> !runCancelled.get() && active(token);
             CompletionStage<Optional<PreparedImport>> pendingImport;
             if (fromPreset) {
                 var selectedPreset = preset.orElseThrow();
                 String presetName = text(selectedPreset.labelKey(), selectedPreset.fallbackLabel());
                 var presetRequest = requestForFile(request, presetName + ".glb", suffix);
+                openPrepareProgress(
+                        runCancelled, runProgress, text("progress.preparing-geometry", "Preparing 3D geometry…"));
                 pendingImport = CompletableFuture.supplyAsync(
                         () -> {
-                            if (!active(token)) return Optional.empty();
+                            if (isCancelled.getAsBoolean()) return Optional.empty();
                             try {
                                 // Preserve the shared source image and UVs so it can be replaced after import.
                                 return Optional.of(new PreparedImport(
@@ -645,8 +706,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
                                         null,
                                         null,
                                         null,
-                                        NativeModelImport.preparePreset(
-                                                selectedPreset, presetRequest, () -> !active(token))));
+                                        NativeModelImport.preparePreset(selectedPreset, presetRequest, isCancelled)));
                             } catch (Exception failure) {
                                 throw new CompletionException(failure);
                             }
@@ -672,6 +732,8 @@ public final class ModelImportPlugin implements TurboismPlugin {
                             }
                             var handle = selected.handle().orElseThrow();
                             var fileRequest = requestForFile(request, handle.displayName(), suffix);
+                            openPrepareProgress(
+                                    runCancelled, runProgress, text("progress.reading", "Reading model file…"));
                             CompletionStage<UserFileReadResult<byte[]>> pending;
                             try {
                                 pending = files.readBytesBounded(handle, NativeModelImport.MAX_BYTES);
@@ -681,7 +743,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
                             }
                             return pending.whenComplete((value, error) -> handle.close())
                                     .thenCompose(read -> {
-                                        if (!active(token))
+                                        if (isCancelled.getAsBoolean())
                                             return CompletableFuture.completedFuture(Optional.<PreparedImport>empty());
                                         if (read.truncated())
                                             throw new CompletionException(new LocalizedIllegalArgumentException(
@@ -691,9 +753,14 @@ public final class ModelImportPlugin implements TurboismPlugin {
                                                 .orElseThrow(() -> new LocalizedIllegalStateException(
                                                         "error.file-read", "Could not read the selected model."));
                                         if (needsNativeSourceImport(bytes)) {
+                                            updatePrepareMessage(
+                                                    runProgress,
+                                                    runCancelled,
+                                                    text("progress.preparing-geometry", "Preparing 3D geometry…"));
                                             return CompletableFuture.supplyAsync(
                                                     () -> {
-                                                        if (!active(token)) return Optional.<PreparedImport>empty();
+                                                        if (isCancelled.getAsBoolean())
+                                                            return Optional.<PreparedImport>empty();
                                                         try {
                                                             return Optional.of(new PreparedImport(
                                                                     null,
@@ -704,33 +771,44 @@ public final class ModelImportPlugin implements TurboismPlugin {
                                                                             bytes,
                                                                             fileRequest,
                                                                             appearance,
-                                                                            () -> !active(token))));
+                                                                            isCancelled)));
                                                         } catch (Exception error) {
                                                             throw new CompletionException(error);
                                                         }
                                                     },
                                                     workerPool);
                                         }
+                                        updatePrepareMessage(
+                                                runProgress,
+                                                runCancelled,
+                                                text("progress.normalizing", "Normalizing model files…"));
                                         return ModelInputFiles.normalize(
                                                         bytes,
                                                         files,
                                                         "import-model-" + suffix,
-                                                        () -> active(token),
+                                                        isActive,
                                                         context.localization(),
                                                         workerPool)
                                                 .thenApplyAsync(
                                                         normalized -> {
-                                                            if (normalized.isEmpty() || !active(token))
+                                                            if (normalized.isEmpty() || isCancelled.getAsBoolean())
                                                                 return Optional.<PreparedImport>empty();
+                                                            updatePrepareMessage(
+                                                                    runProgress,
+                                                                    runCancelled,
+                                                                    text(
+                                                                            "progress.preparing-geometry",
+                                                                            "Preparing 3D geometry…"));
                                                             try {
                                                                 byte[] source = normalized.orElseThrow();
                                                                 var plan = prepare(source, fileRequest, appearance);
+                                                                if (isCancelled.getAsBoolean())
+                                                                    return Optional.<PreparedImport>empty();
                                                                 var scene = plan.character() != null
                                                                         ? plan.character()
                                                                                 .materials()
                                                                                 .scene()
-                                                                        : GlbViewerLoader.load(
-                                                                                source, () -> !active(token));
+                                                                        : GlbViewerLoader.load(source, isCancelled);
                                                                 return Optional.of(new PreparedImport(
                                                                         plan.simple(),
                                                                         plan.layered(),
@@ -747,8 +825,10 @@ public final class ModelImportPlugin implements TurboismPlugin {
                         });
             }
             pendingImport.whenComplete((prepared, failure) -> SwingUtilities.invokeLater(() -> {
+                closePrepareProgress(runCancelled, runProgress);
                 if (!active(token)) return;
                 try {
+                    if (runCancelled.get() || isCancellation(failure)) return;
                     if (failure != null) throw new CompletionException(failure);
                     if (prepared.isPresent())
                         commit(token, document.documentId(), target, prepared.orElseThrow(), false);
@@ -762,6 +842,59 @@ public final class ModelImportPlugin implements TurboismPlugin {
             release(token);
             show(failure);
         }
+    }
+
+    private void openPrepareProgress(
+            final AtomicBoolean runCancelled,
+            final AtomicReference<PrepareProgress> holder,
+            final String initialMessage) {
+        final PrepareProgress progress =
+                ui.createPrepareProgress(text("progress.title", "Importing 3D model"), initialMessage);
+        holder.set(progress);
+        activePrepareCancelled = runCancelled;
+        activePrepareProgress = progress;
+        progress.show(text("dialog.appearance.option.cancel", "Cancel"), () -> {
+            runCancelled.set(true);
+            progress.setMessage(text("progress.cancelling", "Cancelling…"));
+        });
+    }
+
+    private static void updatePrepareMessage(
+            final AtomicReference<PrepareProgress> holder, final AtomicBoolean runCancelled, final String message) {
+        SwingUtilities.invokeLater(() -> {
+            final PrepareProgress progress = holder.get();
+            if (progress != null && !runCancelled.get()) {
+                progress.setMessage(message);
+            }
+        });
+    }
+
+    private void closePrepareProgress(final AtomicBoolean runCancelled, final AtomicReference<PrepareProgress> holder) {
+        if (activePrepareCancelled == runCancelled) {
+            activePrepareCancelled = null;
+        }
+        final PrepareProgress progress = holder.getAndSet(null);
+        if (progress != null) {
+            if (activePrepareProgress == progress) {
+                activePrepareProgress = null;
+            }
+            progress.close();
+        }
+    }
+
+    private static boolean isCancellation(final Throwable failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof CancellationException) {
+                return true;
+            }
+            if (current instanceof CompletionException || current instanceof ExecutionException) {
+                current = current.getCause();
+            } else {
+                return false;
+            }
+        }
+        return false;
     }
 
     /** Builds the shared import request; only the unique name suffix differs per run. */
@@ -1161,7 +1294,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
         private boolean confirmDialog(String message) {
             if (previewScene == null) {
                 return JOptionPane.showConfirmDialog(
-                                null,
+                                TurboismWindowFactory.editorOwner(),
                                 message,
                                 text("dialog.confirm.title", "Confirm Import"),
                                 JOptionPane.OK_CANCEL_OPTION)
@@ -1186,7 +1319,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
                 content.add(preview, java.awt.BorderLayout.CENTER);
                 content.add(description, java.awt.BorderLayout.SOUTH);
                 return JOptionPane.showConfirmDialog(
-                                null,
+                                TurboismWindowFactory.editorOwner(),
                                 content,
                                 text("dialog.confirm.title", "Confirm Import"),
                                 JOptionPane.OK_CANCEL_OPTION,
@@ -1271,17 +1404,15 @@ public final class ModelImportPlugin implements TurboismPlugin {
                 final Function<ModelPreset, PreparedImport> build, final Function<PreparedImport, String> describe) {
             final ModelPreset[] presets = ModelPreset.values();
             try (var dialog = new PresetImportDialog(
-                    owner(), List.of(presets), presets[0], build::apply, describe::apply, key -> text(key, key), log)) {
+                    TurboismWindowFactory.editorOwner(),
+                    List.of(presets),
+                    presets[0],
+                    build::apply,
+                    describe::apply,
+                    key -> text(key, key),
+                    log)) {
                 return dialog.show();
             }
-        }
-
-        private static java.awt.Window owner() {
-            for (java.awt.Frame frame : java.awt.Frame.getFrames()) {
-                if (frame.isShowing() && frame.getTitle().contains("Live2D Cubism Editor")) return frame;
-            }
-            return java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
-                    .getActiveWindow();
         }
 
         @Override
@@ -1291,7 +1422,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
                     .map(preset -> text(preset.labelKey(), preset.fallbackLabel()))
                     .toArray(String[]::new);
             Object selected = JOptionPane.showInputDialog(
-                    null,
+                    TurboismWindowFactory.editorOwner(),
                     text(
                             "dialog.preset.message",
                             "Choose a shape. Replace the model image after importing to change its texture; keep the image dimensions and UV layout."),
@@ -1315,7 +1446,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
                 text("dialog.appearance.option.cancel", "Cancel")
             };
             return JOptionPane.showOptionDialog(
-                    null,
+                    TurboismWindowFactory.editorOwner(),
                     text(
                             "dialog.appearance.message",
                             "Select source materials to import large GLB characters in their default skin and morph pose.\nNative meshes use base color, emissive and alpha textures; normal maps and source lighting are not reproduced.\nStatic glTF, OBJ and ZIP packages retain their existing size and material limits.\nBoth color modes support full-circle X / Y / Z rotation (±180° each).\nLarge models can take several minutes and can still fail; keep the document open until the import finishes.\nColor mode:"),
@@ -1417,7 +1548,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
         @Override
         public void message(String text, boolean error) {
             JOptionPane.showMessageDialog(
-                    null,
+                    TurboismWindowFactory.editorOwner(),
                     text,
                     error
                             ? text("dialog.message.error.title", "Cannot Import 3D Model")

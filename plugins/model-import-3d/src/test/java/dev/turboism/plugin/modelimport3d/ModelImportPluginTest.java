@@ -30,6 +30,13 @@ class ModelImportPluginTest {
         final CompletableFuture<UserFileRequestResult> choose = new CompletableFuture<>();
         final CompletableFuture<UserFileReadResult<byte[]>> read = new CompletableFuture<>();
         final CountDownLatch outcome = new CountDownLatch(1);
+        final CountDownLatch progressShown = new CountDownLatch(1);
+        final CountDownLatch progressClosed = new CountDownLatch(1);
+        final List<String> progressMessages = Collections.synchronizedList(new ArrayList<>());
+        final AtomicInteger progressFocuses = new AtomicInteger();
+        volatile String progressCancelLabel;
+        volatile Runnable progressOnCancel;
+        volatile boolean progressClosedBeforeConfirm;
         final AtomicInteger reads = new AtomicInteger(), writes = new AtomicInteger(), closed = new AtomicInteger();
         final DisposableScope scope = new DisposableScope();
         dev.turboism.sdk.menu.MenuRegistry.MenuContribution menu;
@@ -155,6 +162,34 @@ class ModelImportPluginTest {
             appearances++;
             onAppearance.run();
             return choice;
+        }
+
+        @Override
+        public ModelImportPlugin.PrepareProgress createPrepareProgress(String title, String initialMessage) {
+            progressMessages.add(initialMessage);
+            return new ModelImportPlugin.PrepareProgress() {
+                @Override
+                public void show(String cancelLabel, Runnable onCancel) {
+                    progressCancelLabel = cancelLabel;
+                    progressOnCancel = onCancel;
+                    progressShown.countDown();
+                }
+
+                @Override
+                public void setMessage(String message) {
+                    progressMessages.add(message);
+                }
+
+                @Override
+                public void focus() {
+                    progressFocuses.incrementAndGet();
+                }
+
+                @Override
+                public void close() {
+                    progressClosed.countDown();
+                }
+            };
         }
 
         public Optional<ModelPreset> preset() {
@@ -668,5 +703,59 @@ class ModelImportPluginTest {
         w.action.handler().accept(null);
         edt(() -> {});
         assertEquals(2, w.appearances); // Cancel releases the same generation for a fresh request.
+    }
+
+    @Test
+    void preparationShowsProgressFocusesOnDuplicateClickAndClosesBeforeConfirm() throws Exception {
+        var w = new World();
+        w.onConfirm = () -> w.progressClosedBeforeConfirm = w.progressClosed.getCount() == 0;
+        w.start();
+        w.grant();
+        assertTrue(w.progressShown.await(5, TimeUnit.SECONDS), "progress dialog should open after file selection");
+        assertNotNull(w.progressCancelLabel);
+        assertNotNull(w.progressOnCancel);
+        assertFalse(w.progressMessages.isEmpty());
+
+        // Clicking the import menu while busy focuses the active progress dialog instead of starting a second import.
+        w.action.handler().accept(null);
+        edt(() -> {});
+        assertEquals(1, w.appearances);
+        assertEquals(1, w.progressFocuses.get());
+
+        byte[] appleGlb = ModelImportTestFixtures.readBytes("artifacts/apple-textured/source-r2/apple-textured.glb");
+        w.read.complete(new UserFileReadResult<>(Optional.of(appleGlb), Optional.empty(), false));
+        w.done();
+
+        assertTrue(w.progressClosedBeforeConfirm, "progress dialog must close before confirmation opens");
+        assertTrue(w.progressMessages.size() >= 2, "stage transitions should update progress message");
+        assertNull(w.error);
+    }
+
+    @Test
+    void cancellingPreparationStopsCleanlyAndReleasesBusyEpoch() throws Exception {
+        var w = new World();
+        w.start();
+        w.grant();
+        assertTrue(w.progressShown.await(5, TimeUnit.SECONDS), "progress dialog should open after file selection");
+
+        // Trigger cancel on EDT just like clicking the Cancel button in TurboismProgressDialog.
+        edt(() -> w.progressOnCancel.run());
+
+        // Complete the pending file read; preparation must stop cleanly without error or confirmation.
+        byte[] appleGlb = ModelImportTestFixtures.readBytes("artifacts/apple-textured/source-r2/apple-textured.glb");
+        w.read.complete(new UserFileReadResult<>(Optional.of(appleGlb), Optional.empty(), false));
+
+        assertTrue(w.progressClosed.await(5, TimeUnit.SECONDS), "progress dialog must close on cancellation");
+        edt(() -> {});
+        assertNull(w.error, "cancellation must not show an error dialog");
+        assertNull(w.layered, "cancellation must not reach confirmation");
+        assertNull(w.prepared, "cancellation must not reach confirmation");
+        assertEquals(0, w.writes.get());
+
+        // Verify busyEpoch was released: triggering the import action again runs appearance().
+        w.choice = 2; // Cancel appearance dialog immediately.
+        w.action.handler().accept(null);
+        edt(() -> {});
+        assertEquals(2, w.appearances, "busyEpoch must be released after cancellation");
     }
 }

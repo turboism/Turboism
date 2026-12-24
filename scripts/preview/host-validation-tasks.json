@@ -467,7 +467,7 @@
     "selection-brush": {
       "description": "Selection Brush gestures, native selection, real input, lifecycle and invariant verification.",
       "command": "scripts/preview/run-mesh-edit-host-validation.sh",
-      "versions": [ "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "selection-brush", "{version}", "{runLabel}" ],
@@ -1095,7 +1095,7 @@
     "automesh": {
       "description": "Auto Mesh framework end-to-end validation: algorithm registry, native funnel guard, custom dispatch with Undo/Redo, multi-keyform bank preservation and the selector row.",
       "command": "scripts/preview/run-automesh-framework-host-validation.sh",
-      "versions": [ "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
         "host-slot": 1
       },

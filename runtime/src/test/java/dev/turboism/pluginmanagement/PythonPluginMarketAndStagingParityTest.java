@@ -249,13 +249,16 @@ final class PythonPluginMarketAndStagingParityTest {
             throws IOException {
         final String manifest = """
                 {
-                  "schemaVersion": 2,
+                  "schemaVersion": 3,
                   "id": "%s",
                   "name": "Python Demo",
                   "version": "%s",
+                  "category": "integration",
+                  "tags": ["official"],
                   "language": "py",
                   "entry": "main.py",
                   "turboismApi": "[0.67.0,2.0.0)",
+                  "environment": {"requiresCubism": false, "ui": "none"},
                   "permissions": []
                 }
                 """.formatted(pluginId, version);

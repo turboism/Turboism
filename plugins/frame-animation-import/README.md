@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: animation, frame-animation, sprite-sheet, parameter
-turboismApi: "[0.70.14,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Imports sequence frame animations from sprite sheets or image lists and automati
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.frame-animation-import` |
 | Category | `modeling` |
 | Tags | animation, frame-animation, sprite-sheet, parameter |
@@ -38,7 +38,7 @@ Imports sequence frame animations from sprite sheets or image lists and automati
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.14,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Supports all reviewed Editor versions `5.0.00` through `5.3.04`.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -120,6 +120,11 @@ Plugin lifecycle and diagnostic records appear in Turboism's local session log w
 | Import is aborted | Check the status notification and runtime log for validation details. |
 
 ## Changelog
+
+### 0.68.7
+
+- Migrate `SpriteSheetPreviewPanel` colors to shared `TurboismThemeTokens` for light and dark host themes with live Look and Feel updates and raise the SDK API floor to `[0.70.19,)`.
+- Parent modal dialogs to the active Cubism Editor window via `TurboismWindowFactory.editorOwner()`, decode sprite sheets off the Swing EDT, localize file chooser filters and validation dialogs, and add an empty-state prompt with reactive list action buttons.
 
 ### 0.68.6
 

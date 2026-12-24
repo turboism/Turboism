@@ -12,6 +12,7 @@
       "cubism.editor-model.animation-playback",
       "cubism.editor-model.animation-scene-edit",
       "cubism.editor-model.animation-timeline.read",
+      "cubism.editor-model.animation-timeline.write",
       "cubism.editor-model.animation.read",
       "cubism.editor-model.art-mesh-clip-mask.read",
       "cubism.editor-model.art-mesh.evaluated-read",
@@ -123,6 +124,7 @@
       "cubism.editor-model.warp-mirror",
       "cubism.editor-model.write",
       "cubism.mesh-tool.session",
+      "cubism.modeling-tool.selection-brush",
       "cubism.texture-atlas.auto-layout-hook",
       "cubism.texture-atlas.data-model-hook",
       "cubism.texture-atlas.dialog-injection",
@@ -153,6 +155,9 @@
       ],
       "cubism.editor-model.animation-timeline.read": [
         "structure"
+      ],
+      "cubism.editor-model.animation-timeline.write": [
+        "declaredGeneration"
       ],
       "cubism.editor-model.animation.read": [
         "structure"
@@ -487,6 +492,10 @@
       "cubism.mesh-tool.session": [
         "hook:mesh-tool-session"
       ],
+      "cubism.modeling-tool.selection-brush": [
+        "hook:mesh-tool-session",
+        "hook:modeling-tool-lifecycle"
+      ],
       "cubism.texture-atlas.auto-layout-hook": [
         "hook:texture-atlas"
       ],
@@ -518,6 +527,7 @@
         "cubism.editor-model.animation-playback",
         "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
+        "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
         "cubism.editor-model.art-mesh-clip-mask.read",
         "cubism.editor-model.art-mesh.evaluated-read",
@@ -641,6 +651,7 @@
         "cubism.editor-model.write",
         "cubism.integration.external-app-settings.edit-toggle",
         "cubism.mesh-tool.session",
+        "cubism.modeling-tool.selection-brush",
         "cubism.texture-atlas.auto-layout-hook",
         "cubism.texture-atlas.data-model-hook",
         "cubism.texture-atlas.dialog-injection",
@@ -659,6 +670,7 @@
         "cubism.editor-model.animation-playback",
         "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
+        "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
         "cubism.editor-model.art-mesh-clip-mask.read",
         "cubism.editor-model.art-mesh.evaluated-read",
@@ -783,6 +795,7 @@
         "cubism.integration.edit-api-bridge.dispatch",
         "cubism.integration.external-app-settings.edit-toggle",
         "cubism.mesh-tool.session",
+        "cubism.modeling-tool.selection-brush",
         "cubism.texture-atlas.auto-layout-hook",
         "cubism.texture-atlas.data-model-hook",
         "cubism.texture-atlas.dialog-injection",
@@ -1118,6 +1131,9 @@
         ],
         "cubism.editor-model.animation-timeline.read": [
           "structure"
+        ],
+        "cubism.editor-model.animation-timeline.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.animation.read": [
           "structure"
@@ -1488,6 +1504,10 @@
         "cubism.mesh-tool.session": [
           "hook:mesh-tool-session"
         ],
+        "cubism.modeling-tool.selection-brush": [
+          "hook:mesh-tool-session",
+          "hook:modeling-tool-lifecycle"
+        ],
         "cubism.texture-atlas.auto-layout-hook": [
           "hook:texture-atlas"
         ],
@@ -1529,6 +1549,9 @@
         ],
         "cubism.editor-model.animation-timeline.read": [
           "structure"
+        ],
+        "cubism.editor-model.animation-timeline.write": [
+          "declaredGeneration"
         ],
         "cubism.editor-model.animation.read": [
           "structure"
@@ -1901,6 +1924,10 @@
         ],
         "cubism.mesh-tool.session": [
           "hook:mesh-tool-session"
+        ],
+        "cubism.modeling-tool.selection-brush": [
+          "hook:mesh-tool-session",
+          "hook:modeling-tool-lifecycle"
         ],
         "cubism.texture-atlas.auto-layout-hook": [
           "hook:texture-atlas"
@@ -64638,6 +64665,880 @@
           "id": "cubism.mapping.track_asset.track_scene_replace"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-group-set.point",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet",
+        "memberName": "getParamCtrlPoint",
+        "descriptor": "(Lcom/live2d/type/CParamCtrlPointGuid;)Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-group-set_point"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-set_point"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-group-set_point"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-marker.track-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource",
+        "memberName": "getTrackGuid",
+        "descriptor": "()Lcom/live2d/type/CTrackGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-marker_track-guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-marker_track-guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-marker_track-guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-single-marker.point-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource",
+        "memberName": "getPointGuid",
+        "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-single-marker_point-guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-single-marker_point-guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-single-marker_point-guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/SinglePointParamCtrlMarkerSource",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.param-ctrl-single-marker_create-with-point"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-single-marker_create-with-point"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.param-ctrl-single-marker_create-with-point"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource",
+        "memberName": "getStartPointGuid",
+        "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-line-marker_start-point-guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-line-marker_start-point-guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-line-marker_start-point-guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource",
+        "memberName": "getEndPointGuid",
+        "descriptor": "()Lcom/live2d/type/CParamCtrlPointGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-line-marker_end-point-guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-line-marker_end-point-guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-line-marker_end-point-guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/LineParamCtrlMarkerSource",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint;Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.param-ctrl-line-marker_create-with-points"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.param-ctrl-line-marker_create-with-points"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.param-ctrl-line-marker_create-with-points"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups",
+        "memberName": "addParamCtrlMarkerAttrs",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/GroupUndo;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-group-effect_add-marker-attrs"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-effect_add-marker-attrs"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-group-effect_add-marker-attrs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups",
+        "memberName": "removeParamCtrlMarkerAttrs",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/GroupUndo;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-group-effect_remove-marker-attrs"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group-effect_remove-marker-attrs"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-group-effect_remove-marker-attrs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberName": "getParamCtrlCalculationOrderSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.scene-source_param-ctrl-calc-order-set"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.scene-source_param-ctrl-calc-order-set"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.scene-source_param-ctrl-calc-order-set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-order-set.list",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet",
+        "memberName": "getCalcGroupInfoList",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-order-set_list"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_list"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-order-set_list"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-order-set.set-list",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet",
+        "memberName": "setCalcGroupInfoList",
+        "descriptor": "(Lcom/live2d/type/CArrayList;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-order-set_set-list"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_set-list"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-order-set_set-list"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet",
+        "memberName": "refresh",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-order-set_refresh"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_refresh"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-order-set_refresh"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-order-set.undo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlCalculationOrderSet",
+        "memberName": "getCalculationUndo",
+        "descriptor": "()Lcom/live2d/undo/SimpleUndo;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-order-set_undo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-order-set_undo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-order-set_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo",
+        "memberName": "getTrackGuid",
+        "descriptor": "()Lcom/live2d/type/CTrackGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-group-info_track-guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_track-guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-group-info_track-guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo",
+        "memberName": "getEnable",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-group-info_enabled"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_enabled"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-group-info_enabled"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-group-info.set-enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo",
+        "memberName": "setEnable",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-group-info_set-enabled"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_set-enabled"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-group-info_set-enabled"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/CalcGroupInfo",
+        "memberName": "getParamCtrlGroupFromScene",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;)Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroup;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-calc-group-info_group-from-scene"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-calc-group-info_group-from-scene"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-calc-group-info_group-from-scene"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-group.head-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroup",
+        "memberName": "getHeadParamCtrlGuid",
+        "descriptor": "()Lcom/live2d/type/ParamCtrlMarkerGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-group_head-guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group_head-guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-group_head-guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-group.markers",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroup",
+        "memberName": "getParamCtrlMarkerList",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-group_markers"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-group_markers"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-group_markers"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.param-ctrl-bake-utils_instance"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.param-ctrl-bake-utils_instance"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.param-ctrl-bake-utils_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;)Ljava/util/List;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_bake-groups"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_bake-groups"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_bake-groups"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider;Ljava/util/List;Z)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_preview-bake"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_preview-bake"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_preview-bake"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -75623,7 +76524,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     },
     {
@@ -77129,7 +78053,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     },
     {
@@ -78662,7 +79609,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     },
     {
@@ -80204,7 +81174,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     },
     {
@@ -81746,7 +82739,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     },
     {
@@ -83288,7 +84304,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     },
     {
@@ -84830,7 +85869,30 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682,
+        1683,
+        1684,
+        1685,
+        1686,
+        1687,
+        1688,
+        1689,
+        1690,
+        1691,
+        1692,
+        1693,
+        1694,
+        1695,
+        1696,
+        1697,
+        1698,
+        1699,
+        1700,
+        1701,
+        1702
       ]
     }
   ],

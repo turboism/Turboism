@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
@@ -15,6 +16,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -41,6 +44,28 @@ final class NativeParameterControllerBridge {
     private static final String IMPORT_OPERATION_ID = "cubism.model.parameter-controller.import";
     private static final String IMPORT_ACTION_NAME = "Turboism: Import Parameter Controllers";
     private static final String IMPORT_REFUSAL_LABEL = "ParameterControllers.importJson";
+
+    private static final String CONVERT_LINE_WRITE_LABEL = "Convert Parameter Controllers to Line";
+    private static final String CONVERT_LINE_OPERATION_ID = "cubism.model.parameter-controller.convert-to-line";
+    private static final String CONVERT_LINE_ACTION_NAME = "Turboism: Convert to Line Parameter Controller";
+    private static final String CONVERT_LINE_REFUSAL_LABEL = "ParameterControllers.convertToLineController";
+
+    private static final String SPLIT_LINE_WRITE_LABEL = "Split Line Parameter Controller";
+    private static final String SPLIT_LINE_OPERATION_ID = "cubism.model.parameter-controller.split-line";
+    private static final String SPLIT_LINE_ACTION_NAME = "Turboism: Split Line Parameter Controller";
+    private static final String SPLIT_LINE_REFUSAL_LABEL = "ParameterControllers.splitLineController";
+
+    private static final String REVERSE_LINE_WRITE_LABEL = "Reverse Line Parameter Controller Direction";
+    private static final String REVERSE_LINE_OPERATION_ID = "cubism.model.parameter-controller.reverse-line-direction";
+    private static final String REVERSE_LINE_ACTION_NAME = "Turboism: Reverse Line Parameter Controller Direction";
+    private static final String REVERSE_LINE_REFUSAL_LABEL = "ParameterControllers.reverseLineControllerDirection";
+
+    private static final String CALC_ORDER_WRITE_LABEL = "Set Parameter Controller Calculation Order";
+    private static final String CALC_ORDER_OPERATION_ID = "cubism.model.parameter-controller.set-calculation-order";
+    private static final String CALC_ORDER_ACTION_NAME = "Turboism: Set Parameter Controller Calculation Order";
+    private static final String CALC_ORDER_REFUSAL_LABEL = "ParameterControllers.setCalculationOrder";
+
+    private static final String PREVIEW_BAKE_WRITE_LABEL = "Preview Bake Parameter Controllers";
 
     private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String ALIAS_CURRENT_PROJECT = "cubism.editor-model.app-controller.current-project";
@@ -111,6 +136,45 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_PC_JSON_EXPORT = "cubism.editor-model.param-ctrl-json-serializer.export";
     private static final String ALIAS_PC_JSON_COMPANION = "cubism.editor-model.param-ctrl-json-serializer.companion";
     private static final String ALIAS_PC_JSON_IMPORT = "cubism.editor-model.param-ctrl-json-serializer.import";
+
+    private static final String ALIAS_C_ARRAY_LIST_CREATE = "cubism.editor-model.c-array-list.create";
+    private static final String ALIAS_PC_GROUP_SET_POINT = "cubism.editor-model.param-ctrl-group-set.point";
+    private static final String ALIAS_PC_MARKER_TRACK_GUID = "cubism.editor-model.param-ctrl-marker.track-guid";
+    private static final String ALIAS_PC_SINGLE_POINT_GUID = "cubism.editor-model.param-ctrl-single-marker.point-guid";
+    private static final String ALIAS_PC_SINGLE_CREATE_WITH_POINT =
+            "cubism.editor-model.param-ctrl-single-marker.create-with-point";
+    private static final String ALIAS_PC_LINE_START_POINT_GUID =
+            "cubism.editor-model.param-ctrl-line-marker.start-point-guid";
+    private static final String ALIAS_PC_LINE_END_POINT_GUID =
+            "cubism.editor-model.param-ctrl-line-marker.end-point-guid";
+    private static final String ALIAS_PC_LINE_CREATE_WITH_POINTS =
+            "cubism.editor-model.param-ctrl-line-marker.create-with-points";
+    private static final String ALIAS_PC_GROUP_EFFECT_ADD_ATTRS =
+            "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs";
+    private static final String ALIAS_PC_GROUP_EFFECT_REMOVE_ATTRS =
+            "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs";
+
+    private static final String ALIAS_SCENE_CALC_ORDER_SET =
+            "cubism.editor-model.scene-source.param-ctrl-calc-order-set";
+    private static final String ALIAS_CALC_ORDER_LIST = "cubism.editor-model.param-ctrl-calc-order-set.list";
+    private static final String ALIAS_CALC_ORDER_SET_LIST = "cubism.editor-model.param-ctrl-calc-order-set.set-list";
+    private static final String ALIAS_CALC_ORDER_REFRESH = "cubism.editor-model.param-ctrl-calc-order-set.refresh";
+    private static final String ALIAS_CALC_ORDER_UNDO = "cubism.editor-model.param-ctrl-calc-order-set.undo";
+    private static final String ALIAS_CALC_GROUP_INFO_TRACK_GUID =
+            "cubism.editor-model.param-ctrl-calc-group-info.track-guid";
+    private static final String ALIAS_CALC_GROUP_INFO_ENABLED =
+            "cubism.editor-model.param-ctrl-calc-group-info.enabled";
+    private static final String ALIAS_CALC_GROUP_INFO_SET_ENABLED =
+            "cubism.editor-model.param-ctrl-calc-group-info.set-enabled";
+    private static final String ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE =
+            "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene";
+    private static final String ALIAS_PC_GROUP_HEAD_GUID = "cubism.editor-model.param-ctrl-group.head-guid";
+    private static final String ALIAS_PC_GROUP_MARKERS = "cubism.editor-model.param-ctrl-group.markers";
+
+    private static final String ALIAS_PC_BAKE_UTILS_INSTANCE = "cubism.editor-model.param-ctrl-bake-utils.instance";
+    private static final String ALIAS_PC_BAKE_UTILS_GROUPS = "cubism.editor-model.param-ctrl-bake-utils.bake-groups";
+    private static final String ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE =
+            "cubism.editor-model.param-ctrl-bake-utils.preview-bake";
 
     private NativeParameterControllerBridge() {}
 
@@ -351,6 +415,534 @@ final class NativeParameterControllerBridge {
         });
     }
 
+    static String convertToLineController(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
+        Objects.requireNonNull(startControllerGuid, "startControllerGuid");
+        Objects.requireNonNull(endControllerGuid, "endControllerGuid");
+        if (startControllerGuid.isBlank() || endControllerGuid.isBlank()) {
+            throw new IllegalArgumentException("startControllerGuid and endControllerGuid must be non-blank.");
+        }
+        if (startControllerGuid.equals(endControllerGuid)) {
+            throw new IllegalArgumentException(
+                    "startControllerGuid and endControllerGuid must reference two distinct controllers.");
+        }
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller authoring requires a verified authoring transaction runtime.");
+        }
+        return EditorHostThread.dispatch(CONVERT_LINE_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object groupSet = requireGroupSet(resolver, st.track());
+            final Object startMarker = findMarkerByGuid(resolver, groupSet, startControllerGuid);
+            if (startMarker == null) {
+                throw new NoSuchElementException("Start parameter controller marker not found: " + startControllerGuid);
+            }
+            final Object endMarker = findMarkerByGuid(resolver, groupSet, endControllerGuid);
+            if (endMarker == null) {
+                throw new NoSuchElementException("End parameter controller marker not found: " + endControllerGuid);
+            }
+            if (!resolver.isInstance(ALIAS_PC_SINGLE_CLASS, startMarker)
+                    || !resolver.isInstance(ALIAS_PC_SINGLE_CLASS, endMarker)) {
+                throw new IllegalArgumentException(
+                        "Converting to a line controller requires two SINGLE_POINT controllers.");
+            }
+            final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, startMarker);
+            final Object startPointGuid = resolver.invoke(ALIAS_PC_SINGLE_POINT_GUID, startMarker);
+            final Object endPointGuid = resolver.invoke(ALIAS_PC_SINGLE_POINT_GUID, endMarker);
+            final Object startPoint =
+                    startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+            final Object endPoint =
+                    endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+            if (startPoint == null || endPoint == null) {
+                throw new IllegalStateException(
+                        "Unable to resolve native start/end controller points for line conversion.");
+            }
+            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, startMarker));
+            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, startMarker));
+            final Set<ParameterId> mergedParams = new LinkedHashSet<>(readControlParamIds(resolver, startMarker));
+            mergedParams.addAll(readControlParamIds(resolver, endMarker));
+            final List<ParameterId> desiredParams = List.copyOf(mergedParams);
+
+            final String[] createdGuid = new String[1];
+            final String subjectId =
+                    identity + ":parameter-controller:convert-to-line:" + startControllerGuid + ":" + endControllerGuid;
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(CONVERT_LINE_OPERATION_ID, CONVERT_LINE_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(CONVERT_LINE_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                final Object lineMarker = resolver.construct(
+                                        ALIAS_PC_LINE_CREATE_WITH_POINTS, trackGuid, startPoint, endPoint, name);
+                                removeMarkerAndAttrs(
+                                        resolver, edit, st.track(), groupSet, startMarker, transactionLabel);
+                                removeMarkerAndAttrs(resolver, edit, st.track(), groupSet, endMarker, transactionLabel);
+                                addMarkerAndAttrs(resolver, edit, st.track(), groupSet, lineMarker, transactionLabel);
+                                admitUndoIfPresent(
+                                        resolver,
+                                        edit,
+                                        resolver.invoke(
+                                                ALIAS_PC_MARKER_SET_STAND_ALONE,
+                                                lineMarker,
+                                                Boolean.valueOf(standAlone)),
+                                        transactionLabel);
+                                reconcileControlParameters(resolver, edit, lineMarker, desiredParams, transactionLabel);
+                                refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
+                                createdGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, lineMarker));
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> createdGuid[0] != null
+                                    && findMarkerByGuid(resolver, groupSet, createdGuid[0]) != null
+                                    && findMarkerByGuid(resolver, groupSet, startControllerGuid) == null
+                                    && findMarkerByGuid(resolver, groupSet, endControllerGuid) == null)
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, CONVERT_LINE_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return createdGuid[0];
+        });
+    }
+
+    static List<String> splitLineController(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
+        if (lineControllerGuid.isBlank()) {
+            throw new IllegalArgumentException("lineControllerGuid must not be blank.");
+        }
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller authoring requires a verified authoring transaction runtime.");
+        }
+        return EditorHostThread.dispatch(SPLIT_LINE_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object groupSet = requireGroupSet(resolver, st.track());
+            final Object lineMarker = findMarkerByGuid(resolver, groupSet, lineControllerGuid);
+            if (lineMarker == null) {
+                throw new NoSuchElementException("Line parameter controller marker not found: " + lineControllerGuid);
+            }
+            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, lineMarker)) {
+                throw new IllegalArgumentException(
+                        "Splitting requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
+            }
+            final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, lineMarker);
+            final Object startPointGuid = resolver.invoke(ALIAS_PC_LINE_START_POINT_GUID, lineMarker);
+            final Object endPointGuid = resolver.invoke(ALIAS_PC_LINE_END_POINT_GUID, lineMarker);
+            final Object startPoint =
+                    startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+            final Object endPoint =
+                    endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+            if (startPoint == null || endPoint == null) {
+                throw new IllegalStateException("Unable to resolve native start/end points for line controller split.");
+            }
+            final String baseName = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
+            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
+            final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
+
+            final String[] createdGuids = new String[2];
+            final String subjectId = identity + ":parameter-controller:split-line:" + lineControllerGuid;
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(SPLIT_LINE_OPERATION_ID, SPLIT_LINE_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(SPLIT_LINE_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                final Object startSingle = resolver.construct(
+                                        ALIAS_PC_SINGLE_CREATE_WITH_POINT, trackGuid, startPoint, baseName);
+                                final Object endSingle = resolver.construct(
+                                        ALIAS_PC_SINGLE_CREATE_WITH_POINT, trackGuid, endPoint, baseName);
+                                removeMarkerAndAttrs(
+                                        resolver, edit, st.track(), groupSet, lineMarker, transactionLabel);
+                                addMarkerAndAttrs(resolver, edit, st.track(), groupSet, startSingle, transactionLabel);
+                                addMarkerAndAttrs(resolver, edit, st.track(), groupSet, endSingle, transactionLabel);
+                                admitUndoIfPresent(
+                                        resolver,
+                                        edit,
+                                        resolver.invoke(
+                                                ALIAS_PC_MARKER_SET_STAND_ALONE,
+                                                startSingle,
+                                                Boolean.valueOf(standAlone)),
+                                        transactionLabel);
+                                reconcileControlParameters(
+                                        resolver, edit, startSingle, controlParams, transactionLabel);
+                                refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
+                                createdGuids[0] =
+                                        guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, startSingle));
+                                createdGuids[1] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, endSingle));
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> createdGuids[0] != null
+                                    && createdGuids[1] != null
+                                    && findMarkerByGuid(resolver, groupSet, createdGuids[0]) != null
+                                    && findMarkerByGuid(resolver, groupSet, createdGuids[1]) != null
+                                    && findMarkerByGuid(resolver, groupSet, lineControllerGuid) == null)
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, SPLIT_LINE_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return List.of(createdGuids[0], createdGuids[1]);
+        });
+    }
+
+    static String reverseLineControllerDirection(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
+        if (lineControllerGuid.isBlank()) {
+            throw new IllegalArgumentException("lineControllerGuid must not be blank.");
+        }
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller authoring requires a verified authoring transaction runtime.");
+        }
+        return EditorHostThread.dispatch(REVERSE_LINE_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object groupSet = requireGroupSet(resolver, st.track());
+            final Object lineMarker = findMarkerByGuid(resolver, groupSet, lineControllerGuid);
+            if (lineMarker == null) {
+                throw new NoSuchElementException("Line parameter controller marker not found: " + lineControllerGuid);
+            }
+            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, lineMarker)) {
+                throw new IllegalArgumentException(
+                        "Reversing direction requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
+            }
+            final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, lineMarker);
+            final Object startPointGuid = resolver.invoke(ALIAS_PC_LINE_START_POINT_GUID, lineMarker);
+            final Object endPointGuid = resolver.invoke(ALIAS_PC_LINE_END_POINT_GUID, lineMarker);
+            final Object startPoint =
+                    startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+            final Object endPoint =
+                    endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+            if (startPoint == null || endPoint == null) {
+                throw new IllegalStateException(
+                        "Unable to resolve native start/end points for line direction reversal.");
+            }
+            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
+            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
+            final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
+            final Object existingAssessor = resolver.invoke(ALIAS_PC_MARKER_ASSESSOR, lineMarker);
+            final String targetGuid = existingAssessor == null
+                    ? null
+                    : guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_GUID, existingAssessor));
+            final Object targetMarker = targetGuid == null ? null : findMarkerByGuid(resolver, groupSet, targetGuid);
+
+            final String[] reversedGuid = new String[1];
+            final String subjectId = identity + ":parameter-controller:reverse-line:" + lineControllerGuid;
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(REVERSE_LINE_OPERATION_ID, REVERSE_LINE_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(REVERSE_LINE_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                final Object reversed = resolver.construct(
+                                        ALIAS_PC_LINE_CREATE_WITH_POINTS, trackGuid, endPoint, startPoint, name);
+                                removeMarkerAndAttrs(
+                                        resolver, edit, st.track(), groupSet, lineMarker, transactionLabel);
+                                addMarkerAndAttrs(resolver, edit, st.track(), groupSet, reversed, transactionLabel);
+                                admitUndoIfPresent(
+                                        resolver,
+                                        edit,
+                                        resolver.invoke(
+                                                ALIAS_PC_MARKER_SET_STAND_ALONE, reversed, Boolean.valueOf(standAlone)),
+                                        transactionLabel);
+                                reconcileControlParameters(resolver, edit, reversed, controlParams, transactionLabel);
+                                if (targetMarker != null && resolver.isInstance(ALIAS_PC_LINE_CLASS, targetMarker)) {
+                                    final Object assessor = buildTargetAssessor(
+                                            resolver, reversed, targetMarker, ParameterControllerKind.DIRECTION);
+                                    admitUndoIfPresent(
+                                            resolver,
+                                            edit,
+                                            resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, reversed, assessor),
+                                            transactionLabel);
+                                }
+                                refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
+                                reversedGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, reversed));
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> reversedGuid[0] != null
+                                    && findMarkerByGuid(resolver, groupSet, reversedGuid[0]) != null
+                                    && findMarkerByGuid(resolver, groupSet, lineControllerGuid) == null)
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, REVERSE_LINE_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return reversedGuid[0];
+        });
+    }
+
+    static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
+            final VerifiedMemberResolver resolver, final Object modelSource) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
+        }
+        final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
+        if (st == null) {
+            return List.of();
+        }
+        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+        if (calcOrderSet == null) {
+            return List.of();
+        }
+        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
+        return readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
+    }
+
+    static void setCalculationOrder(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        Objects.requireNonNull(order, "order");
+        final Set<String> seen = new HashSet<>();
+        for (final ParameterControllers.CalculationOrderUpdate update : order) {
+            Objects.requireNonNull(update, "order entry");
+            if (!seen.add(update.headControllerGuid())) {
+                throw new IllegalArgumentException(
+                        "Duplicate headControllerGuid in calculation order update: " + update.headControllerGuid());
+            }
+        }
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller authoring requires a verified authoring transaction runtime.");
+        }
+        EditorHostThread.dispatch(CALC_ORDER_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+            if (calcOrderSet == null) {
+                throw new IllegalStateException("Editor ParamCtrlCalculationOrderSet is unavailable on the scene.");
+            }
+            resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
+            final Object rawList = resolver.invoke(ALIAS_CALC_ORDER_LIST, calcOrderSet);
+            if (!(rawList instanceof List<?> existingInfos)) {
+                throw new IllegalStateException("Editor calculation order list is unavailable.");
+            }
+            final Map<String, Object> byHeadGuid = new LinkedHashMap<>();
+            for (final Object info : existingInfos) {
+                if (info == null) continue;
+                final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
+                final String headGuid =
+                        group == null ? null : guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+                if (headGuid != null) {
+                    byHeadGuid.put(headGuid, info);
+                }
+            }
+            final List<Object> reordered = new ArrayList<>(existingInfos.size());
+            final Set<Object> placed = new HashSet<>();
+            for (final ParameterControllers.CalculationOrderUpdate update : order) {
+                final Object info = byHeadGuid.get(update.headControllerGuid());
+                if (info == null) {
+                    throw new NoSuchElementException(
+                            "Calculation order group not found for headControllerGuid: " + update.headControllerGuid());
+                }
+                reordered.add(info);
+                placed.add(info);
+            }
+            for (final Object info : existingInfos) {
+                if (info != null && !placed.contains(info)) {
+                    reordered.add(info);
+                }
+            }
+
+            final String subjectId = identity + ":parameter-controller:calculation-order";
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(CALC_ORDER_OPERATION_ID, CALC_ORDER_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(CALC_ORDER_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                final Object undo = resolver.invoke(ALIAS_CALC_ORDER_UNDO, calcOrderSet);
+                                admitUndoIfPresent(resolver, edit, undo, transactionLabel);
+                                for (final ParameterControllers.CalculationOrderUpdate update : order) {
+                                    final Object info = byHeadGuid.get(update.headControllerGuid());
+                                    resolver.invoke(
+                                            ALIAS_CALC_GROUP_INFO_SET_ENABLED, info, Boolean.valueOf(update.enabled()));
+                                }
+                                final Object nativeList = resolver.construct(ALIAS_C_ARRAY_LIST_CREATE, reordered);
+                                resolver.invoke(ALIAS_CALC_ORDER_SET_LIST, calcOrderSet, nativeList);
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> {
+                                final List<ParameterControllers.CalculationOrderEntry> actual =
+                                        readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
+                                if (actual.size() < order.size()) {
+                                    return false;
+                                }
+                                for (int i = 0; i < order.size(); i++) {
+                                    final ParameterControllers.CalculationOrderUpdate expected = order.get(i);
+                                    final ParameterControllers.CalculationOrderEntry entry = actual.get(i);
+                                    if (!expected.headControllerGuid().equals(entry.headControllerGuid())
+                                            || expected.enabled() != entry.enabled()) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            })
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, CALC_ORDER_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return null;
+        });
+    }
+
+    static ParameterControllers.PreviewBakeResult previewBake(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
+        }
+        return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object bakeUtils = resolver.readStaticField(ALIAS_PC_BAKE_UTILS_INSTANCE);
+            if (bakeUtils == null) {
+                throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+            }
+            final AnimationBakingBridge.SessionToken sessionToken =
+                    AnimationBakingBridge.enterBakeSession(st.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
+            try {
+                final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, st.scene());
+                final List<Object> groups = new ArrayList<>();
+                final List<String> headGuids = new ArrayList<>();
+                if (rawCalcGroups instanceof List<?> calcGroups) {
+                    for (final Object info : calcGroups) {
+                        if (info == null) continue;
+                        final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
+                        if (group == null) continue;
+                        groups.add(group);
+                        final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+                        if (headGuid != null) {
+                            headGuids.add(headGuid);
+                        }
+                    }
+                }
+                final Object rawResult =
+                        resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, st.scene(), groups, Boolean.TRUE);
+                final boolean succeeded = Boolean.TRUE.equals(rawResult);
+                modelGuard.requireCurrent(identity, model);
+                return new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
+            } finally {
+                AnimationBakingBridge.exitBakeSession(sessionToken);
+            }
+        });
+    }
+
+    private static void removeMarkerAndAttrs(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final Object track,
+            final Object groupSet,
+            final Object marker,
+            final String transactionLabel) {
+        final Object groupEffect = resolver.invoke(ALIAS_PC_TRACK_GROUP_EFFECT, track);
+        if (groupEffect != null) {
+            final Object attrUndo = resolver.invoke(ALIAS_PC_GROUP_EFFECT_REMOVE_ATTRS, groupEffect, marker);
+            admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
+        }
+        final Object markerUndo = resolver.invoke(ALIAS_PC_GROUP_SET_REMOVE_MARKER, groupSet, marker);
+        admitUndoIfPresent(resolver, edit, markerUndo, transactionLabel);
+    }
+
+    private static void addMarkerAndAttrs(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final Object track,
+            final Object groupSet,
+            final Object marker,
+            final String transactionLabel) {
+        final Object markerUndo = resolver.invoke(ALIAS_PC_GROUP_SET_ADD_MARKER, groupSet, marker);
+        admitUndoIfPresent(resolver, edit, markerUndo, transactionLabel);
+        final Object groupEffect = resolver.invoke(ALIAS_PC_TRACK_OR_ADD_EFFECT, track);
+        if (groupEffect != null) {
+            final Object attrUndo = resolver.invoke(ALIAS_PC_GROUP_EFFECT_ADD_ATTRS, groupEffect, marker);
+            admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
+        }
+    }
+
+    private static void refreshCalcOrderAndAdmitUndo(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final Object scene,
+            final String transactionLabel) {
+        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, scene);
+        if (calcOrderSet == null) {
+            return;
+        }
+        final Object undo = resolver.invoke(ALIAS_CALC_ORDER_UNDO, calcOrderSet);
+        admitUndoIfPresent(resolver, edit, undo, transactionLabel);
+        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, scene);
+    }
+
+    private static List<ParameterControllers.CalculationOrderEntry> readCalculationOrderEntries(
+            final VerifiedMemberResolver resolver, final Object scene, final Object calcOrderSet) {
+        final Object rawList = resolver.invoke(ALIAS_CALC_ORDER_LIST, calcOrderSet);
+        if (!(rawList instanceof List<?> infos)) {
+            return List.of();
+        }
+        final List<ParameterControllers.CalculationOrderEntry> entries = new ArrayList<>(infos.size());
+        for (final Object info : infos) {
+            if (info == null) continue;
+            final String trackGuid = guidValue(resolver, resolver.invoke(ALIAS_CALC_GROUP_INFO_TRACK_GUID, info));
+            final boolean enabled = Boolean.TRUE.equals(resolver.invoke(ALIAS_CALC_GROUP_INFO_ENABLED, info));
+            final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, scene);
+            if (group == null) continue;
+            final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+            if (trackGuid == null || headGuid == null) continue;
+            final List<String> controllerGuids = new ArrayList<>();
+            final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_MARKERS, group);
+            if (rawMarkers instanceof List<?> markers) {
+                for (final Object marker : markers) {
+                    if (marker == null) continue;
+                    final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+                    if (guid != null) {
+                        controllerGuids.add(guid);
+                    }
+                }
+            }
+            entries.add(new ParameterControllers.CalculationOrderEntry(trackGuid, headGuid, controllerGuids, enabled));
+        }
+        return List.copyOf(entries);
+    }
+
     private static Object invokeHeadlessImport(
             final VerifiedMemberResolver resolver, final Object companion, final Object groupSet, final String json) {
         final String descriptor =
@@ -472,12 +1064,17 @@ final class NativeParameterControllerBridge {
     }
 
     private static Object requireModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object track = findModelTrack(resolver, modelSource);
-        if (track == null) {
+        return requireModelSceneAndTrack(resolver, modelSource).track();
+    }
+
+    private static SceneAndTrack requireModelSceneAndTrack(
+            final VerifiedMemberResolver resolver, final Object modelSource) {
+        final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
+        if (st == null) {
             throw new IllegalStateException(
                     "No open animation scene track is bound to the active model for Parameter Controllers.");
         }
-        return track;
+        return st;
     }
 
     private static Object requireGroupSet(final VerifiedMemberResolver resolver, final Object track) {
@@ -489,6 +1086,12 @@ final class NativeParameterControllerBridge {
     }
 
     private static Object findModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
+        final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
+        return st == null ? null : st.track();
+    }
+
+    private static SceneAndTrack findModelSceneAndTrack(
+            final VerifiedMemberResolver resolver, final Object modelSource) {
         final Object app = resolver.invokeStatic(ALIAS_APP_INSTANCE);
         final Object project = app == null ? null : resolver.invoke(ALIAS_CURRENT_PROJECT, app);
         if (project == null || !resolver.isInstance(ALIAS_PROJECT_CLASS, project)) {
@@ -509,12 +1112,14 @@ final class NativeParameterControllerBridge {
                 final Object rootTrack = resolver.invoke(ALIAS_SCENE_ROOT_TRACK, scene);
                 final Object found = findMatchingTrack(resolver, rootTrack, modelSource, modelGuid);
                 if (found != null) {
-                    return found;
+                    return new SceneAndTrack(scene, found);
                 }
             }
         }
         return null;
     }
+
+    private record SceneAndTrack(Object scene, Object track) {}
 
     private static Object findMatchingTrack(
             final VerifiedMemberResolver resolver,

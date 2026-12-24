@@ -55,6 +55,23 @@ FORBIDDEN_DESCRIPTOR_TOKENS = (
 FORBIDDEN_PARAM_TYPES = (
     "java/nio/file/Path",
 )
+# Records that were already published as Python @dataclass(SdkRecord) types in
+# sdk/api-contracts/python-current.json before transitive FORBIDDEN_PARAM_TYPES
+# filtering was added. Kept as Python dataclasses solely for SDK API backward
+# compatibility; they remain excluded from GeneratedSdkDispatcher.java so they
+# cannot be decoded or dispatched over the gateway.
+LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset({
+    "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
+})
+# Deprecated .pyi overloads retained solely for SDK API backward compatibility
+# with sdk/api-contracts/python-current.json when a pre-existing method's only
+# parameter type was replaced by a capability-safe overload. The runtime .py
+# wrapper and GeneratedSdkDispatcher.java still dispatch only admitted overloads.
+LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("dev/turboism/sdk/cubism/model/CubismModel", "bake_motion_sync"): (
+        "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+    ),
+}
 
 PYTHON_RESERVED = set(keyword.kwlist) | {"None", "True", "False", "self", "cls"}
 
@@ -164,6 +181,32 @@ GENERIC_CONTAINER_ARITY: dict[str, int] = {
     "java/util/Collection": 1,
     "java/lang/Iterable": 1,
     "java/util/Map": 2,
+}
+
+GENERIC_CALLBACK_INTERFACE_ARITY: dict[str, int] = {
+    "java/util/function/Supplier": 1,
+    "java/util/function/Consumer": 1,
+    "java/util/function/BiConsumer": 2,
+    "java/util/function/Predicate": 1,
+    "java/util/function/BiPredicate": 2,
+    "java/util/function/Function": 2,
+    "java/util/function/BiFunction": 3,
+    "java/util/function/UnaryOperator": 1,
+    "java/util/function/BinaryOperator": 1,
+    "java/util/function/IntFunction": 1,
+    "java/util/function/LongFunction": 1,
+    "java/util/function/DoubleFunction": 1,
+    "java/util/function/ToIntFunction": 1,
+    "java/util/function/ToLongFunction": 1,
+    "java/util/function/ToDoubleFunction": 1,
+    "java/util/function/ToIntBiFunction": 2,
+    "java/util/function/ToLongBiFunction": 2,
+    "java/util/function/ToDoubleBiFunction": 2,
+    "java/util/function/ObjIntConsumer": 1,
+    "java/util/function/ObjLongConsumer": 1,
+    "java/util/function/ObjDoubleConsumer": 1,
+    "java/util/concurrent/Callable": 1,
+    "java/util/Comparator": 1,
 }
 
 _OBJECT_JVM_TYPE = JvmType("Ljava/lang/Object;", 0, "L", "java/lang/Object")
@@ -457,16 +500,36 @@ def _jvm_type_for_primitive(kind: str, array_dims: int = 0) -> JvmType:
     return JvmType(f"{prefix}{kind}", array_dims, kind, None)
 
 
+def _expected_generic_arity(
+    internal_name: str,
+    by_name: dict[str, ClassInfo] | None,
+) -> int | None:
+    expected = GENERIC_CONTAINER_ARITY.get(internal_name)
+    if expected is not None:
+        return expected
+    expected = GENERIC_CALLBACK_INTERFACE_ARITY.get(internal_name)
+    if expected is not None:
+        return expected
+    if by_name is not None:
+        cls = by_name.get(internal_name)
+        if cls is not None and (cls.access & ACC_INTERFACE) and cls.attributes.signature:
+            type_params = parse_class_signature(cls.attributes.signature)
+            if type_params:
+                return len(type_params)
+    return None
+
+
 def resolve_sig_type(
     sig_type: SigType,
     type_env: dict[str, SigTypeParam],
     resolving: frozenset[str] = frozenset(),
+    by_name: dict[str, ClassInfo] | None = None,
 ) -> ResolvedTypeDescriptor:
     if isinstance(sig_type, SigPrimitive):
         return ResolvedTypeDescriptor(_jvm_type_for_primitive(sig_type.kind))
     if isinstance(sig_type, SigWildcard):
         if sig_type.indicator == "+" and sig_type.bound is not None:
-            return resolve_sig_type(sig_type.bound, type_env, resolving)
+            return resolve_sig_type(sig_type.bound, type_env, resolving, by_name)
         return _OBJECT_DESCRIPTOR
     if isinstance(sig_type, SigTypeVar):
         if sig_type.name not in type_env:
@@ -479,14 +542,14 @@ def resolve_sig_type(
         )
         if bound is None:
             return _OBJECT_DESCRIPTOR
-        return resolve_sig_type(bound, type_env, resolving | {sig_type.name})
+        return resolve_sig_type(bound, type_env, resolving | {sig_type.name}, by_name)
     if isinstance(sig_type, SigArray):
         dims = 0
         cur: SigType = sig_type
         while isinstance(cur, SigArray):
             dims += 1
             cur = cur.component
-        base = resolve_sig_type(cur, type_env, resolving).raw_type
+        base = resolve_sig_type(cur, type_env, resolving, by_name).raw_type
         total_dims = dims + base.array_dims
         if base.base_kind == "L":
             assert base.internal_name is not None
@@ -494,14 +557,16 @@ def resolve_sig_type(
         return ResolvedTypeDescriptor(_jvm_type_for_primitive(base.base_kind, total_dims))
     assert isinstance(sig_type, SigClass)
     raw_jvm = _jvm_type_for_class(sig_type.internal_name)
-    expected_arity = GENERIC_CONTAINER_ARITY.get(sig_type.internal_name)
+    expected_arity = _expected_generic_arity(sig_type.internal_name, by_name)
     if expected_arity is not None and sig_type.type_args:
         if len(sig_type.type_args) != expected_arity:
             raise ValueError(
-                f"Generic container {sig_type.internal_name} expected {expected_arity} "
+                f"Generic type {sig_type.internal_name} expected {expected_arity} "
                 f"type argument(s), got {len(sig_type.type_args)}"
             )
-        resolved_args = tuple(resolve_sig_type(arg, type_env, resolving) for arg in sig_type.type_args)
+        resolved_args = tuple(
+            resolve_sig_type(arg, type_env, resolving, by_name) for arg in sig_type.type_args
+        )
         return ResolvedTypeDescriptor(raw_jvm, resolved_args)
     return ResolvedTypeDescriptor(raw_jvm)
 
@@ -823,18 +888,112 @@ def is_admitted_class(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
     return is_globally_public(info, by_name)
 
 
+def _sig_contains_forbidden_param_type(
+    sig_type: SigType,
+    by_name: dict[str, ClassInfo],
+    visited: set[str],
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if isinstance(sig_type, SigClass):
+        if sig_type.internal_name in FORBIDDEN_PARAM_TYPES:
+            return True
+        if sig_type.internal_name == "java/util/Optional":
+            for arg in sig_type.type_args:
+                if (
+                    allow_optional_leaf
+                    and isinstance(arg, SigClass)
+                    and arg.internal_name in FORBIDDEN_PARAM_TYPES
+                    and not arg.type_args
+                ):
+                    continue
+                if _sig_contains_forbidden_param_type(
+                    arg, by_name, visited, allow_optional_leaf=allow_optional_leaf
+                ):
+                    return True
+            return False
+        for arg in sig_type.type_args:
+            if _sig_contains_forbidden_param_type(
+                arg, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            ):
+                return True
+        target = by_name.get(sig_type.internal_name)
+        if target is not None and target.is_record:
+            return _record_contains_forbidden_param_type(
+                target, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            )
+        return False
+    if isinstance(sig_type, SigArray):
+        return _sig_contains_forbidden_param_type(
+            sig_type.component, by_name, visited, allow_optional_leaf=allow_optional_leaf
+        )
+    if isinstance(sig_type, SigWildcard) and sig_type.bound is not None:
+        return _sig_contains_forbidden_param_type(
+            sig_type.bound, by_name, visited, allow_optional_leaf=allow_optional_leaf
+        )
+    return False
+
+
+def _jvm_type_contains_forbidden_param_type(
+    t: JvmType,
+    by_name: dict[str, ClassInfo],
+    visited: set[str],
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if t.base_kind == "L" and t.internal_name is not None:
+        if t.internal_name in FORBIDDEN_PARAM_TYPES:
+            return True
+        target = by_name.get(t.internal_name)
+        if target is not None and target.is_record:
+            return _record_contains_forbidden_param_type(
+                target, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            )
+    return False
+
+
+def _record_contains_forbidden_param_type(
+    rc: ClassInfo,
+    by_name: dict[str, ClassInfo],
+    visited: set[str] | None = None,
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if visited is None:
+        visited = set()
+    if rc.name in visited:
+        return False
+    visited.add(rc.name)
+    try:
+        for comp in rc.attributes.record_components:
+            t, _ = parse_type(comp.descriptor)
+            if _jvm_type_contains_forbidden_param_type(
+                t, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            ):
+                return True
+            if comp.attributes.signature:
+                sig_type = parse_strict_field_signature(comp.attributes.signature)
+                if _sig_contains_forbidden_param_type(
+                    sig_type, by_name, visited, allow_optional_leaf=allow_optional_leaf
+                ):
+                    return True
+        return False
+    finally:
+        visited.discard(rc.name)
+
+
 def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
     if any(tok in desc for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
         return False
     params, ret = parse_method_descriptor(desc) if desc.startswith("(") else ([], parse_type(desc)[0])
     for t in params:
-        if t.base_kind == "L" and t.internal_name in FORBIDDEN_PARAM_TYPES:
+        if _jvm_type_contains_forbidden_param_type(t, by_name, set()):
             return False
     for t in [*params, ret]:
         if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX):
-                target = by_name.get(t.internal_name)
-                if target is None or not is_admitted_class(target, by_name):
-                    return False
+            target = by_name.get(t.internal_name)
+            if target is None or not is_admitted_class(target, by_name):
+                return False
     return True
 
 
@@ -873,7 +1032,9 @@ def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: 
 
 
 _MUTATING_VERBS = (
+    "activate",
     "add",
+    "adjust",
     "append",
     "apply",
     "assign",
@@ -889,6 +1050,7 @@ _MUTATING_VERBS = (
     "clear",
     "close",
     "commit",
+    "configure",
     "connect",
     "contribute",
     "copy",
@@ -920,6 +1082,7 @@ _MUTATING_VERBS = (
     "link",
     "load",
     "lock",
+    "manage",
     "mark",
     "merge",
     "mirror",
@@ -929,6 +1092,7 @@ _MUTATING_VERBS = (
     "notify",
     "offset",
     "open",
+    "override",
     "paint",
     "participate",
     "paste",
@@ -987,6 +1151,7 @@ _MUTATING_VERBS = (
     "unregister",
     "unsubscribe",
     "update",
+    "upsert",
     "write",
 )
 
@@ -1031,6 +1196,12 @@ _READ_ONLY_OVERRIDES = frozenset({
 
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
+    ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
+    ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
+    ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
 })
 
 # Nested class names that were previously unique in a Python module and therefore
@@ -1070,6 +1241,12 @@ def method_is_read_only(
         return True
     if is_static and method_name in _PURE_STATIC_FACTORIES:
         return True
+    if (
+        return_type.array_dims == 0
+        and return_type.base_kind == "L"
+        and return_type.internal_name == "dev/turboism/sdk/plugin/Registration"
+    ):
+        return False
     return not any(_starts_with_camel_verb(method_name, verb) for verb in _MUTATING_VERBS)
 
 
@@ -1148,9 +1325,11 @@ def collect_sdk_model(
                     by_name,
                 ):
                     continue
+                if any(_sig_contains_forbidden_param_type(sp, by_name, set()) for sp in sig_params):
+                    continue
                 method_type_env = {**class_type_env, **m_tparams}
                 param_type_descriptors = [
-                    resolve_sig_type(sp, method_type_env) for sp in sig_params
+                    resolve_sig_type(sp, method_type_env, by_name=by_name) for sp in sig_params
                 ]
             else:
                 param_type_descriptors = [ResolvedTypeDescriptor(p) for p in params]
@@ -1333,7 +1512,11 @@ def render_java_dispatcher(
         resolved_comps: list[ResolvedTypeDescriptor] = []
         for comp in rc.attributes.record_components:
             if comp.attributes.signature:
-                comp_desc = resolve_sig_type(parse_strict_field_signature(comp.attributes.signature), rc_type_env)
+                comp_desc = resolve_sig_type(
+                    parse_strict_field_signature(comp.attributes.signature),
+                    rc_type_env,
+                    by_name=admitted_by_name,
+                )
             else:
                 t, _ = parse_type(comp.descriptor)
                 comp_desc = ResolvedTypeDescriptor(t)
@@ -1784,7 +1967,7 @@ def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInf
             sig_type = parse_strict_field_signature(c.attributes.signature)
             if not signature_types_allowed([sig_type], {}, admitted_by_name, admitted_set):
                 return False
-    return True
+    return not _record_contains_forbidden_param_type(rc, admitted_by_name)
 
 
 def _escape_python_ident(name: str) -> str:
@@ -2129,7 +2312,10 @@ def _classify_admitted_classes(
     for cls in admitted_classes:
         if cls.access & ACC_ENUM:
             kinds[cls.name] = "enum"
-        elif cls.is_record and descriptor_allowed_for_record(cls, admitted_classes):
+        elif cls.is_record and (
+            descriptor_allowed_for_record(cls, admitted_classes)
+            or cls.name in LEGACY_PYTHON_COMPAT_RECORDS
+        ):
             kinds[cls.name] = "rec"
         elif (cls.super_name or "").endswith("Exception") or cls.name.endswith("Exception"):
             kinds[cls.name] = "exc"
@@ -2825,9 +3011,9 @@ def render_class_def(
         if any(b in active_enclosing or b in deferred_nested_set for b in child_bases):
             deferred_nested_set.add(child.name)
 
+    enum_constants: list[str] = []
     class_doc = _format_class_docstring(cls, javadoc_catalog, is_rec=is_rec)
     class_doc_lines = _format_docstring_lines(class_doc, indent + "    ")
-
     if is_enum:
         py_lines.append(f"{indent}class {py_class_name}(SdkEnum):")
         py_lines.extend(class_doc_lines)
@@ -2843,7 +3029,7 @@ def render_class_def(
         enum_type_ann = _qual_name_in_module(cls.name, admitted_by_name)
         for c_name in enum_constants:
             safe_c = _safe_ident(c_name)
-            py_lines.append(f'{indent}    {safe_c} = SdkEnumValue("{bname}", "{c_name}")')
+            py_lines.append(f"{indent}    {safe_c}: Any")
             pyi_lines.append(f"{indent}    {safe_c}: {enum_type_ann}")
         if not enum_constants and not nested and not cls_members and not cls_constants:
             py_lines.append(f"{indent}    pass")
@@ -3057,6 +3243,7 @@ def render_class_def(
             emitted_name = candidate
             used_names.add(emitted_name)
 
+        legacy_pyi_overloads = LEGACY_PYTHON_COMPAT_PYI_OVERLOADS.get((cls.name, emitted_name), ())
         if len(overloads) == 1:
             m = overloads[0]
             ret_hint = python_type_hint(
@@ -3081,14 +3268,26 @@ def render_class_def(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
                     for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
                 )
+                if legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
                 pyi_lines.append(f"{indent}    @staticmethod")
                 _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
-                py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
+                if is_exc and len(m.params) == 0:
+                    if emitted_name == "message":
+                        py_lines.append(f'{indent}        return self._sdk_fields.get("message", str(self))')
+                    else:
+                        py_lines.append(f'{indent}        return self._sdk_fields.get("{emitted_name}")')
+                else:
+                    py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     [
                         "self",
@@ -3098,7 +3297,12 @@ def render_class_def(
                         ],
                     ]
                 )
+                if legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
                 _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
         else:
             java_name = overloads[0].name
             owner_bname = overloads[0].owner_binary
@@ -3107,6 +3311,7 @@ def render_class_def(
             common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
             ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+            has_multi_pyi = len(deduped) + len(legacy_pyi_overloads) > 1
             ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
@@ -3115,11 +3320,15 @@ def render_class_def(
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
-                    if len(deduped) > 1:
+                    if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
                     stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
                     _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
@@ -3128,10 +3337,18 @@ def render_class_def(
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
                     )
-                    if len(deduped) > 1:
+                    if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
                     _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
+
+    if is_enum:
+        for c_name in enum_constants:
+            safe_c = _safe_ident(c_name)
+            py_lines.append(f'{indent}{py_class_name}.{safe_c} = {py_class_name}("{bname}", "{c_name}")')
 
     return py_lines, pyi_lines, deferred_py_classes
 

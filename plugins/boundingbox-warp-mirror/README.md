@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, warp, editing, symmetry, boundingbox
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -23,7 +23,7 @@ mirror), which is untouched by this plugin.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, symmetry, boundingbox |
@@ -47,7 +47,7 @@ mirror), which is untouched by this plugin.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.19,)`.
 - Requires a running Cubism Editor session backed by the Turboism runtime.
 - Requires the exact verified Editor model slice; on unsupported host versions the
   service reports `UNAVAILABLE` and the overlay button still renders.
@@ -105,6 +105,11 @@ preserve-descendants checkbox preference in plugin config, and sends nothing any
   presence, interpolated edit context, or unsolvable compensation).
 
 ## Changelog
+
+### 0.68.5
+
+- Migrate `MirrorDirectionDialog` colors to shared `TurboismThemeTokens` for light and dark host themes with live Look and Feel updates and raise the SDK API floor to `[0.70.19,)`.
+- Parent modal dialogs and notices to the active Cubism Editor window via `TurboismWindowFactory.editorOwner()`.
 
 ### 0.68.4
 

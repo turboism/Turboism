@@ -2,15 +2,16 @@ package dev.turboism.plugin.boundingboxwarpmirror.ui;
 
 import dev.turboism.sdk.cubism.mirror.WarpMirrorDirection;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Frame;
 import java.awt.GridLayout;
 import java.awt.event.KeyEvent;
+import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -24,6 +25,8 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.plaf.basic.BasicArrowButton;
 
 /**
@@ -35,9 +38,17 @@ import javax.swing.plaf.basic.BasicArrowButton;
  */
 public final class MirrorDirectionDialog extends JDialog {
 
-    private static final Color WARNING_COLOR = new Color(215, 70, 70);
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
     private static final int DIRECTION_BUTTON_SIZE = 42;
     private static final int GRID_GAP = 6;
+
+    /** Theme-resolved colors for direction chooser buttons. */
+    record DirectionColors(
+            Color defaultBackground,
+            Color hoverBackground,
+            Color selectedBackground,
+            Color defaultBorder,
+            Color selectedBorder) {}
 
     /** User's confirmed choice: direction plus the preserve-descendants flag. */
     public record Choice(WarpMirrorDirection direction, boolean preserveDescendants) {
@@ -47,6 +58,11 @@ public final class MirrorDirectionDialog extends JDialog {
     }
 
     private final JCheckBox preserveChildren;
+    private final List<BasicArrowButton> directionButtons = new ArrayList<>(4);
+    private final AtomicReference<BasicArrowButton> selectedButton = new AtomicReference<>();
+    private final AtomicReference<BasicArrowButton> hoveredButton = new AtomicReference<>();
+    private final PropertyChangeListener lookAndFeelListener;
+    private boolean listenerRegistered;
     private Choice result;
 
     public MirrorDirectionDialog(final PluginLocalization localization) {
@@ -61,7 +77,7 @@ public final class MirrorDirectionDialog extends JDialog {
             final PluginLocalization localization,
             final boolean initialPreserveDescendants,
             final Consumer<Boolean> onPreserveDescendantsChanged) {
-        super((Frame) null, localization.text("dialog.title"), true);
+        super(TurboismWindowFactory.editorOwner(), localization.text("dialog.title"), ModalityType.APPLICATION_MODAL);
         Objects.requireNonNull(localization, "localization");
         Objects.requireNonNull(onPreserveDescendantsChanged, "onPreserveDescendantsChanged");
         TurboismWindowFactory.style(this);
@@ -74,8 +90,18 @@ public final class MirrorDirectionDialog extends JDialog {
         final JButton confirm = new JButton(localization.text("dialog.ok"));
         confirm.setEnabled(false);
         final AtomicReference<WarpMirrorDirection> selected = new AtomicReference<>();
-        final AtomicReference<BasicArrowButton> selectedButton = new AtomicReference<>();
-        final List<BasicArrowButton> directionButtons = new ArrayList<>(4);
+        lookAndFeelListener = event -> {
+            if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    restyleDirections(directionButtons, hoveredButton.get(), selectedButton);
+                } else {
+                    SwingUtilities.invokeLater(
+                            () -> restyleDirections(directionButtons, hoveredButton.get(), selectedButton));
+                }
+            }
+        };
+        UIManager.addPropertyChangeListener(lookAndFeelListener);
+        listenerRegistered = true;
 
         // Button position marks the side the mirror lands on; the arrow points
         // outward from the center, in the direction the copy travels.
@@ -88,8 +114,6 @@ public final class MirrorDirectionDialog extends JDialog {
                 localization,
                 WarpMirrorDirection.BOTTOM_TO_TOP,
                 selected,
-                selectedButton,
-                directionButtons,
                 confirm));
         grid.add(placeholder());
         grid.add(directionButton(
@@ -98,8 +122,6 @@ public final class MirrorDirectionDialog extends JDialog {
                 localization,
                 WarpMirrorDirection.RIGHT_TO_LEFT,
                 selected,
-                selectedButton,
-                directionButtons,
                 confirm));
         grid.add(placeholder());
         grid.add(directionButton(
@@ -108,8 +130,6 @@ public final class MirrorDirectionDialog extends JDialog {
                 localization,
                 WarpMirrorDirection.LEFT_TO_RIGHT,
                 selected,
-                selectedButton,
-                directionButtons,
                 confirm));
         grid.add(placeholder());
         grid.add(directionButton(
@@ -118,8 +138,6 @@ public final class MirrorDirectionDialog extends JDialog {
                 localization,
                 WarpMirrorDirection.TOP_TO_BOTTOM,
                 selected,
-                selectedButton,
-                directionButtons,
                 confirm));
         grid.add(placeholder());
         // Keep the 3x3 grid at its preferred size so cells stay square; a
@@ -163,7 +181,7 @@ public final class MirrorDirectionDialog extends JDialog {
                         JComponent.WHEN_IN_FOCUSED_WINDOW);
         pack();
         setMinimumSize(new Dimension(280, 0));
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(getOwner());
     }
 
     private BasicArrowButton directionButton(
@@ -172,8 +190,6 @@ public final class MirrorDirectionDialog extends JDialog {
             final PluginLocalization localization,
             final WarpMirrorDirection direction,
             final AtomicReference<WarpMirrorDirection> selected,
-            final AtomicReference<BasicArrowButton> selectedButton,
-            final List<BasicArrowButton> directionButtons,
             final JButton confirm) {
         final Dimension size = new Dimension(DIRECTION_BUTTON_SIZE, DIRECTION_BUTTON_SIZE);
         final BasicArrowButton button = new BasicArrowButton(arrowDirection) {
@@ -202,20 +218,22 @@ public final class MirrorDirectionDialog extends JDialog {
             @Override
             public void mouseEntered(java.awt.event.MouseEvent event) {
                 button.putClientProperty("hovered", Boolean.TRUE);
+                hoveredButton.set(button);
                 restyleDirections(directionButtons, button, selectedButton);
             }
 
             @Override
             public void mouseExited(java.awt.event.MouseEvent event) {
                 button.putClientProperty("hovered", Boolean.FALSE);
-                restyleDirections(directionButtons, button, selectedButton);
+                hoveredButton.compareAndSet(button, null);
+                restyleDirections(directionButtons, hoveredButton.get(), selectedButton);
             }
         });
         button.addActionListener(event -> {
             selected.set(direction);
             selectedButton.set(button);
             confirm.setEnabled(true);
-            restyleDirections(directionButtons, button, selectedButton);
+            restyleDirections(directionButtons, hoveredButton.get(), selectedButton);
         });
         restyle(button, false, false);
         return button;
@@ -235,27 +253,25 @@ public final class MirrorDirectionDialog extends JDialog {
     }
 
     private static void restyle(final BasicArrowButton button, final boolean selected, final boolean hovered) {
-        button.setBorder(BorderFactory.createLineBorder(selected ? WARNING_COLOR : borderColor(), selected ? 2 : 1));
+        final DirectionColors colors = resolveColors(TurboismThemeTokens.isDark());
+        button.setBorder(BorderFactory.createLineBorder(
+                selected ? colors.selectedBorder() : colors.defaultBorder(), selected ? 2 : 1));
         if (selected) {
-            button.setBackground(new Color(255, 235, 235));
+            button.setBackground(colors.selectedBackground());
         } else if (hovered) {
-            button.setBackground(hoverColor());
+            button.setBackground(colors.hoverBackground());
         } else {
-            button.setBackground(normalButtonColor());
+            button.setBackground(colors.defaultBackground());
         }
     }
 
-    private static Color normalButtonColor() {
-        final Color color = javax.swing.UIManager.getColor("Button.background");
-        return color != null ? color : Color.WHITE;
-    }
-
-    private static Color hoverColor() {
-        final Color base = normalButtonColor();
-        return new Color(
-                Math.min(255, base.getRed() + 14),
-                Math.min(255, base.getGreen() + 14),
-                Math.min(255, base.getBlue() + 18));
+    static DirectionColors resolveColors(final boolean dark) {
+        return new DirectionColors(
+                TurboismThemeTokens.cardBackground(dark),
+                TurboismThemeTokens.infoBanner(dark).background(),
+                TurboismThemeTokens.errorBanner(dark).background(),
+                TurboismThemeTokens.borderColor(dark),
+                TurboismThemeTokens.errorForeground(dark));
     }
 
     private static Component placeholder() {
@@ -266,9 +282,13 @@ public final class MirrorDirectionDialog extends JDialog {
         return cell;
     }
 
-    private static Color borderColor() {
-        final Color color = javax.swing.UIManager.getColor("Component.borderColor");
-        return color != null ? color : new Color(180, 180, 180);
+    @Override
+    public void dispose() {
+        if (listenerRegistered) {
+            listenerRegistered = false;
+            UIManager.removePropertyChangeListener(lookAndFeelListener);
+        }
+        super.dispose();
     }
 
     /** Shows the dialog and returns the confirmed choice, empty when cancelled. */

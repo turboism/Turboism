@@ -494,15 +494,32 @@ public final class PendingPluginOperations {
     synchronized boolean canHotApply(final String pluginId) {
         try {
             final List<Path> existing = installed(pluginId);
-            // Renaming or consolidating packages needs the startup transaction:
+            // Renaming or consolidating JAR archives or duplicate artifacts needs the startup transaction:
             // no live classloader may retain a competing archive on Windows.
             final Path canonicalJar = plugins.resolve(pluginId + ".jar");
-            final Path canonicalPythonDir = plugins.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
             return existing.isEmpty()
                     || (existing.size() == 1
                             && (existing.get(0).equals(canonicalJar)
-                                    || (existing.get(0).equals(canonicalPythonDir)
-                                            && PythonPluginZipInstaller.isPythonPluginDirectory(existing.get(0)))));
+                                    || PythonPluginZipInstaller.isPythonPluginDirectory(existing.get(0))));
+        } catch (IOException | RuntimeException failure) {
+            return false;
+        }
+    }
+
+    synchronized boolean canHotApply(final String pluginId, final boolean isPythonZip) {
+        try {
+            final List<Path> existing = installed(pluginId);
+            if (existing.isEmpty()) {
+                return true;
+            }
+            if (existing.size() != 1) {
+                return false;
+            }
+            final Path only = existing.get(0);
+            if (isPythonZip) {
+                return PythonPluginZipInstaller.isPythonPluginDirectory(only);
+            }
+            return only.equals(plugins.resolve(pluginId + ".jar"));
         } catch (IOException | RuntimeException failure) {
             return false;
         }
@@ -744,26 +761,7 @@ public final class PendingPluginOperations {
     }
 
     private List<Path> installed(final String pluginId) throws IOException {
-        if (!Files.isDirectory(plugins, LinkOption.NOFOLLOW_LINKS)) return List.of();
-        files.rejectLinks(plugins);
-        final List<Path> matches = new ArrayList<>();
-        try (var entries = Files.list(plugins)) {
-            for (Path path : entries.toList()) {
-                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
-                        && path.getFileName().toString().endsWith(".jar")) {
-                    if (PluginArchiveMetadata.read(path)
-                            .map(PluginArchiveMetadata::id)
-                            .orElse("")
-                            .equals(pluginId)) matches.add(path);
-                } else if (PythonPluginZipInstaller.isPythonPluginDirectory(path)) {
-                    if (PythonPluginZipInstaller.readMetadata(path, java.util.Locale.ROOT, false)
-                            .map(PluginArchiveMetadata::id)
-                            .orElse("")
-                            .equals(pluginId)) matches.add(path);
-                }
-            }
-        }
-        return matches.stream().sorted().toList();
+        return InstalledPluginResolver.findByPluginId(files, plugins, pluginId);
     }
 
     private void backupCurrent(final Path backup) throws IOException {
@@ -1089,6 +1087,7 @@ public final class PendingPluginOperations {
     }
 
     private static void deleteTreeQuietly(final Path path) {
+        if (path == null) return;
         try {
             deleteTree(path);
         } catch (IOException ignored) {
@@ -1096,7 +1095,7 @@ public final class PendingPluginOperations {
     }
 
     private static void deleteTree(final Path root) throws IOException {
-        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return;
+        if (root == null || !Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return;
         try (var paths = Files.walk(root)) {
             for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 if (Files.isSymbolicLink(path)) throw new IOException("symbolic link rejected");

@@ -911,24 +911,6 @@
       }
     },
     {
-      "id": "cubism.editor-model.animation-timeline.write",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06",
-        "5.1.00",
-        "5.1.01",
-        "5.1.02",
-        "5.1.03"
-      ],
-      "reason": "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF::setValueAndCurveType(ID;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CCurveType;)V is absent on every 5.0.x/5.1.x jar \u2014 timeline curve-type writes were introduced in 5.2.",
-      "source": "gap5051 bytecode audit: javap CMvAttrF on cubism-ref/5.0.00..5.1.03 Live2D_Cubism.jar (setValueAndCurveType count = 0)"
-    },
-    {
       "id": "cubism.editor-model.animation-eval",
       "absentOn": [
         "5.0.00",
@@ -943,8 +925,8 @@
         "5.1.02",
         "5.1.03"
       ],
-      "reason": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar, and the timeline-write roster (CMvAttrF::setValueAndCurveType) the eval bake path requires is also absent \u2014 evaluated-parameter recording cannot complete.",
-      "source": "gap5051 bytecode audit: javap CMvTrack_Live2DModel_Instance + CMvAttrF on cubism-ref/5.0.00..5.1.03 Live2D_Cubism.jar"
+      "reason": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar \u2014 evaluated-parameter recording cannot complete.",
+      "source": "gap5051 bytecode audit: javap CMvTrack_Live2DModel_Instance on cubism-ref/5.0.00..5.1.03 Live2D_Cubism.jar"
     },
     {
       "id": "cubism.editor-model.part-opacity.write",
@@ -989,24 +971,6 @@
       ],
       "reason": "Core deformer/glue geometry read requires com/live2d/sdk/cubism/core/CubismDeformers and CubismGlues plus CubismModel.getDeformers/getGlues; both classes are absent from Live2DCubismCore.jar on all reviewed 5.0/5.1 builds and first appear in 5.2.00.",
       "source": "bytecode review: Live2DCubismCore.jar class listing 5.0.00-5.1.03 vs 5.2.00"
-    },
-    {
-      "id": "cubism.modeling-tool.selection-brush",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06",
-        "5.1.00",
-        "5.1.01",
-        "5.1.02",
-        "5.1.03"
-      ],
-      "reason": "Selection-brush ingress requires com/live2d/cubism/CEAppCtrl.getCurrentViewContextChangedListeners()Ljava/util/ArrayList; and the currentViewContextChangedListeners field; both are absent on all reviewed 5.0/5.1 jars and first appear in 5.2.00 (the modeling-tool view listener API was added in 5.2).",
-      "source": "bytecode review: CEAppCtrl member listing 5.0.00-5.1.03 vs 5.2.00"
     },
     {
       "id": "dev.turboism.sdk.cubism.model.AutoYure",

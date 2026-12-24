@@ -49,6 +49,7 @@ ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
 ENV_OS_SANDBOX_BACKEND = "TURBOISM_PYTHON_OS_SANDBOX"
 ENV_SANDBOX_FAIL_CLOSED = "TURBOISM_PYTHON_SANDBOX_FAIL_CLOSED"
 ENV_SANDBOX_PERMISSIONS = "TURBOISM_PYTHON_SANDBOX_PERMISSIONS"
+ENV_WORKERS_ROOT = "TURBOISM_PYTHON_WORKERS_ROOT"
 
 _PERM_FILE_WRITE = "turboism.file.write"
 _PERM_NETWORK_FETCH = "turboism.network.fetch"
@@ -67,6 +68,7 @@ _SYS_LANDLOCK_ADD_RULE = 445
 _SYS_LANDLOCK_RESTRICT_SELF = 446
 _LANDLOCK_CREATE_RULESET_VERSION = 1 << 0
 _LANDLOCK_RULE_PATH_BENEATH = 1
+_LANDLOCK_RULE_NET_PORT = 2
 _LANDLOCK_ACCESS_FS_EXECUTE = 1 << 0
 _LANDLOCK_ACCESS_FS_WRITE_FILE = 1 << 1
 _LANDLOCK_ACCESS_FS_READ_FILE = 1 << 2
@@ -91,11 +93,6 @@ _LANDLOCK_ACCESS_FS_FILE_ONLY_MASK = (
 _LANDLOCK_ACCESS_NET_BIND_TCP = 1 << 0
 _LANDLOCK_ACCESS_NET_CONNECT_TCP = 1 << 1
 
-_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
-_JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
-_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
-_WINDOWS_JOB_HANDLE: Any = None
-
 _SUBPROCESS_AUDIT_EVENTS = frozenset(
     {
         "subprocess.Popen",
@@ -118,22 +115,22 @@ _NETWORK_AUDIT_EVENTS = frozenset(
         "urllib.Request",
     }
 )
-_FS_MUTATION_AUDIT_EVENTS = frozenset(
-    {
-        "os.remove",
-        "os.rmdir",
-        "os.rename",
-        "os.mkdir",
-        "os.chmod",
-        "os.chown",
-        "os.symlink",
-        "os.link",
-        "os.truncate",
-        "shutil.rmtree",
-        "shutil.copyfile",
-        "shutil.move",
-    }
-)
+# Maps filesystem mutation audit events to (path_arg_indices, dir_fd_arg_indices).
+_FS_MUTATION_EVENT_SPEC: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
+    "os.remove": ((0,), (1,)),
+    "os.rmdir": ((0,), (1,)),
+    "os.rename": ((0, 1), (2, 3)),
+    "os.mkdir": ((0,), (2,)),
+    "os.chmod": ((0,), (2,)),
+    "os.chown": ((0,), (3,)),
+    "os.symlink": ((0, 1), (2,)),
+    "os.link": ((0, 1), (2, 3)),
+    "os.truncate": ((0,), ()),
+    "shutil.rmtree": ((0,), (1,)),
+    "shutil.copyfile": ((0, 1), ()),
+    "shutil.move": ((0, 1), ()),
+}
+_FS_MUTATION_AUDIT_EVENTS = frozenset(_FS_MUTATION_EVENT_SPEC.keys())
 _WRITE_OPEN_FLAGS = (
     getattr(os, "O_WRONLY", 1)
     | getattr(os, "O_RDWR", 2)
@@ -144,8 +141,12 @@ _WRITE_OPEN_FLAGS = (
 _SANDBOX_INSTALLED = False
 
 
+def _is_raw_int_fd(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
 def _resolve_audit_path(raw: Any) -> Path | None:
-    if isinstance(raw, int):
+    if _is_raw_int_fd(raw):
         return None
     if isinstance(raw, bytes):
         try:
@@ -154,10 +155,22 @@ def _resolve_audit_path(raw: Any) -> Path | None:
             return None
     if isinstance(raw, (str, os.PathLike)):
         try:
-            return Path(os.path.abspath(os.fspath(raw)))
+            return Path(os.path.realpath(os.fspath(raw)))
         except (TypeError, ValueError, OSError):
             return None
     return None
+
+
+def _parse_loopback_tcp_port(endpoint: str) -> int | None:
+    prefix = "tcp://127.0.0.1:"
+    if not endpoint.startswith(prefix):
+        return None
+    raw_port = endpoint[len(prefix) :].strip()
+    try:
+        port = int(raw_port)
+    except ValueError:
+        return None
+    return port if 1 <= port <= 65535 else None
 
 
 def _is_within_roots(candidate: Path, roots: tuple[Path, ...]) -> bool:
@@ -185,39 +198,10 @@ class _LandlockPathBeneathAttr(ctypes.Structure):
     ]
 
 
-class _WinIoCounters(ctypes.Structure):
+class _LandlockNetPortAttr(ctypes.Structure):
     _fields_ = [
-        ("ReadOperationCount", ctypes.c_uint64),
-        ("WriteOperationCount", ctypes.c_uint64),
-        ("OtherOperationCount", ctypes.c_uint64),
-        ("ReadTransferCount", ctypes.c_uint64),
-        ("WriteTransferCount", ctypes.c_uint64),
-        ("OtherTransferCount", ctypes.c_uint64),
-    ]
-
-
-class _WinJobObjectBasicLimitInformation(ctypes.Structure):
-    _fields_ = [
-        ("PerProcessUserTimeLimit", ctypes.c_int64),
-        ("PerJobUserTimeLimit", ctypes.c_int64),
-        ("LimitFlags", ctypes.c_uint32),
-        ("MinimumWorkingSetSize", ctypes.c_size_t),
-        ("MaximumWorkingSetSize", ctypes.c_size_t),
-        ("ActiveProcessLimit", ctypes.c_uint32),
-        ("Affinity", ctypes.c_size_t),
-        ("PriorityClass", ctypes.c_uint32),
-        ("SchedulingClass", ctypes.c_uint32),
-    ]
-
-
-class _WinJobObjectExtendedLimitInformation(ctypes.Structure):
-    _fields_ = [
-        ("BasicLimitInformation", _WinJobObjectBasicLimitInformation),
-        ("IoInfo", _WinIoCounters),
-        ("ProcessMemoryLimit", ctypes.c_size_t),
-        ("JobMemoryLimit", ctypes.c_size_t),
-        ("PeakProcessMemoryUsed", ctypes.c_size_t),
-        ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ("allowed_access", ctypes.c_uint64),
+        ("port", ctypes.c_uint64),
     ]
 
 
@@ -225,6 +209,7 @@ def _apply_linux_landlock(
     allowed_write_roots: tuple[Path, ...],
     worker_perms: frozenset[str] = frozenset(),
     *,
+    allowed_tcp_connect_ports: tuple[int, ...] = (),
     libc: Any = None,
     open_fn: Callable[[str, int], int] = os.open,
     close_fn: Callable[[int], None] = os.close,
@@ -307,6 +292,21 @@ def _apply_linux_landlock(
         finally:
             close_fn(parent_fd)
 
+    def _add_net_port_rule(port: int, desired_access: int) -> None:
+        net_attr = _LandlockNetPortAttr(allowed_access=desired_access & handled_net, port=port)
+        rc = int(
+            libc.syscall(
+                ctypes.c_long(_SYS_LANDLOCK_ADD_RULE),
+                ctypes.c_int(ruleset_fd),
+                ctypes.c_int(_LANDLOCK_RULE_NET_PORT),
+                ctypes.byref(net_attr),
+                ctypes.c_uint32(0),
+            )
+        )
+        if rc != 0:
+            err = ctypes.get_errno() or errno.EINVAL
+            raise OSError(err, f"landlock_add_rule(NET_PORT) failed for port {port} (rc={rc})")
+
     try:
         read_access = _LANDLOCK_ACCESS_FS_EXECUTE | _LANDLOCK_ACCESS_FS_READ_FILE | _LANDLOCK_ACCESS_FS_READ_DIR
         _add_path_rule("/", read_access)
@@ -325,6 +325,14 @@ def _apply_linux_landlock(
                     "/dev/null",
                     _LANDLOCK_ACCESS_FS_READ_FILE | _LANDLOCK_ACCESS_FS_WRITE_FILE | _LANDLOCK_ACCESS_FS_TRUNCATE,
                 )
+
+        if handled_net and allowed_tcp_connect_ports:
+            seen_ports: set[int] = set()
+            for port in allowed_tcp_connect_ports:
+                if port in seen_ports or not (1 <= port <= 65535):
+                    continue
+                seen_ports.add(port)
+                _add_net_port_rule(port, _LANDLOCK_ACCESS_NET_CONNECT_TCP)
 
         prctl_rc = int(
             libc.prctl(
@@ -355,73 +363,6 @@ def _apply_linux_landlock(
     return abi
 
 
-def _apply_windows_job_object(
-    worker_perms: frozenset[str] = frozenset(),
-    *,
-    kernel32: Any = None,
-) -> Any:
-    """Assigns the current worker process to a restricted Windows Job Object.
-
-    Always sets JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE and sets JOB_OBJECT_LIMIT_ACTIVE_PROCESS=1
-    unless 'turboism.process.run' is declared.
-    """
-    global _WINDOWS_JOB_HANDLE
-    if kernel32 is None:
-        win_dll = getattr(ctypes, "WinDLL", None)
-        if win_dll is None:
-            raise OSError("ctypes.WinDLL is unavailable on this platform")
-        kernel32 = win_dll("kernel32", use_last_error=True)
-        kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p)
-        kernel32.CreateJobObjectW.restype = ctypes.c_void_p
-        kernel32.SetInformationJobObject.argtypes = (
-            ctypes.c_void_p,
-            ctypes.c_int,
-            ctypes.c_void_p,
-            ctypes.c_uint32,
-        )
-        kernel32.SetInformationJobObject.restype = ctypes.c_int
-        kernel32.GetCurrentProcess.argtypes = ()
-        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel32.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
-        kernel32.AssignProcessToJobObject.restype = ctypes.c_int
-        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
-        kernel32.CloseHandle.restype = ctypes.c_int
-
-    job_handle = kernel32.CreateJobObjectW(None, None)
-    if not job_handle:
-        last_err = getattr(ctypes, "get_last_error", lambda: 0)()
-        raise OSError(last_err, "CreateJobObjectW failed")
-
-    info = _WinJobObjectExtendedLimitInformation()
-    limit_flags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    if _PERM_PROCESS_RUN not in worker_perms:
-        limit_flags |= _JOB_OBJECT_LIMIT_ACTIVE_PROCESS
-        info.BasicLimitInformation.ActiveProcessLimit = 1
-    info.BasicLimitInformation.LimitFlags = limit_flags
-
-    set_ok = kernel32.SetInformationJobObject(
-        job_handle,
-        _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
-        ctypes.byref(info),
-        ctypes.sizeof(info),
-    )
-    if not set_ok:
-        last_err = getattr(ctypes, "get_last_error", lambda: 0)()
-        kernel32.CloseHandle(job_handle)
-        raise OSError(last_err, "SetInformationJobObject failed")
-
-    current_process = kernel32.GetCurrentProcess()
-    assign_ok = kernel32.AssignProcessToJobObject(job_handle, current_process)
-    if not assign_ok:
-        last_err = getattr(ctypes, "get_last_error", lambda: 0)()
-        kernel32.CloseHandle(job_handle)
-        raise OSError(last_err, "AssignProcessToJobObject failed")
-
-    # Keep the Job Object handle open for the lifetime of the worker process.
-    _WINDOWS_JOB_HANDLE = job_handle
-    return job_handle
-
-
 def _install_runtime_sandbox(
     sandbox_mode: str,
     allowed_write_roots: tuple[Path, ...],
@@ -429,11 +370,16 @@ def _install_runtime_sandbox(
     *,
     fail_closed: bool = False,
     worker_perms: frozenset[str] = frozenset(),
+    workers_root: Path | None = None,
+    allowed_tcp_connect_ports: tuple[int, ...] = (),
 ) -> tuple[bool, str]:
     global _SANDBOX_INSTALLED
     if _SANDBOX_INSTALLED or sandbox_mode != "enforced":
         return (False, "disabled")
     _SANDBOX_INSTALLED = True
+
+    canonical_write_roots = tuple(Path(os.path.realpath(str(p))) for p in allowed_write_roots)
+    canonical_workers_root = Path(os.path.realpath(str(workers_root))) if workers_root is not None else None
 
     os_confined = False
     active_backend = "audit-hook-only"
@@ -441,9 +387,20 @@ def _install_runtime_sandbox(
     if os_backend == "linux-landlock":
         if sys.platform.startswith("linux"):
             try:
-                _apply_linux_landlock(allowed_write_roots, worker_perms)
-                os_confined = True
+                abi = _apply_linux_landlock(
+                    canonical_write_roots,
+                    worker_perms,
+                    allowed_tcp_connect_ports=allowed_tcp_connect_ports,
+                )
                 active_backend = "linux-landlock"
+                if _PERM_NETWORK_FETCH not in worker_perms and abi < 4:
+                    os_confined = False
+                    if fail_closed:
+                        raise RuntimeError(
+                            f"Linux Landlock ABI v{abi} < v4 does not enforce network confinement under fail-closed policy"
+                        )
+                else:
+                    os_confined = True
             except (OSError, AttributeError, RuntimeError) as exc:
                 sys.__stderr__.write(f"[turboism-python] Linux Landlock confinement failed: {exc}\n")
                 sys.__stderr__.flush()
@@ -452,20 +409,14 @@ def _install_runtime_sandbox(
         elif fail_closed:
             raise RuntimeError("linux-landlock backend requested on non-Linux platform under fail-closed policy")
     elif os_backend == "windows-job-acl":
-        if sys.platform == "win32":
-            try:
-                _apply_windows_job_object(worker_perms)
-                os_confined = True
-                active_backend = "windows-job-acl"
-            except (OSError, AttributeError, RuntimeError) as exc:
-                sys.__stderr__.write(f"[turboism-python] Windows Job Object confinement failed: {exc}\n")
-                sys.__stderr__.flush()
-                if fail_closed:
-                    raise RuntimeError(
-                        f"Windows Job Object confinement failed under fail-closed policy: {exc}"
-                    ) from exc
-        elif fail_closed:
-            raise RuntimeError("windows-job-acl backend requested on non-Windows platform under fail-closed policy")
+        # Windows Job Object is owned by the Java host (not inside this worker process).
+        # Without AppContainer/Restricted Token OS filesystem & network isolation, report os_confined=False.
+        os_confined = False
+        active_backend = "windows-job-acl"
+        if fail_closed:
+            raise RuntimeError(
+                "Windows AppContainer/Restricted Token OS confinement is unavailable under fail-closed policy"
+            )
     elif os_backend in ("macos-seatbelt", "linux-bwrap"):
         os_confined = True
         active_backend = os_backend
@@ -473,6 +424,13 @@ def _install_runtime_sandbox(
         raise RuntimeError(
             f"Python worker OS sandbox backend '{os_backend}' is not confined and fail-closed policy is enabled"
         )
+
+    def _effective_write_roots() -> tuple[Path, ...]:
+        extra_root = getattr(_THREAD_STATE, "plugin_write_root", None)
+        if extra_root is None:
+            return canonical_write_roots
+        canonical_extra = Path(os.path.realpath(str(extra_root)))
+        return canonical_write_roots + (canonical_extra,)
 
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
         if event in _NATIVE_LOAD_AUDIT_EVENTS:
@@ -505,28 +463,73 @@ def _install_runtime_sandbox(
             is_write = (isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))) or bool(
                 flags & _WRITE_OPEN_FLAGS
             )
+            roots = _effective_write_roots()
+            if canonical_workers_root is not None and not _is_raw_int_fd(raw_path):
+                resolved_open = _resolve_audit_path(raw_path)
+                if (
+                    resolved_open is not None
+                    and _is_within_roots(resolved_open, (canonical_workers_root,))
+                    and not _is_within_roots(resolved_open, roots)
+                ):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked cross-worker access ({resolved_open}): "
+                        "sibling worker directories and SharedMemoryArena files are isolated"
+                    )
             if is_write and _PERM_FILE_WRITE not in perms:
+                if _is_raw_int_fd(raw_path):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked write via unchecked integer file descriptor ({raw_path}): "
+                        f"missing declared permission '{_PERM_FILE_WRITE}'"
+                    )
                 target = _resolve_audit_path(raw_path)
-                if target is not None:
-                    extra_root = getattr(_THREAD_STATE, "plugin_write_root", None)
-                    roots = allowed_write_roots + ((extra_root,) if extra_root is not None else ())
-                    if not _is_within_roots(target, roots):
-                        raise PermissionError(
-                            f"Turboism sandbox blocked filesystem write outside workspace ({target}): "
-                            f"missing declared permission '{_PERM_FILE_WRITE}'"
-                        )
+                if target is None or not _is_within_roots(target, roots):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked filesystem write outside workspace ({target or raw_path!r}): "
+                        f"missing declared permission '{_PERM_FILE_WRITE}'"
+                    )
             return
 
         if event in _FS_MUTATION_AUDIT_EVENTS and _PERM_FILE_WRITE not in perms:
-            extra_root = getattr(_THREAD_STATE, "plugin_write_root", None)
-            roots = allowed_write_roots + ((extra_root,) if extra_root is not None else ())
-            for arg in args:
-                target = _resolve_audit_path(arg)
-                if target is not None and not _is_within_roots(target, roots):
+            roots = _effective_write_roots()
+            path_indices, dir_fd_indices = _FS_MUTATION_EVENT_SPEC[event]
+            for idx in dir_fd_indices:
+                if idx < len(args) and _is_raw_int_fd(args[idx]) and args[idx] >= 0:
                     raise PermissionError(
-                        f"Turboism sandbox blocked filesystem mutation ({event}: {target}): "
+                        f"Turboism sandbox blocked filesystem mutation ({event}) with dir_fd={args[idx]}: "
                         f"missing declared permission '{_PERM_FILE_WRITE}'"
                     )
+            for idx in path_indices:
+                if idx >= len(args):
+                    continue
+                arg = args[idx]
+                if _is_raw_int_fd(arg):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked filesystem mutation ({event}) on raw file descriptor {arg}: "
+                        f"missing declared permission '{_PERM_FILE_WRITE}'"
+                    )
+                target = _resolve_audit_path(arg)
+                if target is None or not _is_within_roots(target, roots):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked filesystem mutation ({event}: {target or arg!r}): "
+                        f"missing declared permission '{_PERM_FILE_WRITE}'"
+                    )
+            if event == "os.symlink" and len(args) >= 2:
+                raw_src, raw_dst = args[0], args[1]
+                dst_path = _resolve_audit_path(raw_dst)
+                if dst_path is not None and isinstance(raw_src, (str, bytes, os.PathLike)):
+                    try:
+                        src_str = os.fsdecode(raw_src)
+                        if os.path.isabs(src_str):
+                            link_target = Path(os.path.realpath(src_str))
+                        else:
+                            link_target = Path(os.path.realpath(os.path.join(str(dst_path.parent), src_str)))
+                    except (TypeError, ValueError, OSError):
+                        link_target = None
+                    if link_target is None or not _is_within_roots(link_target, roots):
+                        raise PermissionError(
+                            f"Turboism sandbox blocked symlink targeting path outside workspace ({link_target}): "
+                            f"missing declared permission '{_PERM_FILE_WRITE}'"
+                        )
 
     sys.addaudithook(_turboism_audit_hook)
     return (os_confined, active_backend)
@@ -764,10 +767,23 @@ class SdkException(RuntimeError):
 
     __turboism_type__ = "java.lang.Exception"
 
-    def __init__(self, message: str = "", code: str = "SDK_ERROR", java_type: str = "") -> None:
+    def __init__(
+        self,
+        message: str = "",
+        code: str = "SDK_ERROR",
+        java_type: str = "",
+        *,
+        fields: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
-        self.code = code
+        self._error_code = code
         self.java_type = java_type or self.__turboism_type__
+        self._sdk_fields: dict[str, Any] = dict(fields) if fields else {}
+
+    @property
+    def code(self) -> str:
+        """Return the wire error code associated with this host SDK exception."""
+        return self._error_code
 
 
 class ScriptCancelledError(SdkException):
@@ -777,8 +793,54 @@ class ScriptCancelledError(SdkException):
         super().__init__(message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException")
 
 
-class SdkEnumValue:
-    """Wire-aware enum constant token."""
+def _invoke_value_receiver(
+    receiver: Any,
+    method_id: int,
+    args: tuple[Any, ...],
+    *,
+    read_only: bool = False,
+    return_type: str = "",
+) -> Any:
+    conn = _current_connection()
+    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+    if recorder is not None and not read_only:
+        return recorder.record_call(
+            method_id=method_id,
+            handle_id=conn.to_wire(receiver),
+            args=args,
+            return_type=return_type,
+        )
+    _assert_no_uncommitted_tx_ref((receiver, *args))
+    return conn.invoke_method(method_id=method_id, handle_id=conn.to_wire(receiver), args=args)
+
+
+def _invoke_value_receiver_overload(
+    receiver: Any,
+    owner: str,
+    member: str,
+    args: tuple[Any, ...],
+    *,
+    read_only: bool = False,
+    return_type: str = "",
+) -> Any:
+    conn = _current_connection()
+    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+    if recorder is not None and not read_only:
+        return recorder.record_overload(
+            owner=owner,
+            member=member,
+            handle_id=conn.to_wire(receiver),
+            args=args,
+            return_type=return_type,
+        )
+    _assert_no_uncommitted_tx_ref((receiver, *args))
+    return conn.invoke_overload(owner=owner, member=member, handle_id=conn.to_wire(receiver), args=args)
+
+
+class SdkEnum:
+    """Base class for generated SDK enum types and wire-aware enum constant tokens."""
+
+    __turboism_type__ = ""
 
     def __init__(self, enum_type: str, name: str) -> None:
         self.enum_type = enum_type
@@ -789,7 +851,7 @@ class SdkEnumValue:
         return f"{short}.{self.name}"
 
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, SdkEnumValue):
+        if isinstance(other, SdkEnum):
             return self.enum_type == other.enum_type and self.name == other.name
         if isinstance(other, str):
             return self.name == other
@@ -798,17 +860,86 @@ class SdkEnumValue:
     def __hash__(self) -> int:
         return hash((self.enum_type, self.name))
 
+    def _invoke(
+        self,
+        method_id: int,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver(
+            self,
+            method_id,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
 
-class SdkEnum:
-    """Base marker for generated SDK enum types."""
+    def _invoke_overload(
+        self,
+        owner: str,
+        member: str,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver_overload(
+            self,
+            owner,
+            member,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
 
-    __turboism_type__ = ""
+
+class SdkEnumValue(SdkEnum):
+    """Wire-aware enum constant token."""
+
+    def __init__(self, enum_type: str, name: str) -> None:
+        super().__init__(enum_type, name)
 
 
 class SdkRecord:
     """Base marker for generated immutable SDK record dataclasses."""
 
     __turboism_type__: ClassVar[str] = ""
+
+    def _invoke(
+        self,
+        method_id: int,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver(
+            self,
+            method_id,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
+
+    def _invoke_overload(
+        self,
+        owner: str,
+        member: str,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver_overload(
+            self,
+            owner,
+            member,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
 
 
 class SdkObject:
@@ -835,6 +966,8 @@ class SdkObject:
         return obj
 
     def _bind_committed_handle(self, handle_id: int, connection: BridgeConnection) -> None:
+        if self._finalizer is not None:
+            self._finalizer.detach()
         self._handle_id = int(handle_id)
         self._conn = connection
         self._tx_ref = None
@@ -1042,8 +1175,14 @@ class SdkFuture(Generic[_T]):
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "Async SDK call failed"))
         jtype = str(err.get("type", "java.lang.RuntimeException"))
+        raw_fields = err.get("fields")
+        decoded_fields = (
+            {str(k): self._conn.from_wire(v) for k, v in raw_fields.items()}
+            if isinstance(raw_fields, dict)
+            else None
+        )
         is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith("CancellationException")
-        exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype)
+        exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
         self._complete_exception(exc, cancelled=is_cancelled)
 
     def _complete_exception(self, exc: BaseException, *, cancelled: bool) -> None:
@@ -1083,13 +1222,18 @@ class SdkFuture(Generic[_T]):
         return f"<SdkFuture handle={self._handle_id} {state}>"
 
 
-def _build_sdk_exception(code: str, msg: str, jtype: str) -> SdkException:
+def _build_sdk_exception(
+    code: str,
+    msg: str,
+    jtype: str,
+    fields: dict[str, Any] | None = None,
+) -> SdkException:
     if code == "SCRIPT_CANCELLED":
         return ScriptCancelledError(msg)
     exc_cls = _GENERATED_CLASSES.get(jtype)
     if isinstance(exc_cls, type) and issubclass(exc_cls, SdkException):
-        return exc_cls(msg, code=code, java_type=jtype)
-    return SdkException(msg, code=code, java_type=jtype)
+        return exc_cls(msg, code=code, java_type=jtype, fields=fields)
+    return SdkException(msg, code=code, java_type=jtype, fields=fields)
 
 
 def _contains_uncommitted_tx_ref(val: Any) -> bool:
@@ -1412,7 +1556,8 @@ class DeferredAuthoringTransaction:
                 if op_idx < len(batch_values):
                     resolved = batch_values[op_idx]
                     if isinstance(resolved, SdkObject) and resolved._handle_id is not None:
-                        handle_obj._bind_committed_handle(resolved._handle_id, self._conn)
+                        self._conn._transfer_handle_ownership(resolved, handle_obj)
+                        batch_values[op_idx] = handle_obj
 
 
 def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
@@ -1546,9 +1691,9 @@ def _discover_declared_hooks(target: Any) -> dict[str, Callable[..., Any]]:
     return discovered
 
 
-def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnumValue]]:
+def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnum]]:
     """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
-    found: list[tuple[Callable[..., Any], str, SdkEnumValue]] = []
+    found: list[tuple[Callable[..., Any], str, SdkEnum]] = []
     for attr_name in dir(target):
         if attr_name.startswith("__"):
             continue
@@ -1556,16 +1701,16 @@ def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], s
         event_type_name = getattr(member, "__turboism_subscribe_event__", None)
         if callable(member) and event_type_name:
             priority = getattr(member, "__turboism_subscribe_priority__", None)
-            if not isinstance(priority, SdkEnumValue):
+            if not isinstance(priority, SdkEnum):
                 priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
             found.append((member, str(event_type_name), priority))
     return found
 
 
-def _normalize_event_priority(priority: Any) -> SdkEnumValue:
+def _normalize_event_priority(priority: Any) -> SdkEnum:
     if priority is None:
         return SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
-    if isinstance(priority, SdkEnumValue):
+    if isinstance(priority, SdkEnum):
         if priority.enum_type != _EVENT_PRIORITY_TYPE or priority.name not in _VALID_EVENT_PRIORITIES:
             raise ValueError(f"Invalid EventPriority: {priority!r}")
         return priority
@@ -1674,6 +1819,17 @@ class BridgeConnection:
         self._last_shm_acked_req_id = 0
         self._closed = False
         self._callback_pool_lock = threading.Lock()
+
+    def _transfer_handle_ownership(self, resolved: SdkObject, target: SdkObject) -> None:
+        if resolved is target or resolved._handle_id is None:
+            return
+        hid = int(resolved._handle_id)
+        with self._handle_lock:
+            if resolved._finalizer is not None:
+                resolved._finalizer.detach()
+                resolved._finalizer = None
+            target._bind_committed_handle(hid, self)
+            self._handle_proxies[hid] = target
 
     def enqueue_release(self, handle_id: int) -> None:
         """Queue a remote SDK object handle ID to be released on the next outbound frame."""
@@ -1810,7 +1966,13 @@ class BridgeConnection:
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "SDK call failed"))
         jtype = str(err.get("type", "java.lang.RuntimeException"))
-        raise _build_sdk_exception(code=code, msg=msg, jtype=jtype)
+        raw_fields = err.get("fields")
+        decoded_fields = (
+            {str(k): self.from_wire(v) for k, v in raw_fields.items()}
+            if isinstance(raw_fields, dict)
+            else None
+        )
+        raise _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
 
     def cancel_pending_for_execution(self, exec_id: str) -> None:
         """Abort all in-flight bridge requests belonging to the cancelled execution ID."""
@@ -1832,7 +1994,7 @@ class BridgeConnection:
             box.append(cancel_resp)
             evt.set()
 
-    def invoke_method(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+    def invoke_method(self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]) -> Any:
         """Invoke a compiled SDK method by numeric dispatch ID on the host."""
         return self.request(
             "INV",
@@ -1843,7 +2005,9 @@ class BridgeConnection:
             },
         )
 
-    def invoke_overload(self, owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+    def invoke_overload(
+        self, owner: str, member: str, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+    ) -> Any:
         """Invoke an overloaded SDK method by owner class and Java method name on the host."""
         return self.request(
             "OVL",
@@ -1915,9 +2079,9 @@ class BridgeConnection:
                 "pyType": type(val).__name__,
             }
             if isinstance(val, SdkException):
-                err_env["code"] = val.code
+                err_env["code"] = val._error_code
             return err_env
-        if isinstance(val, SdkEnumValue):
+        if isinstance(val, SdkEnum):
             return {"$e": val.enum_type, "v": val.name}
         if isinstance(val, SdkRecord) and is_dataclass(val):
             fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
@@ -1996,10 +2160,17 @@ class BridgeConnection:
                         out_map[self.from_wire(pair[0])] = self.from_wire(pair[1])
                 return out_map
             if "$err" in raw:
+                raw_fields = raw.get("fields")
+                decoded_fields = (
+                    {str(k): self.from_wire(v) for k, v in raw_fields.items()}
+                    if isinstance(raw_fields, dict)
+                    else None
+                )
                 return _build_sdk_exception(
                     code=str(raw.get("code", "SDK_ERROR")),
                     msg=str(raw.get("msg", "")),
                     jtype=str(raw.get("$err", "java.lang.RuntimeException")),
+                    fields=decoded_fields,
                 )
             if "$h" in raw:
                 hid = int(raw["$h"])
@@ -2020,8 +2191,14 @@ class BridgeConnection:
                 etype = str(raw["$e"])
                 ename = str(raw["v"])
                 ecls = _GENERATED_CLASSES.get(etype)
-                if ecls is not None and hasattr(ecls, ename):
-                    return getattr(ecls, ename)
+                if ecls is not None:
+                    if hasattr(ecls, ename):
+                        return getattr(ecls, ename)
+                    safe_ename = ename + "_"
+                    if hasattr(ecls, safe_ename):
+                        return getattr(ecls, safe_ename)
+                    if isinstance(ecls, type) and issubclass(ecls, SdkEnum):
+                        return ecls(etype, ename)
                 return SdkEnumValue(etype, ename)
             if "$r" in raw:
                 rtype = str(raw["$r"])
@@ -2238,10 +2415,14 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     os_backend = os.environ.pop(ENV_OS_SANDBOX_BACKEND, "audit-hook-only").strip().lower()
     fail_closed = os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, "0").strip().lower() in ("1", "true", "yes")
     raw_worker_perms = os.environ.pop(ENV_SANDBOX_PERMISSIONS, "")
+    raw_workers_root = os.environ.pop(ENV_WORKERS_ROOT, "").strip()
     worker_perms = frozenset(p.strip() for p in raw_worker_perms.split(",") if p.strip())
     allowed_write_roots = tuple(
-        Path(os.path.abspath(p)) for p in raw_write_roots.split(os.pathsep) if p.strip()
+        Path(os.path.realpath(p)) for p in raw_write_roots.split(os.pathsep) if p.strip()
     )
+    workers_root = Path(os.path.realpath(raw_workers_root)) if raw_workers_root else None
+    loopback_port = _parse_loopback_tcp_port(endpoint)
+    allowed_tcp_connect_ports = (loopback_port,) if loopback_port is not None else ()
 
     # Eagerly import top-level turboism package so generated classes register themselves
     import turboism  # noqa: F401
@@ -2263,6 +2444,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             os_backend,
             fail_closed=fail_closed,
             worker_perms=worker_perms,
+            workers_root=workers_root,
+            allowed_tcp_connect_ports=allowed_tcp_connect_ports,
         )
 
         table_hash, member_keys = _load_dispatch_table_metadata()
@@ -2479,7 +2662,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     entry_symbol = str(frame.get("symbol") or "").strip()
                     owner_id = str(frame.get("owner") or "") or None
                     perms = frozenset(str(p) for p in (frame.get("perms") or ()))
-                    plugin_root = Path(os.path.abspath(str(entry_path.parent)))
+                    plugin_root = Path(os.path.realpath(str(entry_path.parent)))
                     ctx_handle = int(frame["ctx"])
                     ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
                     _THREAD_STATE.context = ctx_obj

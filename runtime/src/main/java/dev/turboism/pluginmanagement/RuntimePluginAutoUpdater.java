@@ -14,6 +14,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.internal.core.CoreUpdateService;
+import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.PluginAutoUpdatePlanner.PlannedUpdate;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
@@ -560,7 +561,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             tempFile = createPrivateTempFile(isZip ? ".zip" : JAR_SUFFIX);
             client.downloadArtifact(artifact, tempFile);
             final JarCheckResult check = isZip
-                    ? inspectDownloadedZip(update, tempFile)
+                    ? inspectDownloadedZip(update, tempFile, activeCubism, home)
                     : inspectDownloadedJar(update, tempFile, activeCubism);
             if (check == JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE) {
                 report("PLUGIN_UPDATE_CUBISM_SIDECAR_INCOMPATIBLE");
@@ -594,7 +595,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 if (isZip) {
                     final Path packagesDir = home.resolve("state/runtime/plugin-management/packages");
                     final PythonPluginZipInstaller.PreparationResult pyPrep =
-                            PythonPluginZipInstaller.prepareZip(tempFile, packagesDir);
+                            PythonPluginZipInstaller.prepareZip(tempFile, packagesDir, home);
                     if (!pyPrep.accepted() || pyPrep.prepared() == null) {
                         report(pyPrep.code());
                         return StageAttempt.FAILED;
@@ -620,14 +621,19 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 }
                 if (update.release().hotReload()
                         && hotReloadCoordinator != null
-                        && pending.canHotApply(update.pluginId())) {
-                    final Path target = isZip
-                            ? pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(update.pluginId()))
-                            : pluginsDirectory.resolve(update.pluginId() + JAR_SUFFIX);
-                    final boolean targetReady = isZip
-                            ? PythonPluginZipInstaller.isPythonPluginDirectory(target)
-                            : Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS);
-                    if (targetReady) {
+                        && pending.canHotApply(update.pluginId(), isZip)) {
+                    Optional<Path> resolvedTarget = Optional.empty();
+                    try {
+                        final InstalledPluginResolver.ResolvedInstallation resolved =
+                                InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, update.pluginId());
+                        if (!resolved.hasOtherArtifactType(isZip)) {
+                            resolvedTarget = resolved.singleTargetFor(isZip);
+                        }
+                    } catch (IOException | RuntimeException resolutionFailure) {
+                        resolvedTarget = Optional.empty();
+                    }
+                    if (resolvedTarget.isPresent()) {
+                        final Path target = resolvedTarget.orElseThrow();
                         Path extractTempDir = null;
                         try {
                             final Path candidateArtifact;
@@ -690,7 +696,13 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         }
     }
 
-    static JarCheckResult inspectDownloadedZip(final PlannedUpdate update, final Path tempZip) {
+    static JarCheckResult inspectDownloadedZip(
+            final PlannedUpdate update, final Path tempZip, final Optional<String> activeCubism) {
+        return inspectDownloadedZip(update, tempZip, activeCubism, null);
+    }
+
+    static JarCheckResult inspectDownloadedZip(
+            final PlannedUpdate update, final Path tempZip, final Optional<String> activeCubism, final Path home) {
         final CatalogRelease release = update.release();
         final CatalogArtifact artifact = release.artifact();
         try {
@@ -710,10 +722,23 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             final PluginDescriptor descriptor = validated.descriptor();
             if (!descriptor.id().equals(update.pluginId())
                     || !descriptor.version().equals(release.version())
+                    || !descriptor.category().orElse("").equals(release.category())
+                    || !descriptor.tags().equals(release.tags())
                     || !descriptor.turboismApi().equals(release.turboismApi())
+                    || descriptor.environment().requiresCubism() != release.requiresCubism()
                     || !VersionRange.parse(descriptor.turboismApi())
                             .contains(FrameworkBuildInfo.current().apiVersion())) {
                 return JarCheckResult.INVALID;
+            }
+            if (release.requiresCubism() && activeCubism.isEmpty()) {
+                return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+            }
+            if (validated.requiresPython().isPresent()) {
+                final PythonInterpreterPreflight.CheckResult pyCheck =
+                        PythonInterpreterPreflight.checkRequiresPython(home, validated.requiresPython());
+                if (!pyCheck.compatible()) {
+                    return JarCheckResult.INVALID;
+                }
             }
             return JarCheckResult.VALID;
         } catch (IOException | RuntimeException failure) {

@@ -12,6 +12,7 @@ import dev.turboism.script.gateway.SdkDispatchTable;
 import dev.turboism.script.gateway.SdkValueBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
+import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
@@ -19,6 +20,7 @@ import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -27,11 +29,17 @@ import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.Glues;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import dev.turboism.sdk.cubism.service.query.HierarchyNode;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -233,6 +241,148 @@ final class PythonSdkEndToEndIntegrationTest {
             assertEquals(1, txCount.get(), "Deferred transaction must execute in one atomic transaction turn");
             assertEquals(List.of("Batch Facial Pose"), txLabels);
 
+            assertEquals(
+                    0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
+        } finally {
+            pluginScope.close();
+        }
+    }
+
+    @Test
+    void bridgesValueTypeReceiversTypedEnumsAndHydratedExceptionsEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final SelectionQueryService throwingSelectionService = new SelectionQueryService() {
+            @Override
+            public SelectionSummary currentSelection() throws CubismServiceException {
+                throw new CubismServiceException("cubism.selection.unavailable", "No active selection");
+            }
+
+            @Override
+            public List<ModelObjectId> selectedIds(final HierarchyNode.Kind kind) {
+                throw new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.COMMITTED,
+                        "Readback failed after commit",
+                        null,
+                        Optional.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMeshHero")));
+            }
+        };
+
+        final FakeCubismModel fakeModel = new FakeCubismModel(List.of(), List.of());
+        final CubismFacade facade = new FakeCubismFacade(fakeModel, AuthoringTransactionService.unavailable());
+        final List<String> permissions =
+                List.of(PermissionIds.TURBOISM_CUBISM_PROJECT_READ, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+
+        final DisposableScope pluginScope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(pluginScope)
+                .service(SelectionQueryService.class, throwingSelectionService)
+                .permissions(permissions.stream()
+                        .map(PythonSdkEndToEndIntegrationTest::perm)
+                        .toList())
+                .build();
+
+        writeScript("value-type-suite", "value.type.suite", permissions, """
+                from turboism import active_context
+                from turboism.cubism import CubismServiceException, DocumentKind, DocumentSnapshot
+                from turboism.cubism.command import EditorCommand
+                from turboism.cubism.guide import GuideOrientation
+                from turboism.cubism.model import ModelObjectKind, ModelObjectOperationException
+                from turboism.cubism.service.query import HierarchyNode, SelectionQueryService
+                from turboism.ui import ProgressDialogRequest, UiHostColorMode, UiThemeTokens
+
+                ctx = active_context()
+
+                # 1. SdkRecord instance methods + Java validation errors
+                req = ProgressDialogRequest("dlg-1", "Working", "Please wait")
+                assert req.cancellable() is False
+                req_cancel = req.with_cancel("Cancel", lambda: None)
+                assert req_cancel.cancellable() is True
+                assert req_cancel.cancel_label == "Cancel"
+
+                validation_failed = False
+                try:
+                    ProgressDialogRequest("   ", "Working", "Please wait").cancellable()
+                except Exception as exc:
+                    validation_failed = True
+                    assert "id" in str(exc).lower()
+                assert validation_failed is True
+
+                dark_tokens = UiThemeTokens.for_mode(UiHostColorMode.DARK)
+                light_tokens = UiThemeTokens.for_mode(UiHostColorMode.LIGHT)
+                assert dark_tokens.is_dark() is True
+                assert light_tokens.is_dark() is False
+
+                doc = DocumentSnapshot(
+                    document_id="doc-1",
+                    name="Hero",
+                    relative_path="hero.cmo3",
+                    file_path=None,
+                    model=None,
+                    kind=DocumentKind.MODEL,
+                    content_id=None,
+                    animation=None,
+                )
+                assert doc.is_model_document() is True
+
+                # 2. SdkEnum isinstance + instance methods
+                assert isinstance(EditorCommand.COPY, EditorCommand)
+                assert EditorCommand.COPY.id() == "copy"
+                assert EditorCommand.COPY.supports("5.0.00") is True
+                assert abs(GuideOrientation.HORIZONTAL.base_angle_degrees() - 0.0) < 1e-6
+                assert abs(GuideOrientation.VERTICAL.base_angle_degrees() - 90.0) < 1e-6
+
+                # 3. Direct call on Unavailable sentinel enum constant resolves safely
+                sentinel_raised = False
+                try:
+                    SelectionQueryService.Unavailable.INSTANCE.current_selection()
+                except CubismServiceException as exc:
+                    sentinel_raised = True
+                    assert exc.code()
+                assert sentinel_raised is True
+
+                # 4. Hydrated typed SDK exceptions with .code(), .message(), .committed_reference()
+                sel_svc = ctx.services().require(SelectionQueryService)
+                caught_svc = False
+                try:
+                    sel_svc.current_selection()
+                except CubismServiceException as exc:
+                    caught_svc = True
+                    assert exc.code() == "cubism.selection.unavailable"
+                    assert exc.message() == "No active selection"
+                assert caught_svc is True
+
+                caught_op = False
+                try:
+                    sel_svc.selected_ids(HierarchyNode.Kind.ART_MESH)
+                except ModelObjectOperationException as exc:
+                    caught_op = True
+                    assert isinstance(exc.code(), ModelObjectOperationException.Code)
+                    assert exc.code() == ModelObjectOperationException.Code.COMMITTED
+                    ref = exc.committed_reference()
+                    assert ref is not None
+                    assert ref.kind == ModelObjectKind.ART_MESH
+                    assert ref.id == "ArtMeshHero"
+                assert caught_op is True
+
+                print("VALUE_TYPES_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, context, pluginScope, host, ignored -> {});
+            final ScriptRunHandle handle =
+                    service.run(new ScriptRunRequest(new ScriptId("value.type.suite"), Map.of()));
+            final ScriptRunResult result =
+                    handle.completion().toCompletableFuture().get(20, TimeUnit.SECONDS);
+
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Script failed: " + result.failure() + " / output=" + result.output());
+            assertTrue(result.output().contains("VALUE_TYPES_OK"), result.output());
             assertEquals(
                     0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
         } finally {

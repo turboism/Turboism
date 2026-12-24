@@ -110,6 +110,18 @@ public final class CoreBackedCubismModelAccess implements CubismModelAccess {
         return new IllegalStateException("Cubism model reference is stale for the active model generation.");
     }
 
+    private void requireDeformerAndGlueGeometry(final String family) {
+        if (!dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract.capabilityIdsFor(
+                        provider.artifactProfile())
+                .orElse(java.util.Set.of())
+                .contains(
+                        dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract
+                                .DEFORMER_GLUE_GEOMETRY_CAPABILITY_ID)) {
+            throw new UnsupportedOperationException(
+                    "Core " + family + " relation reads are unavailable on this Core profile.");
+        }
+    }
+
     private static UnsupportedOperationException readOnlyFailure() {
         return new UnsupportedOperationException(READ_ONLY_MESSAGE);
     }
@@ -214,12 +226,14 @@ public final class CoreBackedCubismModelAccess implements CubismModelAccess {
         @Override
         public Deformers deformers() {
             readGeneration(generation);
+            requireDeformerAndGlueGeometry("Deformer");
             return deformers;
         }
 
         @Override
         public Glues glues() {
             readGeneration(generation);
+            requireDeformerAndGlueGeometry("Glue");
             return glues;
         }
 

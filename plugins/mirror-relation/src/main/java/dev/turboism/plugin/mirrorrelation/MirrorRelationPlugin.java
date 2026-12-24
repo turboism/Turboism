@@ -50,6 +50,7 @@ import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectHandler;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -1152,7 +1153,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             return;
         }
         final int choice = JOptionPane.showConfirmDialog(
-                null,
+                TurboismWindowFactory.editorOwner(),
                 i18n.format("unbind.confirmMessage", active.definition.displayName()),
                 i18n.text("unbind.confirmTitle"),
                 JOptionPane.OK_CANCEL_OPTION,
@@ -1255,7 +1256,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private void showDuplicateRelationWarning(final MirrorRelationDefinition existing) {
         final String message = i18n.format("duplicate.message", existing.displayName());
         notifyStatus("WARNING", message);
-        JOptionPane.showMessageDialog(null, message, i18n.text("duplicate.title"), JOptionPane.WARNING_MESSAGE);
+        JOptionPane.showMessageDialog(
+                TurboismWindowFactory.editorOwner(),
+                message,
+                i18n.text("duplicate.title"),
+                JOptionPane.WARNING_MESSAGE);
     }
 
     /** Validates topology before opening the link dialog, prioritizing last axis then midpoint axes. */
@@ -1308,7 +1313,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         final String detail = result.details();
         final String message = (detail == null || detail.isBlank()) ? summary : summary + "\n\n" + detail;
         notifyStatus("WARNING", summary);
-        JOptionPane.showMessageDialog(null, message, i18n.text("topology.title"), JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(
+                TurboismWindowFactory.editorOwner(), message, i18n.text("topology.title"), JOptionPane.ERROR_MESSAGE);
     }
 
     record TopologyPrecheck(MirrorAxisSpec axis, dev.turboism.sdk.cubism.mirror.TopologyCheckResult result) {}
@@ -1347,7 +1353,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         SwingUtilities.invokeLater(() -> {
             try {
                 JOptionPane.showMessageDialog(
-                        null,
+                        TurboismWindowFactory.editorOwner(),
                         i18n.format("conflict.message", event.leftName(), event.rightName()),
                         i18n.text("conflict.title"),
                         JOptionPane.WARNING_MESSAGE);
