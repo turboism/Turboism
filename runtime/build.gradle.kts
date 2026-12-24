@@ -470,6 +470,7 @@ val hostTableArtifactTest by
                 "runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json"
             ),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+            rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {

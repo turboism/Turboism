@@ -35,11 +35,15 @@ final class HostTableReviewedArtifactsTest {
             }
             assertEquals(ReviewedHostArtifacts.all().size(), inventoriesByVersion.size());
 
-            final Path resourcesRoot =
-                    EditorSelectorContractTestPaths.projectRoot().resolve("runtime/src/main/resources/dev/turboism");
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
             final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
             final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
             final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+            final Path memberBindingsPath =
+                    projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
+            assertTrue(
+                    Files.isRegularFile(memberBindingsPath), "Missing member bindings sidecar: " + memberBindingsPath);
 
             final List<Path> targetClassTables;
             try (Stream<Path> stream = Files.list(targetClassesDir)) {
@@ -51,7 +55,7 @@ final class HostTableReviewedArtifactsTest {
             assertTrue(!targetClassTables.isEmpty(), "Expected target-classes JSON tables under " + targetClassesDir);
 
             final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifyInventories(
-                    inventoriesByVersion, catalogPath, hostSymbolsPath, targetClassTables);
+                    inventoriesByVersion, catalogPath, hostSymbolsPath, targetClassTables, memberBindingsPath);
             assertTrue(result.isSuccess(), result.formatFailureSummary());
         } finally {
             for (HostTableJarVerifier.JarInventory inventory : inventoriesByVersion.values()) {
