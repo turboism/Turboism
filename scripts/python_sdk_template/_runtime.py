@@ -1948,6 +1948,10 @@ class BridgeConnection:
         ctx_obj = getattr(_THREAD_STATE, "context", None)
         if isinstance(ctx_obj, SdkObject):
             frame["ctx"] = ctx_obj._handle_id
+        if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
+            sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+            if isinstance(sync_cb_stack, list) and sync_cb_stack:
+                frame["cbReq"] = sync_cb_stack[-1]
         with self._shm_ack_lock:
             shm_ack = self._last_shm_acked_req_id
         if shm_ack > 0:
@@ -2333,6 +2337,13 @@ class BridgeConnection:
         _THREAD_STATE.plugin_write_root = cb_write_root
         if ctx_handle is not None:
             _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
+        sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+        if not isinstance(sync_cb_stack, list):
+            sync_cb_stack = []
+            _THREAD_STATE.sync_callback_stack = sync_cb_stack
+        pushed_sync_cb = not one_way and isinstance(req_id, int) and not isinstance(req_id, bool)
+        if pushed_sync_cb:
+            sync_cb_stack.append(int(req_id))
         try:
             args = [self.from_wire(a) for a in (frame.get("a") or [])]
             res = fn(*args)
@@ -2345,6 +2356,8 @@ class BridgeConnection:
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
         finally:
+            if pushed_sync_cb:
+                sync_cb_stack.pop()
             _THREAD_STATE.owner_id = None
             _THREAD_STATE.permissions = frozenset()
             _THREAD_STATE.plugin_write_root = None
