@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -1320,11 +1321,14 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitJumpInsn(Opcodes.IFNULL, fallbackPop);
                 mv.visitTypeInsn(Opcodes.CHECKCAST, METHOD_HANDLE_INTERNAL);
+                final int outSlot = BytecodeContractTable.load(CONTRACT_ID)
+                        .method("default")
+                        .hostSlot("out");
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
                 mv.visitVarInsn(Opcodes.FLOAD, 1);
                 mv.visitVarInsn(Opcodes.FLOAD, 2);
                 mv.visitVarInsn(Opcodes.ALOAD, 3);
-                mv.visitVarInsn(Opcodes.ALOAD, 4);
+                mv.visitVarInsn(Opcodes.ALOAD, outSlot);
                 mv.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL,
                         METHOD_HANDLE_INTERNAL,

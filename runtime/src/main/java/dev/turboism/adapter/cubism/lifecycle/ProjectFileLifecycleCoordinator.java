@@ -12,13 +12,14 @@ import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Runtime-owned before/on/after coordinator for model and animation file content. */
-public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
+public final class ProjectFileLifecycleCoordinator implements ProjectFileCompletionSource, AutoCloseable {
 
     public static final String OPERATION_PREFIX = "cubism.project-content.";
 
@@ -75,11 +76,13 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
     }
 
     /** Registers a runtime-owned synchronous completion listener. */
+    @Override
     public void registerCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
         completionListeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
     /** Detaches a runtime completion listener when its owner closes. */
+    @Override
     public void unregisterCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
         completionListeners.remove(Objects.requireNonNull(listener, "listener"));
     }

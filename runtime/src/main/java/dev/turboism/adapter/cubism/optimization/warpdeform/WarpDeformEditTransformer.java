@@ -1737,6 +1737,9 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         @Override
         public void visitCode() {
             super.visitCode();
+            final BytecodeContractTable.MethodContract methodContract =
+                    BytecodeContractTable.load(CONTRACT_ID).method("get01ExQuad");
+            final int arg4Slot = methodContract.hostSlot("arg4");
             final Label tryStart = new Label();
             final Label tryEnd = new Label();
             final Label handler = new Label();
@@ -1749,7 +1752,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             mv.visitVarInsn(Opcodes.FLOAD, 1);
             mv.visitVarInsn(Opcodes.FLOAD, 2);
             mv.visitVarInsn(Opcodes.ALOAD, 3);
-            mv.visitVarInsn(Opcodes.ALOAD, 4);
+            mv.visitVarInsn(Opcodes.ALOAD, arg4Slot);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_GET01_EX_QUAD_DESC, false);
             mv.visitInsn(Opcodes.DUP);

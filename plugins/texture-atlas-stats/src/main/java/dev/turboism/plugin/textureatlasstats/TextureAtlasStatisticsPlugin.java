@@ -7,19 +7,11 @@ import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
-import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.task.TaskHandle;
-import dev.turboism.sdk.task.TaskId;
-import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.sdk.ui.HostViewPanel;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiScheduler;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -28,29 +20,23 @@ import java.util.Optional;
  * window through the framework host-view and session capabilities:
  * {@code Total model images: 849, current texture model images: 37}.
  *
- * <p>Two sources keep the line current. A one-second task reads the host only while the panel is
- * on screen. {@link TextureAtlasLifecycleEvent} observations of atlas open, layout and data-model
- * changes read it immediately. The runtime can announce an atlas open before the host view is
- * bound and showing, so the one-second task publishes the first counts of a newly opened window.
+ * <p>{@link TextureAtlasLifecycleEvent} observations of host-view binding, atlas open, page
+ * selection, layout, and data-model changes keep the line current without any periodic poller.
  * The panel never renders the raw localization pattern: an unreadable session keeps the line blank
  * until the first count. A visible panel dispatches only when the rendered text changed.</p>
  */
 public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
 
     private static final int PANEL_ORDER = 0;
-    private static final Duration REFRESH_INTERVAL = Duration.ofSeconds(1);
-    private static final TaskId REFRESH_TASK_ID = new TaskId("texture-atlas-stats.refresh");
     private static final String LINE_KEY = "texture-atlas-stats.line";
     private static final String UNAVAILABLE_KEY = "texture-atlas-stats.unavailable";
     private static final String NO_LINE = "";
-    private static final String UNKNOWN_REJECTION = "unknown";
 
     private PluginContext context;
     private UiScheduler uiScheduler;
     private TextureAtlasEditorSession session;
     private PluginLocalization localization;
     private HostViewPanelHandle panel;
-    private volatile TaskHandle refreshTask;
     private volatile String publishedText;
     private volatile boolean enabled;
 
@@ -74,7 +60,6 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
             publishedText = readLine(session, localization).orElse(NO_LINE);
             panel = hostViewPanel.attach(
                     HostViewAnchors.TEXTURE_ATLAS_EDITOR, PanelView.text(publishedText), PANEL_ORDER);
-            startRefreshTask();
         } catch (RuntimeException failure) {
             disable();
             context.logger().warn("Texture Atlas Statistics panel unavailable: " + failure);
@@ -95,15 +80,6 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
     @Override
     public void disable() {
         enabled = false;
-        final TaskHandle task = refreshTask;
-        refreshTask = null;
-        if (task != null) {
-            try {
-                task.close();
-            } catch (RuntimeException ignored) {
-                // Unload may close the task scheduler first; teardown stays best effort.
-            }
-        }
         if (panel != null) {
             panel.close();
             panel = null;
@@ -134,42 +110,6 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
         if (!enabled || target == null || activeSession == null || i18n == null) return;
         if (!target.isVisible()) return;
         readLine(activeSession, i18n).ifPresent(line -> publish(target, line));
-    }
-
-    /**
-     * Starts the one-second refresh that turns the host view's first shown state into counts.
-     *
-     * <p>A rejected or unavailable scheduler degrades to atlas-event refreshes alone, so the
-     * statistics line still appears whenever the atlas publishes a change.</p>
-     */
-    private void startRefreshTask() {
-        final PluginTaskScheduler tasks = context.tasks();
-        if (!tasks.isAvailable()) {
-            context.logger().warn("Texture Atlas Statistics refresh task unavailable; counts follow atlas events only");
-            return;
-        }
-        final TaskSubmission submission;
-        try {
-            submission = tasks.scheduleWithFixedDelay(new FixedDelayTaskRequest(
-                    REFRESH_TASK_ID,
-                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
-                    PluginTaskPriority.LOW,
-                    REFRESH_INTERVAL,
-                    REFRESH_INTERVAL,
-                    ignored -> refresh()));
-        } catch (RuntimeException rejected) {
-            context.logger()
-                    .warn("Texture Atlas Statistics refresh task rejected: "
-                            + rejected.getClass().getSimpleName());
-            return;
-        }
-        if (submission.accepted()) {
-            refreshTask = submission.handle();
-            return;
-        }
-        context.logger()
-                .warn("Texture Atlas Statistics refresh task not accepted: "
-                        + submission.rejectionReason().map(Object::toString).orElse(UNKNOWN_REJECTION));
     }
 
     /**

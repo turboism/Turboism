@@ -40,9 +40,6 @@ import org.objectweb.asm.Opcodes;
  * the unmodified path.</p>
  */
 public final class CanvasCompositeElisionTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "canvas-composite-elision";
-
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.canvasCompositeElision";
 
@@ -69,16 +66,12 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
         this.loader = Objects.requireNonNull(loader, "loader");
         this.flatlaf =
                 Objects.requireNonNull(flatlaf, "flatlaf").toAbsolutePath().normalize();
-        paintShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        paintShape = ReviewedMethodShape.read(
                 paintReference,
                 CanvasCompositeElisionTarget.PAINT_OWNER,
                 CanvasCompositeElisionTarget.PAINT_METHOD,
                 CanvasCompositeElisionTarget.PAINT_DESCRIPTOR);
-        fillShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        fillShape = ReviewedMethodShape.read(
                 fillReference,
                 CanvasCompositeElisionTarget.FILL_OWNER,
                 CanvasCompositeElisionTarget.FILL_METHOD,
@@ -135,8 +128,7 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
             final String descriptor = paint
                     ? CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
                     : CanvasCompositeElisionTarget.FILL_DESCRIPTOR;
-            if (!expected.equals(
-                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, name, method, descriptor))) {
+            if (!expected.equals(ReviewedMethodShape.read(bytes, name, method, descriptor))) {
                 failure = "canvas composite method shape changed: " + name;
                 return null;
             }

@@ -9,6 +9,9 @@
       "owner": "*",
       "method": "*",
       "descriptor": "*",
+      "hostSlots": {
+        "out": 4
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

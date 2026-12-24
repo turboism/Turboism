@@ -120,8 +120,7 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         try {
             var model = models.active();
             var identity = currentIdentity(model);
-            var selection = PsdSourceDialog.choose(
-                    context, model.psdDocuments(), model.drawables().all(), planner, progress);
+            var selection = PsdSourceDialog.choose(context, model, planner, progress);
             if (selection != null)
                 importClipMasks(
                         progress,
@@ -351,7 +350,7 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     /** Rebuilds the plan bundle by value from the given current model. */
     private PlannedImport revalidate(
             final CubismModel model, PsdSources selection, Optional<Set<PsdClipMaskPlan.SourceRef>> included) {
-        try {
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
             var identity = currentIdentity(model);
             var documents = model.psdDocuments();
             var drawables = model.drawables().all();

@@ -36,9 +36,6 @@ import org.objectweb.asm.Type;
  * depend on Turboism classes.</p>
  */
 public final class AnimationBakingTransformer implements ModuleClassFileTransformer {
-
-    private static final String CONTRACT_ID = "animation-baking";
-
     /** Transformation outcome recorded for diagnostics and verification tests. */
     public enum Outcome {
         /** No target class has been transformed yet. */
@@ -263,10 +260,10 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             return false;
         }
         for (final Map.Entry<String, String> entry : targetMethods.entrySet()) {
-            final List<String> expectedShape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", referenceBytes, owner, entry.getKey(), entry.getValue());
-            final List<String> actualShape = ReviewedMethodShape.readObserved(
-                    CONTRACT_ID, "default", candidateBytes, owner, entry.getKey(), entry.getValue());
+            final List<String> expectedShape =
+                    ReviewedMethodShape.read(referenceBytes, owner, entry.getKey(), entry.getValue());
+            final List<String> actualShape =
+                    ReviewedMethodShape.read(candidateBytes, owner, entry.getKey(), entry.getValue());
             if (expectedShape == null || actualShape == null) {
                 return false;
             }

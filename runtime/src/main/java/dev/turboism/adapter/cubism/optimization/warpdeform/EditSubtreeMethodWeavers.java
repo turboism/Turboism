@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -12,6 +13,8 @@ import org.objectweb.asm.Opcodes;
  * normal {@code RETURN} exits without altering surrounding host exception tables or logic.</p>
  */
 final class EditSubtreeMethodWeavers {
+
+    private static final String CONTRACT_ID = "warp-deform-edit-acceleration";
 
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
     private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
@@ -115,29 +118,35 @@ final class EditSubtreeMethodWeavers {
     }
 
     private static void pushCoreUpdateArgs(final MethodVisitor mv) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(CONTRACT_ID).method("coreUpdate");
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitVarInsn(Opcodes.ALOAD, 2);
         mv.visitVarInsn(Opcodes.ALOAD, 3);
-        mv.visitVarInsn(Opcodes.ALOAD, 4);
-        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("arg4"));
+        mv.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("arg5"));
     }
 
     private static void pushOverlayElideArgs(final MethodVisitor mv) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(CONTRACT_ID).method("overlayHelper");
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitVarInsn(Opcodes.ALOAD, 2);
         mv.visitVarInsn(Opcodes.ILOAD, 3);
-        mv.visitVarInsn(Opcodes.ILOAD, 4);
-        mv.visitVarInsn(Opcodes.ALOAD, 5);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ILOAD, contract.hostSlot("flag2"));
+        mv.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("arg5"));
+        mv.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("arg6"));
     }
 
     private static void pushOverlayRecordArgs(final MethodVisitor mv) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(CONTRACT_ID).method("overlayHelper");
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitVarInsn(Opcodes.ILOAD, 3);
-        mv.visitVarInsn(Opcodes.ILOAD, 4);
-        mv.visitVarInsn(Opcodes.ALOAD, 5);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ILOAD, contract.hostSlot("flag2"));
+        mv.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("arg5"));
+        mv.visitVarInsn(Opcodes.ALOAD, contract.hostSlot("arg6"));
     }
 
     @FunctionalInterface

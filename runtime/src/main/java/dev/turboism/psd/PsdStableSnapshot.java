@@ -9,8 +9,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Bounded worker-side staging for a runtime-allocated PSD, not a public path grant.
@@ -32,21 +34,55 @@ final class PsdStableSnapshot {
     }
 
     /**
-     * Bounded whole-file digest of the live allocation without copying it, for change detection on
-     * a polling lane. Identity is checked around the read, so an ordinary concurrent save surfaces
-     * as a failure and the caller simply observes again. No stage file is created.
+     * Reads only the allocation's file identity and modification metadata without opening a data
+     * channel or hashing any bytes.
      */
-    static String digestOf(final PsdTemporaryFile allocation) throws IOException {
+    static FileMetadata metadataOf(final PsdTemporaryFile allocation) throws IOException {
         Objects.requireNonNull(allocation, "allocation");
+        return FileMetadata.from(inspect(allocation.validatedPath(), MAX_BYTES));
+    }
+
+    /**
+     * Metadata-gated whole-file digest of the live allocation without copying it. Compares
+     * {@code (fileKey, size, lastModifiedTime)} against {@code lastVerified} and skips opening the
+     * file channel and computing SHA-256 when metadata is unchanged.
+     */
+    static Optional<VerifiedDigest> digestIfMetadataChanged(
+            final PsdTemporaryFile allocation, final FileMetadata lastVerified) throws IOException {
+        return digestIfMetadataChanged(allocation, lastVerified, () -> {});
+    }
+
+    /** Package-private test seam invoked only when metadata changed and a file read is about to run. */
+    static Optional<VerifiedDigest> digestIfMetadataChanged(
+            final PsdTemporaryFile allocation, final FileMetadata lastVerified, final Runnable onBeforeRead)
+            throws IOException {
+        Objects.requireNonNull(allocation, "allocation");
+        Objects.requireNonNull(onBeforeRead, "onBeforeRead");
         final Path live = allocation.validatedPath();
         final BasicFileAttributes before = inspect(live, MAX_BYTES);
+        final FileMetadata beforeMetadata = FileMetadata.from(before);
+        if (beforeMetadata.equals(lastVerified)) {
+            return Optional.empty();
+        }
+        onBeforeRead.run();
         final Digest digest = read(live, null, MAX_BYTES);
         final BasicFileAttributes after = inspect(allocation.validatedPath(), MAX_BYTES);
         requireSame(before, after);
         if (digest.size() != before.size()) {
             throw new IOException("PSD changed while hashing; observe again");
         }
-        return digest.sha256();
+        return Optional.of(new VerifiedDigest(beforeMetadata, digest.sha256(), digest.size()));
+    }
+
+    /**
+     * Bounded whole-file digest of the live allocation without copying it. Identity is checked
+     * around the read, so an ordinary concurrent save surfaces as a failure and the caller simply
+     * observes again. No stage file is created.
+     */
+    static String digestOf(final PsdTemporaryFile allocation) throws IOException {
+        return digestIfMetadataChanged(allocation, null)
+                .orElseThrow(() -> new IOException("PSD digest unavailable"))
+                .sha256();
     }
 
     /** Smaller bounds support tests; callers cannot increase the approved workflow limit. */
@@ -72,7 +108,7 @@ final class PsdStableSnapshot {
         if (staged.size() != copied.size() || !stage.toRealPath().equals(stage)) {
             throw new IOException("PSD stage identity or size changed");
         }
-        return new Snapshot(stage, copied.sha256(), copied.size());
+        return new Snapshot(stage, copied.sha256(), copied.size(), FileMetadata.from(before));
     }
 
     private static Digest read(final Path path, final FileChannel output, final long limit) throws IOException {
@@ -114,8 +150,26 @@ final class PsdStableSnapshot {
         }
     }
 
+    /** Point-in-time file identity and modification metadata used to gate whole-file hashing. */
+    record FileMetadata(Object fileKey, long size, FileTime lastModifiedTime) {
+        FileMetadata {
+            Objects.requireNonNull(lastModifiedTime, "lastModifiedTime");
+        }
+
+        static FileMetadata from(final BasicFileAttributes attributes) {
+            return new FileMetadata(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime());
+        }
+    }
+
+    /** Verified whole-file digest paired with the live metadata observed around the read. */
+    record VerifiedDigest(FileMetadata metadata, String sha256, long size) {}
+
     /** Runtime-only artifact; no PSD validity, authorization or applied outcome is implied. */
-    record Snapshot(Path path, String sha256, long size) {}
+    record Snapshot(Path path, String sha256, long size, FileMetadata sourceMetadata) {
+        Snapshot(final Path path, final String sha256, final long size) {
+            this(path, sha256, size, null);
+        }
+    }
 
     private record Digest(String sha256, long size) {}
 }

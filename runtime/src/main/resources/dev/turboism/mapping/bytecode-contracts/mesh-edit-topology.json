@@ -1,0 +1,31 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "mesh-edit-topology",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "checkCross": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "edges": 1,
+        "v0": 2,
+        "v1": 3,
+        "v2": 4,
+        "v3": 5,
+        "out": 6
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.meshedit.MeshEditTopologyPatcher",
+    "description": "Host parameter slot bindings for MeshEditTopologyPatcher.CheckCrossPatcher."
+  }
+}

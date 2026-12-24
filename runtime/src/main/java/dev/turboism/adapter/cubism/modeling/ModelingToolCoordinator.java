@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.toolbar.ModelingToolbarCoordinator;
 import java.awt.AWTEvent;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
@@ -30,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
-public final class ModelingToolCoordinator implements AutoCloseable {
+public final class ModelingToolCoordinator implements ModelingToolbarCoordinator, AutoCloseable {
     private static final long LIFETIME_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
             | AWTEvent.KEY_EVENT_MASK
             | AWTEvent.FOCUS_EVENT_MASK
@@ -118,6 +119,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     }
 
     /** Reports whether ordinary mode contains a selected editable ArtMesh or Warp Deformer. */
+    @Override
     public boolean isEligible() {
         return EdtDispatch.call("modeling tool eligibility", () -> {
             if (!isAvailable()) return false;
@@ -165,6 +167,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     }
 
     /** Activates the authorized exact registration, or stops it when already active. */
+    @Override
     public void toggle(String pluginId, long pluginGeneration, String toolId) {
         edt(() -> {
             final Key key = new Key(pluginId, pluginGeneration, toolId);
@@ -239,6 +242,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     }
 
     /** Checks selection state for an exact registration identity. */
+    @Override
     public boolean isActive(String pluginId, long pluginGeneration, String toolId) {
         return EdtDispatch.call(
                 "modeling tool state",
@@ -275,6 +279,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     }
 
     /** Subscribes reversible toolbar-state synchronization to serialized coordinator changes. */
+    @Override
     public Registration onStateChanged(Runnable listener) {
         listeners.add(Objects.requireNonNull(listener, "listener"));
         return () -> listeners.remove(listener);
