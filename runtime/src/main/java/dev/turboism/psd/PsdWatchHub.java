@@ -44,6 +44,13 @@ final class PsdWatchHub implements AutoCloseable {
     static final int DEFAULT_WORKER_COUNT = 2;
     static final int DEFAULT_QUEUE_CAPACITY = PsdEditRegistry.MAX_HANDLES * 2;
     static final Duration DEFAULT_QUIET_WINDOW = PsdSaveDebouncer.DEFAULT_QUIET_WINDOW;
+    static final int MAX_TRANSIENT_IO_RETRIES = 5;
+    static final Duration INITIAL_RETRY_BACKOFF = Duration.ofMillis(500);
+    static final Duration MAX_RETRY_BACKOFF = Duration.ofSeconds(4);
+
+    private static final long INITIAL_RETRY_BACKOFF_NANOS = INITIAL_RETRY_BACKOFF.toNanos();
+    private static final long MAX_RETRY_BACKOFF_NANOS = MAX_RETRY_BACKOFF.toNanos();
+    private static final int MAX_BACKOFF_SHIFT = 30;
 
     private final String pluginId;
     private final WatchServiceFactory watchServiceFactory;
@@ -61,7 +68,9 @@ final class PsdWatchHub implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     private WatchService watchService;
-    private Thread watchThread;
+    private volatile Thread watchThread;
+    // Guarded by watchLock.
+    private boolean retryWakeRequested;
 
     PsdWatchHub(final String pluginId) {
         this(
@@ -193,30 +202,43 @@ final class PsdWatchHub implements AutoCloseable {
     private void watchLoop(final WatchService service) {
         try {
             while (!closed.get()) {
-                WatchKey ready;
-                while (!closed.get() && (ready = service.poll()) != null) {
-                    processKey(ready);
-                }
-                final long waitNanos = dispatchSettledAndComputeWaitNanos();
-                if (closed.get()) {
-                    break;
-                }
-                final WatchKey key;
-                if (waitNanos < 0L) {
-                    key = service.take();
-                } else if (waitNanos == 0L) {
-                    continue;
-                } else {
-                    key = service.poll(waitNanos, TimeUnit.NANOSECONDS);
-                }
-                if (key != null) {
-                    processKey(key);
+                try {
+                    WatchKey ready;
+                    while (!closed.get() && (ready = service.poll()) != null) {
+                        processKey(ready);
+                    }
+                    final long waitNanos = dispatchSettledAndComputeWaitNanos();
+                    if (closed.get()) {
+                        break;
+                    }
+                    final WatchKey key;
+                    if (waitNanos < 0L) {
+                        key = service.take();
+                    } else if (waitNanos == 0L) {
+                        continue;
+                    } else {
+                        key = service.poll(waitNanos, TimeUnit.NANOSECONDS);
+                    }
+                    if (key != null) {
+                        processKey(key);
+                    }
+                } catch (InterruptedException interrupted) {
+                    final boolean wakeForRetry;
+                    synchronized (watchLock) {
+                        wakeForRetry = !closed.get() && retryWakeRequested;
+                        if (wakeForRetry) {
+                            retryWakeRequested = false;
+                            Thread.interrupted();
+                        }
+                    }
+                    if (!wakeForRetry) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
             }
         } catch (ClosedWatchServiceException expectedOnClose) {
             // Expected when close() terminates the shared WatchService.
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
@@ -240,6 +262,7 @@ final class PsdWatchHub implements AutoCloseable {
                 if (!entry.isClosed() && watchesByKey.get(key) == entry) {
                     entry.pending = true;
                     entry.deadlineNanos = deadline;
+                    entry.transientRetryAttempts = 0;
                 }
             }
         }
@@ -260,6 +283,10 @@ final class PsdWatchHub implements AutoCloseable {
         boolean hasPending = false;
         long minRemaining = Long.MAX_VALUE;
         synchronized (watchLock) {
+            if (retryWakeRequested) {
+                retryWakeRequested = false;
+                Thread.interrupted();
+            }
             for (final HandleWatch entry : watchesByKey.values()) {
                 if (entry.isClosed() || !entry.pending) {
                     continue;
@@ -280,6 +307,12 @@ final class PsdWatchHub implements AutoCloseable {
             entry.requestVerification();
         }
         return hasPending ? minRemaining : -1L;
+    }
+
+    static long retryBackoffNanos(final int attemptIndex) {
+        final long multiplier = 1L << Math.min(attemptIndex, MAX_BACKOFF_SHIFT);
+        final long scaled = INITIAL_RETRY_BACKOFF_NANOS * multiplier;
+        return scaled <= 0L ? MAX_RETRY_BACKOFF_NANOS : Math.min(scaled, MAX_RETRY_BACKOFF_NANOS);
     }
 
     private static boolean matchesTargetOrOverflow(final List<WatchEvent<?>> events, final String targetFileName) {
@@ -334,6 +367,7 @@ final class PsdWatchHub implements AutoCloseable {
         // Guarded by watchLock.
         private boolean pending;
         private long deadlineNanos;
+        private int transientRetryAttempts;
 
         // Guarded by this (HandleWatch monitor) for per-handle serialization.
         private boolean running;
@@ -365,9 +399,43 @@ final class PsdWatchHub implements AutoCloseable {
             handleClosed.set(true);
             synchronized (watchLock) {
                 pending = false;
+                transientRetryAttempts = 0;
             }
             synchronized (this) {
                 rerunRequested = false;
+            }
+        }
+
+        private void resetTransientRetries() {
+            synchronized (watchLock) {
+                transientRetryAttempts = 0;
+            }
+        }
+
+        /**
+         * Arms one bounded backoff retry on transient I/O locks so external editors that release a
+         * file lock without emitting another OS modify event still publish once readable.
+         */
+        private void scheduleTransientRetry() {
+            final long now = nanoClock.getAsLong();
+            synchronized (watchLock) {
+                if (isClosed() || watchesByKey.get(key) != this) {
+                    return;
+                }
+                if (transientRetryAttempts >= MAX_TRANSIENT_IO_RETRIES) {
+                    return;
+                }
+                final int attemptIndex = transientRetryAttempts++;
+                final long retryDeadline = now + retryBackoffNanos(attemptIndex);
+                if (!pending || retryDeadline < deadlineNanos) {
+                    pending = true;
+                    deadlineNanos = retryDeadline;
+                }
+                final Thread targetThread = watchThread;
+                if (targetThread != null && targetThread != Thread.currentThread()) {
+                    retryWakeRequested = true;
+                    targetThread.interrupt();
+                }
             }
         }
 
@@ -424,12 +492,17 @@ final class PsdWatchHub implements AutoCloseable {
             final Optional<PsdStableSnapshot.VerifiedDigest> changed;
             try {
                 changed = digestChecker.check(allocation, lastVerifiedMetadata);
-            } catch (IOException | RuntimeException observationFailure) {
-                // Missing, changing, unreadable, or oversized file is not a save; keep last verified
-                // state unchanged so a subsequent event or recovery still publishes.
+            } catch (IOException transientObservationFailure) {
+                // External PSD editors on Windows can hold an exclusive file lock past the quiet
+                // window and close without another OS modify event; retry with bounded backoff.
+                scheduleTransientRetry();
+                return;
+            } catch (RuntimeException observationFailure) {
+                // Non-I/O observation failures keep last verified state unchanged until a later event.
                 return;
             }
             if (changed.isEmpty() || isClosed()) {
+                resetTransientRetries();
                 return;
             }
             final PsdStableSnapshot.VerifiedDigest verified = changed.get();
@@ -437,26 +510,33 @@ final class PsdWatchHub implements AutoCloseable {
                 // Content matches the last published digest (e.g. touch or identical re-save):
                 // update metadata gate so repeated unchanged notifications skip SHA-256.
                 lastVerifiedMetadata = verified.metadata();
+                resetTransientRetries();
                 return;
             }
             final PsdStableSnapshot.Snapshot snapshot;
             try {
                 snapshot = snapshotCapturer.capture(allocation);
-            } catch (IOException | RuntimeException stagingFailure) {
-                // File moved or became unreadable while staging; leave state unconfirmed for retry.
+            } catch (IOException transientStagingFailure) {
+                // File moved or stayed locked while staging; retry with bounded backoff.
+                scheduleTransientRetry();
+                return;
+            } catch (RuntimeException stagingFailure) {
                 return;
             }
             if (isClosed()) {
+                resetTransientRetries();
                 return;
             }
             if (lastNotifiedDigest.equals(snapshot.sha256())) {
                 lastVerifiedMetadata = snapshot.sourceMetadata();
+                resetTransientRetries();
                 return;
             }
             try {
                 publisher.publish(snapshot);
                 lastNotifiedDigest = snapshot.sha256();
                 lastVerifiedMetadata = snapshot.sourceMetadata();
+                resetTransientRetries();
             } catch (IOException | RuntimeException publishFailure) {
                 // Revoked handle or transient publication failure: leave state unconfirmed so
                 // future events can retry; never delete the staged file.

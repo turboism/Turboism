@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -74,7 +75,7 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
                 failure = "native position consumer differs from reviewed method";
                 return null;
             }
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             int[] locals = {0}, calls = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9) {

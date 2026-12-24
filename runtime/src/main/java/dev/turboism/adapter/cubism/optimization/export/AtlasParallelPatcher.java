@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingPatcher;
 import org.objectweb.asm.ClassReader;
@@ -42,7 +43,7 @@ final class AtlasParallelPatcher {
     }
 
     private static byte[] patchTextureManager(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!TEXTURE_MANAGER_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -51,7 +52,7 @@ final class AtlasParallelPatcher {
         if (scan.alreadyPatched || !scan.hasTargetMethod) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

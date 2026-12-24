@@ -544,6 +544,142 @@ class PsdWatchHubTest {
         assertEquals(List.of(), published);
     }
 
+    @Test
+    void transientIoLockRetriesWithBoundedBackoffWithoutAnotherOsEvent() throws Exception {
+        final PsdTemporaryFile allocation = allocation("first");
+        final PsdStableSnapshot.Snapshot baseline = PsdStableSnapshot.capture(allocation);
+        final FakeWatchService watchService = new FakeWatchService();
+        final AtomicLong clock = new AtomicLong(0L);
+        final AtomicInteger checkAttempts = new AtomicInteger();
+        final CountDownLatch initialCheckDone = new CountDownLatch(1);
+        final CountDownLatch firstFailureObserved = new CountDownLatch(1);
+        final CountDownLatch secondFailureObserved = new CountDownLatch(1);
+        final CountDownLatch recoveredPublish = new CountDownLatch(1);
+        final List<String> published = new CopyOnWriteArrayList<>();
+
+        try (PsdWatchHub hub = new PsdWatchHub(
+                "test.plugin",
+                dir -> watchService,
+                (dir, ws) -> watchService.register(dir),
+                clock::get,
+                PsdWatchHub.DEFAULT_QUIET_WINDOW,
+                Executors.newFixedThreadPool(2),
+                true,
+                (alloc, lastVerified) -> {
+                    final int attempt = checkAttempts.incrementAndGet();
+                    if (attempt == 1) {
+                        initialCheckDone.countDown();
+                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                    }
+                    if (attempt == 2) {
+                        firstFailureObserved.countDown();
+                        throw new IOException("simulated Windows sharing violation");
+                    }
+                    if (attempt == 3) {
+                        secondFailureObserved.countDown();
+                        throw new IOException("simulated Windows sharing violation 2");
+                    }
+                    return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                },
+                PsdStableSnapshot::capture)) {
+            hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
+                published.add(snapshot.sha256());
+                recoveredPublish.countDown();
+            });
+            awaitLatch(initialCheckDone);
+            watchService.awaitTake();
+
+            final FakeWatchKey key = watchService.keyFor(allocation.validatedDirectory());
+            Files.writeString(allocation.validatedPath(), "locked-then-released");
+            watchService.resetTimedPollLatch();
+            watchService.emit(key, event(StandardWatchEventKinds.ENTRY_MODIFY, Path.of(allocation.fileName())));
+            watchService.awaitTimedPoll();
+
+            // Quiet window expires -> attempt 2 throws IOException and schedules 500ms retry backoff.
+            clock.addAndGet(QUIET_NANOS);
+            watchService.resetTimedPollLatch();
+            watchService.expirePollTimeout();
+            awaitLatch(firstFailureObserved);
+            watchService.awaitTimedPoll();
+            assertEquals(List.of(), published);
+
+            // First retry backoff (500ms) expires -> attempt 3 throws IOException and schedules 1000ms retry.
+            clock.addAndGet(PsdWatchHub.retryBackoffNanos(0));
+            watchService.resetTimedPollLatch();
+            watchService.expirePollTimeout();
+            awaitLatch(secondFailureObserved);
+            watchService.awaitTimedPoll();
+            assertEquals(List.of(), published);
+
+            // Second retry backoff (1000ms) expires -> attempt 4 succeeds and returns to idle take().
+            clock.addAndGet(PsdWatchHub.retryBackoffNanos(1));
+            watchService.resetTakeLatch();
+            watchService.expirePollTimeout();
+            awaitLatch(recoveredPublish);
+            watchService.awaitTake();
+            assertEquals(List.of(PsdStableSnapshot.digestOf(allocation)), published);
+        }
+    }
+
+    @Test
+    void persistentIoFailureStopsAfterBoundedRetryCapAndReturnsToIdleTake() throws Exception {
+        final PsdTemporaryFile allocation = allocation("first");
+        final PsdStableSnapshot.Snapshot baseline = PsdStableSnapshot.capture(allocation);
+        final FakeWatchService watchService = new FakeWatchService();
+        final AtomicLong clock = new AtomicLong(0L);
+        final AtomicInteger checkAttempts = new AtomicInteger();
+        final CountDownLatch initialCheckDone = new CountDownLatch(1);
+        final CountDownLatch allFailuresDone = new CountDownLatch(1 + PsdWatchHub.MAX_TRANSIENT_IO_RETRIES);
+        final List<String> published = new CopyOnWriteArrayList<>();
+
+        try (PsdWatchHub hub = new PsdWatchHub(
+                "test.plugin",
+                dir -> watchService,
+                (dir, ws) -> watchService.register(dir),
+                clock::get,
+                PsdWatchHub.DEFAULT_QUIET_WINDOW,
+                Executors.newFixedThreadPool(2),
+                true,
+                (alloc, lastVerified) -> {
+                    final int attempt = checkAttempts.incrementAndGet();
+                    if (attempt == 1) {
+                        initialCheckDone.countDown();
+                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                    }
+                    allFailuresDone.countDown();
+                    throw new IOException("persistent unreadable file");
+                },
+                PsdStableSnapshot::capture)) {
+            hub.register(
+                    allocation,
+                    baseline.sha256(),
+                    baseline.sourceMetadata(),
+                    snapshot -> published.add(snapshot.sha256()));
+            awaitLatch(initialCheckDone);
+            watchService.awaitTake();
+
+            final FakeWatchKey key = watchService.keyFor(allocation.validatedDirectory());
+            watchService.resetTimedPollLatch();
+            watchService.emit(key, event(StandardWatchEventKinds.ENTRY_MODIFY, Path.of(allocation.fileName())));
+            watchService.awaitTimedPoll();
+
+            // Quiet window triggers initial failed check + MAX_TRANSIENT_IO_RETRIES bounded retries.
+            clock.addAndGet(QUIET_NANOS);
+            for (int retry = 0; retry < PsdWatchHub.MAX_TRANSIENT_IO_RETRIES; retry++) {
+                watchService.resetTimedPollLatch();
+                watchService.expirePollTimeout();
+                watchService.awaitTimedPoll();
+                clock.addAndGet(PsdWatchHub.retryBackoffNanos(retry));
+            }
+            watchService.resetTakeLatch();
+            watchService.expirePollTimeout();
+            awaitLatch(allFailuresDone);
+            watchService.awaitTake();
+            assertEquals(1 + 1 + PsdWatchHub.MAX_TRANSIENT_IO_RETRIES, checkAttempts.get());
+            assertEquals(List.of(), published);
+        }
+    }
+
     private PsdTemporaryFile allocation(final String content) throws IOException {
         final PsdTemporaryFile allocation = PsdTemporaryFile.createIn(root);
         Files.writeString(allocation.validatedPath(), content);

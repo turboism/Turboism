@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -71,7 +72,7 @@ final class PngExportPatcher {
      * @return patched bytes, or {@code null} when the class is not the export page loop
      */
     static byte[] patch(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -84,7 +85,7 @@ final class PngExportPatcher {
         final int bundleSlot = computeArgSlot(scan.matchedAccess, argTypes, BUNDLE_ARG_INDEX);
         final int scaleSlot = computeArgSlot(scan.matchedAccess, argTypes, SCALE_ARG_INDEX);
 
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -112,7 +113,7 @@ final class PngExportPatcher {
      * @return patched bytes, or {@code null} when the class is not the MOC3 export entry
      */
     static byte[] patchModelExporter(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!MODEL_EXPORTER_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -125,7 +126,7 @@ final class PngExportPatcher {
         final int modelSourceSlot = computeArgSlot(scan.matchedAccess, argTypes, MODEL_SOURCE_ARG_INDEX);
         final int managerSlot = RECEIVER_SLOT;
 
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

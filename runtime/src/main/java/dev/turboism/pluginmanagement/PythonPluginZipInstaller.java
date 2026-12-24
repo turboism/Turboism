@@ -1,6 +1,10 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.VersionRange;
@@ -8,7 +12,6 @@ import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.kernel.PythonPluginManifestReader;
-import dev.turboism.sdk.io.BoundedInput;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,7 +26,6 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -33,8 +35,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
  * Safe ZIP validator, stager, installer, uninstaller, and metadata reader for full-lifecycle Python
@@ -45,6 +45,32 @@ final class PythonPluginZipInstaller {
     private static final long MAX_ZIP_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 2048;
+    private static final double MAX_COMPRESSION_RATIO = 200.0;
+    private static final StrictZipArchive.Limits ARCHIVE_LIMITS = new StrictZipArchive.Limits(
+            MAX_ZIP_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_ENTRIES, MAX_COMPRESSION_RATIO);
+    private static final ArchivePathPolicy ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            final String value = directory && name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
+            if (!ArchivePaths.relativePath(value)) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_UNSAFE", "Unsafe ZIP entry path: " + name, name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_PATH_COLLISION", "Conflicting ZIP entry path: " + collision, collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
     private static final String ZIP_SUFFIX = ".zip";
@@ -94,8 +120,8 @@ final class PythonPluginZipInstaller {
             return InspectionResult.rejected(
                     "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 32 MiB.");
         }
-        try (ZipFile zip = new ZipFile(normalizedZip.toFile(), StandardCharsets.UTF_8)) {
-            final ScannedZip scanned = scanZipInMemory(zip);
+        try (StrictZipArchive archive = StrictZipArchive.open(normalizedZip, ARCHIVE_LIMITS, ARCHIVE_PATH_POLICY)) {
+            final ScannedZip scanned = scanZipInMemory(archive);
             final String descriptorSha256 = Sha256.hex(Sha256.bytes(scanned.manifestBytes()));
             final String sourceDescription =
                     normalizedZip + "!/" + scanned.rootPrefix() + PythonPluginManifestReader.MANIFEST_FILE;
@@ -120,6 +146,8 @@ final class PythonPluginZipInstaller {
             }
             return InspectionResult.valid(
                     new ValidatedPythonZip(descriptor, descriptorSha256, zipDigest.sha256, zipDigest.size));
+        } catch (ArchiveStructureException invalid) {
+            return InspectionResult.rejected("PYTHON_PLUGIN_ZIP_INVALID", archiveFailureMessage(invalid));
         } catch (IllegalArgumentException invalid) {
             return InspectionResult.rejected(
                     "PYTHON_PLUGIN_ZIP_INVALID",
@@ -128,6 +156,10 @@ final class PythonPluginZipInstaller {
             return InspectionResult.rejected(
                     "PLUGIN_ZIP_EXTRACT_FAILED",
                     failure.getMessage() != null ? failure.getMessage() : "Failed to inspect Python plugin ZIP.");
+        } catch (Exception failure) {
+            return InspectionResult.rejected(
+                    "PYTHON_PLUGIN_ZIP_INVALID",
+                    failure.getMessage() != null ? failure.getMessage() : "Invalid Python plugin ZIP.");
         }
     }
 
@@ -441,67 +473,52 @@ final class PythonPluginZipInstaller {
         }
     }
 
-    private static ScannedZip scanZipInMemory(final ZipFile zip) throws IOException {
-        int entryCount = 0;
-        long totalBytes = 0L;
-        final byte[] buffer = new byte[COPY_BUFFER_BYTES];
+    private static ScannedZip scanZipInMemory(final StrictZipArchive archive) throws Exception {
         final Set<String> filePaths = new HashSet<>();
         final Set<String> directoryPaths = new HashSet<>();
-        final Map<String, ZipEntry> manifestCandidates = new HashMap<>();
+        final Map<String, StrictZipArchive.Entry> manifestCandidates = new HashMap<>();
 
-        final Enumeration<? extends ZipEntry> entries = zip.entries();
-        while (entries.hasMoreElements()) {
-            final ZipEntry entry = entries.nextElement();
-            entryCount++;
-            if (entryCount > MAX_ENTRIES) {
-                throw new IllegalArgumentException("ZIP contains more than " + MAX_ENTRIES + " entries");
-            }
-            final String normalizedPath = normalizeZipEntryPath(entry.getName(), entry.isDirectory());
-            if (entry.isDirectory()) {
+        for (final StrictZipArchive.Entry entry : archive.entries()) {
+            final String normalizedPath = entry.directory() && entry.name().endsWith("/")
+                    ? entry.name().substring(0, entry.name().length() - 1)
+                    : entry.name();
+            if (entry.directory()) {
                 if (!normalizedPath.isEmpty()) {
                     if (filePaths.contains(normalizedPath)) {
-                        throw new IllegalArgumentException(
-                                "ZIP entry conflicts with existing file: " + entry.getName());
+                        throw new IllegalArgumentException("ZIP entry conflicts with existing file: " + entry.name());
                     }
                     directoryPaths.add(normalizedPath);
-                    addAncestorDirectories(normalizedPath, directoryPaths, filePaths, entry.getName());
+                    addAncestorDirectories(normalizedPath, directoryPaths, filePaths, entry.name());
                 }
                 continue;
             }
             if (directoryPaths.contains(normalizedPath)) {
-                throw new IllegalArgumentException("ZIP entry conflicts with existing directory: " + entry.getName());
+                throw new IllegalArgumentException("ZIP entry conflicts with existing directory: " + entry.name());
             }
-            addAncestorDirectories(normalizedPath, directoryPaths, filePaths, entry.getName());
+            addAncestorDirectories(normalizedPath, directoryPaths, filePaths, entry.name());
             filePaths.add(normalizedPath);
             if (isManifestCandidatePath(normalizedPath)) {
                 manifestCandidates.put(normalizedPath, entry);
             }
-            try (InputStream in = zip.getInputStream(entry)) {
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    totalBytes += read;
-                    if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
-                        throw new IllegalArgumentException(
-                                "ZIP uncompressed size exceeds " + MAX_UNCOMPRESSED_BYTES + " bytes");
-                    }
-                }
-            }
+            archive.consume(entry, null);
         }
 
         final String rootPrefix = resolveRootPrefixInMemory(filePaths, directoryPaths);
         final String manifestKey = rootPrefix + PythonPluginManifestReader.MANIFEST_FILE;
-        final ZipEntry manifestEntry = manifestCandidates.get(manifestKey);
+        final StrictZipArchive.Entry manifestEntry = manifestCandidates.get(manifestKey);
         if (manifestEntry == null) {
             throw new IllegalArgumentException(
                     "ZIP archive must contain plugin.json at root or inside a single folder");
         }
         final byte[] manifestBytes;
-        try (InputStream in = zip.getInputStream(manifestEntry)) {
-            manifestBytes = BoundedInput.readNBytes(
-                    in,
-                    PythonPluginManifestReader.MAX_MANIFEST_BYTES,
-                    () -> new IllegalArgumentException(
-                            "Python plugin.json exceeds " + PythonPluginManifestReader.MAX_MANIFEST_BYTES + " bytes"));
+        try {
+            manifestBytes = archive.readBytes(manifestEntry, PythonPluginManifestReader.MAX_MANIFEST_BYTES);
+        } catch (ArchiveStructureException exception) {
+            if ("ARCHIVE_ENTRY_TOO_LARGE".equals(exception.code())) {
+                throw new IllegalArgumentException(
+                        "Python plugin.json exceeds " + PythonPluginManifestReader.MAX_MANIFEST_BYTES + " bytes");
+            }
+            throw exception;
         }
 
         final Set<String> relativeFiles = new HashSet<>();
@@ -526,32 +543,20 @@ final class PythonPluginZipInstaller {
         return new ScannedZip(rootPrefix, manifestBytes, relativeFiles, relativeDirectories);
     }
 
-    private static String normalizeZipEntryPath(final String entryName, final boolean directory) {
-        final String rawName = entryName.replace('\\', '/');
-        if (rawName.isEmpty()
-                || rawName.startsWith("/")
-                || rawName.contains(":")
-                || rawName.contains("..")
-                || rawName.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException("Unsafe ZIP entry path: " + entryName);
+    private static String archiveFailureMessage(final ArchiveStructureException exception) {
+        final String code = exception.code();
+        if ("ARCHIVE_ENTRY_LIMIT".equals(code)) {
+            return "ZIP contains more than " + MAX_ENTRIES + " entries";
         }
-        final List<String> segments = new ArrayList<>();
-        for (String segment : rawName.split("/")) {
-            if (segment.isEmpty() || ".".equals(segment)) {
-                continue;
-            }
-            if ("..".equals(segment)) {
-                throw new IllegalArgumentException("Unsafe ZIP entry path: " + entryName);
-            }
-            segments.add(segment);
+        if ("ARCHIVE_TOTAL_TOO_LARGE".equals(code)
+                || "ARCHIVE_ENTRY_TOO_LARGE".equals(code)
+                || "ARCHIVE_COMPRESSION_RATIO".equals(code)
+                || "ARCHIVE_DESCRIPTOR_INVALID".equals(code)
+                || "ARCHIVE_LOCAL_CENTRAL_MISMATCH".equals(code)
+                || "ARCHIVE_CRC_SIZE_MISMATCH".equals(code)) {
+            return "ZIP uncompressed size or metadata violates limit (" + MAX_UNCOMPRESSED_BYTES + " bytes): " + code;
         }
-        if (segments.isEmpty()) {
-            if (directory) {
-                return "";
-            }
-            throw new IllegalArgumentException("Unsafe ZIP entry path: " + entryName);
-        }
-        return String.join("/", segments);
+        return "Invalid Python plugin ZIP (" + code + "): " + exception.problemPath();
     }
 
     private static void addAncestorDirectories(
@@ -613,45 +618,30 @@ final class PythonPluginZipInstaller {
     }
 
     private static void extractSafely(final Path zipPath, final Path stagingDir) throws IOException {
-        int entryCount = 0;
-        long totalBytes = 0L;
-        final byte[] buffer = new byte[COPY_BUFFER_BYTES];
-        try (ZipFile zip = new ZipFile(zipPath.toFile(), StandardCharsets.UTF_8)) {
-            final Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                final ZipEntry entry = entries.nextElement();
-                entryCount++;
-                if (entryCount > MAX_ENTRIES) {
-                    throw new IllegalArgumentException("ZIP contains more than " + MAX_ENTRIES + " entries");
-                }
-                final String rawName = entry.getName().replace('\\', '/');
-                if (rawName.isEmpty() || rawName.startsWith("/") || rawName.contains(":") || rawName.contains("..")) {
-                    throw new IllegalArgumentException("Unsafe ZIP entry path: " + entry.getName());
-                }
-                final Path target = stagingDir.resolve(rawName).normalize();
+        try (StrictZipArchive archive = StrictZipArchive.open(zipPath, ARCHIVE_LIMITS, ARCHIVE_PATH_POLICY)) {
+            for (final StrictZipArchive.Entry entry : archive.entries()) {
+                final Path target = stagingDir.resolve(entry.name()).normalize();
                 if (!target.startsWith(stagingDir)) {
-                    throw new IllegalArgumentException("ZIP entry escapes target directory: " + entry.getName());
+                    throw new IllegalArgumentException("ZIP entry escapes target directory: " + entry.name());
                 }
-                if (entry.isDirectory()) {
+                if (entry.directory()) {
                     Files.createDirectories(target);
                     continue;
                 }
                 if (target.getParent() != null) {
                     Files.createDirectories(target.getParent());
                 }
-                try (InputStream in = zip.getInputStream(entry);
-                        OutputStream out = Files.newOutputStream(target)) {
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        totalBytes += read;
-                        if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
-                            throw new IllegalArgumentException(
-                                    "ZIP uncompressed size exceeds " + MAX_UNCOMPRESSED_BYTES + " bytes");
-                        }
-                        out.write(buffer, 0, read);
-                    }
+                try (OutputStream out = Files.newOutputStream(target)) {
+                    archive.consume(entry, out);
                 }
             }
+        } catch (ArchiveStructureException invalid) {
+            throw new IllegalArgumentException(archiveFailureMessage(invalid), invalid);
+        } catch (IOException | IllegalArgumentException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalArgumentException(
+                    failure.getMessage() != null ? failure.getMessage() : "Invalid Python plugin ZIP.", failure);
         }
     }
 

@@ -145,7 +145,7 @@ class SelectionQueryServiceImplTest {
         final CubismPermissionGate permissionGate =
                 new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK);
         return new SelectionQueryServiceImpl(
-                new CubismFacadeImpl(source, permissionGate),
+                CubismFacadeImpl.builder(source, permissionGate).build(),
                 permissionGate,
                 broker,
                 broker.observationBaseline(SelectionObservation.class),

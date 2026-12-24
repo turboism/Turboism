@@ -47,17 +47,18 @@ final class CubismQueryIntegrationSupport {
     static QueryEnvironment environment(final HostSnapshotSource source, final String... permissionIds) {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final DisposableScope disposableScope = new DisposableScope();
-        final CorePluginContext context = new CorePluginContext(new CorePluginContext.Dependencies(
-                TestPluginDependencies.descriptor(permissionIds),
-                Stubs.noopLogger(),
-                TestPluginDependencies.paths(),
-                TestPluginDependencies.directUiScheduler(),
-                directRuntimeScheduler(),
-                TestPluginDependencies.emptyDiagnostics(),
-                disposableScope,
-                source,
-                auditEvents::add,
-                FIXED_CLOCK));
+        final CorePluginContext context = new CorePluginContext(CorePluginContext.Dependencies.builder(
+                        TestPluginDependencies.descriptor(permissionIds),
+                        Stubs.noopLogger(),
+                        TestPluginDependencies.paths(),
+                        TestPluginDependencies.directUiScheduler(),
+                        directRuntimeScheduler(),
+                        TestPluginDependencies.emptyDiagnostics(),
+                        disposableScope)
+                .hostSnapshotSource(source)
+                .cubismAuditSink(auditEvents::add)
+                .clock(FIXED_CLOCK)
+                .build());
         return new QueryEnvironment(context, auditEvents, disposableScope);
     }
 

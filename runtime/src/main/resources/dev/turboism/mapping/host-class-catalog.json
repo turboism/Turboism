@@ -1,0 +1,276 @@
+{
+  "format": "turboism.host-class-catalog/v1",
+  "schemaVersion": 1,
+  "symbols": {
+    "core.a": {
+      "default": "com/live2d/core/a"
+    },
+    "core.a.c": {
+      "default": "com/live2d/core/a$c"
+    },
+    "core.id.Id": {
+      "default": "com/live2d/core/id/Id"
+    },
+    "cubism.appCtrlImpl.a": {
+      "default": "com/live2d/cubism/appCtrlImpl/a"
+    },
+    "cubism.doc.animation.formAnimation.t": {
+      "default": "com/live2d/cubism/doc/animation/formAnimation/t"
+    },
+    "cubism.doc.animation.movie.core.a": {
+      "default": "com/live2d/cubism/doc/animation/movie/core/a"
+    },
+    "cubism.doc.animation.movie.track.context": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/F",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/doc/animation/movie/track/E",
+        "5.2.03": "com/live2d/cubism/doc/animation/movie/track/H"
+      }
+    },
+    "cubism.doc.gameData.physics.CPhysicsController.a": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a"
+    },
+    "cubism.doc.gameData.physics.angleInterpolation": {
+      "default": "com/live2d/cubism/doc/gameData/physics/b",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/doc/gameData/physics/d"
+      }
+    },
+    "cubism.doc.model.deformer.rotation.CRotationDeformer.a": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer$a"
+    },
+    "cubism.doc.model.exporter.b": {
+      "default": "com/live2d/cubism/doc/model/exporter/b"
+    },
+    "cubism.doc.model.exporter.e": {
+      "default": "com/live2d/cubism/doc/model/exporter/e"
+    },
+    "cubism.doc.model.extension.warpHelperD": {
+      "default": "com/live2d/cubism/doc/model/extension/a/d",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.extension.warpHelperF": {
+      "default": "com/live2d/cubism/doc/model/extension/a/f",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.updateContext": {
+      "default": "com/live2d/cubism/doc/model/ay",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/doc/model/au",
+        "5.3.00..5.3.03": "com/live2d/cubism/doc/model/ax",
+        "5.3.04..5.3.05": "com/live2d/cubism/doc/model/az"
+      }
+    },
+    "cubism.doc.modeling.ui.viewer.c": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/c"
+    },
+    "cubism.view.context.J": {
+      "default": "com/live2d/cubism/view/context/J"
+    },
+    "cubism.view.context.action.action_meshEditor.d": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d"
+    },
+    "cubism.view.context.action.action_meshEditor.d.f": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d$f"
+    },
+    "cubism.view.context.action.action_meshEditor.d.g": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d$g"
+    },
+    "cubism.view.context.action.p.b": {
+      "default": "com/live2d/cubism/view/context/action/p$b"
+    },
+    "cubism.view.context.actionManager.N": {
+      "default": "com/live2d/cubism/view/context/actionManager/N"
+    },
+    "cubism.view.context.canvasController": {
+      "default": "com/live2d/cubism/view/context/K",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/view/context/J"
+      }
+    },
+    "cubism.view.context.canvasControllerHelper": {
+      "default": "com/live2d/cubism/view/context/K$b",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.view.context.canvasDrawInnerA": {
+      "default": "com/live2d/cubism/view/context/bJ$a",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/view/context/bG$a",
+        "5.2.00..5.2.02": "com/live2d/cubism/view/context/bO$a",
+        "5.2.03..5.3.02": "com/live2d/cubism/view/context/bR$a",
+        "5.3.03": "com/live2d/cubism/view/context/bS$a",
+        "5.3.04..5.3.05": "com/live2d/cubism/view/context/bT$a"
+      }
+    },
+    "cubism.view.gl.SGFramework.g": {
+      "default": "com/live2d/cubism/view/gl/SGFramework/g"
+    },
+    "cubism.view.palette.deformer.b": {
+      "default": "com/live2d/cubism/view/palette/deformer/b"
+    },
+    "cubism.view.palette.inspector.d": {
+      "default": "com/live2d/cubism/view/palette/inspector/d"
+    },
+    "cubism.view.palette.parameter.rowRepaintOwner": {
+      "default": "com/live2d/cubism/view/palette/parameter/m",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k",
+        "5.2.00..5.3.05": "com/live2d/cubism/view/palette/parameter/s"
+      }
+    },
+    "cubism.view.palette.parts.b": {
+      "default": "com/live2d/cubism/view/palette/parts/b"
+    },
+    "cubism.view.palette.parts.contextMenuOwner": {
+      "default": "com/live2d/cubism/view/palette/parts/T",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/view/palette/parts/O",
+        "5.1.00..5.2.02": "com/live2d/cubism/view/palette/parts/Q",
+        "5.2.03": "com/live2d/cubism/view/palette/parts/R"
+      }
+    },
+    "cubism.view.palette.scene.m": {
+      "default": "com/live2d/cubism/view/palette/scene/m"
+    },
+    "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e": {
+      "default": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e"
+    },
+    "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m": {
+      "default": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m"
+    },
+    "cubism.view.palette.timeline.utils": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/v",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/view/palette/timeline/Utils/s"
+      }
+    },
+    "cubism.view.updater": {
+      "default": "com/live2d/cubism/view/ao",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/aj",
+        "5.0.03..5.0.05": "com/live2d/cubism/view/ak",
+        "5.0.06": "com/live2d/cubism/view/al",
+        "5.2.00..5.2.02": "com/live2d/cubism/view/at",
+        "5.2.03": "com/live2d/cubism/view/au",
+        "5.3.00..5.3.05": "com/live2d/cubism/view/ay"
+      }
+    },
+    "doc.selection.d": {
+      "default": "com/live2d/doc/selection/d"
+    },
+    "graphics.CImageResource.a": {
+      "default": "com/live2d/graphics/CImageResource$a"
+    },
+    "graphics.psd.blend.ACBlend.a": {
+      "default": "com/live2d/graphics/psd/blend/ACBlend$a"
+    },
+    "graphics3d.a": {
+      "default": "com/live2d/graphics3d/a"
+    },
+    "graphics3d.a.d": {
+      "default": "com/live2d/graphics3d/a/d"
+    },
+    "graphics3d.editableMesh.triangulation.l": {
+      "default": "com/live2d/graphics3d/editableMesh/triangulation/l"
+    },
+    "graphics3d.mesh.a": {
+      "default": "com/live2d/graphics3d/mesh/a"
+    },
+    "graphics3d.mesh.a.a": {
+      "default": "com/live2d/graphics3d/mesh/a/a"
+    },
+    "graphics3d.mesh.a.b": {
+      "default": "com/live2d/graphics3d/mesh/a/b"
+    },
+    "graphics3d.mesh.a.c": {
+      "default": "com/live2d/graphics3d/mesh/a/c"
+    },
+    "graphics3d.rendering.a": {
+      "default": "com/live2d/graphics3d/rendering/a"
+    },
+    "graphics3d.rendering.b": {
+      "default": "com/live2d/graphics3d/rendering/b"
+    },
+    "graphics3d.rendering.clipMaskCache": {
+      "default": "com/live2d/graphics3d/rendering/a",
+      "overrides": {
+        "5.3.00..5.3.05": "com/live2d/graphics3d/rendering/b"
+      }
+    },
+    "graphics3d.rendering.renderSystem": {
+      "default": "com/live2d/graphics3d/rendering/d",
+      "overrides": {
+        "5.3.00..5.3.05": "com/live2d/graphics3d/rendering/e"
+      }
+    },
+    "graphics3d.shader.errorOwner": {
+      "default": "com/live2d/graphics3d/shader/w",
+      "overrides": {
+        "5.2.00..5.2.03": "com/live2d/graphics3d/shader/y",
+        "5.3.00..5.3.05": "com/live2d/graphics3d/shader/A"
+      }
+    },
+    "graphics3d.type.a": {
+      "default": "com/live2d/graphics3d/type/a"
+    },
+    "graphics3d.type.f": {
+      "default": "com/live2d/graphics3d/type/f"
+    },
+    "graphics3d.view.glWrapper.GLJPanelWrapper.c": {
+      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c"
+    },
+    "graphics3d.view.glWrapper.a": {
+      "default": "com/live2d/graphics3d/view/glWrapper/a"
+    },
+    "graphics3d.view.glWrapper.a.b": {
+      "default": "com/live2d/graphics3d/view/glWrapper/a$b"
+    },
+    "serialize.impl.G": {
+      "default": "com/live2d/serialize/impl/G"
+    },
+    "serialize.impl.H": {
+      "default": "com/live2d/serialize/impl/H"
+    },
+    "ui.m": {
+      "default": "com/live2d/ui/m"
+    },
+    "ui.m.b": {
+      "default": "com/live2d/ui/m$b"
+    },
+    "ui.menu.k": {
+      "default": "com/live2d/ui/menu/k"
+    },
+    "ui.window.exportDialog": {
+      "default": "com/live2d/ui/window/V",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/ui/window/Y",
+        "5.0.03..5.2.03": "com/live2d/ui/window/X"
+      }
+    },
+    "ui.window.y": {
+      "default": "com/live2d/ui/window/y"
+    },
+    "util.a.a": {
+      "default": "com/live2d/util/a/a"
+    },
+    "util.physicsHelper": {
+      "default": "com/live2d/util/L",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/K"
+      }
+    },
+    "util.tileHelper": {
+      "default": "com/live2d/util/f/g",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/d/g",
+        "5.0.03..5.2.03": "com/live2d/util/e/g"
+      }
+    }
+  }
+}

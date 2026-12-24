@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +24,7 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
     // Test-only shape entry. Only patch() admits production bytes; these local checks are
     // intentionally not advertised as a general escape/control-flow proof.
     static byte[] patchShape(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         require((P + OptimizationHostNames.PATCH_SHAPE_CLASS).equals(reader.getClassName()), "caller owner");
         final List<Op> ops = new ArrayList<>();
         final int[] methods = {0};
@@ -146,7 +147,7 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
             sites++;
         }
         require(sites == 3, "exactly three queries");
-        final ClassWriter writer = new ClassWriter(reader, 0);
+        final ClassWriter writer = AdapterBytecode.newRawWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

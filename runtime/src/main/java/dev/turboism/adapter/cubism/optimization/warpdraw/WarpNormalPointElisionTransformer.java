@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdraw;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -104,7 +105,7 @@ public final class WarpNormalPointElisionTransformer implements ClassFileTransfo
             return null;
         }
         try {
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] localSites = {0};
             reader.accept(

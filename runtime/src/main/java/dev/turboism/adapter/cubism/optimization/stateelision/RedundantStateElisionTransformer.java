@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.stateelision;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -63,7 +64,7 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         final int[] count = {0};
-        new ClassReader(Objects.requireNonNull(reference, "reference"))
+        AdapterBytecode.newClassReader(Objects.requireNonNull(reference, "reference"))
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -168,7 +169,7 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
                     throw new IllegalArgumentException("tracked method shape mismatch: " + entry.getKey());
                 }
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             invalidatorNames.clear();
             final int[] sites = {0};

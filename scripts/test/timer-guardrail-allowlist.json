@@ -17,10 +17,6 @@
       "category": "telemetry-sampling",
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatController.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin periodic scheduler; tracked separately to avoid unrelated plugin version-bump churn."
-    },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin UI activity spinner and task status refresh timers; tracked separately."
@@ -44,10 +40,6 @@
     "plugins/command-palette/src/main/java/dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": {
       "category": "ui-debounce",
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
-    },
-    "plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin external-file watch scheduler; tracked separately to avoid unrelated plugin version-bump churn."
     },
     "plugins/history-panel/src/main/java/dev/turboism/plugin/historypanel/service/HistoryPanelService.java": {
       "category": "plugin-legacy",
