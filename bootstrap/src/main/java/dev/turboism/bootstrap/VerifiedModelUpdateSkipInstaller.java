@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
@@ -55,26 +56,36 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
                                             ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR)))
                             .orElse(List.of()));
 
-    static final WeaveSpec<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> SPEC =
-            new WeaveSpec<ReviewedHostContract.Bound<ModelUpdateSkipTarget>>(
-                    ADMISSION,
-                    "model-update skip",
-                    VerifiedModelUpdateSkipInstaller::resolve,
-                    new WeavePlan<>(VerifiedModelUpdateSkipInstaller::targets, WeavePlan.PostCheck.NONE),
-                    (contract, context) -> {
-                        final ModelUpdateSkipBridge bridge =
-                                new ModelUpdateSkipBridge(contract.contract(), context.hostLoader());
-                        return BridgeLayer.of(bridge::install, bridge);
-                    },
-                    WeaveEffects.none());
-
     private final InstallContext context;
     private final VerifiedHookHandle<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> handle =
             new VerifiedHookHandle<>(
                     () -> new IllegalStateException(VerifiedInstall.refusedMessage("model-update skip")));
+    private ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private ModelUpdateSkipBridge bridge;
 
     VerifiedModelUpdateSkipInstaller(final InstallContext context) {
+        this(context, null);
+    }
+
+    VerifiedModelUpdateSkipInstaller(
+            final InstallContext context, final ProjectFileLifecycleCoordinator projectFileLifecycle) {
         this.context = context;
+        this.projectFileLifecycle = projectFileLifecycle;
+    }
+
+    private WeaveSpec<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> spec() {
+        return new WeaveSpec<>(
+                ADMISSION,
+                "model-update skip",
+                VerifiedModelUpdateSkipInstaller::resolve,
+                new WeavePlan<>(VerifiedModelUpdateSkipInstaller::targets, WeavePlan.PostCheck.NONE),
+                (contract, launch) -> {
+                    final ModelUpdateSkipBridge created =
+                            new ModelUpdateSkipBridge(contract.contract(), launch.hostLoader(), projectFileLifecycle);
+                    this.bridge = created;
+                    return BridgeLayer.of(created::install, created);
+                },
+                WeaveEffects.none());
     }
 
     static boolean admitted(
@@ -185,12 +196,46 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
      */
     @Override
     public synchronized void install() throws Exception {
-        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
+        boolean installed = false;
+        try {
+            handle.installOnce(() -> VerifiedInstall.install(spec(), context));
+            installed = true;
+        } finally {
+            if (!installed) {
+                bridge = null;
+            }
+        }
+    }
+
+    @Override
+    public synchronized void bind(final HookEnvironment environment) {
+        if (environment == null) {
+            return;
+        }
+        environment
+                .runtime()
+                .map(runtime -> runtime.hostAccess().projectFileLifecycle())
+                .ifPresent(this::bindProjectFileLifecycle);
+    }
+
+    synchronized void bindProjectFileLifecycle(final ProjectFileLifecycleCoordinator lifecycle) {
+        if (lifecycle == null) {
+            return;
+        }
+        this.projectFileLifecycle = lifecycle;
+        if (bridge != null) {
+            bridge.attachProjectFileLifecycle(lifecycle);
+        }
+    }
+
+    synchronized ProjectFileLifecycleCoordinator projectFileLifecycle() {
+        return projectFileLifecycle;
     }
 
     @Override
     public synchronized void close() {
         handle.close();
+        bridge = null;
     }
 
     boolean restored() {
