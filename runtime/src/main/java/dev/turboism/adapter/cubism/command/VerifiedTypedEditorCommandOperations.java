@@ -279,7 +279,40 @@ final class VerifiedTypedEditorCommandOperations {
             case MODELING_TEMPLATE -> fileOps.modelingTemplate(command);
             case REPLACE_MODEL -> fileOps.replaceModel(command);
             case REPLACE_MODEL_RESOURCE -> fileOps.replaceModelResource(command);
+            case EXPORT_VIDEO -> fileOps.exportSceneAsVideo(command);
+            case EXPORT_ANIMATED_GIF -> fileOps.exportSceneAsAnimatedGif(command);
+            case EXPORT_PNG_SEQUENCE -> fileOps.exportSceneAsPngSequence(command);
         };
+    }
+
+    VerifiedEditorFileCommandOperations.VideoRenderStaging renderVideoFramesOnEdt(
+            final ResolvedEditorFileCommand command) {
+        Objects.requireNonNull(command, "command");
+        if (!command.command().supports(resolver.cubismVersion())) {
+            return new VerifiedEditorFileCommandOperations.VideoRenderStaging(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()),
+                    null,
+                    0.0,
+                    null);
+        }
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.renderVideoFramesOnEdt(command);
+    }
+
+    EditorCommandResult encodeRenderedVideoOffEdt(
+            final ResolvedEditorFileCommand command,
+            final VerifiedEditorFileCommandOperations.VideoRenderStaging staging) {
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.encodeRenderedVideoOffEdt(command, staging);
+    }
+
+    EditorCommandResult executeCreateSceneFromSounds(
+            final java.util.List<File> soundFiles, final java.util.Optional<String> targetModelName) {
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.createSceneFromSounds(soundFiles, targetModelName);
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {
