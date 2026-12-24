@@ -233,6 +233,13 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.media.frame-time-set",
         "cubism.editor-command.file.media.export-frame-png",
     ),
+    "REIMPORT_PSD": (
+        "cubism.editor-command.file.app-controller.instance",
+        "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.modeling-view",
+        "cubism.editor-command.canvas.modeling-doc",
+        "cubism.editor-command.canvas.model-source",
+    ),
 }
 
 ENTRY = re.compile(r"^ {4}([A-Z][A-Z0-9_]*)\((.+)\)([,;])$", re.M)

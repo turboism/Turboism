@@ -1,0 +1,679 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "editor-command-modeling",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.editor-command.modeling",
+    "capabilityIds": [
+      "cubism.editor-command.modeling"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-editor-command-modeling-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-editor-command-modeling-static-verifier",
+    "safeMode": "Fail closed and keep typed modeling transform commands unavailable when exact artifact identity, classloader identity, or modeling edit-mode selectors do not match.",
+    "capabilityConditions": {
+      "cubism.editor-command.modeling": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument",
+        "memberName": "getEditMode_modeling",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.01"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.selector",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+        "memberName": "getSelector",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingSelector_Main;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.02"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.selected-objects",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingSelector_Main",
+        "memberName": "getSelectedObjects",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.03"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.update-manager",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+        "memberName": "getUpdateManager",
+        "descriptor": "()Lcom/live2d/cubism/CEUpdateManager;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.04"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.update-inspector",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/CEUpdateManager",
+        "memberName": "updateInspector$default",
+        "descriptor": "(Lcom/live2d/cubism/CEUpdateManager;IILjava/lang/Object;)V",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.05"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+        "memberName": "reflect",
+        "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/ao$a;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_command_modeling.06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.horizontal",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ao$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ao$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_command_modeling.07"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.vertical",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ao$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ao$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_command_modeling.08"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.both",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ao$a",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ao$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_command_modeling.09"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+        "memberName": "reflect",
+        "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/aq$a;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.0.06",
+          "id": "cubism.mapping.v5_0_03.editor_command_modeling.06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.horizontal",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/aq$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/aq$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.0.06",
+          "id": "cubism.mapping.v5_0_03.editor_command_modeling.07"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.vertical",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/aq$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/aq$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.0.06",
+          "id": "cubism.mapping.v5_0_03.editor_command_modeling.08"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.both",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/aq$a",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/aq$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.0.06",
+          "id": "cubism.mapping.v5_0_03.editor_command_modeling.09"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+        "memberName": "reflect",
+        "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/ar$a;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-",
+          "id": "cubism.mapping.v5_1_00.editor_command_modeling.06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.horizontal",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ar$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ar$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-",
+          "id": "cubism.mapping.v5_1_00.editor_command_modeling.07"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.vertical",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ar$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ar$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-",
+          "id": "cubism.mapping.v5_1_00.editor_command_modeling.08"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflect-axis.both",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ar$a",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ar$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-",
+          "id": "cubism.mapping.v5_1_00.editor_command_modeling.09"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.02",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "versions": "5.0.03-5.0.06",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "versions": "5.1.00-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        13,
+        14,
+        15,
+        16
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    }
+  }
+}

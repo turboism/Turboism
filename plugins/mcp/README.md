@@ -242,6 +242,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
 | `turboism.documents.open` | Open a `.cmo3`, `.can3`, or `.psd` file with a one-use READ grant. |
 | `turboism.documents.import_psd` | Import a PSD into a new modeling document. |
+| `turboism.documents.reimport_psd` | Re-import an authorized PSD into the active modeling document (`REPLACE_RAW_IMAGES` or `ADD_AS_NEW_LAYERED_IMAGE`) under Undo. |
 | `turboism.documents.save` | Save the expected active model in place with CAS verification. |
 | `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
 | `turboism.documents.csv_import_model_ids` | Import model object IDs from CSV through an authorized READ grant. |
@@ -260,7 +261,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
-| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands. |
+| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `modeling_statistics`, `resize_model`, `modeling_reflection`, `new_animation`; listed dynamically in `turboism://host/editor-commands`). |
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
 | `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |

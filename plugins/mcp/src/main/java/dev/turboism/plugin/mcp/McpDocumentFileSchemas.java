@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.util.*;
 
@@ -89,6 +90,32 @@ final class McpDocumentFileSchemas {
                 title = "Import authorized PSD into a new model";
                 description =
                         "Import an authorized PSD file directly into a new Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd] and a current documents.read snapshot. Automatically selects the recommended preview reduction ratio for large PSDs, creates Parts, ArtMeshes, default meshes, clipping masks, and standard parameters, and opens the new model document. Rediscover documents and spatial summary after EXECUTED.";
+            }
+            case McpDocumentFileDomain.REIMPORT_PSD -> {
+                input.put("grantId", text(128));
+                input.put("expectedState", state());
+                input.put(
+                        "mode",
+                        enumSchema(Arrays.stream(EditorPsdReimportOptions.Mode.values())
+                                .map(Enum::name)
+                                .toList()));
+                input.put(
+                        "rawImageIds",
+                        Map.of(
+                                "type",
+                                "array",
+                                "items",
+                                text(4096),
+                                "minItems",
+                                1,
+                                "maxItems",
+                                256,
+                                "uniqueItems",
+                                true));
+                required.addAll(List.of("grantId", "expectedState", "mode"));
+                title = "Re-import authorized PSD into active model";
+                description =
+                        "Re-imports an authorized external PSD file into the expected active Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd], expectedState (six-field modeling state), and mode (REPLACE_RAW_IMAGES with target rawImageIds, or ADD_AS_NEW_LAYERED_IMAGE to add layers into the active model under Undo). Validates expectedState before grant consumption and immediately before dispatch. Exact operationId replay returns retained outcome without re-running; query documents.file_result on timeout. No raw paths/handles.";
             }
             case McpDocumentFileDomain.CSV_IMPORT_MODEL_IDS -> {
                 input.put("grantId", text(128));

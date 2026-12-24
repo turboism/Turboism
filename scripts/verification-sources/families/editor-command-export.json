@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "editor-command-export",
+  "records": [ "cubism-5.0.00-editor-command-export.json", "cubism-5.0.01-editor-command-export.json", "cubism-5.0.02-editor-command-export.json", "cubism-5.0.03-editor-command-export.json", "cubism-5.0.04-editor-command-export.json", "cubism-5.0.05-editor-command-export.json", "cubism-5.0.06-editor-command-export.json", "cubism-5.1.00-editor-command-export.json", "cubism-5.1.01-editor-command-export.json", "cubism-5.1.02-editor-command-export.json", "cubism-5.1.03-editor-command-export.json", "cubism-5.2.00-editor-command-export.json", "cubism-5.2.01-editor-command-export.json", "cubism-5.2.02-editor-command-export.json", "cubism-5.2.03-editor-command-export.json", "cubism-5.3.00-editor-command-export.json", "cubism-5.3.01-editor-command-export.json", "cubism-5.3.02-editor-command-export.json", "cubism-5.3.03-editor-command-export.json", "cubism-5.3.04-editor-command-export.json", "cubism-5.3.05-editor-command-export.json" ],
+  "files": [ "dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "EditorCommandExportAliases",
+    "prefix": "cubism.editor-command.export."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

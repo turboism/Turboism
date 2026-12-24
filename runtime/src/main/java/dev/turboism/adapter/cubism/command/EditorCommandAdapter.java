@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -53,6 +54,17 @@ public interface EditorCommandAdapter {
             final List<File> soundFiles, final Optional<String> targetModelName) {
         return new EditorCommandResult(
                 EditorCommandResult.Status.UNAVAILABLE, EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id());
+    }
+
+    /**
+     * Executes a parameterized Editor command request with an optional pre-resolved file target.
+     *
+     * @param command the parameterized request
+     * @param resolvedFile the validated target path for file-backed requests, or {@code null}
+     * @return the structured result
+     */
+    default EditorCommandResult execute(final EditorParameterizedRequest command, final Path resolvedFile) {
+        return execute(command);
     }
 
     /**

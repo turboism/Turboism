@@ -55,7 +55,7 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(5, contracts.size());
+        assertEquals(7, contracts.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
         assertFalse(Json.stringify(commandResult.content()).contains("path"));
     }
@@ -323,6 +323,46 @@ final class McpHistoryCommandDomainTest {
                 Map.of("kind", "direct", "commandId", EditorCommand.SAVE.id(), "path", "/tmp/forbidden"));
         assertTrue(rawPath.isError());
         assertEquals("INVALID_ARGUMENT", errorCode(rawPath));
+    }
+
+    @Test
+    void dynamicallyDiscoversAndDispatchesWave1ParameterizedCommandsAndRejectsUnknownKind() {
+        final FakeCommands commands = new FakeCommands(Set.of());
+        final McpHistoryCommandDomain domain = new McpHistoryCommandDomain(CubismHistory.unavailable(), commands);
+
+        final McpHistoryCommandDomain.ToolCallResult reflect = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "modeling_reflection", "axis", "HORIZONTAL"));
+        assertFalse(reflect.isError());
+        assertEquals("EXECUTED", reflect.structuredContent().get("status"));
+        assertEquals("modeling.reflection", commands.lastParameterized.commandId());
+
+        final McpHistoryCommandDomain.ToolCallResult newAnim = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", "new_animation", "name", "Intro Clip"));
+        assertFalse(newAnim.isError());
+        assertEquals("EXECUTED", newAnim.structuredContent().get("status"));
+        assertEquals("new.animation", commands.lastParameterized.commandId());
+
+        final McpHistoryCommandDomain.ToolCallResult unknownKind =
+                domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", "nonexistent_command"));
+        assertTrue(unknownKind.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(unknownKind));
+
+        final McpHistoryCommandDomain.ToolCallResult exportRejected = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "export_model_as_png", "widthPixels", 1024, "heightPixels", 1024));
+        assertTrue(exportRejected.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(exportRejected));
+
+        final Set<Class<?>> covered =
+                new java.util.HashSet<>(McpParameterizedCommandRegistry.EXCLUDED_FILE_GRANT_REQUESTS);
+        McpParameterizedCommandRegistry.defaultRegistry().contracts().stream()
+                .map(McpParameterizedCommandRegistry.Contract::requestType)
+                .forEach(covered::add);
+        assertEquals(
+                Set.of(EditorParameterizedRequest.class.getPermittedSubclasses()),
+                covered,
+                "every EditorParameterizedRequest subtype must be either MCP-registered or explicitly excluded");
     }
 
     @Test
