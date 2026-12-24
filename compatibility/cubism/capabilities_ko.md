@@ -78,8 +78,6 @@
 | API | 종류 | 버전 |
 |---|---|---|
 | `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.CubismFacade#textureAtlasEditorSession()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.CubismFacade#textureAtlasPolygonLayouts()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
@@ -205,12 +203,6 @@
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions#TextureAtlasAutoLayoutOptions()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem#TextureAtlasEditorItem()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage#TextureAtlasEditorPage()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform#TextureAtlasItemTransform()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | type | 5.2.00–5.3.05 |
 
 ## 일부 버전에서만 사용 가능한 Editor 명령
 
@@ -293,11 +285,6 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `command:SHOW_LABEL_COPY_DIALOG` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | 5.3 rename of the 5.2 SHOW_SHOW_LABEL_COPY_DIALOG command. |
 | `command:MESH_EDIT_RESET` | 5.0.00–5.3.01 | [5.3.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Command added in Cubism 5.3.02. |
 | `command:OPEN_FAQ_PAGE` | 5.3.00–5.3.05 | — | Command was dropped in Cubism 5.3 (present through 5.2.03). |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | 5.0.00–5.1.03 | — | Texture atlas polygon packing service requires layout algorithm and shape infrastructure introduced in Cubism 5.2.00. |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPanel` | 5.0.00–5.1.03 | — | Texture atlas editor panel integration requires editor UI selectors introduced in Cubism 5.2.00. |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | 5.0.00–5.1.03 | — | Texture atlas editor session integration requires editor UI selectors introduced in Cubism 5.2.00. |
-| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorUi` | 5.0.00–5.1.03 | — | Texture atlas editor UI integration requires editor UI selectors introduced in Cubism 5.2.00. |
-| `cubism.view.texture-atlas-editor` | 5.0.00–5.1.03 | — | HostViewAnchors.TEXTURE_ATLAS_EDITOR attaches panels to the native texture-atlas editor dialog, whose editor UI selectors were introduced in Cubism 5.2.00. |
 | `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |

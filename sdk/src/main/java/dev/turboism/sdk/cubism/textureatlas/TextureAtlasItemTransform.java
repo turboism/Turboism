@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param rotationDegrees optional clockwise rotation angle in degrees
  * @param scale optional positive uniform scale factor
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public record TextureAtlasItemTransform(
         String textureId, Integer targetPageIndex, Double x, Double y, Double rotationDegrees, Double scale) {
 

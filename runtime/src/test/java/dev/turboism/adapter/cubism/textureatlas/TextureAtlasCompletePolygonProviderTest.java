@@ -71,14 +71,21 @@ class TextureAtlasCompletePolygonProviderTest {
     }
 
     @Test
-    void legacyHostsKeepRectanglePackingEvenWhenSourceGeometryExists() {
-        var fixture = new Fixture(false);
-        var first = fixture.source.textureManager.images.get(0);
-        fixture.source.textureManager.handler.drawableUses.put(
-                first.guid, Set.of(new SourceMesh(new float[] {0, 0, 1, 0, 1, 1, 0, 1})));
-        var profile = VerifiedTextureAtlasSelectorContract.profileFor("5.1.03").orElseThrow();
-        var provider = provider(resolver("5.1.03", true), "session", fixture, profile);
-        assertTrue(provider.current().orElseThrow().items().stream().allMatch(item -> item.outline() == null));
+    void reviewedHostsFrom5000EnableContourExtractionAndStatisticsAliases() {
+        for (String version : List.of("5.0.00", "5.0.04", "5.0.05", "5.1.03", "5.2.00", "5.3.05")) {
+            var fixture = new Fixture(false);
+            var first = fixture.source.textureManager.images.get(0);
+            fixture.source.textureManager.handler.drawableUses.put(
+                    first.guid, Set.of(new SourceMesh(new float[] {0, 0, 1, 0, 1, 1, 0, 1})));
+            var profile =
+                    VerifiedTextureAtlasSelectorContract.profileFor(version).orElseThrow();
+            assertFalse(profile.nativeInvocationAliases().isEmpty(), version + " nativeInvocationAliases");
+            assertFalse(profile.statisticsAliases().isEmpty(), version + " statisticsAliases");
+            var provider = provider(resolver(version, true), "session", fixture, profile);
+            var item = provider.current().orElseThrow().items().get(0);
+            assertNotNull(item.outline(), version + " outline must be extracted");
+            assertFalse(item.outline().rings().isEmpty(), version + " outline rings must be non-empty");
+        }
     }
 
     @Test
