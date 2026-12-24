@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.EditorDeformerKeyformSupport.KeyformEd
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRotationAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.RotationKeyformForm;
@@ -32,6 +33,7 @@ final class EditorRotationKeyformAccess {
                     EditorRotationAuthoringSelectorContract.WRITE_CAPABILITY_ID,
                     EditorRotationAuthoringSelectorContract.WRITE_ALIASES,
                     EditorRotationAuthoringSelectorContract.OPACITY_WRITE_ALIASES,
+                    EditorRotationAuthoringSelectorContract.COLOR_WRITE_ALIASES,
                     "cubism.editor-model.rotation-source.keyforms",
                     (resolver, id, source) -> new EditorRotationAuthoringReadAccess(resolver).read(id, source),
                     snapshot -> snapshot.axes().stream()
@@ -41,7 +43,8 @@ final class EditorRotationKeyformAccess {
                             .map(c -> new Cell(c.formGuid(), coordinates(c.coordinates())))
                             .toList(),
                     snapshot -> snapshot.forms().stream()
-                            .map(f -> new Form<>(f.formGuid(), f.value(), f.opacity()))
+                            .map(f -> new Form<>(
+                                    f.formGuid(), f.value(), f.opacity(), f.multiplyColor(), f.screenColor()))
                             .toList(),
                     EditorRotationKeyformAccess::sameLayout,
                     EditorRotationKeyformAccess::rebuildSnapshot,
@@ -88,6 +91,7 @@ final class EditorRotationKeyformAccess {
                 "keyformFormsBatch",
                 "Set Rotation ordinary keyform forms",
                 false,
+                false,
                 requireTransaction,
                 writer);
     }
@@ -118,6 +122,8 @@ final class EditorRotationKeyformAccess {
             throw new IllegalArgumentException("Rotation batch target/control budget exceeded");
         }
         boolean opacityWrite = input.stream().anyMatch(e -> e.opacity().isPresent());
+        boolean colorWrite = input.stream()
+                .anyMatch(e -> e.multiplyColor().isPresent() || e.screenColor().isPresent());
         var valueEdits = input.stream().map(EditorRotationKeyformAccess::toEdit).toList();
         EditorDeformerKeyformSupport.dispatchWrite(
                 CODEC,
@@ -131,6 +137,7 @@ final class EditorRotationKeyformAccess {
                 "keyformValuesBatch",
                 "Set Rotation ordinary keyform values",
                 opacityWrite,
+                colorWrite,
                 requireTransaction,
                 writer);
     }
@@ -152,17 +159,30 @@ final class EditorRotationKeyformAccess {
 
     private static KeyformEdit<RotationDeformerForm> toEdit(RotationKeyformForm edit) {
         return new KeyformEdit<>(
-                coordinates(edit.coordinates()), edit.formGuid(), Optional.of(edit.value()), Optional.empty());
+                coordinates(edit.coordinates()),
+                edit.formGuid(),
+                Optional.of(edit.value()),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     private static KeyformEdit<RotationDeformerForm> toEdit(RotationKeyformValues edit) {
-        return new KeyformEdit<>(coordinates(edit.coordinates()), edit.formGuid(), edit.value(), edit.opacity());
+        return new KeyformEdit<>(
+                coordinates(edit.coordinates()),
+                edit.formGuid(),
+                edit.value(),
+                edit.opacity(),
+                edit.multiplyColor(),
+                edit.screenColor());
     }
 
     private static RotationAuthoringSnapshot rebuildSnapshot(
             RotationAuthoringSnapshot expected,
             Map<String, RotationDeformerForm> values,
-            Map<String, Float> opacities) {
+            Map<String, Float> opacities,
+            Map<String, Color> multiplyColors,
+            Map<String, Color> screenColors) {
         return new RotationAuthoringSnapshot(
                 expected.deformerId(),
                 expected.sourceGuid(),
@@ -175,7 +195,13 @@ final class EditorRotationKeyformAccess {
                                 values.getOrDefault(f.formGuid(), f.value()),
                                 opacities.containsKey(f.formGuid())
                                         ? Optional.of(opacities.get(f.formGuid()))
-                                        : f.opacity()))
+                                        : f.opacity(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
                         .toList());
     }
 

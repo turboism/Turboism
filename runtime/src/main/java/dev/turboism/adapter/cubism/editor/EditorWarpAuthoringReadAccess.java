@@ -4,6 +4,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot.Axis;
@@ -73,6 +74,16 @@ final class EditorWarpAuthoringReadAccess {
                 EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
                 "cubism.editor-model.read",
                 Set.of("cubism.editor-model.deformer-form.opacity"));
+        final boolean colorReadable = resolver.authorizesFeature(
+                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                "cubism.editor-model.read",
+                Set.of(
+                        "cubism.editor-model.deformer-form.multiply-color",
+                        "cubism.editor-model.deformer-form.screen-color",
+                        "cubism.editor-model.float-color.red",
+                        "cubism.editor-model.float-color.green",
+                        "cubism.editor-model.float-color.blue",
+                        "cubism.editor-model.float-color.alpha"));
         var forms = new ArrayList<Form>();
         var cells = new ArrayList<Cell>();
         for (Object form : nativeForms) {
@@ -87,7 +98,9 @@ final class EditorWarpAuthoringReadAccess {
                     points(resolver.invoke("cubism.editor-model.warp-form.positions", form), count),
                     opacityReadable
                             ? Optional.of(number(resolver.invoke("cubism.editor-model.deformer-form.opacity", form)))
-                            : Optional.empty()));
+                            : Optional.empty(),
+                    optionalColor(colorReadable, "cubism.editor-model.deformer-form.multiply-color", form),
+                    optionalColor(colorReadable, "cubism.editor-model.deformer-form.screen-color", form)));
             for (Object row : gridRows) {
                 Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 var coordinates = new ArrayList<Coordinate>();
@@ -106,6 +119,17 @@ final class EditorWarpAuthoringReadAccess {
             }
         }
         return new WarpAuthoringSnapshot(id, sourceGuid, rows, columns, quad, axes, cells, forms);
+    }
+
+    private Optional<Color> optionalColor(boolean readable, String colorAlias, Object form) {
+        if (!readable) return Optional.empty();
+        Object nativeColor = resolver.invoke(colorAlias, form);
+        if (nativeColor == null) return Optional.empty();
+        return Optional.of(new Color(
+                number(resolver.invoke("cubism.editor-model.float-color.red", nativeColor)),
+                number(resolver.invoke("cubism.editor-model.float-color.green", nativeColor)),
+                number(resolver.invoke("cubism.editor-model.float-color.blue", nativeColor)),
+                number(resolver.invoke("cubism.editor-model.float-color.alpha", nativeColor))));
     }
 
     private static List<Point2> points(Object raw, long count) {

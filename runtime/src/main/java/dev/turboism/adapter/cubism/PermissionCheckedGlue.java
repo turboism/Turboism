@@ -123,4 +123,71 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
                 delegate.id().value(),
                 () -> delegate.setVertexBindings(bindings));
     }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
+        facade.requireModelRead("glue.getParameterBindings");
+        return delegate.getParameterBindings();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        facade.requireModelRead("glue.ordinaryKeyformWriteSupport");
+        return delegate.ordinaryKeyformWriteSupport();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot authoringSnapshot() {
+        facade.requireModelRead("glue.authoringSnapshot");
+        return delegate.authoringSnapshot();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.GlueKeyform ordinaryKeyform(
+            final List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates) {
+        facade.requireModelRead("glue.ordinaryKeyform");
+        final var target = delegate.ordinaryKeyform(coordinates);
+        return new dev.turboism.sdk.cubism.model.GlueKeyform() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates() {
+                facade.requireModelRead("glue.ordinaryKeyform.coordinates");
+                return target.coordinates();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Form snapshot() {
+                facade.requireModelRead("glue.ordinaryKeyform.snapshot");
+                return target.snapshot();
+            }
+
+            @Override
+            public boolean defaultKeyform() {
+                facade.requireModelRead("glue.ordinaryKeyform.defaultKeyform");
+                return target.defaultKeyform();
+            }
+
+            @Override
+            public void setIntensity(final float intensity) {
+                facade.requireModelWrite("glue.ordinaryKeyform.setIntensity");
+                facade.runSemantic(
+                        CubismOperation.UPDATE_GLUE_PROPERTIES,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setIntensity(intensity));
+            }
+        };
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.GlueKeyformValues> edits) {
+        facade.requireModelWrite("glue.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.UPDATE_GLUE_PROPERTIES,
+                delegate.id().value(),
+                delegate::authoringSnapshot,
+                () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }

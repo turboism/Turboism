@@ -96,6 +96,77 @@ class EditorArtMeshKeyformTransactionTest {
     }
 
     @Test
+    void storedColorsCommitAsOneContributionSkipNoOpAndRollBackOnFailure() {
+        final var multiply = new dev.turboism.sdk.cubism.model.Color(0.8f, 0.6f, 0.4f, 1.0f);
+        final var screen = new dev.turboism.sdk.cubism.model.Color(0.1f, 0.2f, 0.3f, 0.5f);
+        onEdt(f -> {
+            var before = f.mesh.authoringSnapshot();
+            var target = f.target(1, 1);
+            var edit = new dev.turboism.sdk.cubism.model.ArtMeshKeyformValues(
+                    tuple(1, 1),
+                    target.snapshot().formGuid(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(multiply),
+                    Optional.of(screen));
+            var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("stored colors"), () -> {
+                f.mesh.setOrdinaryKeyformValues(before, List.of(edit));
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome(), result.toString());
+            assertEquals(1, f.host.snapshots);
+            assertEquals(Optional.of(multiply), f.target(1, 1).snapshot().multiplyColor());
+            assertEquals(Optional.of(screen), f.target(1, 1).snapshot().screenColor());
+            // Default form untouched.
+            assertEquals(
+                    before.forms().get(4), f.mesh.authoringSnapshot().forms().get(4));
+
+            // Equal values no-op does not create an undo snapshot.
+            var same = f.mesh.authoringSnapshot();
+            f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("equal colors"), () -> {
+                f.mesh.setOrdinaryKeyformValues(same, List.of(edit));
+                return null;
+            });
+            assertEquals(1, f.host.snapshots);
+            assertEquals(same, f.mesh.authoringSnapshot());
+
+            // Single-keyform setters also work inside a transaction.
+            final var nextMultiply = new dev.turboism.sdk.cubism.model.Color(0.5f, 0.5f, 0.5f, 1.0f);
+            final var nextScreen = new dev.turboism.sdk.cubism.model.Color(0.25f, 0.25f, 0.25f, 0.75f);
+            var single = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("single colors"), () -> {
+                f.target(-1, -1).setMultiplyColor(nextMultiply);
+                f.target(-1, -1).setScreenColor(nextScreen);
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, single.outcome(), single.toString());
+            assertEquals(Optional.of(nextMultiply), f.target(-1, -1).snapshot().multiplyColor());
+            assertEquals(Optional.of(nextScreen), f.target(-1, -1).snapshot().screenColor());
+
+            // Failure during color mutation rolls back all changes cleanly.
+            var preFail = f.mesh.authoringSnapshot();
+            f.source.data.forms.get(8).storedScreenColor.afterMutate = () -> {
+                throw new IllegalStateException("simulated screen color write failure");
+            };
+            var failed = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("fail color"), () -> {
+                f.mesh.setOrdinaryKeyformValues(
+                        preFail,
+                        List.of(new dev.turboism.sdk.cubism.model.ArtMeshKeyformValues(
+                                tuple(1, 1),
+                                target.snapshot().formGuid(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(0.3f),
+                                Optional.of(new dev.turboism.sdk.cubism.model.Color(0.2f, 0.2f, 0.2f, 1.0f)),
+                                Optional.of(new dev.turboism.sdk.cubism.model.Color(0.9f, 0.9f, 0.9f, 1.0f)))));
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, failed.outcome());
+            assertEquals(preFail, f.mesh.authoringSnapshot());
+        });
+    }
+
+    @Test
     void storedOpacitySetterFailureRollsBackAllFieldsWithAndWithoutNativeAbort() {
         for (boolean nativeAbort : List.of(false, true))
             onEdt(f -> {
@@ -1092,7 +1163,9 @@ class EditorArtMeshKeyformTransactionTest {
                             form.formGuid(),
                             form.formGuid().equals(positionGuid) ? A : form.positions(),
                             form.formGuid().equals(orderGuid) ? 600 : form.drawOrder(),
-                            form.opacity()))
+                            form.opacity(),
+                            form.multiplyColor(),
+                            form.screenColor()))
                     .toList();
             assertEquals(
                     new ArtMeshAuthoringSnapshot(
@@ -1374,6 +1447,32 @@ class EditorArtMeshKeyformTransactionTest {
                 method(M + "drawable-form.set-draw-order", StoredForm.class, "setDrawOrder", int.class),
                 method(M + "drawable-form.opacity", StoredForm.class, "opacity"),
                 method(M + "drawable-form.set-opacity", StoredForm.class, "setOpacity", float.class),
+                method(M + "drawable-form.multiply-color", StoredForm.class, "multiplyColor"),
+                method(M + "drawable-form.screen-color", StoredForm.class, "screenColor"),
+                method(M + "float-color.red", EditorArtMeshAuthoringReadAccessTest.NativeColor.class, "red"),
+                method(M + "float-color.green", EditorArtMeshAuthoringReadAccessTest.NativeColor.class, "green"),
+                method(M + "float-color.blue", EditorArtMeshAuthoringReadAccessTest.NativeColor.class, "blue"),
+                method(M + "float-color.alpha", EditorArtMeshAuthoringReadAccessTest.NativeColor.class, "alpha"),
+                method(
+                        M + "float-color.set-red",
+                        EditorArtMeshAuthoringReadAccessTest.NativeColor.class,
+                        "setRed",
+                        float.class),
+                method(
+                        M + "float-color.set-green",
+                        EditorArtMeshAuthoringReadAccessTest.NativeColor.class,
+                        "setGreen",
+                        float.class),
+                method(
+                        M + "float-color.set-blue",
+                        EditorArtMeshAuthoringReadAccessTest.NativeColor.class,
+                        "setBlue",
+                        float.class),
+                method(
+                        M + "float-color.set-alpha",
+                        EditorArtMeshAuthoringReadAccessTest.NativeColor.class,
+                        "setAlpha",
+                        float.class),
                 method(
                         M + "parameter-controllable-handler.create-undo-for-all-edit",
                         NativeSource.class,
@@ -1587,6 +1686,8 @@ class EditorArtMeshKeyformTransactionTest {
         final List<float[]> before;
         final List<Integer> beforeOrders;
         final List<Float> beforeOpacities;
+        final List<float[]> beforeMultiplyColors;
+        final List<float[]> beforeScreenColors;
         final List<NativeListener> listeners = new ArrayList<>();
         Runnable specialUndo;
         Runnable afterUndo = () -> {};
@@ -1596,6 +1697,10 @@ class EditorArtMeshKeyformTransactionTest {
             before = forms.stream().map(f -> f.positions.clone()).toList();
             beforeOrders = forms.stream().map(f -> f.order).toList();
             beforeOpacities = forms.stream().map(f -> f.storedOpacity).toList();
+            beforeMultiplyColors =
+                    forms.stream().map(f -> f.storedMultiplyColor.rgba()).toList();
+            beforeScreenColors =
+                    forms.stream().map(f -> f.storedScreenColor.rgba()).toList();
         }
 
         public void addListener(final NativeListener listener) {
@@ -1614,6 +1719,8 @@ class EditorArtMeshKeyformTransactionTest {
                 forms.get(i).positions = before.get(i).clone();
                 forms.get(i).order = beforeOrders.get(i);
                 forms.get(i).storedOpacity = beforeOpacities.get(i);
+                forms.get(i).storedMultiplyColor.restore(beforeMultiplyColors.get(i));
+                forms.get(i).storedScreenColor.restore(beforeScreenColors.get(i));
             }
             afterUndo.run();
             listeners.forEach(l -> l.changed(this));

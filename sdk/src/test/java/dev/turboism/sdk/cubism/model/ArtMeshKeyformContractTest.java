@@ -55,7 +55,15 @@ class ArtMeshKeyformContractTest {
         assertEquals(
                 "5.0.00", ArtMeshKeyform.class.getAnnotation(CubismEditor.class).from());
         assertEquals(
-                Set.of("coordinates", "snapshot", "defaultKeyform", "setPositions", "setDrawOrder", "setOpacity"),
+                Set.of(
+                        "coordinates",
+                        "snapshot",
+                        "defaultKeyform",
+                        "setPositions",
+                        "setDrawOrder",
+                        "setOpacity",
+                        "setMultiplyColor",
+                        "setScreenColor"),
                 Arrays.stream(ArtMeshKeyform.class.getDeclaredMethods())
                         .filter(method -> !method.isSynthetic())
                         .map(java.lang.reflect.Method::getName)
