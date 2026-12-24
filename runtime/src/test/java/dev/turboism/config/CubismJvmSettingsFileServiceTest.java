@@ -74,7 +74,6 @@ class CubismJvmSettingsFileServiceTest {
     void gcModeDefaultsToG1() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
             assertEquals(CubismJvmSettingsService.GcMode.G1, service.gcMode());
-            assertFalse(service.zgc());
         }
     }
 
@@ -83,15 +82,12 @@ class CubismJvmSettingsFileServiceTest {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
             service.saveGcMode(CubismJvmSettingsService.GcMode.SHENANDOAH);
             assertEquals(CubismJvmSettingsService.GcMode.SHENANDOAH, service.gcMode());
-            assertFalse(service.zgc());
             assertTrue(Files.readString(home.resolve("config.json")).contains("\"gc\" : \"shenandoah\""));
             service.saveGcMode(CubismJvmSettingsService.GcMode.ZGC);
             assertEquals(CubismJvmSettingsService.GcMode.ZGC, service.gcMode());
-            assertTrue(service.zgc());
             assertTrue(Files.readString(home.resolve("config.json")).contains("\"gc\" : \"zgc\""));
             service.saveGcMode(CubismJvmSettingsService.GcMode.G1);
             assertEquals(CubismJvmSettingsService.GcMode.G1, service.gcMode());
-            assertFalse(service.zgc());
             assertTrue(Files.readString(home.resolve("config.json")).contains("\"gc\" : \"g1\""));
         }
     }
@@ -109,7 +105,6 @@ class CubismJvmSettingsFileServiceTest {
         try (CubismJvmSettingsFileService service =
                 new CubismJvmSettingsFileService(new RuntimeConfigRepository(home, ignored -> {}), home, Map.of())) {
             assertEquals(CubismJvmSettingsService.GcMode.ZGC, service.gcMode());
-            assertTrue(service.zgc());
             service.saveGcMode(CubismJvmSettingsService.GcMode.SHENANDOAH);
             assertEquals(CubismJvmSettingsService.GcMode.SHENANDOAH, service.gcMode());
             final String saved = Files.readString(home.resolve("config.json"));
@@ -122,10 +117,10 @@ class CubismJvmSettingsFileServiceTest {
     void gcModeSurvivesBesideOtherLauncherFields() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
             service.save(CubismJvmSettingsService.CubismJvm.GRAALVM);
-            service.saveZgc(false);
-            assertFalse(service.zgc());
-            service.saveZgc(true);
-            assertTrue(service.zgc());
+            service.saveGcMode(CubismJvmSettingsService.GcMode.G1);
+            assertEquals(CubismJvmSettingsService.GcMode.G1, service.gcMode());
+            service.saveGcMode(CubismJvmSettingsService.GcMode.ZGC);
+            assertEquals(CubismJvmSettingsService.GcMode.ZGC, service.gcMode());
             final String saved = Files.readString(home.resolve("config.json"));
             assertTrue(saved.contains("cubismJvm"));
             assertTrue(saved.contains("\"gc\" : \"zgc\""));
@@ -158,13 +153,16 @@ class CubismJvmSettingsFileServiceTest {
     @Test
     void memoryProfileSurvivesReopenBesideOtherLauncherFields() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
-            service.saveZgc(false);
+            service.saveGcMode(CubismJvmSettingsService.GcMode.G1);
             service.saveMemoryProfile(CubismJvmSettingsService.MemoryProfile.BALANCED_4G_FAST_SOFT);
         }
         try (CubismJvmSettingsFileService reopened =
                 new CubismJvmSettingsFileService(new RuntimeConfigRepository(home, ignored -> {}), home, Map.of())) {
             assertEquals(CubismJvmSettingsService.MemoryProfile.BALANCED_4G_FAST_SOFT, reopened.memoryProfile());
-            assertFalse(reopened.zgc(), "unrelated launcher preference is preserved");
+            assertEquals(
+                    CubismJvmSettingsService.GcMode.G1,
+                    reopened.gcMode(),
+                    "unrelated launcher preference is preserved");
         }
     }
 

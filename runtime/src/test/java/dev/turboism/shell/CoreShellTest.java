@@ -1119,7 +1119,8 @@ class CoreShellTest {
                 dev.turboism.sdk.runtime.RuntimeLogReader.unavailable(),
                 updates,
                 dev.turboism.internal.core.KeybindingService.unavailable(),
-                dev.turboism.internal.core.GuidePreferences.unavailable()));
+                dev.turboism.internal.core.GuidePreferences.unavailable(),
+                dev.turboism.internal.core.UpdateNotesService.unavailable()));
     }
 
     /** Scripted update service used to drive core UI behaviour without any network access. */

@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.config.CubismJvmSettingsFileService;
 import dev.turboism.config.OptimizationSettingsFileService;
 import dev.turboism.config.TriangulationEdgeIndexPreference;
+import dev.turboism.internal.core.CubismJvmSettingsService.GcMode;
 import dev.turboism.internal.core.CubismJvmSettingsService.MemoryProfile;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -75,7 +76,7 @@ class RuntimeInstallerConfigRoundTripTest {
                 Files.copy(root.resolve("packaging/windows-installer/config.template.json"), config);
                 try (var runtime = new CubismJvmSettingsFileService(home)) {
                     runtime.saveMemoryProfile(profile);
-                    runtime.saveZgc(false);
+                    runtime.saveGcMode(GcMode.G1);
                 }
                 try (var optimizations = new OptimizationSettingsFileService(home)) {
                     optimizations.setEnabled("meshInterpolation", true);
@@ -90,7 +91,7 @@ class RuntimeInstallerConfigRoundTripTest {
                         "upgrade must preserve every runtime field: " + profile);
                 try (var reopened = new CubismJvmSettingsFileService(home)) {
                     assertEquals(profile, reopened.memoryProfile());
-                    assertFalse(reopened.zgc(), "unrelated persisted preference survives");
+                    assertEquals(GcMode.G1, reopened.gcMode(), "unrelated persisted preference survives");
                 }
                 try (var optimizations = new OptimizationSettingsFileService(home)) {
                     assertTrue(

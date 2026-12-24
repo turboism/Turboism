@@ -84,39 +84,6 @@ public interface CoreUpdateService extends AutoCloseable {
             Optional<String> assetName,
             Map<String, String> releaseNotes) {
         /**
-         * Creates a discovery snapshot without optional release notes, for legacy callers.
-         *
-         * @param status the status
-         * @param localVersion the local version
-         * @param availableVersion the available version
-         * @param availableBuildNumber the available build number
-         * @param userInitiated the user initiated
-         * @param reminder the reminder
-         * @param downloadUrl the download URL
-         * @param assetName the asset name
-         */
-        public Snapshot(
-                final Status status,
-                final String localVersion,
-                final Optional<String> availableVersion,
-                final OptionalLong availableBuildNumber,
-                final boolean userInitiated,
-                final boolean reminder,
-                final Optional<String> downloadUrl,
-                final Optional<String> assetName) {
-            this(
-                    status,
-                    localVersion,
-                    availableVersion,
-                    availableBuildNumber,
-                    userInitiated,
-                    reminder,
-                    downloadUrl,
-                    assetName,
-                    Map.of());
-        }
-
-        /**
          * Creates a new {@code Snapshot} instance.
          *
          * @param status the status
@@ -141,7 +108,8 @@ public interface CoreUpdateService extends AutoCloseable {
                     userInitiated,
                     reminder,
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty(),
+                    Map.of());
         }
 
         /**
@@ -187,15 +155,7 @@ public interface CoreUpdateService extends AutoCloseable {
          * @return the idle
          */
         public static Snapshot idle(final String localVersion) {
-            return new Snapshot(
-                    Status.IDLE,
-                    localVersion,
-                    Optional.empty(),
-                    OptionalLong.empty(),
-                    false,
-                    false,
-                    Optional.empty(),
-                    Optional.empty());
+            return new Snapshot(Status.IDLE, localVersion, Optional.empty(), OptionalLong.empty(), false, false);
         }
 
         /**
@@ -395,24 +355,6 @@ public interface CoreUpdateService extends AutoCloseable {
     void close();
 
     /**
-     * Source-compatible alias for callers that prefer verb-first terminology.
-     *
-     * @return the manual check
-     */
-    default CompletionStage<Snapshot> manualCheck() {
-        return checkManual();
-    }
-
-    /**
-     * Source-compatible convenience for the single preference exposed by this seam.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
-     */
-    default boolean automaticChecksEnabled() {
-        return preferences().automaticChecksEnabled();
-    }
-
-    /**
      * Returns the selected framework update channel wire name.
      *
      * @return {@link #CHANNEL_STABLE} or {@link #CHANNEL_BETA}
@@ -427,7 +369,7 @@ public interface CoreUpdateService extends AutoCloseable {
      * @return persistence outcome
      */
     default PreferenceSaveResult saveUpdateChannel(final String channel) {
-        return savePreferences(new Preferences(automaticChecksEnabled(), channel));
+        return savePreferences(new Preferences(preferences().automaticChecksEnabled(), channel));
     }
 
     /**
@@ -455,15 +397,8 @@ public interface CoreUpdateService extends AutoCloseable {
      */
     final class Unavailable implements CoreUpdateService {
         private static final Unavailable INSTANCE = new Unavailable();
-        private static final Snapshot SNAPSHOT = new Snapshot(
-                Status.UNAVAILABLE,
-                "unknown",
-                Optional.empty(),
-                OptionalLong.empty(),
-                false,
-                false,
-                Optional.empty(),
-                Optional.empty());
+        private static final Snapshot SNAPSHOT =
+                new Snapshot(Status.UNAVAILABLE, "unknown", Optional.empty(), OptionalLong.empty(), false, false);
         private static final Preferences PREFERENCES = new Preferences(true, CHANNEL_STABLE);
 
         private Unavailable() {}
