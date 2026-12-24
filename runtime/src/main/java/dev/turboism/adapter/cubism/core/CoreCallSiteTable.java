@@ -67,19 +67,24 @@ final class CoreCallSiteTable implements AutoCloseable {
         final Object drawables = requireObject(
                 callSite(CorePublicApiSelectorContract.MODEL_GET_DRAWABLES).invoke(rawModel),
                 "Core drawables are unavailable.");
-        final Object deformers = requireObject(
-                callSite(CorePublicApiSelectorContract.MODEL_GET_DEFORMERS).invoke(rawModel),
-                "Core deformers are unavailable.");
-        final Object glues = requireObject(
-                callSite(CorePublicApiSelectorContract.MODEL_GET_GLUES).invoke(rawModel),
-                "Core glues are unavailable.");
+        final Optional<VerifiedMethodCallSite> deformersSite =
+                optionalCallSite(CorePublicApiSelectorContract.MODEL_GET_DEFORMERS);
+        final Optional<VerifiedMethodCallSite> gluesSite =
+                optionalCallSite(CorePublicApiSelectorContract.MODEL_GET_GLUES);
+        if (deformersSite.isPresent() != gluesSite.isPresent()) {
+            throw invalid("Core Deformer and Glue call sites are incomplete.");
+        }
 
         final CoreCanvasSnapshot canvasSnapshot = readCanvas(canvas);
         final List<CoreParameterDefinition> parameterDefinitions = readParameters(parameters);
         final List<CorePartDefinition> partDefinitions = readParts(parts);
         final List<CoreDrawableDefinition> drawableDefinitions = readDrawables(rawModel, drawables);
-        final List<CoreDeformerDefinition> deformerDefinitions = readDeformers(deformers);
-        final List<CoreGlueDefinition> glueDefinitions = readGlues(glues);
+        final List<CoreDeformerDefinition> deformerDefinitions = deformersSite.isPresent()
+                ? readDeformers(requireObject(deformersSite.get().invoke(rawModel), "Core deformers are unavailable."))
+                : List.of();
+        final List<CoreGlueDefinition> glueDefinitions = gluesSite.isPresent()
+                ? readGlues(requireObject(gluesSite.get().invoke(rawModel), "Core glues are unavailable."))
+                : List.of();
         validateReferences(
                 parameterDefinitions.size(),
                 partDefinitions.size(),
@@ -336,21 +341,32 @@ final class CoreCallSiteTable implements AutoCloseable {
                         .invoke(drawables),
                 count,
                 "Core Drawable Part indices have an invalid representation.");
-        final int[] parentDeformers = exactIndexArray(
-                callSite(CorePublicApiSelectorContract.DRAWABLES_PARENT_DEFORMER_INDICES)
-                        .invoke(drawables),
-                count,
-                "Core Drawable Deformer indices have an invalid representation.");
-        final int[] parameterCounts = exactNonNegativeIntArray(
-                callSite(CorePublicApiSelectorContract.DRAWABLES_PARAMETER_COUNTS)
-                        .invoke(drawables),
-                count,
-                "Core Drawable parameter counts have an invalid representation.");
-        final int[][] parameters = exactNestedIntArrays(
-                callSite(CorePublicApiSelectorContract.DRAWABLES_PARAMETERS).invoke(drawables),
-                count,
-                parameterCounts,
-                "Core Drawable parameters have an invalid representation.");
+        final int[] parentDeformers = optionalCallSite(CorePublicApiSelectorContract.DRAWABLES_PARENT_DEFORMER_INDICES)
+                .map(site -> exactIndexArray(
+                        site.invoke(drawables),
+                        count,
+                        "Core Drawable Deformer indices have an invalid representation."))
+                .orElseGet(() -> filled(count, -1));
+        final Optional<VerifiedMethodCallSite> parameterCountsSite =
+                optionalCallSite(CorePublicApiSelectorContract.DRAWABLES_PARAMETER_COUNTS);
+        final Optional<VerifiedMethodCallSite> parametersSite =
+                optionalCallSite(CorePublicApiSelectorContract.DRAWABLES_PARAMETERS);
+        final int[][] parameters;
+        if (parameterCountsSite.isPresent() && parametersSite.isPresent()) {
+            final int[] parameterCounts = exactNonNegativeIntArray(
+                    parameterCountsSite.get().invoke(drawables),
+                    count,
+                    "Core Drawable parameter counts have an invalid representation.");
+            parameters = exactNestedIntArrays(
+                    parametersSite.get().invoke(drawables),
+                    count,
+                    parameterCounts,
+                    "Core Drawable parameters have an invalid representation.");
+        } else if (parameterCountsSite.isEmpty() && parametersSite.isEmpty()) {
+            parameters = emptyNestedIntArrays(count);
+        } else {
+            throw invalid("Core Drawable parameter binding call sites are incomplete.");
+        }
         final List<CoreDrawableDefinition> values = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             validateFlags(constantFlags[index], dynamicFlags[index]);
@@ -671,6 +687,12 @@ final class CoreCallSiteTable implements AutoCloseable {
     private static int[] filled(final int count, final int value) {
         final int[] values = new int[count];
         java.util.Arrays.fill(values, value);
+        return values;
+    }
+
+    private static int[][] emptyNestedIntArrays(final int count) {
+        final int[][] values = new int[count][];
+        for (int index = 0; index < count; index++) values[index] = new int[0];
         return values;
     }
 

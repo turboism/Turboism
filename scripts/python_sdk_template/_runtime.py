@@ -764,10 +764,23 @@ class SdkException(RuntimeError):
 
     __turboism_type__ = "java.lang.Exception"
 
-    def __init__(self, message: str = "", code: str = "SDK_ERROR", java_type: str = "") -> None:
+    def __init__(
+        self,
+        message: str = "",
+        code: str = "SDK_ERROR",
+        java_type: str = "",
+        *,
+        fields: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
-        self.code = code
+        self._error_code = code
         self.java_type = java_type or self.__turboism_type__
+        self._sdk_fields: dict[str, Any] = dict(fields) if fields else {}
+
+    @property
+    def code(self) -> str:
+        """Return the wire error code associated with this host SDK exception."""
+        return self._error_code
 
 
 class ScriptCancelledError(SdkException):
@@ -777,8 +790,54 @@ class ScriptCancelledError(SdkException):
         super().__init__(message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException")
 
 
-class SdkEnumValue:
-    """Wire-aware enum constant token."""
+def _invoke_value_receiver(
+    receiver: Any,
+    method_id: int,
+    args: tuple[Any, ...],
+    *,
+    read_only: bool = False,
+    return_type: str = "",
+) -> Any:
+    conn = _current_connection()
+    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+    if recorder is not None and not read_only:
+        return recorder.record_call(
+            method_id=method_id,
+            handle_id=conn.to_wire(receiver),
+            args=args,
+            return_type=return_type,
+        )
+    _assert_no_uncommitted_tx_ref((receiver, *args))
+    return conn.invoke_method(method_id=method_id, handle_id=conn.to_wire(receiver), args=args)
+
+
+def _invoke_value_receiver_overload(
+    receiver: Any,
+    owner: str,
+    member: str,
+    args: tuple[Any, ...],
+    *,
+    read_only: bool = False,
+    return_type: str = "",
+) -> Any:
+    conn = _current_connection()
+    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+    if recorder is not None and not read_only:
+        return recorder.record_overload(
+            owner=owner,
+            member=member,
+            handle_id=conn.to_wire(receiver),
+            args=args,
+            return_type=return_type,
+        )
+    _assert_no_uncommitted_tx_ref((receiver, *args))
+    return conn.invoke_overload(owner=owner, member=member, handle_id=conn.to_wire(receiver), args=args)
+
+
+class SdkEnum:
+    """Base class for generated SDK enum types and wire-aware enum constant tokens."""
+
+    __turboism_type__ = ""
 
     def __init__(self, enum_type: str, name: str) -> None:
         self.enum_type = enum_type
@@ -789,7 +848,7 @@ class SdkEnumValue:
         return f"{short}.{self.name}"
 
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, SdkEnumValue):
+        if isinstance(other, SdkEnum):
             return self.enum_type == other.enum_type and self.name == other.name
         if isinstance(other, str):
             return self.name == other
@@ -798,17 +857,86 @@ class SdkEnumValue:
     def __hash__(self) -> int:
         return hash((self.enum_type, self.name))
 
+    def _invoke(
+        self,
+        method_id: int,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver(
+            self,
+            method_id,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
 
-class SdkEnum:
-    """Base marker for generated SDK enum types."""
+    def _invoke_overload(
+        self,
+        owner: str,
+        member: str,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver_overload(
+            self,
+            owner,
+            member,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
 
-    __turboism_type__ = ""
+
+class SdkEnumValue(SdkEnum):
+    """Wire-aware enum constant token."""
+
+    def __init__(self, enum_type: str, name: str) -> None:
+        super().__init__(enum_type, name)
 
 
 class SdkRecord:
     """Base marker for generated immutable SDK record dataclasses."""
 
     __turboism_type__: ClassVar[str] = ""
+
+    def _invoke(
+        self,
+        method_id: int,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver(
+            self,
+            method_id,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
+
+    def _invoke_overload(
+        self,
+        owner: str,
+        member: str,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        return _invoke_value_receiver_overload(
+            self,
+            owner,
+            member,
+            args,
+            read_only=read_only,
+            return_type=return_type,
+        )
 
 
 class SdkObject:
@@ -835,6 +963,8 @@ class SdkObject:
         return obj
 
     def _bind_committed_handle(self, handle_id: int, connection: BridgeConnection) -> None:
+        if self._finalizer is not None:
+            self._finalizer.detach()
         self._handle_id = int(handle_id)
         self._conn = connection
         self._tx_ref = None
@@ -1042,8 +1172,14 @@ class SdkFuture(Generic[_T]):
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "Async SDK call failed"))
         jtype = str(err.get("type", "java.lang.RuntimeException"))
+        raw_fields = err.get("fields")
+        decoded_fields = (
+            {str(k): self._conn.from_wire(v) for k, v in raw_fields.items()}
+            if isinstance(raw_fields, dict)
+            else None
+        )
         is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith("CancellationException")
-        exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype)
+        exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
         self._complete_exception(exc, cancelled=is_cancelled)
 
     def _complete_exception(self, exc: BaseException, *, cancelled: bool) -> None:
@@ -1083,13 +1219,18 @@ class SdkFuture(Generic[_T]):
         return f"<SdkFuture handle={self._handle_id} {state}>"
 
 
-def _build_sdk_exception(code: str, msg: str, jtype: str) -> SdkException:
+def _build_sdk_exception(
+    code: str,
+    msg: str,
+    jtype: str,
+    fields: dict[str, Any] | None = None,
+) -> SdkException:
     if code == "SCRIPT_CANCELLED":
         return ScriptCancelledError(msg)
     exc_cls = _GENERATED_CLASSES.get(jtype)
     if isinstance(exc_cls, type) and issubclass(exc_cls, SdkException):
-        return exc_cls(msg, code=code, java_type=jtype)
-    return SdkException(msg, code=code, java_type=jtype)
+        return exc_cls(msg, code=code, java_type=jtype, fields=fields)
+    return SdkException(msg, code=code, java_type=jtype, fields=fields)
 
 
 def _contains_uncommitted_tx_ref(val: Any) -> bool:
@@ -1412,7 +1553,8 @@ class DeferredAuthoringTransaction:
                 if op_idx < len(batch_values):
                     resolved = batch_values[op_idx]
                     if isinstance(resolved, SdkObject) and resolved._handle_id is not None:
-                        handle_obj._bind_committed_handle(resolved._handle_id, self._conn)
+                        self._conn._transfer_handle_ownership(resolved, handle_obj)
+                        batch_values[op_idx] = handle_obj
 
 
 def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
@@ -1546,9 +1688,9 @@ def _discover_declared_hooks(target: Any) -> dict[str, Callable[..., Any]]:
     return discovered
 
 
-def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnumValue]]:
+def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnum]]:
     """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
-    found: list[tuple[Callable[..., Any], str, SdkEnumValue]] = []
+    found: list[tuple[Callable[..., Any], str, SdkEnum]] = []
     for attr_name in dir(target):
         if attr_name.startswith("__"):
             continue
@@ -1556,16 +1698,16 @@ def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], s
         event_type_name = getattr(member, "__turboism_subscribe_event__", None)
         if callable(member) and event_type_name:
             priority = getattr(member, "__turboism_subscribe_priority__", None)
-            if not isinstance(priority, SdkEnumValue):
+            if not isinstance(priority, SdkEnum):
                 priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
             found.append((member, str(event_type_name), priority))
     return found
 
 
-def _normalize_event_priority(priority: Any) -> SdkEnumValue:
+def _normalize_event_priority(priority: Any) -> SdkEnum:
     if priority is None:
         return SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
-    if isinstance(priority, SdkEnumValue):
+    if isinstance(priority, SdkEnum):
         if priority.enum_type != _EVENT_PRIORITY_TYPE or priority.name not in _VALID_EVENT_PRIORITIES:
             raise ValueError(f"Invalid EventPriority: {priority!r}")
         return priority
@@ -1674,6 +1816,17 @@ class BridgeConnection:
         self._last_shm_acked_req_id = 0
         self._closed = False
         self._callback_pool_lock = threading.Lock()
+
+    def _transfer_handle_ownership(self, resolved: SdkObject, target: SdkObject) -> None:
+        if resolved is target or resolved._handle_id is None:
+            return
+        hid = int(resolved._handle_id)
+        with self._handle_lock:
+            if resolved._finalizer is not None:
+                resolved._finalizer.detach()
+                resolved._finalizer = None
+            target._bind_committed_handle(hid, self)
+            self._handle_proxies[hid] = target
 
     def enqueue_release(self, handle_id: int) -> None:
         """Queue a remote SDK object handle ID to be released on the next outbound frame."""
@@ -1810,7 +1963,13 @@ class BridgeConnection:
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "SDK call failed"))
         jtype = str(err.get("type", "java.lang.RuntimeException"))
-        raise _build_sdk_exception(code=code, msg=msg, jtype=jtype)
+        raw_fields = err.get("fields")
+        decoded_fields = (
+            {str(k): self.from_wire(v) for k, v in raw_fields.items()}
+            if isinstance(raw_fields, dict)
+            else None
+        )
+        raise _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
 
     def cancel_pending_for_execution(self, exec_id: str) -> None:
         """Abort all in-flight bridge requests belonging to the cancelled execution ID."""
@@ -1832,7 +1991,7 @@ class BridgeConnection:
             box.append(cancel_resp)
             evt.set()
 
-    def invoke_method(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+    def invoke_method(self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]) -> Any:
         """Invoke a compiled SDK method by numeric dispatch ID on the host."""
         return self.request(
             "INV",
@@ -1843,7 +2002,9 @@ class BridgeConnection:
             },
         )
 
-    def invoke_overload(self, owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+    def invoke_overload(
+        self, owner: str, member: str, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+    ) -> Any:
         """Invoke an overloaded SDK method by owner class and Java method name on the host."""
         return self.request(
             "OVL",
@@ -1915,9 +2076,9 @@ class BridgeConnection:
                 "pyType": type(val).__name__,
             }
             if isinstance(val, SdkException):
-                err_env["code"] = val.code
+                err_env["code"] = val._error_code
             return err_env
-        if isinstance(val, SdkEnumValue):
+        if isinstance(val, SdkEnum):
             return {"$e": val.enum_type, "v": val.name}
         if isinstance(val, SdkRecord) and is_dataclass(val):
             fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
@@ -1996,10 +2157,17 @@ class BridgeConnection:
                         out_map[self.from_wire(pair[0])] = self.from_wire(pair[1])
                 return out_map
             if "$err" in raw:
+                raw_fields = raw.get("fields")
+                decoded_fields = (
+                    {str(k): self.from_wire(v) for k, v in raw_fields.items()}
+                    if isinstance(raw_fields, dict)
+                    else None
+                )
                 return _build_sdk_exception(
                     code=str(raw.get("code", "SDK_ERROR")),
                     msg=str(raw.get("msg", "")),
                     jtype=str(raw.get("$err", "java.lang.RuntimeException")),
+                    fields=decoded_fields,
                 )
             if "$h" in raw:
                 hid = int(raw["$h"])
@@ -2020,8 +2188,14 @@ class BridgeConnection:
                 etype = str(raw["$e"])
                 ename = str(raw["v"])
                 ecls = _GENERATED_CLASSES.get(etype)
-                if ecls is not None and hasattr(ecls, ename):
-                    return getattr(ecls, ename)
+                if ecls is not None:
+                    if hasattr(ecls, ename):
+                        return getattr(ecls, ename)
+                    safe_ename = ename + "_"
+                    if hasattr(ecls, safe_ename):
+                        return getattr(ecls, safe_ename)
+                    if isinstance(ecls, type) and issubclass(ecls, SdkEnum):
+                        return ecls(etype, ename)
                 return SdkEnumValue(etype, ename)
             if "$r" in raw:
                 rtype = str(raw["$r"])

@@ -1784,12 +1784,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.attr-f.set-value-curve",
-                            attribute,
-                            frame,
-                            value,
-                            core.curveTypeConstant(curveType)));
+                    () -> core.setFloatKeyframeWithCurveType(
+                            attribute, frame, value, core.curveTypeConstant(curveType)));
         }
 
         @Override
@@ -2024,12 +2020,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Record Animation Keyframe",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.attr-f.set-value-curve",
-                            attribute,
-                            frame,
-                            value,
-                            core.curveTypeConstant(curveType)));
+                    () -> core.setFloatKeyframeWithCurveType(
+                            attribute, frame, value, core.curveTypeConstant(curveType)));
         }
 
         @Override
@@ -2075,12 +2067,7 @@ final class EditorTimelineProjections {
             final Object curveConstant = core.curveTypeConstant(curveType);
             core.write(sceneDocument, attribute, "Turboism: Bake Evaluated Keyframes", () -> {
                 for (BakedSample sample : samples) {
-                    core.resolver.invoke(
-                            "cubism.editor-model.attr-f.set-value-curve",
-                            attribute,
-                            sample.frame(),
-                            sample.value(),
-                            curveConstant);
+                    core.setFloatKeyframeWithCurveType(attribute, sample.frame(), sample.value(), curveConstant);
                 }
             });
             return samples.size();
@@ -2212,12 +2199,8 @@ final class EditorTimelineProjections {
             switch (kind) {
                 case FLOAT -> {
                     if (key.curveType() != null) {
-                        core.resolver.invoke(
-                                "cubism.editor-model.attr-f.set-value-curve",
-                                attribute,
-                                key.frame(),
-                                key.value(),
-                                core.curveTypeConstant(key.curveType()));
+                        core.setFloatKeyframeWithCurveType(
+                                attribute, key.frame(), key.value(), core.curveTypeConstant(key.curveType()));
                     } else {
                         core.resolver.invoke(
                                 "cubism.editor-model.attr.set-value-auto", attribute, key.frame(), key.value());

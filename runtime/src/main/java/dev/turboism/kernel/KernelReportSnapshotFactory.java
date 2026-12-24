@@ -144,6 +144,7 @@ public final class KernelReportSnapshotFactory {
             "plugin.user-file",
             "runtime.host-read.async",
             "cubism.selection.write",
+            "cubism.geometry.drawable.read",
             "cubism.geometry.read",
             "cubism.parameter-binding.read",
             "cubism.psd.layer-relationship.read",

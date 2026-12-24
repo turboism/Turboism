@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ The official Selection Brush contributes tools for ordinary modeling and mesh ed
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.selection-brush` |
 | Category | `modeling` |
 | Tags | mesh, selection, brush |
@@ -47,8 +47,7 @@ The official Selection Brush contributes tools for ordinary modeling and mesh ed
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
-Full feature set (reviewed versions): 5.2.00–5.2.03, 5.3.00–5.3.05.
-- Modeling selection brush only on 5.2.00–5.3.05（[Cubism 5.3.00 added Deformation brush expand/shrink and circle/square/line brush shapes](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+Full feature set (reviewed versions): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
 Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 <!-- compatibility:end -->
 
@@ -102,6 +101,10 @@ The plugin has Preview status and is included in official release packages. Its 
 | Radius change takes effect later | Radius is locked when the stroke starts; the new value applies to the next stroke. |
 
 ## Changelog
+
+### 0.68.4
+
+- Expand full-feature Cubism compatibility declarations to include reviewed versions 5.0.00 through 5.1.03.
 
 ### 0.68.3
 

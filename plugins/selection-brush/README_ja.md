@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.3` |
+| バージョン | `0.68.4` |
 | プラグイン ID | `dev.turboism.plugin.selection-brush` |
 | カテゴリ | `modeling` |
 | タグ | mesh, selection, brush |
@@ -46,8 +46,7 @@ interface: embedded
 
 <!-- compatibility:begin -->
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.
-全機能（審査済みバージョン）：5.2.00–5.2.03, 5.3.00–5.3.05。
-- モデリング選択ブラシ のみ 5.2.00–5.3.05（[Cubism 5.3.00 でDeformation brush expand/shrink and circle/square/line brush shapesを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+全機能（審査済みバージョン）：5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05。
 完全なマトリクス: [compatibility matrix](../../compatibility/cubism/plugins_ja.md)
 <!-- compatibility:end -->
 

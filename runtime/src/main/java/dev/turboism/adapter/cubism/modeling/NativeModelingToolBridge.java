@@ -30,6 +30,17 @@ public final class NativeModelingToolBridge {
         if (current != null) contain(() -> current.coordinator.modeChanged(document, mode));
     }
 
+    /**
+     * Contains coordinator failures after a successful native current-view transition.
+     *
+     * @param app native {@code CEAppCtrl} instance
+     * @param nextView newly active {@code CEViewContext}, or {@code null} when cleared
+     */
+    public static void afterViewChanged(Object app, Object nextView) {
+        final Binding current = binding;
+        if (current != null) contain(() -> current.coordinator.viewChanged(app, nextView));
+    }
+
     private static void contain(Runnable callback) {
         try {
             callback.run();
