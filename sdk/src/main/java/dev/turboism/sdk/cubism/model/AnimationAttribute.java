@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * One animated attribute on an {@link AnimationTrack}: an effect slot that
@@ -379,6 +380,82 @@ public interface AnimationAttribute {
      */
     default void setOutHandle(final int frame, final AnimationBezierHandle handle) {
         setBezierHandles(frame, null, Objects.requireNonNull(handle, "handle"));
+    }
+
+    /**
+     * Native fade-in duration stored on this attribute via {@code ICMvAttr} option
+     * {@code OPTION_KEY_FADE_IN_MSEC}, in milliseconds.
+     *
+     * @return fade-in duration in milliseconds when explicitly set on this attribute, or empty otherwise
+     */
+    default OptionalInt fadeInMillis() {
+        return OptionalInt.empty();
+    }
+
+    /**
+     * Native fade-out duration stored on this attribute via {@code ICMvAttr} option
+     * {@code OPTION_KEY_FADE_OUT_MSEC}, in milliseconds.
+     *
+     * @return fade-out duration in milliseconds when explicitly set on this attribute, or empty otherwise
+     */
+    default OptionalInt fadeOutMillis() {
+        return OptionalInt.empty();
+    }
+
+    /**
+     * Updates or clears this attribute's native fade-in and fade-out durations (in milliseconds) in
+     * one host undo step. Passing {@link OptionalInt#empty()} clears the corresponding option key.
+     *
+     * @param fadeInMillis optional non-negative fade-in duration in milliseconds
+     * @param fadeOutMillis optional non-negative fade-out duration in milliseconds
+     * @throws NullPointerException when either optional is {@code null}
+     * @throws IllegalArgumentException when either duration is negative
+     * @throws UnsupportedOperationException when native fade writes lack exact verified host evidence
+     */
+    default void setFadeMillis(final OptionalInt fadeInMillis, final OptionalInt fadeOutMillis) {
+        Objects.requireNonNull(fadeInMillis, "fadeInMillis");
+        Objects.requireNonNull(fadeOutMillis, "fadeOutMillis");
+        if (fadeInMillis.isPresent() && fadeInMillis.getAsInt() < 0) {
+            throw new IllegalArgumentException("fadeInMillis must be >= 0");
+        }
+        if (fadeOutMillis.isPresent() && fadeOutMillis.getAsInt() < 0) {
+            throw new IllegalArgumentException("fadeOutMillis must be >= 0");
+        }
+        throw unavailable("Animation attribute fade editing");
+    }
+
+    /**
+     * Updates or clears this attribute's native fade-in duration (in milliseconds) in one host undo
+     * step, preserving the current fade-out setting.
+     *
+     * @param fadeInMillis optional non-negative fade-in duration in milliseconds
+     * @throws NullPointerException when {@code fadeInMillis} is {@code null}
+     * @throws IllegalArgumentException when {@code fadeInMillis} is negative
+     * @throws UnsupportedOperationException when native fade writes lack exact verified host evidence
+     */
+    default void setFadeInMillis(final OptionalInt fadeInMillis) {
+        Objects.requireNonNull(fadeInMillis, "fadeInMillis");
+        if (fadeInMillis.isPresent() && fadeInMillis.getAsInt() < 0) {
+            throw new IllegalArgumentException("fadeInMillis must be >= 0");
+        }
+        setFadeMillis(fadeInMillis, fadeOutMillis());
+    }
+
+    /**
+     * Updates or clears this attribute's native fade-out duration (in milliseconds) in one host
+     * undo step, preserving the current fade-in setting.
+     *
+     * @param fadeOutMillis optional non-negative fade-out duration in milliseconds
+     * @throws NullPointerException when {@code fadeOutMillis} is {@code null}
+     * @throws IllegalArgumentException when {@code fadeOutMillis} is negative
+     * @throws UnsupportedOperationException when native fade writes lack exact verified host evidence
+     */
+    default void setFadeOutMillis(final OptionalInt fadeOutMillis) {
+        Objects.requireNonNull(fadeOutMillis, "fadeOutMillis");
+        if (fadeOutMillis.isPresent() && fadeOutMillis.getAsInt() < 0) {
+            throw new IllegalArgumentException("fadeOutMillis must be >= 0");
+        }
+        setFadeMillis(fadeInMillis(), fadeOutMillis);
     }
 
     private static UnsupportedOperationException unavailable(final String feature) {

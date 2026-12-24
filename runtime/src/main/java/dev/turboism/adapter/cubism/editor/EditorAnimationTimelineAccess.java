@@ -296,8 +296,12 @@ final class EditorAnimationTimelineAccess {
         return deletedSceneDoc;
     }
 
-    @SuppressWarnings("unchecked")
     private List<Object> rawMutableList(final Object raw, final String label) {
+        return rawMutableList(core, raw, label);
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Object> rawMutableList(final EditorTimelineAccessCore core, final Object raw, final String label) {
         if (!(raw instanceof List<?> list)) {
             throw core.unavailable(label + " is unavailable.");
         }

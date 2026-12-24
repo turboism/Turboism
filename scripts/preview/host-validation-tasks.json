@@ -614,7 +614,7 @@
     "animation-timeline": {
       "description": "Animation workspace SDK validation (enumeration, timeline, playback, scene ops, keyframe/easing writes, evaluated bake, native undo).",
       "command": "scripts/preview/run-animation-timeline-host-validation.sh",
-      "versions": [ "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
         "host-slot": 1
       },
@@ -1222,7 +1222,7 @@
       "description": "Scene-palette-enhancer real-host probe: SceneTableService temporary view-only sorting, restoration, and manual reordering.",
       "plugin": "scene-palette-enhancer",
       "command": "scripts/preview/run-scene-palette-enhancer-host-validation.sh",
-      "versions": [ "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
         "host-slot": 1
       },

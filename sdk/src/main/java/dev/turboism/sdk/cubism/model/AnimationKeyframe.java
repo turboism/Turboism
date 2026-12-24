@@ -53,4 +53,146 @@ public interface AnimationKeyframe {
      * @return an optional out handle
      */
     Optional<AnimationBezierHandle> outHandle();
+
+    /**
+     * Creates an immutable scalar keyframe without curve type or bezier handles.
+     *
+     * @param frame frame position in scene frames
+     * @param value finite scalar value
+     * @return an immutable scalar keyframe
+     */
+    static AnimationKeyframe scalar(final int frame, final double value) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("value must be finite");
+        }
+        return new AnimationKeyframe() {
+            @Override
+            public int frame() {
+                return frame;
+            }
+
+            @Override
+            public OptionalDouble value() {
+                return OptionalDouble.of(value);
+            }
+
+            @Override
+            public Optional<Point2> pointValue() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationCurveType> curveType() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationBezierHandle> inHandle() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationBezierHandle> outHandle() {
+                return Optional.empty();
+            }
+        };
+    }
+
+    /**
+     * Creates an immutable scalar keyframe with curve type and optional bezier handles.
+     *
+     * @param frame frame position in scene frames
+     * @param value finite scalar value
+     * @param curveType outgoing curve type
+     * @param inHandle optional incoming bezier handle
+     * @param outHandle optional outgoing bezier handle
+     * @return an immutable scalar keyframe
+     */
+    static AnimationKeyframe scalar(
+            final int frame,
+            final double value,
+            final AnimationCurveType curveType,
+            final Optional<AnimationBezierHandle> inHandle,
+            final Optional<AnimationBezierHandle> outHandle) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("value must be finite");
+        }
+        java.util.Objects.requireNonNull(curveType, "curveType");
+        java.util.Objects.requireNonNull(inHandle, "inHandle");
+        java.util.Objects.requireNonNull(outHandle, "outHandle");
+        return new AnimationKeyframe() {
+            @Override
+            public int frame() {
+                return frame;
+            }
+
+            @Override
+            public OptionalDouble value() {
+                return OptionalDouble.of(value);
+            }
+
+            @Override
+            public Optional<Point2> pointValue() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationCurveType> curveType() {
+                return Optional.of(curveType);
+            }
+
+            @Override
+            public Optional<AnimationBezierHandle> inHandle() {
+                return inHandle;
+            }
+
+            @Override
+            public Optional<AnimationBezierHandle> outHandle() {
+                return outHandle;
+            }
+        };
+    }
+
+    /**
+     * Creates an immutable two-dimensional point keyframe.
+     *
+     * @param frame frame position in scene frames
+     * @param x finite X coordinate
+     * @param y finite Y coordinate
+     * @return an immutable point keyframe
+     */
+    static AnimationKeyframe point(final int frame, final float x, final float y) {
+        final Point2 pt = new Point2(x, y);
+        return new AnimationKeyframe() {
+            @Override
+            public int frame() {
+                return frame;
+            }
+
+            @Override
+            public OptionalDouble value() {
+                return OptionalDouble.empty();
+            }
+
+            @Override
+            public Optional<Point2> pointValue() {
+                return Optional.of(pt);
+            }
+
+            @Override
+            public Optional<AnimationCurveType> curveType() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationBezierHandle> inHandle() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationBezierHandle> outHandle() {
+                return Optional.empty();
+            }
+        };
+    }
 }

@@ -723,11 +723,11 @@ class EditorDocumentReadAccessTest {
         legacyCapabilities.add(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
         legacyCapabilities.add(EditorAnimationSceneOperationSelectorContract.PLAYBACK_CAPABILITY_ID);
         legacyCapabilities.add(EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID);
+        legacyCapabilities.add(EditorAnimationSceneOperationSelectorContract.EVAL_CAPABILITY_ID);
         legacyCapabilities.add("cubism.editor-history.read");
         final var legacySelectors = selectors().stream()
                 .filter(s ->
                         !EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_FAST_PATH_ALIAS.equals(s.alias()))
-                .filter(s -> !"cubism.editor-model.track-model-instance.parameter-set".equals(s.alias()))
                 .toList();
         final var resolver = TestVerifiedResolvers.create(
                 "5.1.03",
@@ -755,11 +755,100 @@ class EditorDocumentReadAccessTest {
         assertEquals(2, editMode.began);
         assertEquals(2, editMode.ended);
 
-        assertThrows(
-                UnsupportedOperationException.class, () -> parameter.recordKeyframe(45, AnimationCurveType.LINEAR));
-        assertThrows(
-                UnsupportedOperationException.class,
-                () -> parameter.bakeEvaluated(0, 10, 5, AnimationCurveType.LINEAR));
+        // Universal two-step eval chain (getModelInstance() -> getParameterSet()) works on 5.1.03 too
+        parameter.recordKeyframe(45, AnimationCurveType.LINEAR);
+        assertEquals(7.5, ((Number) attribute.values.get(45)).doubleValue(), 1e-6);
+        assertEquals(3, parameter.bakeEvaluated(0, 10, 5, AnimationCurveType.LINEAR));
+        assertEquals(2.5, ((Number) attribute.values.get(5)).doubleValue(), 1e-6);
+    }
+
+    @Test
+    void readsAndWritesEffectsNativeFadesAndAnimationTemplatesWithUndo() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-effects").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final dev.turboism.sdk.cubism.model.AnimationTrack track =
+                scene.tracks().get(0);
+        final AnimationAttribute parameter = track.attributes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
+
+        // 1) Timeline EyeBlink & LipSync read and write inside single native undo steps
+        final var initialEyeBlink = track.eyeBlinkEffect().orElseThrow();
+        assertTrue(initialEyeBlink.active());
+        assertEquals("EyeBlink", initialEyeBlink.name());
+        assertEquals(List.of(new ParameterId("ParamEyeLOpen")), initialEyeBlink.targetParameterIds());
+        assertFalse(initialEyeBlink.invert());
+        assertFalse(initialEyeBlink.relative());
+
+        track.setEyeBlinkEffect(new dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect(
+                false,
+                "CustomBlink",
+                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                true,
+                true));
+        final var updatedEyeBlink = track.eyeBlinkEffect().orElseThrow();
+        assertFalse(updatedEyeBlink.active());
+        assertEquals("CustomBlink", updatedEyeBlink.name());
+        assertEquals(
+                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                updatedEyeBlink.targetParameterIds());
+        assertTrue(updatedEyeBlink.invert());
+        assertTrue(updatedEyeBlink.relative());
+        assertEquals(1, editMode.began);
+        assertEquals(1, editMode.ended);
+
+        final var initialLipSync = track.lipSyncEffect().orElseThrow();
+        assertTrue(initialLipSync.active());
+        assertEquals("LipSync", initialLipSync.name());
+        assertTrue(initialLipSync.syncTrackGuid().isEmpty());
+        assertTrue(initialLipSync.relative());
+
+        final String syncUuid = "11111111-2222-3333-4444-555555555555";
+        track.setLipSyncEffect(new dev.turboism.sdk.cubism.model.AnimationLipSyncEffect(
+                false,
+                "VoiceSync",
+                List.of(new ParameterId("ParamMouthOpenY")),
+                java.util.Optional.of(syncUuid),
+                true,
+                false));
+        final var updatedLipSync = track.lipSyncEffect().orElseThrow();
+        assertFalse(updatedLipSync.active());
+        assertEquals("VoiceSync", updatedLipSync.name());
+        assertEquals(java.util.Optional.of(syncUuid), updatedLipSync.syncTrackGuid());
+        assertTrue(updatedLipSync.invert());
+        assertFalse(updatedLipSync.relative());
+        assertEquals(2, editMode.began);
+        assertEquals(2, editMode.ended);
+
+        // 2) Native attribute fades read/write/clear
+        assertTrue(parameter.fadeInMillis().isEmpty());
+        assertTrue(parameter.fadeOutMillis().isEmpty());
+        parameter.setFadeMillis(java.util.OptionalInt.of(250), java.util.OptionalInt.of(750));
+        assertEquals(java.util.OptionalInt.of(250), parameter.fadeInMillis());
+        assertEquals(java.util.OptionalInt.of(750), parameter.fadeOutMillis());
+        assertEquals(3, editMode.began);
+        assertEquals(3, editMode.ended);
+
+        parameter.setFadeMillis(java.util.OptionalInt.empty(), java.util.OptionalInt.empty());
+        assertTrue(parameter.fadeInMillis().isEmpty());
+        assertTrue(parameter.fadeOutMillis().isEmpty());
+        assertEquals(4, editMode.began);
+        assertEquals(4, editMode.ended);
+
+        // 3) Animation template capture & apply inside single undo step
+        final var template = scene.captureTemplate(track.guid(), 0, 30);
+        assertEquals(0, template.startFrame());
+        assertEquals(30, template.endFrame());
+        assertFalse(template.rows().isEmpty());
+        final var applyResult = scene.applyTemplate(template, track.guid(), 90, false);
+        assertTrue(applyResult.matchedAttributes() >= 1);
+        assertTrue(applyResult.writtenKeyframes() >= 1);
+        final AttrF hostAttr = (AttrF) hostAttribute(fixture, 0);
+        assertEquals(0.0, ((Number) hostAttr.values.get(90)).doubleValue(), 1e-6);
+        assertEquals(0.5, ((Number) hostAttr.values.get(120)).doubleValue(), 1e-6);
+        assertEquals(5, editMode.began);
+        assertEquals(5, editMode.ended);
     }
 
     @Test
@@ -2060,10 +2149,213 @@ class EditorDocumentReadAccessTest {
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.track-model-instance.class", internal(ModelTrackInstance.class)));
         values.add(method(
-                "cubism.editor-model.track-model-instance.parameter-set",
+                "cubism.editor-model.track-model-instance.model-instance",
                 ModelTrackInstance.class,
-                "parameterSet",
-                "()L" + internal(ParameterSet.class) + ";"));
+                "modelInstance",
+                "()L" + internal(Model.class) + ";"));
+        values.add(method("cubism.editor-model.effect.active", Effect.class, "active", "()Z"));
+        values.add(method("cubism.editor-model.effect.set-active", Effect.class, "setActive", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.track-model.eye-blink",
+                ModelTrack.class,
+                "eyeBlink",
+                "()L" + internal(EyeBlinkEffect.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-model.lip-sync",
+                ModelTrack.class,
+                "lipSync",
+                "()L" + internal(LipSyncEffect.class) + ";"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.attr-id.create",
+                internal(Id.class),
+                "(Ljava/lang/String;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.carray-list.create",
+                internal(CArrayList.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-guid.from-uuid",
+                internal(TrackGuid.class),
+                "(Ljava/util/UUID;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-eye-blink.class", internal(EyeBlinkEffect.class)));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.name", EyeBlinkEffect.class, "name", "()Ljava/lang/String;"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.set-name",
+                EyeBlinkEffect.class,
+                "setName",
+                "(Ljava/lang/String;)V"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.param-attr-ids",
+                EyeBlinkEffect.class,
+                "paramAttrIds",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
+                EyeBlinkEffect.class,
+                "setParamAttrIds",
+                "(Ljava/util/List;)V"));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-eye-blink.invert",
+                "cubism.editor-model.effect-eye-blink.invert",
+                StaticSelector.Kind.FIELD,
+                internal(EyeBlinkEffect.class),
+                "invert",
+                "Z",
+                StaticSelector.ACCESS_PUBLIC,
+                24));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-eye-blink.relative",
+                "cubism.editor-model.effect-eye-blink.relative",
+                StaticSelector.Kind.FIELD,
+                internal(EyeBlinkEffect.class),
+                "relative",
+                "Z",
+                StaticSelector.ACCESS_PUBLIC,
+                24));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-lip-sync.class", internal(LipSyncEffect.class)));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.name", LipSyncEffect.class, "name", "()Ljava/lang/String;"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.set-name",
+                LipSyncEffect.class,
+                "setName",
+                "(Ljava/lang/String;)V"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.param-attr-ids",
+                LipSyncEffect.class,
+                "paramAttrIds",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.set-param-attr-ids",
+                LipSyncEffect.class,
+                "setParamAttrIds",
+                "(Ljava/util/List;)V"));
+        values.add(method("cubism.editor-model.effect-lip-sync.invert", LipSyncEffect.class, "isInvert", "()Z"));
+        values.add(method("cubism.editor-model.effect-lip-sync.set-invert", LipSyncEffect.class, "setInvert", "(Z)V"));
+        values.add(method("cubism.editor-model.effect-lip-sync.relative", LipSyncEffect.class, "isRelative", "()Z"));
+        values.add(
+                method("cubism.editor-model.effect-lip-sync.set-relative", LipSyncEffect.class, "setRelative", "(Z)V"));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.sync-track-guid",
+                "cubism.editor-model.effect-lip-sync.sync-track-guid",
+                StaticSelector.Kind.FIELD,
+                internal(LipSyncEffect.class),
+                "syncTrackGuid",
+                "L" + internal(Id.class) + ";",
+                StaticSelector.ACCESS_PUBLIC,
+                24));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.attr.option-key-fade-in-msec",
+                internal(Attr.class),
+                "OPTION_KEY_FADE_IN_MSEC",
+                "Ljava/lang/String;",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.attr.option-key-fade-out-msec",
+                internal(Attr.class),
+                "OPTION_KEY_FADE_OUT_MSEC",
+                "Ljava/lang/String;",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(method(
+                "cubism.editor-model.attr.get-option-param",
+                Attr.class,
+                "getOptionParam",
+                "(Ljava/lang/String;)Ljava/lang/Object;"));
+        values.add(method(
+                "cubism.editor-model.attr.set-option-param",
+                Attr.class,
+                "setOptionParam",
+                "(Ljava/lang/String;Ljava/lang/Object;)V"));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.attr.option-param",
+                internal(Attr.class),
+                "optionParam",
+                "Ljava/util/Map;",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.selected-attr-row-info.class", internal(SelectedAttrRowInfo.class)));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.selected-attr-row-info.create",
+                internal(SelectedAttrRowInfo.class),
+                "(L" + internal(Id.class)
+                        + ";Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;I)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.attr-id",
+                SelectedAttrRowInfo.class,
+                "attrId",
+                "()L" + internal(Id.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.keyframes",
+                SelectedAttrRowInfo.class,
+                "keyframes",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.values",
+                SelectedAttrRowInfo.class,
+                "values",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.points",
+                SelectedAttrRowInfo.class,
+                "points",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.types",
+                SelectedAttrRowInfo.class,
+                "types",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.bezier-handles",
+                SelectedAttrRowInfo.class,
+                "bezierHandles",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.range-min",
+                SelectedAttrRowInfo.class,
+                "rangeMin",
+                "()Ljava/lang/Object;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.range-max",
+                SelectedAttrRowInfo.class,
+                "rangeMax",
+                "()Ljava/lang/Object;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.order-number",
+                SelectedAttrRowInfo.class,
+                "orderNumber",
+                "()I"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.animation-template-data.class", internal(AnimationTemplateData.class)));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.animation-template-data.create",
+                internal(AnimationTemplateData.class),
+                "(Ljava/util/List;II)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.animation-template-data.rows",
+                internal(AnimationTemplateData.class),
+                "rows",
+                "Ljava/util/List;",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.animation-template-data.start",
+                internal(AnimationTemplateData.class),
+                "start",
+                "I",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.animation-template-data.end",
+                internal(AnimationTemplateData.class),
+                "end",
+                "I",
+                StaticSelector.ACCESS_PUBLIC));
         values.add(StaticSelector.constructor(
                 "cubism.editor-model.eval-flags.create",
                 internal(EvalFlags.class),
