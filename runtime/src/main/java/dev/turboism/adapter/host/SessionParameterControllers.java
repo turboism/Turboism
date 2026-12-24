@@ -1,6 +1,7 @@
 package dev.turboism.adapter.host;
 
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
+import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.List;
 import java.util.Objects;
@@ -21,6 +22,30 @@ final class SessionParameterControllers implements ParameterControllers {
     @Override
     public List<ParameterControllerMarker> controllers() {
         return host.guarded(generation, delegate::controllers);
+    }
+
+    @Override
+    public List<ParameterControllerPoint> points() {
+        return host.guarded(generation, delegate::points);
+    }
+
+    @Override
+    public String upsertPoint(final PointSpec spec) {
+        Objects.requireNonNull(spec, "spec");
+        return host.guarded(generation, () -> delegate.upsertPoint(spec));
+    }
+
+    @Override
+    public void movePoint(final String pointGuid, final PointPosition position) {
+        Objects.requireNonNull(pointGuid, "pointGuid");
+        Objects.requireNonNull(position, "position");
+        host.guardedVoid(generation, () -> delegate.movePoint(pointGuid, position));
+    }
+
+    @Override
+    public void removePoint(final String pointGuid) {
+        Objects.requireNonNull(pointGuid, "pointGuid");
+        host.guardedVoid(generation, () -> delegate.removePoint(pointGuid));
     }
 
     @Override

@@ -166,6 +166,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     };
     private boolean pathTokensClosed;
 
+    /**
+     * Accepts a reentrant host RPC frame correlated with an active synchronous callback turn so it
+     * can execute inline on the blocked callback thread instead of consuming a worker pool thread.
+     */
+    @FunctionalInterface
+    public interface InlineRpcAcceptor {
+        /**
+         * Attempts to enqueue a reentrant host RPC task onto the active synchronous callback turn.
+         *
+         * @param rpcTask host RPC dispatch runnable
+         * @param onTurnClosed fallback invoked if the turn closes before {@code rpcTask} runs
+         * @return {@code true} if the task was accepted for inline pumping, {@code false} if the
+         *     turn is no longer accepting inline work and the caller should fall back immediately
+         */
+        boolean offer(Runnable rpcTask, Runnable onTurnClosed);
+    }
+
     /** Reverse callback sink used to push asynchronous or synchronous callback frames to the Python worker. */
     @FunctionalInterface
     public interface CallbackSender {
@@ -256,6 +273,29 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final List<Object> wireArgs,
                 final Duration timeout) {
             return null;
+        }
+
+        /**
+         * Starts a synchronous callback round-trip without blocking the calling thread, registering
+         * {@code inlineRpcAcceptor} before transmitting the {@code CB} frame so correlated
+         * reentrant RPC frames can pump inline on the blocked callback thread.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @param inlineRpcAcceptor sink that accepts correlated reentrant host RPC tasks for inline pumping
+         * @return future completed with the raw wire return value, or {@code null} if unsupported
+         */
+        default CompletableFuture<Object> startSyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final Duration timeout,
+                final InlineRpcAcceptor inlineRpcAcceptor) {
+            return startSyncCallback(callbackId, methodName, rootContextHandleId, wireArgs, timeout);
         }
 
         /**
@@ -2133,16 +2173,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();
         final Set<Object> scopedEvents = collectEventArguments(rawArgs);
         final SyncCallbackTurn turn = new SyncCallbackTurn(Thread.currentThread(), onEdt, deadlineNanos, scopedEvents);
-        // Enable pumping before starting the callback so immediate read-only RPCs enqueue safely.
+        // Enable pumping before starting the callback so immediate reentrant/read-only RPCs enqueue safely.
         turn.pumping = true;
         // Publish turn before incrementing activeEdtCallbacks so concurrent read-only RPCs always observe it.
         activeSyncTurns.add(turn);
         if (onEdt) {
             activeEdtCallbacks.incrementAndGet();
         }
+        CompletableFuture<Object> asyncFuture = null;
         try {
-            final CompletableFuture<Object> asyncFuture = callbackSender.startSyncCallback(
-                    callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout);
+            final InlineRpcAcceptor inlineRpcAcceptor = (rpcTask, onTurnClosed) ->
+                    turn.offerInlineRpc(rpcTask, onTurnClosed, this::runInlineRpcWithCleanThreadState);
+            asyncFuture = callbackSender.startSyncCallback(
+                    callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout, inlineRpcAcceptor);
             if (asyncFuture != null) {
                 return turn.awaitWithPump(asyncFuture, effectiveTimeout, callbackId);
             }
@@ -2154,6 +2197,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         } catch (Exception failure) {
             throw new IllegalStateException("Synchronous Python callback failed: " + failure.getMessage(), failure);
         } finally {
+            if (asyncFuture != null && !asyncFuture.isDone()) {
+                asyncFuture.cancel(false);
+            }
             if (onEdt) {
                 activeEdtCallbacks.decrementAndGet();
             }
@@ -2259,6 +2305,27 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return null;
     }
 
+    private void runInlineRpcWithCleanThreadState(final Runnable rpcTask) {
+        final Boolean previousUiTurn = activeUiTurn.get();
+        final HandleCapabilityScope previousScope = activeCapabilityScope.get();
+        activeUiTurn.remove();
+        activeCapabilityScope.remove();
+        try {
+            rpcTask.run();
+        } finally {
+            if (Boolean.TRUE.equals(previousUiTurn)) {
+                activeUiTurn.set(Boolean.TRUE);
+            } else {
+                activeUiTurn.remove();
+            }
+            if (previousScope != null) {
+                activeCapabilityScope.set(previousScope);
+            } else {
+                activeCapabilityScope.remove();
+            }
+        }
+    }
+
     private Object withActiveUiTurn(final Callable<Object> task) throws Exception {
         final Boolean previous = activeUiTurn.get();
         activeUiTurn.set(Boolean.TRUE);
@@ -2303,6 +2370,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         private final long deadlineNanos;
         private final Set<Object> scopedEvents;
         private final BlockingQueue<Runnable> pumpQueue = new LinkedBlockingQueue<>();
+        private final Object pumpLifecycleLock = new Object();
         private final AtomicBoolean closed = new AtomicBoolean(false);
         private volatile boolean pumping;
 
@@ -2329,6 +2397,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return deadlineNanos - System.nanoTime();
         }
 
+        private boolean offerInlineRpc(
+                final Runnable rpcTask, final Runnable onTurnClosed, final Consumer<Runnable> isolatedRunner) {
+            synchronized (pumpLifecycleLock) {
+                if (closed.get() || !pumping) {
+                    return false;
+                }
+                return pumpQueue.offer(new InlineRpcTask(rpcTask, onTurnClosed, isolatedRunner));
+            }
+        }
+
         private Object executeOnOwnerThread(final Callable<Object> task, final Duration timeout) throws Exception {
             return executeOnOwnerThread(task, timeout.toNanos());
         }
@@ -2337,17 +2415,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (closed.get()) {
                 throw new IllegalStateException("Callback scope is already closed");
             }
-            if (Thread.currentThread() == ownerThread) {
-                return task.call();
-            }
             if (timeoutNanos <= 0L) {
                 throw new IllegalStateException(
                         "Callback deadline exceeded before executing host RPC",
                         new TimeoutException("Callback deadline exceeded"));
             }
+            if (Thread.currentThread() == ownerThread) {
+                return task.call();
+            }
             final PumpedTask pumped = new PumpedTask(task);
-            pumpQueue.offer(pumped);
-            if (closed.get() && pumpQueue.remove(pumped)) {
+            final boolean accepted;
+            synchronized (pumpLifecycleLock) {
+                accepted = !closed.get() && pumpQueue.offer(pumped);
+            }
+            if (!accepted) {
                 throw new IllegalStateException("Callback scope is already closed");
             }
             return pumped.await(timeoutNanos);
@@ -2392,12 +2473,41 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
 
         private void close() {
-            closed.set(true);
-            pumping = false;
-            Runnable pending;
-            while ((pending = pumpQueue.poll()) != null) {
+            final List<Runnable> drained = new ArrayList<>();
+            synchronized (pumpLifecycleLock) {
+                closed.set(true);
+                pumping = false;
+                pumpQueue.drainTo(drained);
+            }
+            for (Runnable pending : drained) {
                 if (pending instanceof PumpedTask pumped) {
                     pumped.failClosed();
+                } else if (pending instanceof InlineRpcTask inline) {
+                    inline.onTurnClosed();
+                }
+            }
+        }
+
+        private static final class InlineRpcTask implements Runnable {
+            private final Runnable rpcTask;
+            private final Runnable onTurnClosed;
+            private final Consumer<Runnable> isolatedRunner;
+
+            private InlineRpcTask(
+                    final Runnable rpcTask, final Runnable onTurnClosed, final Consumer<Runnable> isolatedRunner) {
+                this.rpcTask = rpcTask;
+                this.onTurnClosed = onTurnClosed;
+                this.isolatedRunner = isolatedRunner;
+            }
+
+            @Override
+            public void run() {
+                isolatedRunner.accept(rpcTask);
+            }
+
+            private void onTurnClosed() {
+                if (onTurnClosed != null) {
+                    onTurnClosed.run();
                 }
             }
         }

@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from sdk_api_compat_java import CompatibilityViolation
+
+_SYNTHETIC_PARAM_NAME_RE = re.compile(r"^arg_\d+$")
 
 
 PYTHON_SURFACE_FORMAT = "turboism.python-sdk-api-surface"
@@ -632,7 +635,12 @@ def _signature_incompatible_reason(
                 if np["kind"] == "posonly":
                     return f"parameter '{op['name']}' became positional-only"
                 if np["name"] != op["name"]:
-                    return f"parameter at position {idx} renamed from '{op['name']}' to '{np['name']}'"
+                    is_synthetic_upgrade = (
+                        _SYNTHETIC_PARAM_NAME_RE.match(op["name"]) is not None
+                        and _SYNTHETIC_PARAM_NAME_RE.match(np["name"]) is None
+                    )
+                    if not is_synthetic_upgrade:
+                        return f"parameter at position {idx} renamed from '{op['name']}' to '{np['name']}'"
             if op["has_default"] and not np["has_default"]:
                 return f"optional parameter '{op['name']}' lost its default value and became required"
             if not _param_type_compatible(op["annotation"], np["annotation"]):

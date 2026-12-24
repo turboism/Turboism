@@ -89,6 +89,25 @@ public final class EditorFileCommandsVerificationManifest {
         "cubism.editor-command.file.media.export-frame-png",
         "cubism.editor-command.file.media.export-gif"
     );
+    /** Verified selector aliases required for audio-mixed scene video export across all reviewed versions. */
+    public static final Set<String> EXPORT_MEDIA_AUDIO_ALIASES = Set.of(
+        "cubism.editor-command.file.media.sound-track",
+        "cubism.editor-command.file.media.sound-track.default-volume",
+        "cubism.editor-command.file.media.sound-track.start-frame",
+        "cubism.editor-command.file.media.track.is-sound-track",
+        "cubism.editor-command.file.media.track.mute",
+        "cubism.editor-command.file.media.track.visible-in-hierarchy",
+        "cubism.editor-command.file.media.track.solo-or-visible",
+        "cubism.editor-command.file.media.track.start",
+        "cubism.editor-command.file.media.track.internal-offset",
+        "cubism.editor-command.file.media.track.duration",
+        "cubism.editor-command.file.media.track.is-repeat",
+        "cubism.editor-command.file.media.track.sound-effect",
+        "cubism.editor-command.file.media.linked-track.resource-ref",
+        "cubism.editor-command.file.media.resource-ref.src-file",
+        "cubism.editor-command.file.media.sound-effect.attr-volume",
+        "cubism.editor-command.file.media.attr-volume.double-value"
+    );
     /** Verified selector aliases required for non-modal {@code CREATE_SCENE_FROM_SOUNDS} execution. */
     public static final Set<String> CREATE_SCENE_FROM_SOUNDS_ALIASES = Set.of(
         "cubism.editor-command.file.create-scene-from-sounds.instance",
@@ -275,6 +294,7 @@ public final class EditorFileCommandsVerificationManifest {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
         aliases.addAll(EXPORT_MOTION_ALIASES);
         aliases.addAll(EXPORT_MEDIA_ALIASES);
+        aliases.addAll(EXPORT_MEDIA_AUDIO_ALIASES);
         aliases.addAll(CREATE_SCENE_FROM_SOUNDS_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);

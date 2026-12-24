@@ -18,6 +18,7 @@ import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptLanguage;
 import dev.turboism.test.action.RecordingActionRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.plugin.FakePluginPaths;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -191,8 +192,9 @@ final class PythonPluginWorkerIsolationTest {
                 """, StandardCharsets.UTF_8);
 
         final Path pluginDirB = Files.createDirectories(home.resolve("py-crash-b"));
+        final Path dataDirB = home.resolve("data/py-crash-b");
         final Path entryB = pluginDirB.resolve("main.py");
-        final Path pingFileB = pluginDirB.resolve("sibling-b-ping.txt");
+        final Path pingFileB = dataDirB.resolve("sibling-b-ping.txt");
         Files.writeString(
                 entryB,
                 """
@@ -236,6 +238,7 @@ final class PythonPluginWorkerIsolationTest {
         final PluginContext ctxB = FakePluginContext.builder()
                 .actions(actions)
                 .disposableScope(scopeB)
+                .paths(FakePluginPaths.of(dataDirB))
                 .permissions(perms)
                 .build();
 
