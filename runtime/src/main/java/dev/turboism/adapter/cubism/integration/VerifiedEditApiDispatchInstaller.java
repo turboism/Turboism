@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.integration;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -47,7 +48,7 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
     private static final String CAPABILITY_ID = EditorIntegrationWebSocketSelectorContract.DISPATCH_CAPABILITY_ID;
     private static final String DISPATCH_ENTRY_ALIAS = "cubism.integration.websocket.dispatch.on-message";
 
-    private static final String DISPATCH_OWNER = hostSymbol("dispatchOwner");
+    private static final String DISPATCH_OWNER_SYMBOL = "dispatchOwner";
     private static final String DISPATCH_NAME = hostSymbol("dispatchName");
     private static final String DISPATCH_DESCRIPTOR = "(Ljava/lang/String;Lorg/java_websocket/WebSocket;)V";
     private static final int DISPATCH_REQUIRED_ACCESS = 0x0012; // ACC_PRIVATE | ACC_FINAL
@@ -93,9 +94,12 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
         if (!verified.authorizesFeature(ADAPTER_SLICE_ID, CAPABILITY_ID, Set.of(DISPATCH_ENTRY_ALIAS))) {
             throw new IllegalArgumentException("Edit-protocol dispatch hook is not authorized.");
         }
+        final String dispatchOwner = optionalHostSymbol(verified.admittedCubismVersion(), DISPATCH_OWNER_SYMBOL)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Edit-protocol dispatch hook is not supported on Cubism " + verified.admittedCubismVersion()));
         final StaticSelector selector = verified.verifiedSelector(DISPATCH_ENTRY_ALIAS);
         if (selector.kind() != StaticSelector.Kind.METHOD
-                || !DISPATCH_OWNER.equals(selector.ownerInternalName())
+                || !dispatchOwner.equals(selector.ownerInternalName())
                 || !DISPATCH_NAME.equals(selector.memberName())
                 || !DISPATCH_DESCRIPTOR.equals(selector.descriptor())
                 || selector.requiredAccessFlags() != DISPATCH_REQUIRED_ACCESS
@@ -137,7 +141,7 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
             publishedReceiver = receiver;
             instrumentation.addTransformer(transformer, true);
             transformerRegistered = true;
-            retransform(DISPATCH_OWNER.replace('/', '.'));
+            retransform(entry.ownerInternalName().replace('/', '.'));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             try {

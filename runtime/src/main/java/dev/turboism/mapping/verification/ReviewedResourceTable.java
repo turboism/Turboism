@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -210,6 +211,45 @@ public final class ReviewedResourceTable {
      */
     public static String hostSymbol(final String version, final String id) {
         return value(HOST_SYMBOL_TABLE, version, id);
+    }
+
+    /**
+     * Loads an optional shared host symbol for one reviewed Cubism Editor version.
+     *
+     * <p>Returns {@link Optional#empty()} when {@code version} is absent from the table or
+     * {@code id} is overridden to {@code null} for that version.</p>
+     *
+     * @param version the Cubism Editor version key
+     * @param id the value id the table declares
+     * @return the declared host symbol for {@code version}, or empty when absent
+     */
+    public static Optional<String> optionalHostSymbol(final String version, final String id) {
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(id, "id");
+        final Map<String, String> byId = table(HOST_SYMBOL_TABLE).values().get(version);
+        if (byId == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(byId.get(id));
+    }
+
+    /**
+     * Returns all distinct non-null values declared for a host symbol across all reviewed
+     * Cubism Editor versions, in reviewed-version order.
+     *
+     * @param id the value id the table declares
+     * @return immutable set of distinct non-null values declared for {@code id}
+     */
+    public static Set<String> hostSymbolValues(final String id) {
+        Objects.requireNonNull(id, "id");
+        final Set<String> distinct = new LinkedHashSet<>();
+        for (final Map<String, String> byId : table(HOST_SYMBOL_TABLE).values().values()) {
+            final String candidate = byId.get(id);
+            if (candidate != null) {
+                distinct.add(candidate);
+            }
+        }
+        return Collections.unmodifiableSet(distinct);
     }
 
     /**

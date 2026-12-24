@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -82,11 +83,16 @@ public final class NativeWarpAltMirrorBridge {
      * transform {@code h$a}, reshape brush {@code J$b} — iterate
      * {@code moveToOnLocal} over many refs per tick and must not mirror.
      */
-    private static final java.util.Set<String> POINT_MOVE_DRAG_CALLERS = java.util.Set.of(
-            hostSymbol("pointMoveDragCallers"),
-            hostSymbol("pointMoveDragCallers2"),
-            hostSymbol("pointMoveDragCallers3"),
-            hostSymbol("pointMoveDragCallers4"));
+    private static final java.util.Set<String> POINT_MOVE_DRAG_CALLERS = collectHostSymbols(
+            "pointMoveDragCallers", "pointMoveDragCallers2", "pointMoveDragCallers3", "pointMoveDragCallers4");
+
+    private static java.util.Set<String> collectHostSymbols(final String... ids) {
+        final java.util.LinkedHashSet<String> values = new java.util.LinkedHashSet<>();
+        for (String id : ids) {
+            values.addAll(hostSymbolValues(id));
+        }
+        return java.util.Set.copyOf(values);
+    }
 
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
     private static final String MODELING_ACTION_PACKAGE = "com.live2d.cubism.view.context.action";

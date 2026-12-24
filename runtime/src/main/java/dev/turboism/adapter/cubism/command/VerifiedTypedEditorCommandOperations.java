@@ -335,7 +335,7 @@ final class VerifiedTypedEditorCommandOperations {
         final File targetFile = command.file().toFile();
         if (lowerFileName.endsWith(".psd")) {
             try {
-                if (PsdModelImporter.importIntoNewModel(app, targetFile)) {
+                if (PsdModelImporter.importIntoNewModel(app, targetFile, resolver.admittedCubismVersion())) {
                     return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
                 }
             } catch (Exception failure) {
@@ -490,7 +490,8 @@ final class VerifiedTypedEditorCommandOperations {
             }
             boolean completed = false;
             try {
-                PsdModelImporter.applyParsedLayeredImage(app, modelSource, groupUndo, parsed);
+                PsdModelImporter.applyParsedLayeredImage(
+                        app, modelSource, groupUndo, parsed, txResolver.admittedCubismVersion());
                 completed = true;
             } catch (Exception failure) {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());

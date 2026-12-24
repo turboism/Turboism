@@ -10,7 +10,7 @@ import java.util.Objects;
  * Requires cubism.modeling.custom-tools and turboism.ui.toolbar.main.contribute. Closing a
  * registration revokes only its exact generation; closing the service revokes all owned tools.
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public interface ModelingToolRegistry extends AutoCloseable {
     /**
      * Registers a tool at a semantic main-toolbar placement.

@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -35,12 +37,7 @@ final class NativeModelTemplateResolver {
     private static final String HOST_OFFICIAL_DIRECTORY_METHOD = hostSymbol("officialDirectoryMethod");
     private static final String TEMPLATE_PKG_INTERNAL = "com/live2d/cubism/doc/modeling/ui/template/";
     private static final String TEMPLATE_PKG = "com.live2d.cubism.doc.modeling.ui.template.";
-    private static final String CHOOSER_LOADER = hostSymbol("chooserLoader");
-    private static final String CHOOSER_VIEW = hostSymbol("chooserView");
     private static final String ID_MERGE_TYPE = "com.live2d.cubism.doc.modeling.ui.template.merge.TemplateIdMergeType";
-    private static final String MERGE_CONFIG = hostSymbol("mergeConfig");
-    private static final String MERGE_CONFIG_LABEL_SETTING = hostSymbol("mergeConfigLabelSetting");
-    private static final String MERGE_CONFIG_LABEL_MERGE_TYPE = hostSymbol("mergeConfigLabelMergeType");
     private static final String LABEL_COLOR = "com.live2d.cubism.doc.model.CLabelColor";
     private static final String LABEL_COLOR_TYPE = "com.live2d.cubism.doc.model.CLabelColorType";
     private static final String C_COLOR = "com.live2d.type.CColor";
@@ -68,6 +65,14 @@ final class NativeModelTemplateResolver {
 
     /** Resolves and caches the native template API graph for the given host class loader. */
     static ResolvedTemplateApi resolve(final ClassLoader loader) throws ReflectiveOperationException {
+        return resolve(loader, null);
+    }
+
+    /** Resolves and caches the native template API graph for the given host class loader and Cubism version. */
+    static ResolvedTemplateApi resolve(final ClassLoader loader, final String cubismVersion)
+            throws ReflectiveOperationException {
+        final String chooserLoaderName = resolveHostClassName(cubismVersion, "chooserLoader");
+        final String mergeConfigName = resolveHostClassName(cubismVersion, "mergeConfig");
         synchronized (CACHE) {
             final SoftReference<ResolvedTemplateApi> ref = CACHE.get(loader);
             final ResolvedTemplateApi cached = ref == null ? null : ref.get();
@@ -75,7 +80,7 @@ final class NativeModelTemplateResolver {
                 return cached;
             }
         }
-        final ResolvedTemplateApi resolved = resolveUncached(loader);
+        final ResolvedTemplateApi resolved = resolveUncached(loader, cubismVersion, chooserLoaderName, mergeConfigName);
         synchronized (CACHE) {
             final SoftReference<ResolvedTemplateApi> existingRef = CACHE.get(loader);
             final ResolvedTemplateApi existing = existingRef == null ? null : existingRef.get();
@@ -89,6 +94,13 @@ final class NativeModelTemplateResolver {
 
     /** Resolves and caches the native template directory helper independently of modeling session state. */
     static ResolvedDirectories resolveDirectories(final ClassLoader loader) throws ReflectiveOperationException {
+        return resolveDirectories(loader, null);
+    }
+
+    /** Resolves and caches the native template directory helper for the given host class loader and Cubism version. */
+    static ResolvedDirectories resolveDirectories(final ClassLoader loader, final String cubismVersion)
+            throws ReflectiveOperationException {
+        final String chooserViewName = resolveHostClassName(cubismVersion, "chooserView");
         synchronized (DIRECTORIES_CACHE) {
             final SoftReference<ResolvedDirectories> ref = DIRECTORIES_CACHE.get(loader);
             final ResolvedDirectories cached = ref == null ? null : ref.get();
@@ -96,7 +108,7 @@ final class NativeModelTemplateResolver {
                 return cached;
             }
         }
-        final ResolvedDirectories resolved = resolveDirectoriesUncached(loader);
+        final ResolvedDirectories resolved = resolveDirectoriesUncached(loader, chooserViewName);
         synchronized (DIRECTORIES_CACHE) {
             final SoftReference<ResolvedDirectories> existingRef = DIRECTORIES_CACHE.get(loader);
             final ResolvedDirectories existing = existingRef == null ? null : existingRef.get();
@@ -108,9 +120,23 @@ final class NativeModelTemplateResolver {
         return resolved;
     }
 
-    private static ResolvedDirectories resolveDirectoriesUncached(final ClassLoader loader)
-            throws ReflectiveOperationException {
-        final Class<?> chooserViewClass = load(loader, CHOOSER_VIEW);
+    private static String resolveHostClassName(final String cubismVersion, final String symbolId)
+            throws ClassNotFoundException {
+        if (cubismVersion != null && !cubismVersion.isBlank()) {
+            return optionalHostSymbol(cubismVersion, symbolId)
+                    .orElseThrow(
+                            () -> new ClassNotFoundException(symbolId + " is unavailable on Cubism " + cubismVersion));
+        }
+        final java.util.Set<String> candidates = hostSymbolValues(symbolId);
+        if (candidates.isEmpty()) {
+            throw new ClassNotFoundException(symbolId);
+        }
+        return candidates.iterator().next();
+    }
+
+    private static ResolvedDirectories resolveDirectoriesUncached(
+            final ClassLoader loader, final String chooserViewName) throws ReflectiveOperationException {
+        final Class<?> chooserViewClass = load(loader, chooserViewName);
         final Field companionField = chooserViewClass.getField(INSTANCE_FIELD);
         final Class<?> companionType = companionField.getType();
         Method localDirMethod = null;
@@ -130,21 +156,26 @@ final class NativeModelTemplateResolver {
         return new ResolvedDirectories(companionField, localDirMethod, officialDirMethod);
     }
 
-    private static ResolvedTemplateApi resolveUncached(final ClassLoader loader) throws ReflectiveOperationException {
+    private static ResolvedTemplateApi resolveUncached(
+            final ClassLoader loader,
+            final String cubismVersion,
+            final String chooserLoaderName,
+            final String mergeConfigName)
+            throws ReflectiveOperationException {
         final Class<?> modelSourceType = load(loader, MODEL_SOURCE);
         final Class<?> completePackType = load(loader, COMPLETE_PACK);
         final Class<?> modelingDocType = load(loader, MODELING_DOC);
         final Class<?> drawableGuidType = load(loader, DRAWABLE_GUID);
         final Class<?> groupUndoType = load(loader, GROUP_UNDO);
         final Class<?> idMergeType = load(loader, ID_MERGE_TYPE);
-        final Class<?> mergeConfigType = load(loader, MERGE_CONFIG);
+        final Class<?> mergeConfigType = load(loader, mergeConfigName);
 
-        final Class<?> chooserLoaderType = load(loader, CHOOSER_LOADER);
+        final Class<?> chooserLoaderType = load(loader, chooserLoaderName);
         final Constructor<?> chooserCtor = findSingleArgConstructor(chooserLoaderType);
         final Class<?> sessionType = chooserCtor.getParameterTypes()[0];
         final String sessionInternal = internalName(sessionType);
 
-        final ChooserLoaderScan loaderScan = scanChooserLoader(loader, CHOOSER_LOADER, sessionInternal);
+        final ChooserLoaderScan loaderScan = scanChooserLoader(loader, chooserLoaderName, sessionInternal);
         if (loaderScan.templateModelInternal == null
                 || loaderScan.initPairingMethod == null
                 || loaderScan.dialogControllerCompanionInternal == null) {
@@ -196,7 +227,7 @@ final class NativeModelTemplateResolver {
         final Method mergeConfigDefault =
                 findNoArgMethodReturning(mergeConfigCompanionField.getType(), mergeConfigType);
 
-        final ResolvedDirectories directories = resolveDirectories(loader);
+        final ResolvedDirectories directories = resolveDirectories(loader, cubismVersion);
 
         return new ResolvedTemplateApi(
                 directories,
@@ -230,7 +261,8 @@ final class NativeModelTemplateResolver {
                 applyEngineMethod,
                 function0Type,
                 unitType,
-                dialogControllerType);
+                dialogControllerType,
+                cubismVersion);
     }
 
     private static ChooserLoaderScan scanChooserLoader(
@@ -661,7 +693,7 @@ final class NativeModelTemplateResolver {
             final ClassLoader loader, final ResolvedTemplateApi api) {
         final Class<?> labelSettingType;
         try {
-            labelSettingType = load(loader, MERGE_CONFIG_LABEL_SETTING);
+            labelSettingType = load(loader, resolveHostClassName(api.cubismVersion(), "mergeConfigLabelSetting"));
         } catch (ClassNotFoundException failure) {
             throw new UnsupportedOperationException(
                     "Native template label-color merge setting class is unavailable", failure);
@@ -669,7 +701,8 @@ final class NativeModelTemplateResolver {
         final Constructor<?> matchedCtor = findVerifiedMergeConfigConstructor(api, labelSettingType);
         final Class<?>[] paramTypes = matchedCtor.getParameterTypes();
         final Field[] orderedFields = resolveDefaultMergeConfigFields(api, paramTypes);
-        return new MergeConfigHandles(loader, labelSettingType, matchedCtor, paramTypes, orderedFields);
+        return new MergeConfigHandles(
+                loader, api.cubismVersion(), labelSettingType, matchedCtor, paramTypes, orderedFields);
     }
 
     private static Constructor<?> findVerifiedMergeConfigConstructor(
@@ -810,6 +843,7 @@ final class NativeModelTemplateResolver {
 
     private static final class MergeConfigHandles {
         private final ClassLoader loader;
+        private final String cubismVersion;
         private final Class<?> labelSettingType;
         private final Constructor<?> mergeConfigCtor;
         private final Class<?>[] paramTypes;
@@ -818,11 +852,13 @@ final class NativeModelTemplateResolver {
 
         MergeConfigHandles(
                 final ClassLoader loader,
+                final String cubismVersion,
                 final Class<?> labelSettingType,
                 final Constructor<?> mergeConfigCtor,
                 final Class<?>[] paramTypes,
                 final Field[] orderedFields) {
             this.loader = loader;
+            this.cubismVersion = cubismVersion;
             this.labelSettingType = labelSettingType;
             this.mergeConfigCtor = mergeConfigCtor;
             this.paramTypes = paramTypes;
@@ -846,7 +882,8 @@ final class NativeModelTemplateResolver {
             if (resolved != null) {
                 return resolved;
             }
-            final Class<?> labelMergeType = load(loader, MERGE_CONFIG_LABEL_MERGE_TYPE);
+            final Class<?> labelMergeType =
+                    load(loader, resolveHostClassName(cubismVersion, "mergeConfigLabelMergeType"));
             final Class<?> labelColorType = load(loader, LABEL_COLOR);
             final Constructor<?> settingCtor = labelSettingType.getConstructor(labelMergeType, labelColorType);
             final Class<?> labelColorEnum = load(loader, LABEL_COLOR_TYPE);
@@ -921,7 +958,77 @@ final class NativeModelTemplateResolver {
             Method applyEngineMethod,
             Class<?> function0Type,
             Class<?> unitType,
-            Class<?> dialogControllerType) {
+            Class<?> dialogControllerType,
+            String cubismVersion) {
+        ResolvedTemplateApi(
+                final ResolvedDirectories directories,
+                final Class<?> modelSourceType,
+                final Class<?> drawableGuidType,
+                final Class<?> groupUndoType,
+                final Class<?> idMergeType,
+                final Class<?> mergeConfigType,
+                final Field mergeConfigCompanionField,
+                final Method mergeConfigDefault,
+                final Class<?> templateModelType,
+                final Field templateModelCompanionField,
+                final Method templateModelFactory,
+                final Method templateModelSourceGetter,
+                final Class<?> mergeWrapperType,
+                final Field mergeWrapperCompanionField,
+                final Method mergeWrapperFactory,
+                final Method mergeWrapperApply,
+                final Class<?> sessionType,
+                final Constructor<?> sessionCtor,
+                final Method sessionSetTemplate,
+                final Method sessionSetFile,
+                final Method sessionInitPairing,
+                final Method sessionGetPairManager,
+                final Method pairGetMap,
+                final Field pairMapField,
+                final Method pairGetTargets,
+                final Method pairClear,
+                final Method pairAdd,
+                final Field applyEngineSingletonField,
+                final Method applyEngineMethod,
+                final Class<?> function0Type,
+                final Class<?> unitType,
+                final Class<?> dialogControllerType) {
+            this(
+                    directories,
+                    modelSourceType,
+                    drawableGuidType,
+                    groupUndoType,
+                    idMergeType,
+                    mergeConfigType,
+                    mergeConfigCompanionField,
+                    mergeConfigDefault,
+                    templateModelType,
+                    templateModelCompanionField,
+                    templateModelFactory,
+                    templateModelSourceGetter,
+                    mergeWrapperType,
+                    mergeWrapperCompanionField,
+                    mergeWrapperFactory,
+                    mergeWrapperApply,
+                    sessionType,
+                    sessionCtor,
+                    sessionSetTemplate,
+                    sessionSetFile,
+                    sessionInitPairing,
+                    sessionGetPairManager,
+                    pairGetMap,
+                    pairMapField,
+                    pairGetTargets,
+                    pairClear,
+                    pairAdd,
+                    applyEngineSingletonField,
+                    applyEngineMethod,
+                    function0Type,
+                    unitType,
+                    dialogControllerType,
+                    null);
+        }
+
         Object templateModelCompanion() throws IllegalAccessException {
             return templateModelCompanionField.get(null);
         }

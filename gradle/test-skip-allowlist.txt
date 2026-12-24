@@ -73,6 +73,7 @@ dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTe
 dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.realCubism5305AppLibVerifiesMembersWovenBytecodeAndBridge() # requires local Cubism 5.3.05 app/lib installation; offline runs skip by design.
 dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:warpAltMirrorArtifactTest lane owns this evidence.
 dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:parameterLockArtifactTest lane owns this evidence.
+dev.turboism.mapping.verification.HostTableReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:hostTableArtifactTest lane owns this evidence.
 dev.turboism.automesh.host.AutoMeshFunnelReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF with the reviewed Editor jars; the licensed archive is never committed.
 dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF with the reviewed Editor jars; the licensed archive is never committed.
 dev.turboism.automesh.host.AutoMeshFunnelElementTypeTest.* # requires TURBOISM_CUBISM_REF with the reviewed Editor jars; the licensed archive is never committed.
