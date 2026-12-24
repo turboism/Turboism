@@ -66828,21 +66828,633 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-history.semantic.selection-snapshot.class",
+        "alias": "cubism.editor-model.extended-interpolation.morph-forms",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "memberName": "getMorphTargetExtendedKeyforms",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_interpolation_morph_forms"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_interpolation_morph_forms"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_interpolation_morph_forms"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-interpolation.morph-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "memberName": "getExtendedKeyformMorphTargetSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_interpolation_morph_set"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_interpolation_morph_set"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_interpolation_morph_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.bake",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "bake",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_bake"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_bake"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_bake"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.class",
         "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/doc/selection/ACGuidSelector$a",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.extended_morph_set_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.extended_morph_set_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.extended_morph_set_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.contains-illegal",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "containsIllegal",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_contains_illegal"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_contains_illegal"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_contains_illegal"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "isExtendedInterpolationEnabled",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_enabled"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_enabled"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_enabled"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.extended-keys",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "getExtendedKeys",
+        "descriptor": "(Lcom/live2d/type/CParameterGuid;)Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_extended_keys"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_extended_keys"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_extended_keys"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.needs-setup",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "isNeedSetupFormStructure",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_needs_setup"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_needs_setup"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_needs_setup"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.remove-setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "removeSetting",
+        "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_remove_setting"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_remove_setting"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_remove_setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.set-setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "setSetting",
+        "descriptor": "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;Ljava/lang/Integer;Ljava/lang/Float;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_set_setting"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_set_setting"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_set_setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-set.setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberName": "getSetting",
+        "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_set_setting"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_setting"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_set_setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-setting.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.extended_morph_setting_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.extended_morph_setting_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.extended_morph_setting_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-setting.illegal",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting",
+        "memberName": "isIllegalExtendedInterpolation",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_setting_illegal"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_illegal"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_setting_illegal"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-setting.insert-count",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting",
+        "memberName": "getInsertPointCount",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_setting_insert_count"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_insert_count"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_setting_insert_count"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-setting.scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting",
+        "memberName": "getExtendedInterpolationScale",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_setting_scale"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_scale"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_setting_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.extended-morph-setting.type",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting",
+        "memberName": "getType",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.extended_morph_setting_type"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_type"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.extended_morph_setting_type"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.selection-snapshot.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/ACGuidSelector$a",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
       ],
       "versions": "5.0.00-",
       "mappingId": [
@@ -66889,16 +67501,20 @@
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/ArtMeshSelection",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.0.00-",
       "mappingId": [
@@ -67005,16 +67621,20 @@
         "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingSelector_Main",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.0.00-",
       "mappingId": [
@@ -67091,16 +67711,20 @@
         "ownerInternalName": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformerPointRef",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.0.00-",
       "mappingId": [
@@ -67117,22 +67741,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/f$a",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.0.00-5.2.03",
       "mappingId": [
         {
           "versions": "5.0.00-5.2.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_box_action_class_v5_0_to_5_2"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_box_action_v5_0_to_5_2"
         }
       ]
     },
@@ -67203,22 +67831,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/h$a",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.3.00-5.3.03",
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_box_action_class_v5_3_00_to_5_3_03"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_box_action_v5_3_00_to_5_3_03"
         }
       ]
     },
@@ -67289,22 +67921,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/t$a",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.3.04-",
       "mappingId": [
         {
           "versions": "5.3.04-",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_box_action_class_v5_3_04_plus"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_box_action_v5_3_04_plus"
         }
       ]
     },
@@ -67375,22 +68011,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/K$e",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.0.00-5.1.03",
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_class_v5_0_to_5_1"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_v5_0_to_5_1"
         }
       ]
     },
@@ -67461,22 +68101,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/N$e",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.2.00-5.2.03",
       "mappingId": [
         {
           "versions": "5.2.00-5.2.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_class_v5_2"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_v5_2"
         }
       ]
     },
@@ -67547,22 +68191,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/T$e",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.3.00-5.3.03",
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_class_v5_3_00_to_5_3_03"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_v5_3_00_to_5_3_03"
         }
       ]
     },
@@ -67633,22 +68281,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/ae$e",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.3.04-",
       "mappingId": [
         {
           "versions": "5.3.04-",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_class_v5_3_04_plus"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_mesh_point_action_v5_3_04_plus"
         }
       ]
     },
@@ -67719,22 +68371,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/L$b",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.0.00-5.1.03",
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_class_v5_0_to_5_1"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_v5_0_to_5_1"
         }
       ]
     },
@@ -67805,22 +68461,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/O$b",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.2.00-5.2.03",
       "mappingId": [
         {
           "versions": "5.2.00-5.2.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_class_v5_2"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_v5_2"
         }
       ]
     },
@@ -67891,22 +68551,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/U$b",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.3.00-5.3.03",
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_class_v5_3_00_to_5_3_03"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_v5_3_00_to_5_3_03"
         }
       ]
     },
@@ -67977,22 +68641,26 @@
         "ownerInternalName": "com/live2d/cubism/view/context/action/af$b",
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
       },
       "keyOrder": [
+        "mappingId",
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
-        "status",
-        "mappingId"
+        "status"
       ],
       "versions": "5.3.04-",
       "mappingId": [
         {
           "versions": "5.3.04-",
-          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_class_v5_3_04_plus"
+          "id": "cubism.mapping.editor_model.class.history_canvas_move_rotation_point_action_v5_3_04_plus"
         }
       ]
     },
@@ -69400,12 +70068,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -70752,12 +71436,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -72105,12 +72805,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -73458,12 +74174,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -74978,12 +75710,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -76500,12 +77248,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -78022,12 +78786,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
         1761,
         1762,
         1763,
-        1773,
-        1774,
-        1775
+        1764,
+        1765,
+        1766,
+        1767,
+        1768,
+        1769,
+        1770,
+        1777,
+        1778,
+        1779,
+        1789,
+        1790,
+        1791
       ]
     },
     {
@@ -79602,12 +80382,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
+        1761,
+        1762,
+        1763,
         1764,
         1765,
         1766,
-        1776,
-        1777,
-        1778
+        1767,
+        1768,
+        1769,
+        1770,
+        1780,
+        1781,
+        1782,
+        1792,
+        1793,
+        1794
       ]
     },
     {
@@ -81182,12 +81978,28 @@
         1752,
         1753,
         1754,
+        1755,
+        1756,
+        1757,
+        1758,
+        1759,
+        1760,
+        1761,
+        1762,
+        1763,
         1764,
         1765,
         1766,
-        1776,
-        1777,
-        1778
+        1767,
+        1768,
+        1769,
+        1770,
+        1780,
+        1781,
+        1782,
+        1792,
+        1793,
+        1794
       ]
     },
     {
@@ -82786,15 +83598,31 @@
         1749,
         1750,
         1751,
+        1752,
+        1753,
+        1754,
         1755,
         1756,
         1757,
+        1758,
+        1759,
+        1760,
+        1761,
+        1762,
+        1763,
+        1764,
+        1765,
+        1766,
         1767,
-        1768,
-        1769,
-        1779,
-        1780,
-        1781
+        1771,
+        1772,
+        1773,
+        1783,
+        1784,
+        1785,
+        1795,
+        1796,
+        1797
       ]
     },
     {
@@ -84402,15 +85230,31 @@
         1749,
         1750,
         1751,
+        1752,
+        1753,
+        1754,
         1755,
         1756,
         1757,
+        1758,
+        1759,
+        1760,
+        1761,
+        1762,
+        1763,
+        1764,
+        1765,
+        1766,
         1767,
-        1768,
-        1769,
-        1779,
-        1780,
-        1781
+        1771,
+        1772,
+        1773,
+        1783,
+        1784,
+        1785,
+        1795,
+        1796,
+        1797
       ]
     },
     {
@@ -86018,15 +86862,31 @@
         1749,
         1750,
         1751,
+        1752,
+        1753,
+        1754,
         1755,
         1756,
         1757,
+        1758,
+        1759,
+        1760,
+        1761,
+        1762,
+        1763,
+        1764,
+        1765,
+        1766,
         1767,
-        1768,
-        1769,
-        1779,
-        1780,
-        1781
+        1771,
+        1772,
+        1773,
+        1783,
+        1784,
+        1785,
+        1795,
+        1796,
+        1797
       ]
     },
     {
@@ -87634,15 +88494,31 @@
         1749,
         1750,
         1751,
+        1752,
+        1753,
+        1754,
+        1755,
+        1756,
+        1757,
         1758,
         1759,
         1760,
-        1770,
-        1771,
-        1772,
-        1782,
-        1783,
-        1784
+        1761,
+        1762,
+        1763,
+        1764,
+        1765,
+        1766,
+        1767,
+        1774,
+        1775,
+        1776,
+        1786,
+        1787,
+        1788,
+        1798,
+        1799,
+        1800
       ]
     },
     {
@@ -89250,15 +90126,31 @@
         1749,
         1750,
         1751,
+        1752,
+        1753,
+        1754,
+        1755,
+        1756,
+        1757,
         1758,
         1759,
         1760,
-        1770,
-        1771,
-        1772,
-        1782,
-        1783,
-        1784
+        1761,
+        1762,
+        1763,
+        1764,
+        1765,
+        1766,
+        1767,
+        1774,
+        1775,
+        1776,
+        1786,
+        1787,
+        1788,
+        1798,
+        1799,
+        1800
       ]
     }
   ],

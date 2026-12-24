@@ -69,7 +69,10 @@ final class McpBlendShapeSchemas {
                         entry("defaultValue", numberSchema()),
                         entry("value", numberSchema()),
                         entry("keys", array(keyRowOut)),
-                        entry("weightLimits", array(weightLimitOut))),
+                        entry("weightLimits", array(weightLimitOut)),
+                        entry("extendedInterpolationEnabled", booleanSchema()),
+                        entry("extendedInterpolationMethod", enumSchema(List.of("LINEAR", "ELLIPSE", "SNS_CURVE"))),
+                        entry("extendedInterpolationIllegal", booleanSchema())),
                 List.of(
                         "parameterId",
                         "parameterGuid",
@@ -84,6 +87,8 @@ final class McpBlendShapeSchemas {
                         entry("kind", enumSchema(KINDS)),
                         entry("objectId", stringSchema()),
                         entry("sourceGuid", stringSchema()),
+                        entry("extendedInterpolationEnabled", booleanSchema()),
+                        entry("extendedInterpolationContainsIllegal", booleanSchema()),
                         entry("base", baseOut),
                         entry("parameters", array(paramRowOut))),
                 List.of("kind", "objectId", "sourceGuid", "base", "parameters"));
@@ -96,6 +101,8 @@ final class McpBlendShapeSchemas {
                         entry("kind", enumSchema(KINDS)),
                         entry("objectId", stringSchema()),
                         entry("sourceGuid", stringSchema()),
+                        entry("extendedInterpolationEnabled", booleanSchema()),
+                        entry("extendedInterpolationContainsIllegal", booleanSchema()),
                         entry("objects", array(objectRowOut)),
                         entry("base", baseOut),
                         entry("parameters", array(paramRowOut))),
@@ -146,7 +153,10 @@ final class McpBlendShapeSchemas {
                         entry("kind", enumSchema(KINDS)),
                         entry("objectId", id()),
                         entry("parameterId", id()),
-                        entry("action", enumSchema(List.of("upsert", "delete_key", "unbind", "move_key"))),
+                        entry(
+                                "action",
+                                enumSchema(List.of(
+                                        "upsert", "delete_key", "unbind", "move_key", "bake_extended_interpolation"))),
                         entry("keys", array(numberSchema(), POINT_COMPONENTS, McpBlendShapeValues.MAX_KEYS)),
                         entry("key", numberSchema()),
                         entry("fromKey", numberSchema()),
@@ -194,7 +204,7 @@ final class McpBlendShapeSchemas {
                 entry("title", "Batch bind and author blend shapes"),
                 entry(
                         "description",
-                        "Binds, moves, deletes, unbinds, and authors up to 128 BlendShape operations across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction. Supports action 'upsert' (default), 'delete_key', 'unbind', and 'move_key' (fromKey -> toKey). Auto-binds batch keys on upsert, and supports full geometry (DELTA or TARGET), geometric transform, partial pointDeltas/pointOverrides, opacity (0..1), ArtMesh drawOrder (0..1000), multiplyColor/screenColor, and weightLimits."),
+                        "Binds, moves, deletes, unbinds, bakes extended interpolation, and authors up to 128 BlendShape operations across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers in one Undo transaction. Supports action 'upsert' (default), 'delete_key', 'unbind', 'move_key' (fromKey -> toKey), and 'bake_extended_interpolation'. Auto-binds batch keys on upsert, and supports full geometry (DELTA or TARGET), geometric transform, partial pointDeltas/pointOverrides, opacity (0..1), ArtMesh drawOrder (0..1000), multiplyColor/screenColor, and weightLimits."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(

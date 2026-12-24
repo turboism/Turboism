@@ -1812,9 +1812,25 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.extended-interpolation.enabled",
             "cubism.editor-model.extended-interpolation.forms",
             "cubism.editor-model.extended-interpolation.grid",
+            "cubism.editor-model.extended-interpolation.morph-forms",
+            "cubism.editor-model.extended-interpolation.morph-set",
             "cubism.editor-model.extended-interpolation.owner",
             "cubism.editor-model.extended-interpolation.setup-forms",
             "cubism.editor-model.extended-interpolation.update-forms",
+            "cubism.editor-model.extended-morph-set.bake",
+            "cubism.editor-model.extended-morph-set.class",
+            "cubism.editor-model.extended-morph-set.contains-illegal",
+            "cubism.editor-model.extended-morph-set.enabled",
+            "cubism.editor-model.extended-morph-set.extended-keys",
+            "cubism.editor-model.extended-morph-set.needs-setup",
+            "cubism.editor-model.extended-morph-set.remove-setting",
+            "cubism.editor-model.extended-morph-set.set-setting",
+            "cubism.editor-model.extended-morph-set.setting",
+            "cubism.editor-model.extended-morph-setting.class",
+            "cubism.editor-model.extended-morph-setting.illegal",
+            "cubism.editor-model.extended-morph-setting.insert-count",
+            "cubism.editor-model.extended-morph-setting.scale",
+            "cubism.editor-model.extended-morph-setting.type",
             "cubism.editor-model.extended-type.ellipse",
             "cubism.editor-model.extended-type.linear",
             "cubism.editor-model.extended-type.sns-curve",
@@ -3432,6 +3448,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.add(EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         return Set.copyOf(values);
     }
@@ -3482,6 +3499,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3915,7 +3933,10 @@ public final class EditorModelVerificationManifest {
                     union(
                         union(
                             EditorRenderPixelsSelectorContract.NEW_ALIASES,
-                            dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES
+                            union(
+                                dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES,
+                                dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES
+                            )
                         ),
                         Set.of(
                             "cubism.editor-model.model-source.all-parameters",

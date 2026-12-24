@@ -9,6 +9,7 @@ import dev.turboism.mapping.verification.selector.EditorMorphTargetSelectorContr
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.MorphTarget;
 import dev.turboism.sdk.cubism.model.MorphTargets;
+import dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -193,6 +194,17 @@ final class EditorMorphTargetAccess {
                     .orElseThrow(() ->
                             new NoSuchElementException("Cubism Morph Target is absent for parameter: " + id.value()));
             return new EditorMorphTarget(identity, source, model, objectSource, target);
+        }
+
+        @Override
+        public ParameterInterpolationDiagnostics interpolationDiagnostics(final ParameterId id) {
+            Objects.requireNonNull(id, "id");
+            return EditorHostThread.dispatch("Cubism morph target interpolation diagnostics read", () -> {
+                modelGuard.requireCurrent(identity, model);
+                final Object paramGuid = parameterGuid(source, id);
+                return new EditorParameterInterpolationAccess(resolver, authoringWriter)
+                        .readBlendShapeDiagnostics(objectSource, paramGuid);
+            });
         }
     }
 

@@ -155,11 +155,15 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         }
         if (guids.values().stream().allMatch(List::isEmpty)) return;
         final Map<ParameterBindingTarget, List<String>> beforeKeyformOrders = tracedInvertKeyformOrders(selected);
-        mutate("Invert Parameter Bindings", selected, (grid, target) -> {
-            for (Object guid : guids.get(target)) {
-                resolver.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, guid);
-            }
-        });
+        mutate(
+                "Invert Parameter Bindings",
+                selected,
+                (grid, target) -> {
+                    for (Object guid : guids.get(target)) {
+                        resolver.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, guid);
+                    }
+                },
+                (grid, target) -> boundParameterGuids(grid).equals(guids.get(target)));
         final Map<ParameterBindingTarget, List<String>> afterKeyformOrders = tracedInvertKeyformOrders(selected);
         traceInvertOrders(beforeKeyformOrders, afterKeyformOrders);
     }
@@ -191,14 +195,28 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
             requireTransferAllowed(grid, sourceGuid, targetGuid);
         }
         final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
-        mutate("Transfer Parameter Bindings", selected, (grid, ignored) -> {
-            if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
-                resolver.invoke("cubism.editor-model.keyform-grid.change-parameter", grid, sourceGuid, targetGuid);
-            }
-            if (plan.invertAfterTransfer()) {
-                resolver.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, targetGuid);
-            }
-        });
+        mutate(
+                "Transfer Parameter Bindings",
+                selected,
+                (grid, ignored) -> {
+                    if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
+                        resolver.invoke(
+                                "cubism.editor-model.keyform-grid.change-parameter", grid, sourceGuid, targetGuid);
+                    }
+                    if (plan.invertAfterTransfer()) {
+                        resolver.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, targetGuid);
+                    }
+                },
+                (grid, ignored) -> {
+                    final boolean hasTarget =
+                            resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid) != null;
+                    if (plan.sourceParameterId().equals(plan.targetParameterId())) {
+                        return hasTarget;
+                    }
+                    return hasTarget
+                            && resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid)
+                                    == null;
+                });
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
     }
 
@@ -297,18 +315,38 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
         final Map<ParameterBindingTarget, List<String>> beforeKeyformOrders =
                 tracedClampedTransferKeyformOrders(selected);
-        mutate("Transfer Parameter Bindings", selected, (grid, target) -> {
-            final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
-            if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
-                resolver.invoke("cubism.editor-model.keyform-grid.change-parameter", grid, sourceGuid, targetGuid);
-            }
-            resolver.invoke(
-                    "cubism.editor-model.keyform-grid.rearrange-keys",
-                    grid,
-                    targetGuid,
-                    transfer.before(),
-                    transfer.mapped());
-        });
+        mutate(
+                "Transfer Parameter Bindings",
+                selected,
+                (grid, target) -> {
+                    final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
+                    if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
+                        resolver.invoke(
+                                "cubism.editor-model.keyform-grid.change-parameter", grid, sourceGuid, targetGuid);
+                    }
+                    resolver.invoke(
+                            "cubism.editor-model.keyform-grid.rearrange-keys",
+                            grid,
+                            targetGuid,
+                            transfer.before(),
+                            transfer.mapped());
+                },
+                (grid, target) -> {
+                    final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
+                    final Object targetBinding =
+                            resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
+                    if (targetBinding == null) {
+                        return false;
+                    }
+                    if (!plan.sourceParameterId().equals(plan.targetParameterId())
+                            && resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid)
+                                    != null) {
+                        return false;
+                    }
+                    final List<Float> actual =
+                            keyValues(resolver.invoke("cubism.editor-model.keyform-binding.keys", targetBinding));
+                    return sameSortedKeys(actual, transfer.mapped());
+                });
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
         traceClampedTransferOrders(beforeKeyformOrders, tracedClampedTransferKeyformOrders(selected));
     }
@@ -444,7 +482,7 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                     }
                 })
                 .mutate(() -> {})
-                .admissionVerified()
+                .verifyApplied(() -> verifyMorphTransfersApplied(targets, transfers))
                 .refresh(batchRequirements(targets))
                 .build());
         currentGuard.requireCurrent(identity, model);
@@ -500,7 +538,11 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         }
     }
 
-    private void mutate(final String action, final List<ParameterBindingTarget> targets, final Mutation mutation) {
+    private void mutate(
+            final String action,
+            final List<ParameterBindingTarget> targets,
+            final Mutation mutation,
+            final TargetPostcondition postcondition) {
         EditorHostThread.requireHostThread("Cubism parameter binding batch write");
         currentGuard.requireCurrent(identity, model);
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
@@ -554,10 +596,50 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                     mutation.apply(grids.get(target), target);
                     ExtendedInterpolationSync.rebuild(sources.get(target));
                 }))
-                .admissionVerified()
+                .verifyApplied(
+                        () -> targets.stream().allMatch(target -> postcondition.verify(grids.get(target), target)))
                 .refresh(batchRequirements(targets))
                 .build());
         currentGuard.requireCurrent(identity, model);
+    }
+
+    private boolean verifyMorphTransfersApplied(
+            final List<ParameterBindingTarget> targets,
+            final Map<ParameterBindingTarget, List<MorphTransfer>> transfers) {
+        for (ParameterBindingTarget target : targets) {
+            for (MorphTransfer transfer : Objects.requireNonNull(transfers.get(target), "transfer")) {
+                final Object currentGuid =
+                        resolver.invoke("cubism.editor-model.morph-target.parameter-guid", transfer.morphTarget());
+                if (!Objects.equals(currentGuid, transfer.targetGuid())) {
+                    return false;
+                }
+                if (Math.abs(morphKeyValue(transfer.morphTarget()) - transfer.mapped()) > 0.0001F) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameSortedKeys(final List<Float> actual, final List<Float> expected) {
+        if (actual.size() != expected.size()) {
+            return false;
+        }
+        final List<Float> sortedActual = new ArrayList<>(actual);
+        final List<Float> sortedExpected = new ArrayList<>(expected);
+        sortedActual.sort(Float::compare);
+        sortedExpected.sort(Float::compare);
+        for (int index = 0; index < sortedActual.size(); index++) {
+            if (Math.abs(sortedActual.get(index) - sortedExpected.get(index)) > 0.0001F) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @FunctionalInterface
+    private interface TargetPostcondition {
+        boolean verify(Object grid, ParameterBindingTarget target);
     }
 
     private List<Object> boundParameterGuids(final Object grid) {

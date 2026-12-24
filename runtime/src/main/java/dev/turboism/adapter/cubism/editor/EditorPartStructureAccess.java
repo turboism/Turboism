@@ -11,6 +11,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Exact, generation-bound Editor projection for Part collection structure writes (add / copy / delete). */
@@ -69,7 +70,8 @@ final class EditorPartStructureAccess {
                         "cubism.editor-model.part-handler.add-part-child",
                         parentHandler(parent),
                         hostSource,
-                        Integer.valueOf(index)));
+                        Integer.valueOf(index)),
+                () -> findSource(source, model, id) != null && children(parent).contains(hostSource));
         modelGuard.requireCurrent(identity, model);
         return id;
     }
@@ -105,6 +107,7 @@ final class EditorPartStructureAccess {
                 copied,
                 resolver.construct("cubism.editor-model.part-guid.create"));
         final int index = childIndex(parent, current) + 1;
+        final PartId copiedId = new PartId(text(resolver.invoke("cubism.editor-model.id.value", freshId)));
         write(
                 identity,
                 source,
@@ -114,9 +117,11 @@ final class EditorPartStructureAccess {
                         "cubism.editor-model.part-handler.add-part-child",
                         parentHandler(parent),
                         copied,
-                        Integer.valueOf(index)));
+                        Integer.valueOf(index)),
+                () -> findSource(source, model, copiedId) != null
+                        && children(parent).contains(copied));
         modelGuard.requireCurrent(identity, model);
-        return new PartId(text(resolver.invoke("cubism.editor-model.id.value", freshId)));
+        return copiedId;
     }
 
     void remove(final String identity, final Object source, final Object model, final PartId id) {
@@ -142,7 +147,8 @@ final class EditorPartStructureAccess {
                         modelHandler(source),
                         List.of(current),
                         modelInstance,
-                        Boolean.FALSE));
+                        Boolean.FALSE),
+                () -> findSource(source, model, id) == null);
         modelGuard.requireCurrent(identity, model);
     }
 
@@ -243,7 +249,8 @@ final class EditorPartStructureAccess {
             final Object source,
             final Object model,
             final String actionName,
-            final Supplier<Object> undoSupplier) {
+            final Supplier<Object> undoSupplier,
+            final BooleanSupplier verifyApplied) {
         requireHostThread(actionName);
         modelGuard.requireCurrent(identity, model);
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
@@ -270,7 +277,7 @@ final class EditorPartStructureAccess {
                     modelGuard.requireCurrent(identity, model);
                     activeDocumentFor(source, app);
                 })
-                .admissionVerified()
+                .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PART_PALETTE,

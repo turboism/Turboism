@@ -176,6 +176,76 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         return EditorHostThread.dispatch(LABEL, this::read);
     }
 
+    @Override
+    public ParameterInterpolation interpolation() {
+        return EditorHostThread.dispatch("Cubism BlendShape interpolation read", () -> {
+            current.run();
+            return new EditorParameterInterpolationAccess(resolver, writer)
+                    .readBlendShape(source, call(PARAMETER_GUID, parameter));
+        });
+    }
+
+    @Override
+    public ParameterInterpolationDiagnostics interpolationDiagnostics() {
+        return EditorHostThread.dispatch("Cubism BlendShape interpolation diagnostics read", () -> {
+            current.run();
+            return new EditorParameterInterpolationAccess(resolver, writer)
+                    .readBlendShapeDiagnostics(source, call(PARAMETER_GUID, parameter));
+        });
+    }
+
+    @Override
+    public void setInterpolation(ParameterInterpolation settings) {
+        Objects.requireNonNull(settings, "settings");
+        EditorHostThread.dispatch("Cubism BlendShape interpolation write", () -> {
+            current.run();
+            new EditorParameterInterpolationAccess(resolver, writer)
+                    .writeBlendShape(
+                            source,
+                            modelSource,
+                            target,
+                            call(PARAMETER_GUID, parameter),
+                            settings,
+                            current,
+                            coordinator,
+                            Objects.requireNonNull(binding.get(), "authoring binding"));
+            return null;
+        });
+    }
+
+    @Override
+    public void removeInterpolation() {
+        EditorHostThread.dispatch("Cubism BlendShape interpolation remove", () -> {
+            current.run();
+            new EditorParameterInterpolationAccess(resolver, writer)
+                    .removeBlendShape(
+                            source,
+                            modelSource,
+                            target,
+                            call(PARAMETER_GUID, parameter),
+                            current,
+                            coordinator,
+                            Objects.requireNonNull(binding.get(), "authoring binding"));
+            return null;
+        });
+    }
+
+    @Override
+    public void bakeExtendedInterpolation() {
+        EditorHostThread.dispatch("Cubism BlendShape interpolation bake", () -> {
+            current.run();
+            new EditorParameterInterpolationAccess(resolver, writer)
+                    .bakeBlendShape(
+                            source,
+                            modelSource,
+                            target,
+                            current,
+                            coordinator,
+                            Objects.requireNonNull(binding.get(), "authoring binding"));
+            return null;
+        });
+    }
+
     private Snapshot read() {
         current.run();
         EditorArtMeshMorphState.requireAuthorized(resolver);

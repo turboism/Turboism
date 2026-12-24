@@ -144,9 +144,35 @@ final class CubismEditorApiAvailabilityInterceptor {
         overrides.put(
                 method(
                         bindingOps,
+                        "interpolationDiagnostics",
+                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
+        overrides.put(
+                method(
+                        bindingOps,
                         "setInterpolation",
                         dev.turboism.sdk.cubism.model.ParameterBindingTarget.class,
                         dev.turboism.sdk.cubism.model.ParameterInterpolation.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
+        final Class<?> morphTargets = dev.turboism.sdk.cubism.model.MorphTargets.class;
+        overrides.put(
+                method(morphTargets, "interpolationDiagnostics", dev.turboism.sdk.cubism.id.ParameterId.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
+        final Class<?> blendShapeOps = dev.turboism.sdk.cubism.model.BlendShapeOperations.class;
+        overrides.put(
+                method(blendShapeOps, "interpolation"),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
+        overrides.put(
+                method(blendShapeOps, "interpolationDiagnostics"),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
+        overrides.put(
+                method(blendShapeOps, "setInterpolation", dev.turboism.sdk.cubism.model.ParameterInterpolation.class),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
+        overrides.put(
+                method(blendShapeOps, "removeInterpolation"),
+                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
+        overrides.put(
+                method(blendShapeOps, "bakeExtendedInterpolation"),
                 Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
         final Class<?> bindingBatchOps = dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations.class;
         overrides.put(
