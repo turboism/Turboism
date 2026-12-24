@@ -18,6 +18,7 @@ final class McpParameterInterpolationSchemas {
     private static final String ROTATION_DEFORMER = "rotation_deformer";
     private static final List<String> KINDS = List.of(ART_MESH, ART_PATH, WARP_DEFORMER, ROTATION_DEFORMER);
     private static final List<String> METHODS = List.of("LINEAR", "ELLIPSE", "SNS_CURVE");
+    private static final List<String> PARAMETER_TYPES = List.of("NORMAL", "BLEND_SHAPE");
 
     private McpParameterInterpolationSchemas() {}
 
@@ -36,11 +37,26 @@ final class McpParameterInterpolationSchemas {
         final Map<String, Object> paramRowOut = object(
                 properties(
                         entry("parameterId", stringSchema()),
+                        entry("parameterType", enumSchema(PARAMETER_TYPES)),
                         entry("keyCount", nonNegativeInteger()),
                         entry("method", enumSchema(METHODS)),
                         entry("insertPointCount", nonNegativeInteger()),
-                        entry("angleScale", numberSchema())),
-                List.of("parameterId", "keyCount", "method", "insertPointCount", "angleScale"));
+                        entry("angleScale", numberSchema()),
+                        entry("enabled", booleanSchema()),
+                        entry("illegal", booleanSchema()),
+                        entry("containsIllegal", booleanSchema()),
+                        entry("extendedKeys", array(numberSchema()))),
+                List.of(
+                        "parameterId",
+                        "parameterType",
+                        "keyCount",
+                        "method",
+                        "insertPointCount",
+                        "angleScale",
+                        "enabled",
+                        "illegal",
+                        "containsIllegal",
+                        "extendedKeys"));
         final Map<String, Object> objectRowOut = object(
                 properties(
                         entry("kind", enumSchema(KINDS)),
@@ -63,7 +79,7 @@ final class McpParameterInterpolationSchemas {
                 entry("title", "Read parameter interpolation"),
                 entry(
                         "description",
-                        "Reads native extended interpolation settings (LINEAR, ELLIPSE, SNS_CURVE, insertPointCount, angleScale) for ordinary parameters bound to one or up to 32 ArtMeshes, WarpDeformers, or RotationDeformers."),
+                        "Reads native extended interpolation settings (LINEAR, ELLIPSE, SNS_CURVE, insertPointCount, angleScale) and diagnostics (parameterType, enabled, illegal, containsIllegal, extendedKeys) for ordinary and BlendShape parameters bound to one or up to 32 ArtMeshes, ArtPaths, WarpDeformers, or RotationDeformers."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -82,15 +98,17 @@ final class McpParameterInterpolationSchemas {
         final Map<String, Object> axisSpec = object(
                 properties(
                         entry("parameterId", id()),
+                        entry("remove", booleanSchema()),
                         entry("method", enumSchema(METHODS)),
                         entry("insertPointCount", insertPointCount),
                         entry("angleScale", angleScale)),
-                List.of("parameterId", "method"));
+                List.of("parameterId"));
         final Map<String, Object> op = object(
                 properties(
                         entry("kind", enumSchema(KINDS)),
                         entry("objectId", id()),
                         entry("parameterId", id()),
+                        entry("remove", booleanSchema()),
                         entry("method", enumSchema(METHODS)),
                         entry("insertPointCount", insertPointCount),
                         entry("angleScale", angleScale),
@@ -120,7 +138,7 @@ final class McpParameterInterpolationSchemas {
                 entry("title", "Batch author parameter interpolation"),
                 entry(
                         "description",
-                        "Applies up to 128 single-axis or multi-axis extended interpolation updates (LINEAR, ELLIPSE, SNS_CURVE) across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction. Supply either (parameterId + method) or axes=[{parameterId, method, insertPointCount, angleScale}] per target."),
+                        "Applies up to 128 single-axis or multi-axis extended interpolation updates (LINEAR, ELLIPSE, SNS_CURVE) or removals (remove=true) on ordinary and BlendShape parameters across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers in one Undo transaction. Supply either (parameterId + method/remove) or axes=[{parameterId, method, insertPointCount, angleScale, remove}] per target."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(

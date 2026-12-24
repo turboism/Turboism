@@ -798,12 +798,8 @@ final class EditorTextureAtlasAppendAccess {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static void append(final Object value, final Object entry) {
-        if (!(value instanceof List<?> list)) {
-            throw new IllegalStateException("Verified texture atlas list is unavailable.");
-        }
-        ((List<Object>) list).add(entry);
+        EditorHostCollections.appendToList(value, entry, "Verified texture atlas list is unavailable.");
     }
 
     private void registerAppliedUndo(final Object edit, final Object undoable) {

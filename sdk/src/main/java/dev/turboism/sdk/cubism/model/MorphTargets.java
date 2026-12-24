@@ -35,4 +35,16 @@ public interface MorphTargets {
         java.util.Objects.requireNonNull(id, "id");
         return all().stream().filter(target -> target.parameterId().equals(id)).findFirst();
     }
+
+    /**
+     * Reads native extended interpolation diagnostics for one BlendShape morph target on this
+     * object; implementations without verified support fail closed.
+     *
+     * @param id the parameter ID
+     * @return the interpolation diagnostics
+     */
+    @CubismEditor(from = "5.0.00")
+    default ParameterInterpolationDiagnostics interpolationDiagnostics(final ParameterId id) {
+        throw new UnsupportedOperationException("Native morph target interpolation diagnostics are unavailable.");
+    }
 }
