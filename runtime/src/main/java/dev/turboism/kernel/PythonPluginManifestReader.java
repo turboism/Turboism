@@ -110,10 +110,10 @@ public final class PythonPluginManifestReader {
      * @param sourceDescription human-readable source identifier for parse diagnostics
      * @param relativeFiles normalized forward-slash relative paths of regular files under the plugin root
      * @param relativeDirectories normalized forward-slash relative paths of directories under the plugin root
-     * @return validated plugin descriptor
+     * @return validated plugin descriptor together with optional {@code python.requiresPython}
      * @throws IOException when the manifest JSON cannot be decoded
      */
-    public static PluginDescriptor validateInMemory(
+    public static ValidatedPythonManifest validateInMemory(
             final byte[] manifestBytes,
             final String sourceDescription,
             final Set<String> relativeFiles,
@@ -134,10 +134,12 @@ public final class PythonPluginManifestReader {
         ScriptLanguage.fromId(requiredText(node, "language", 32));
         final String rawEntry = requiredText(node, "entry", 512);
         validateEntryInMemory(rawEntry, relativeFiles);
-        validatePythonConfigInMemory(node.get("python"), relativeFiles, relativeDirectories);
+        final Optional<String> requiresPython =
+                validatePythonConfigInMemory(node.get("python"), relativeFiles, relativeDirectories);
 
         final ObjectNode normalized = normalize((ObjectNode) node);
-        return parseDescriptor(normalized, rawEntry, sourceDescription);
+        final PluginDescriptor descriptor = parseDescriptor(normalized, rawEntry, sourceDescription);
+        return new ValidatedPythonManifest(descriptor, requiresPython);
     }
 
     private static PluginDescriptor parseDescriptor(
@@ -434,10 +436,10 @@ public final class PythonPluginManifestReader {
         return Optional.of(text);
     }
 
-    private static void validatePythonConfigInMemory(
+    private static Optional<String> validatePythonConfigInMemory(
             final JsonNode node, final Set<String> relativeFiles, final Set<String> relativeDirectories) {
         if (node == null || node.isNull() || node.isMissingNode()) {
-            return;
+            return Optional.empty();
         }
         if (!node.isObject()) {
             throw new IllegalArgumentException("python must be an object");
@@ -447,7 +449,7 @@ public final class PythonPluginManifestReader {
                 throw new IllegalArgumentException("Unknown python manifest field: " + field);
             }
         });
-        parseRequiresPython(node);
+        final Optional<String> requiresPython = parseRequiresPython(node);
 
         final JsonNode vendorNode = node.get("vendorDir");
         final boolean explicitVendor = vendorNode != null && !vendorNode.isNull() && !vendorNode.isMissingNode();
@@ -466,6 +468,7 @@ public final class PythonPluginManifestReader {
             throw new IllegalArgumentException(
                     "python.vendorDir does not exist or is not a directory: " + DEFAULT_VENDOR_DIR);
         }
+        return requiresPython;
     }
 
     private static void validateVendorDirInMemory(final String rawVendor, final Set<String> relativeDirectories) {
@@ -601,6 +604,20 @@ public final class PythonPluginManifestReader {
     private record EntryTarget(Path file, String symbol) {}
 
     private record PythonConfig(Optional<String> requiresPython, Optional<Path> vendorDir) {}
+
+    /**
+     * Validated in-memory descriptor and optional {@code python.requiresPython} constraint for a
+     * Python plugin archive.
+     *
+     * @param descriptor validated plugin descriptor
+     * @param requiresPython optional PEP 440 version constraint declared under {@code python.requiresPython}
+     */
+    public record ValidatedPythonManifest(PluginDescriptor descriptor, Optional<String> requiresPython) {
+        public ValidatedPythonManifest {
+            Objects.requireNonNull(descriptor, "descriptor");
+            requiresPython = requiresPython != null ? requiresPython : Optional.empty();
+        }
+    }
 
     /** Validated descriptor and entrypoint specification for a full-lifecycle Python plugin. */
     public record ParsedPythonPlugin(PluginDescriptor descriptor, PythonPluginSpec spec) {}

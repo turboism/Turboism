@@ -22,7 +22,6 @@ import dev.turboism.update.UpdateFileSupport;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -123,6 +122,7 @@ public final class PluginMarketService implements AutoCloseable {
     private final Path home;
     private final Path pluginsDirectory;
     private final Path stagingPackages;
+    private final ConfinedPluginFiles confinedFiles;
     private final PluginCatalogClient client;
     private final PluginMetricsClient metricsClient;
     private final PluginCatalogVerifier verifier;
@@ -295,6 +295,7 @@ public final class PluginMarketService implements AutoCloseable {
         this.home = Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
         this.pluginsDirectory = this.home.resolve("plugins");
         this.stagingPackages = this.home.resolve("state/runtime/plugin-management/packages");
+        this.confinedFiles = new ConfinedPluginFiles(this.home);
         this.client = Objects.requireNonNull(client, "client");
         this.metricsClient = Objects.requireNonNull(metricsClient, "metricsClient");
         this.verifier = Objects.requireNonNull(verifier, "verifier");
@@ -769,7 +770,7 @@ public final class PluginMarketService implements AutoCloseable {
         final PreparedPluginJar prepared;
         if (release.artifact().isZip()) {
             final PythonPluginZipInstaller.PreparationResult pyPrep =
-                    PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages);
+                    PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages, home);
             try {
                 Files.deleteIfExists(tempDownload);
             } catch (IOException ignored) {
@@ -860,18 +861,21 @@ public final class PluginMarketService implements AutoCloseable {
             return stageForRestart(prepared);
         }
         final boolean isPythonZip = prepared.isPythonZip();
-        final Path targetPath = isPythonZip
+        final InstalledPluginResolver.ResolvedInstallation resolved;
+        try {
+            resolved = InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, pluginId);
+        } catch (IOException | RuntimeException resolutionFailure) {
+            return stageForRestart(prepared);
+        }
+        final Path canonicalTarget = isPythonZip
                 ? pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId))
                 : pluginsDirectory.resolve(pluginId + JAR_SUFFIX);
-        final boolean targetExists = isPythonZip
-                ? PythonPluginZipInstaller.isPythonPluginDirectory(targetPath)
-                : Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS);
-        final boolean otherArtifactExists = isPythonZip
-                ? Files.isRegularFile(pluginsDirectory.resolve(pluginId + JAR_SUFFIX), LinkOption.NOFOLLOW_LINKS)
-                : PythonPluginZipInstaller.isPythonPluginDirectory(
-                        pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId)));
-        final boolean canHotApply = pending.canHotApply(pluginId);
-        if (wasInstalled && !targetExists && !otherArtifactExists && canHotApply) {
+        final Optional<Path> existingTarget = resolved.singleTargetFor(isPythonZip);
+        final Path targetPath = existingTarget.orElse(canonicalTarget);
+        final boolean targetExists = existingTarget.isPresent();
+        final boolean otherArtifactExists = resolved.hasOtherArtifactType(isPythonZip);
+        final boolean canHotApply = pending.canHotApply(pluginId, isPythonZip);
+        if (wasInstalled && resolved.isEmpty() && canHotApply) {
             pending.discardIfUnreferenced(prepared.stagedJar());
             return OperationResult.rejected(
                     "PLUGIN_NOT_INSTALLED", "Plugin was uninstalled before the update was applied.");
