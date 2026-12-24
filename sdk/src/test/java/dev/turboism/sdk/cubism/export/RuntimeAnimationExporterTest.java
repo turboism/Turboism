@@ -167,10 +167,11 @@ class RuntimeAnimationExporterTest {
                 Optional.of(new ParameterId("ParamAngleY")),
                 Optional.empty(),
                 List.of(AnimationKeyframe.scalar(0, 0.0)));
-        final AnimationScene scene = sceneWith(
-                List.of(trackWith("track-fade", List.of(nativeFadeAttr, noFadeAttr), Map.of())), 0, Map.of());
+        final AnimationScene scene =
+                sceneWith(List.of(trackWith("track-fade", List.of(nativeFadeAttr, noFadeAttr), Map.of())), 0, Map.of());
 
-        // 1) No explicit overrides: native attribute fade (250ms -> 0.25s, 750ms -> 0.75s); ParamAngleY uses global (0.5 / 0.8)
+        // 1) No explicit overrides: native attribute fade (250ms -> 0.25s, 750ms -> 0.75s); ParamAngleY uses global
+        // (0.5 / 0.8)
         final var noOverrides = new RuntimeAnimationExportSettings(
                 "NativeFade",
                 Set.of(RuntimeAnimationAssetKind.FADE),

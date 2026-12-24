@@ -344,7 +344,17 @@ final class McpAnimationSchemas {
                 "description",
                 "Updates the native timeline EyeBlink or LipSync effect configuration on a Live2D model track inside a single native Undo step.",
                 "inputSchema",
-                object(input, List.of("operationId", "action", "trackGuid", "active", "name", "targetParameterIds", "invert", "relative")),
+                object(
+                        input,
+                        List.of(
+                                "operationId",
+                                "action",
+                                "trackGuid",
+                                "active",
+                                "name",
+                                "targetParameterIds",
+                                "invert",
+                                "relative")),
                 "outputSchema",
                 oneOfSuccessOrError(writeSuccessSchema()),
                 "annotations",

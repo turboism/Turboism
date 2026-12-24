@@ -620,9 +620,7 @@ final class EditorTimelineProjections {
                 if (track == null) {
                     throw new IllegalArgumentException("Animation track not found in scene: " + trackGuid);
                 }
-                final Object nativeRowsObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-                @SuppressWarnings("unchecked")
-                final List<Object> nativeRows = (List<Object>) nativeRowsObj;
+                final List<Object> nativeRows = newNativeList(core, "Editor animation template rows");
                 int order = 0;
                 for (final AnimationAttribute attr : track.attributes()) {
                     if (!(attr instanceof ProjectedAttribute pa)) {
@@ -636,21 +634,11 @@ final class EditorTimelineProjections {
                         continue;
                     }
                     final Object attrIdObj = core.resolver.construct("cubism.editor-model.attr-id.create", pa.id());
-                    final Object kfListObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-                    final Object valListObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-                    final Object ptListObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-                    final Object typeListObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-                    final Object handleListObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-                    @SuppressWarnings("unchecked")
-                    final List<Object> kfList = (List<Object>) kfListObj;
-                    @SuppressWarnings("unchecked")
-                    final List<Object> valList = (List<Object>) valListObj;
-                    @SuppressWarnings("unchecked")
-                    final List<Object> ptList = (List<Object>) ptListObj;
-                    @SuppressWarnings("unchecked")
-                    final List<Object> typeList = (List<Object>) typeListObj;
-                    @SuppressWarnings("unchecked")
-                    final List<Object> handleList = (List<Object>) handleListObj;
+                    final List<Object> kfList = newNativeList(core, "Editor animation template keyframes");
+                    final List<Object> valList = newNativeList(core, "Editor animation template values");
+                    final List<Object> ptList = newNativeList(core, "Editor animation template points");
+                    final List<Object> typeList = newNativeList(core, "Editor animation template curve types");
+                    final List<Object> handleList = newNativeList(core, "Editor animation template bezier handles");
                     for (final KeyData key : keys) {
                         kfList.add(key.frame() - startFrame);
                         if (pa.kind() == AnimationAttributeKind.POINT) {
@@ -662,18 +650,20 @@ final class EditorTimelineProjections {
                             ptList.add(null);
                         }
                         typeList.add(key.curveType() == null ? null : core.curveTypeConstant(key.curveType()));
-                        final HandleData inH = key.inHandle() == null ? null : key.inHandle().shifted(-startFrame);
-                        final HandleData outH = key.outHandle() == null ? null : key.outHandle().shifted(-startFrame);
+                        final HandleData inH =
+                                key.inHandle() == null ? null : key.inHandle().shifted(-startFrame);
+                        final HandleData outH =
+                                key.outHandle() == null ? null : key.outHandle().shifted(-startFrame);
                         handleList.add(new HandleData[] {inH, outH});
                     }
                     final Object rowInfo = core.resolver.construct(
                             "cubism.editor-model.selected-attr-row-info.create",
                             attrIdObj,
-                            kfListObj,
-                            valListObj,
-                            ptListObj,
-                            typeListObj,
-                            handleListObj,
+                            kfList,
+                            valList,
+                            ptList,
+                            typeList,
+                            handleList,
                             null,
                             null,
                             order++);
@@ -684,7 +674,7 @@ final class EditorTimelineProjections {
                     nativeRows.add(rowInfo);
                 }
                 final Object templateData = core.resolver.construct(
-                        "cubism.editor-model.animation-template-data.create", nativeRowsObj, startFrame, endFrame);
+                        "cubism.editor-model.animation-template-data.create", nativeRows, startFrame, endFrame);
                 core.requireInstance(
                         "cubism.editor-model.animation-template-data.class",
                         templateData,
@@ -770,12 +760,16 @@ final class EditorTimelineProjections {
                         final AnimationCurveType ct = rawType == null ? null : core.curveType(rawType);
                         AnimationBezierHandle inHandle = null;
                         AnimationBezierHandle outHandle = null;
-                        if (i < handleList.size() && handleList.get(i) instanceof HandleData[] pair && pair.length == 2) {
+                        if (i < handleList.size()
+                                && handleList.get(i) instanceof HandleData[] pair
+                                && pair.length == 2) {
                             if (pair[0] != null) {
-                                inHandle = new AnimationBezierHandle(pair[0].frame(), pair[0].value(), pair[0].corner());
+                                inHandle =
+                                        new AnimationBezierHandle(pair[0].frame(), pair[0].value(), pair[0].corner());
                             }
                             if (pair[1] != null) {
-                                outHandle = new AnimationBezierHandle(pair[1].frame(), pair[1].value(), pair[1].corner());
+                                outHandle =
+                                        new AnimationBezierHandle(pair[1].frame(), pair[1].value(), pair[1].corner());
                             }
                         }
                         if (ct == null) {
@@ -863,22 +857,32 @@ final class EditorTimelineProjections {
                                 final double val = kf.value().orElse(0.0);
                                 if (kf.curveType().isPresent()) {
                                     core.setFloatKeyframeWithCurveType(
-                                            nativeAttr, destFrame, val, core.curveTypeConstant(kf.curveType().get()));
+                                            nativeAttr,
+                                            destFrame,
+                                            val,
+                                            core.curveTypeConstant(
+                                                    kf.curveType().get()));
                                 } else {
                                     core.resolver.invoke(
                                             "cubism.editor-model.attr.set-value-auto", nativeAttr, destFrame, val);
                                 }
                                 if (kf.inHandle().isPresent() || kf.outHandle().isPresent()) {
                                     final HandleData inH = kf.inHandle()
-                                            .map(h -> new HandleData(
-                                                    h.frame() + targetStartFrame, h.value(), h.corner()))
+                                            .map(h ->
+                                                    new HandleData(h.frame() + targetStartFrame, h.value(), h.corner()))
                                             .orElse(null);
                                     final HandleData outH = kf.outHandle()
-                                            .map(h -> new HandleData(
-                                                    h.frame() + targetStartFrame, h.value(), h.corner()))
+                                            .map(h ->
+                                                    new HandleData(h.frame() + targetStartFrame, h.value(), h.corner()))
                                             .orElse(null);
                                     keysWithHandles.add(new KeyData(
-                                            destFrame, val, 0.0F, 0.0F, kf.curveType().orElse(null), inH, outH));
+                                            destFrame,
+                                            val,
+                                            0.0F,
+                                            0.0F,
+                                            kf.curveType().orElse(null),
+                                            inH,
+                                            outH));
                                 }
                             }
                             written[0]++;
@@ -1462,8 +1466,7 @@ final class EditorTimelineProjections {
                 final Object attrIdList = encodeEffectParameterIds(effect.targetParameterIds());
                 core.write(sceneDocument, nativeEffect, "Turboism: Set EyeBlink Effect", () -> {
                     core.resolver.invoke("cubism.editor-model.effect.set-active", nativeEffect, effect.active());
-                    core.resolver.invoke(
-                            "cubism.editor-model.effect-eye-blink.set-name", nativeEffect, effect.name());
+                    core.resolver.invoke("cubism.editor-model.effect-eye-blink.set-name", nativeEffect, effect.name());
                     core.resolver.invoke(
                             "cubism.editor-model.effect-eye-blink.set-param-attr-ids", nativeEffect, attrIdList);
                     core.resolver.writeField(
@@ -1522,7 +1525,9 @@ final class EditorTimelineProjections {
                     syncUuid = UUID.fromString(effect.syncTrackGuid().get());
                 } catch (final IllegalArgumentException ex) {
                     throw new IllegalArgumentException(
-                            "LipSync syncTrackGuid must be a valid UUID: " + effect.syncTrackGuid().get(), ex);
+                            "LipSync syncTrackGuid must be a valid UUID: "
+                                    + effect.syncTrackGuid().get(),
+                            ex);
                 }
             } else {
                 syncUuid = null;
@@ -1547,8 +1552,7 @@ final class EditorTimelineProjections {
                         : core.resolver.construct("cubism.editor-model.track-guid.from-uuid", syncUuid);
                 core.write(sceneDocument, nativeEffect, "Turboism: Set LipSync Effect", () -> {
                     core.resolver.invoke("cubism.editor-model.effect.set-active", nativeEffect, effect.active());
-                    core.resolver.invoke(
-                            "cubism.editor-model.effect-lip-sync.set-name", nativeEffect, effect.name());
+                    core.resolver.invoke("cubism.editor-model.effect-lip-sync.set-name", nativeEffect, effect.name());
                     core.resolver.invoke(
                             "cubism.editor-model.effect-lip-sync.set-param-attr-ids", nativeEffect, attrIdList);
                     core.resolver.invoke(
@@ -1595,16 +1599,19 @@ final class EditorTimelineProjections {
         }
 
         private Object encodeEffectParameterIds(final List<ParameterId> parameterIds) {
-            final Object listObj = core.resolver.construct("cubism.editor-model.carray-list.create");
-            @SuppressWarnings("unchecked")
-            final List<Object> list = (List<Object>) listObj;
+            final List<Object> list = newNativeList(core, "Editor animation effect parameter attribute ids");
             for (final ParameterId parameterId : parameterIds) {
                 final Object attrId = core.resolver.construct(
                         "cubism.editor-model.attr-id.create", "live2dParam_" + parameterId.value());
                 list.add(attrId);
             }
-            return listObj;
+            return list;
         }
+    }
+
+    private static List<Object> newNativeList(final EditorTimelineAccessCore core, final String label) {
+        return EditorAnimationTimelineAccess.rawMutableList(
+                core, core.resolver.construct("cubism.editor-model.carray-list.create"), label);
     }
 
     static final class ProjectedFormAnimation implements AnimationFormAnimation {
@@ -2885,7 +2892,8 @@ final class EditorTimelineProjections {
         private OptionalInt readFadeOption(final String keyFieldAlias) {
             return EditorHostThread.dispatch("Cubism animation attribute fade read", () -> {
                 core.requireCurrent();
-                core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
+                core.requireInstance(
+                        "cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
                 final String key = fadeOptionKey(keyFieldAlias);
                 final Object raw = core.resolver.invoke("cubism.editor-model.attr.get-option-param", attribute, key);
                 if (raw == null) {
@@ -2899,7 +2907,8 @@ final class EditorTimelineProjections {
         }
 
         private String fadeOptionKey(final String keyFieldAlias) {
-            return core.text(core.resolver.readStaticField(keyFieldAlias), "Editor animation attribute fade option key");
+            return core.text(
+                    core.resolver.readStaticField(keyFieldAlias), "Editor animation attribute fade option key");
         }
 
         private void writeFadeOptionOnEdt(final String key, final OptionalInt millis) {

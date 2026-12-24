@@ -239,13 +239,14 @@ final class McpAnimationDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
                                 allReviewedVersions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "animation_effects_write",
-                                        McpOperationEffect.UNDOABLE_WRITE,
-                                        true,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        allReviewedVersions,
-                                        "Updates timeline EyeBlink or LipSync effect on a Live2D model track inside a single native Undo step."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_effects_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Updates timeline EyeBlink or LipSync effect on a Live2D model track inside a single native Undo step."))),
                         execution,
                         this::effectsWrite),
                 McpRegisteredTool.typed(
@@ -273,13 +274,14 @@ final class McpAnimationDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
                                 allReviewedVersions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "animation_template_apply",
-                                        McpOperationEffect.UNDOABLE_WRITE,
-                                        true,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        allReviewedVersions,
-                                        "Applies an animation template onto a target track inside a single native Undo step."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_template_apply",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Applies an animation template onto a target track inside a single native Undo step."))),
                         execution,
                         this::templateApply)));
     }
@@ -630,8 +632,11 @@ final class McpAnimationDomain {
                         throw new IllegalArgumentException(
                                 "setFade requires at least one of fadeInMillis or fadeOutMillis");
                     }
-                    final OptionalInt inMillis = hasIn ? optionalNullableInt(args.get("fadeInMillis"), "fadeInMillis") : OptionalInt.empty();
-                    final OptionalInt outMillis = hasOut ? optionalNullableInt(args.get("fadeOutMillis"), "fadeOutMillis") : OptionalInt.empty();
+                    final OptionalInt inMillis =
+                            hasIn ? optionalNullableInt(args.get("fadeInMillis"), "fadeInMillis") : OptionalInt.empty();
+                    final OptionalInt outMillis = hasOut
+                            ? optionalNullableInt(args.get("fadeOutMillis"), "fadeOutMillis")
+                            : OptionalInt.empty();
                     if (hasIn && hasOut) {
                         attribute.setFadeMillis(inMillis, outMillis);
                     } else if (hasIn) {
@@ -1143,8 +1148,12 @@ final class McpAnimationDomain {
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> userDataEvents.put(String.valueOf(entry.getKey()), entry.getValue()));
         out.put("userDataEvents", userDataEvents);
-        out.put("eyeBlinkEffect", track.eyeBlinkEffect().map(McpAnimationDomain::projectEyeBlink).orElse(null));
-        out.put("lipSyncEffect", track.lipSyncEffect().map(McpAnimationDomain::projectLipSync).orElse(null));
+        out.put(
+                "eyeBlinkEffect",
+                track.eyeBlinkEffect().map(McpAnimationDomain::projectEyeBlink).orElse(null));
+        out.put(
+                "lipSyncEffect",
+                track.lipSyncEffect().map(McpAnimationDomain::projectLipSync).orElse(null));
         if (includeFormAnimation) {
             out.put(
                     "formAnimation",
@@ -1179,8 +1188,14 @@ final class McpAnimationDomain {
         out.put("kind", attribute.kind().name());
         out.put("active", attribute.active());
         out.put("editable", attribute.editable());
-        out.put("fadeInMillis", attribute.fadeInMillis().isPresent() ? attribute.fadeInMillis().getAsInt() : null);
-        out.put("fadeOutMillis", attribute.fadeOutMillis().isPresent() ? attribute.fadeOutMillis().getAsInt() : null);
+        out.put(
+                "fadeInMillis",
+                attribute.fadeInMillis().isPresent() ? attribute.fadeInMillis().getAsInt() : null);
+        out.put(
+                "fadeOutMillis",
+                attribute.fadeOutMillis().isPresent()
+                        ? attribute.fadeOutMillis().getAsInt()
+                        : null);
         if (includeKeyframes) {
             out.put(
                     "keyframes",
@@ -1305,8 +1320,16 @@ final class McpAnimationDomain {
             out.put("ok", true);
             out.put("sceneGuid", scene.guid());
             out.put("trackGuid", track.guid());
-            out.put("eyeBlinkEffect", track.eyeBlinkEffect().map(McpAnimationDomain::projectEyeBlink).orElse(null));
-            out.put("lipSyncEffect", track.lipSyncEffect().map(McpAnimationDomain::projectLipSync).orElse(null));
+            out.put(
+                    "eyeBlinkEffect",
+                    track.eyeBlinkEffect()
+                            .map(McpAnimationDomain::projectEyeBlink)
+                            .orElse(null));
+            out.put(
+                    "lipSyncEffect",
+                    track.lipSyncEffect()
+                            .map(McpAnimationDomain::projectLipSync)
+                            .orElse(null));
             return McpWriteResults.envelope(out);
         } catch (RuntimeException failure) {
             return error(errorCode(failure));
@@ -1325,8 +1348,9 @@ final class McpAnimationDomain {
             final boolean invert = requireBool(args.get("invert"), "invert");
             final boolean relative = requireBool(args.get("relative"), "relative");
             switch (action) {
-                case "setEyeBlink" -> track.setEyeBlinkEffect(
-                        new AnimationEyeBlinkEffect(active, name, targetParameterIds, invert, relative));
+                case "setEyeBlink" ->
+                    track.setEyeBlinkEffect(
+                            new AnimationEyeBlinkEffect(active, name, targetParameterIds, invert, relative));
                 case "setLipSync" -> {
                     final String syncGuid = optionalText(args.get("syncTrackGuid"));
                     track.setLipSyncEffect(new AnimationLipSyncEffect(
@@ -1352,7 +1376,11 @@ final class McpAnimationDomain {
             out.put("trackGuid", trackGuid);
             out.put("startFrame", template.startFrame());
             out.put("endFrame", template.endFrame());
-            out.put("rows", template.rows().stream().map(McpAnimationDomain::projectTemplateRow).toList());
+            out.put(
+                    "rows",
+                    template.rows().stream()
+                            .map(McpAnimationDomain::projectTemplateRow)
+                            .toList());
             return McpWriteResults.envelope(out);
         } catch (RuntimeException failure) {
             return error(errorCode(failure));
@@ -1386,7 +1414,9 @@ final class McpAnimationDomain {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("active", effect.active());
         out.put("name", effect.name());
-        out.put("targetParameterIds", effect.targetParameterIds().stream().map(ParameterId::value).toList());
+        out.put(
+                "targetParameterIds",
+                effect.targetParameterIds().stream().map(ParameterId::value).toList());
         out.put("invert", effect.invert());
         out.put("relative", effect.relative());
         return out;
@@ -1396,7 +1426,9 @@ final class McpAnimationDomain {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("active", effect.active());
         out.put("name", effect.name());
-        out.put("targetParameterIds", effect.targetParameterIds().stream().map(ParameterId::value).toList());
+        out.put(
+                "targetParameterIds",
+                effect.targetParameterIds().stream().map(ParameterId::value).toList());
         out.put("syncTrackGuid", effect.syncTrackGuid().orElse(null));
         out.put("invert", effect.invert());
         out.put("relative", effect.relative());
@@ -1406,7 +1438,11 @@ final class McpAnimationDomain {
     private static Map<String, Object> projectTemplateRow(final AnimationTemplateRow row) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("attributeId", row.attributeId());
-        out.put("keyframes", row.keyframes().stream().map(McpAnimationDomain::projectKeyframe).toList());
+        out.put(
+                "keyframes",
+                row.keyframes().stream()
+                        .map(McpAnimationDomain::projectKeyframe)
+                        .toList());
         out.put("rangeMin", row.rangeMin().isPresent() ? row.rangeMin().getAsDouble() : null);
         out.put("rangeMax", row.rangeMax().isPresent() ? row.rangeMax().getAsDouble() : null);
         out.put("orderNumber", row.orderNumber().isPresent() ? row.orderNumber().getAsInt() : null);

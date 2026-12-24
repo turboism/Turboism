@@ -276,9 +276,7 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     public void setFadeInMillis(final OptionalInt fadeInMillis) {
         facade.requireModelWrite("model.animationAttribute.setFadeInMillis");
         facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
-                subjectId(),
-                () -> delegate.setFadeInMillis(fadeInMillis));
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setFadeInMillis(fadeInMillis));
     }
 
     @Override

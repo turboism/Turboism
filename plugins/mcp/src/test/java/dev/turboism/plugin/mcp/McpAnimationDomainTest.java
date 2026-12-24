@@ -498,8 +498,8 @@ class McpAnimationDomainTest {
         final var fixture = new Fixture();
 
         // Read effects
-        final var effectsRead = fixture.call(
-                McpAnimationDomain.EFFECTS_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1"));
+        final var effectsRead =
+                fixture.call(McpAnimationDomain.EFFECTS_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1"));
         assertEquals(true, effectsRead.get("ok"));
         assertEquals(true, ((Map<?, ?>) effectsRead.get("eyeBlinkEffect")).get("active"));
         assertEquals(true, ((Map<?, ?>) effectsRead.get("lipSyncEffect")).get("active"));
@@ -760,8 +760,7 @@ class McpAnimationDomainTest {
 
                 @Override
                 public void setFadeInMillis(final java.util.OptionalInt fadeInMillis) {
-                    calls.add("attr.setFadeInMillis:"
-                            + (fadeInMillis.isPresent() ? fadeInMillis.getAsInt() : "clear"));
+                    calls.add("attr.setFadeInMillis:" + (fadeInMillis.isPresent() ? fadeInMillis.getAsInt() : "clear"));
                 }
 
                 @Override
@@ -916,18 +915,25 @@ class McpAnimationDomainTest {
 
                 @Override
                 public void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
-                    calls.add("track.setEyeBlinkEffect:" + effect.active() + ":" + effect.name() + ":" + effect.invert());
+                    calls.add(
+                            "track.setEyeBlinkEffect:" + effect.active() + ":" + effect.name() + ":" + effect.invert());
                 }
 
                 @Override
                 public Optional<AnimationLipSyncEffect> lipSyncEffect() {
                     return Optional.of(new AnimationLipSyncEffect(
-                            true, "LipSync", List.of(new ParameterId("ParamMouthOpenY")), Optional.empty(), false, true));
+                            true,
+                            "LipSync",
+                            List.of(new ParameterId("ParamMouthOpenY")),
+                            Optional.empty(),
+                            false,
+                            true));
                 }
 
                 @Override
                 public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
-                    calls.add("track.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":" + effect.relative());
+                    calls.add("track.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":"
+                            + effect.relative());
                 }
             };
             final AnimationScene scene = new AnimationScene() {
@@ -1109,7 +1115,8 @@ class McpAnimationDomainTest {
                         final String targetTrackGuid,
                         final int targetStartFrame,
                         final boolean replaceExisting) {
-                    calls.add("scene.applyTemplate:" + targetTrackGuid + ":" + targetStartFrame + ":" + replaceExisting);
+                    calls.add(
+                            "scene.applyTemplate:" + targetTrackGuid + ":" + targetStartFrame + ":" + replaceExisting);
                     return new AnimationTemplateApplyResult(
                             template.rows().size(), template.rows().size(), List.of());
                 }

@@ -768,7 +768,8 @@ class EditorDocumentReadAccessTest {
         Host.document = fixture.document;
         final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-effects").active();
         final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
-        final dev.turboism.sdk.cubism.model.AnimationTrack track = scene.tracks().get(0);
+        final dev.turboism.sdk.cubism.model.AnimationTrack track =
+                scene.tracks().get(0);
         final AnimationAttribute parameter = track.attributes().get(0);
         final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
 
@@ -781,7 +782,11 @@ class EditorDocumentReadAccessTest {
         assertFalse(initialEyeBlink.relative());
 
         track.setEyeBlinkEffect(new dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect(
-                false, "CustomBlink", List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")), true, true));
+                false,
+                "CustomBlink",
+                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                true,
+                true));
         final var updatedEyeBlink = track.eyeBlinkEffect().orElseThrow();
         assertFalse(updatedEyeBlink.active());
         assertEquals("CustomBlink", updatedEyeBlink.name());
@@ -801,7 +806,12 @@ class EditorDocumentReadAccessTest {
 
         final String syncUuid = "11111111-2222-3333-4444-555555555555";
         track.setLipSyncEffect(new dev.turboism.sdk.cubism.model.AnimationLipSyncEffect(
-                false, "VoiceSync", List.of(new ParameterId("ParamMouthOpenY")), java.util.Optional.of(syncUuid), true, false));
+                false,
+                "VoiceSync",
+                List.of(new ParameterId("ParamMouthOpenY")),
+                java.util.Optional.of(syncUuid),
+                true,
+                false));
         final var updatedLipSync = track.lipSyncEffect().orElseThrow();
         assertFalse(updatedLipSync.active());
         assertEquals("VoiceSync", updatedLipSync.name());
@@ -2171,10 +2181,23 @@ class EditorDocumentReadAccessTest {
                 StaticSelector.ACCESS_PUBLIC));
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.effect-eye-blink.class", internal(EyeBlinkEffect.class)));
-        values.add(method("cubism.editor-model.effect-eye-blink.name", EyeBlinkEffect.class, "name", "()Ljava/lang/String;"));
-        values.add(method("cubism.editor-model.effect-eye-blink.set-name", EyeBlinkEffect.class, "setName", "(Ljava/lang/String;)V"));
-        values.add(method("cubism.editor-model.effect-eye-blink.param-attr-ids", EyeBlinkEffect.class, "paramAttrIds", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.effect-eye-blink.set-param-attr-ids", EyeBlinkEffect.class, "setParamAttrIds", "(Ljava/util/List;)V"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.name", EyeBlinkEffect.class, "name", "()Ljava/lang/String;"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.set-name",
+                EyeBlinkEffect.class,
+                "setName",
+                "(Ljava/lang/String;)V"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.param-attr-ids",
+                EyeBlinkEffect.class,
+                "paramAttrIds",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
+                EyeBlinkEffect.class,
+                "setParamAttrIds",
+                "(Ljava/util/List;)V"));
         values.add(new StaticSelector(
                 "cubism.editor-model.effect-eye-blink.invert",
                 "cubism.editor-model.effect-eye-blink.invert",
@@ -2195,14 +2218,28 @@ class EditorDocumentReadAccessTest {
                 24));
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.effect-lip-sync.class", internal(LipSyncEffect.class)));
-        values.add(method("cubism.editor-model.effect-lip-sync.name", LipSyncEffect.class, "name", "()Ljava/lang/String;"));
-        values.add(method("cubism.editor-model.effect-lip-sync.set-name", LipSyncEffect.class, "setName", "(Ljava/lang/String;)V"));
-        values.add(method("cubism.editor-model.effect-lip-sync.param-attr-ids", LipSyncEffect.class, "paramAttrIds", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.effect-lip-sync.set-param-attr-ids", LipSyncEffect.class, "setParamAttrIds", "(Ljava/util/List;)V"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.name", LipSyncEffect.class, "name", "()Ljava/lang/String;"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.set-name",
+                LipSyncEffect.class,
+                "setName",
+                "(Ljava/lang/String;)V"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.param-attr-ids",
+                LipSyncEffect.class,
+                "paramAttrIds",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.effect-lip-sync.set-param-attr-ids",
+                LipSyncEffect.class,
+                "setParamAttrIds",
+                "(Ljava/util/List;)V"));
         values.add(method("cubism.editor-model.effect-lip-sync.invert", LipSyncEffect.class, "isInvert", "()Z"));
         values.add(method("cubism.editor-model.effect-lip-sync.set-invert", LipSyncEffect.class, "setInvert", "(Z)V"));
         values.add(method("cubism.editor-model.effect-lip-sync.relative", LipSyncEffect.class, "isRelative", "()Z"));
-        values.add(method("cubism.editor-model.effect-lip-sync.set-relative", LipSyncEffect.class, "setRelative", "(Z)V"));
+        values.add(
+                method("cubism.editor-model.effect-lip-sync.set-relative", LipSyncEffect.class, "setRelative", "(Z)V"));
         values.add(new StaticSelector(
                 "cubism.editor-model.effect-lip-sync.sync-track-guid",
                 "cubism.editor-model.effect-lip-sync.sync-track-guid",
@@ -2225,9 +2262,15 @@ class EditorDocumentReadAccessTest {
                 "Ljava/lang/String;",
                 StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
         values.add(method(
-                "cubism.editor-model.attr.get-option-param", Attr.class, "getOptionParam", "(Ljava/lang/String;)Ljava/lang/Object;"));
+                "cubism.editor-model.attr.get-option-param",
+                Attr.class,
+                "getOptionParam",
+                "(Ljava/lang/String;)Ljava/lang/Object;"));
         values.add(method(
-                "cubism.editor-model.attr.set-option-param", Attr.class, "setOptionParam", "(Ljava/lang/String;Ljava/lang/Object;)V"));
+                "cubism.editor-model.attr.set-option-param",
+                Attr.class,
+                "setOptionParam",
+                "(Ljava/lang/String;Ljava/lang/Object;)V"));
         values.add(StaticSelector.field(
                 "cubism.editor-model.attr.option-param",
                 internal(Attr.class),
@@ -2239,21 +2282,54 @@ class EditorDocumentReadAccessTest {
         values.add(StaticSelector.constructor(
                 "cubism.editor-model.selected-attr-row-info.create",
                 internal(SelectedAttrRowInfo.class),
-                "(L" + internal(Id.class) + ";Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;I)V",
+                "(L" + internal(Id.class)
+                        + ";Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;I)V",
                 StaticSelector.ACCESS_PUBLIC));
         values.add(method(
                 "cubism.editor-model.selected-attr-row-info.attr-id",
                 SelectedAttrRowInfo.class,
                 "attrId",
                 "()L" + internal(Id.class) + ";"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.keyframes", SelectedAttrRowInfo.class, "keyframes", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.values", SelectedAttrRowInfo.class, "values", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.points", SelectedAttrRowInfo.class, "points", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.types", SelectedAttrRowInfo.class, "types", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.bezier-handles", SelectedAttrRowInfo.class, "bezierHandles", "()Ljava/util/List;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.range-min", SelectedAttrRowInfo.class, "rangeMin", "()Ljava/lang/Object;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.range-max", SelectedAttrRowInfo.class, "rangeMax", "()Ljava/lang/Object;"));
-        values.add(method("cubism.editor-model.selected-attr-row-info.order-number", SelectedAttrRowInfo.class, "orderNumber", "()I"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.keyframes",
+                SelectedAttrRowInfo.class,
+                "keyframes",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.values",
+                SelectedAttrRowInfo.class,
+                "values",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.points",
+                SelectedAttrRowInfo.class,
+                "points",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.types",
+                SelectedAttrRowInfo.class,
+                "types",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.bezier-handles",
+                SelectedAttrRowInfo.class,
+                "bezierHandles",
+                "()Ljava/util/List;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.range-min",
+                SelectedAttrRowInfo.class,
+                "rangeMin",
+                "()Ljava/lang/Object;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.range-max",
+                SelectedAttrRowInfo.class,
+                "rangeMax",
+                "()Ljava/lang/Object;"));
+        values.add(method(
+                "cubism.editor-model.selected-attr-row-info.order-number",
+                SelectedAttrRowInfo.class,
+                "orderNumber",
+                "()I"));
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.animation-template-data.class", internal(AnimationTemplateData.class)));
         values.add(StaticSelector.constructor(
