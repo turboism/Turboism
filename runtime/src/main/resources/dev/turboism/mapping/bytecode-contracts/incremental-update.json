@@ -17,9 +17,7 @@
       "scratchSlots": {
         "budget": 1,
         "safetyMargin": 0,
-        "names": [
-          "exceptionalExitThrowable"
-        ]
+        "names": [ "exceptionalExitThrowable" ]
       },
       "overrides": {
         "5.0.00": {

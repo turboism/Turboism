@@ -15,10 +15,7 @@
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 0,
-        "names": [
-          "token",
-          "throwable"
-        ]
+        "names": [ "token", "throwable" ]
       },
       "overrides": {
         "5.0.00": {
@@ -75,10 +72,7 @@
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 0,
-        "names": [
-          "token",
-          "throwable"
-        ]
+        "names": [ "token", "throwable" ]
       },
       "overrides": {
         "5.0.00": {

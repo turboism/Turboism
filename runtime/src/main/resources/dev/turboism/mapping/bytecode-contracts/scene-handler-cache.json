@@ -16,10 +16,7 @@
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 0,
-        "names": [
-          "scratchScene",
-          "scratchList"
-        ]
+        "names": [ "scratchScene", "scratchList" ]
       }
     },
     "entitiesAdd": {
