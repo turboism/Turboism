@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
@@ -30,8 +31,8 @@ final class StartupSuppressionTransformer {
         final MatchCounts counts = inspect(original);
         requireExactCounts(counts);
 
-        final ClassReader reader = new ClassReader(original);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassReader reader = AdapterBytecode.newClassReader(original);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
@@ -98,7 +99,7 @@ final class StartupSuppressionTransformer {
 
     private MatchCounts inspect(final byte[] original) {
         final MatchCounts counts = new MatchCounts();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

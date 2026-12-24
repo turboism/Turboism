@@ -35,7 +35,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -80,23 +79,33 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     private static final int ACTIVE_MOUSE_BUTTON_MASK =
             InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
 
+    private static final long MIN_REARM_DELAY_MILLIS = 1L;
     private static final long EDITING_INPUT_MASK = AWTEvent.MOUSE_EVENT_MASK
             | AWTEvent.MOUSE_MOTION_EVENT_MASK
             | AWTEvent.MOUSE_WHEEL_EVENT_MASK
             | AWTEvent.KEY_EVENT_MASK
             | AWTEvent.WINDOW_FOCUS_EVENT_MASK;
-    private static final Executor IDLE_DELAY_EXECUTOR =
-            CompletableFuture.delayedExecutor(SAVE_IDLE_MILLIS, TimeUnit.MILLISECONDS);
     private final AWTEventListener editingInput = this::onEditingInput;
     private final Set<Integer> pressedKeys = ConcurrentHashMap.newKeySet();
     private final AtomicLong deferredGeneration = new AtomicLong();
     private volatile int activeMouseButtons;
     private volatile DeferredCapture pendingDeferredCapture;
+    private boolean idleCheckArmed;
     private volatile long lastInputNanos;
     private volatile ExecutorService captureWorker;
     private volatile CompletionStage<Void> preloadStage = CompletableFuture.completedStage(null);
+    IdleDelayScheduler idleDelayScheduler = RecentPreviewPlugin::defaultEnqueueAfterDelay;
+
+    @FunctionalInterface
+    interface IdleDelayScheduler {
+        void enqueueAfterDelay(long delayMillis, Runnable action);
+    }
 
     private record DeferredCapture(long generation, String name, Optional<String> hint) {}
+
+    private static void defaultEnqueueAfterDelay(final long delayMillis, final Runnable action) {
+        CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS).execute(action);
+    }
 
     @Override
     public void init(final PluginContext context) {
@@ -267,16 +276,19 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     private synchronized void deferSavedPreview(final String name, final Optional<String> hint) {
         if (!enabled) return;
         final long generation = deferredGeneration.incrementAndGet();
-        final DeferredCapture capture = new DeferredCapture(generation, name, hint);
-        pendingDeferredCapture = capture;
-        scheduleIdleCheck(capture);
+        pendingDeferredCapture = new DeferredCapture(generation, name, hint);
+        armIdleCheckLocked(SAVE_IDLE_MILLIS);
     }
 
-    private void scheduleIdleCheck(final DeferredCapture capture) {
-        IDLE_DELAY_EXECUTOR.execute(() -> captureSavedPreview(capture));
+    private void armIdleCheckLocked(final long delayMillis) {
+        if (!enabled || idleCheckArmed || pendingDeferredCapture == null) {
+            return;
+        }
+        idleCheckArmed = true;
+        idleDelayScheduler.enqueueAfterDelay(delayMillis, this::onIdleCheckDue);
     }
 
-    /** Marks the editor active, tracks held buttons/keys, and postpones any pending capture. */
+    /** Marks the editor active and tracks held buttons/keys without spawning delayed tasks per input event. */
     private void onEditingInput(final AWTEvent event) {
         if (event instanceof WindowEvent windowEvent) {
             if (windowEvent.getID() == WindowEvent.WINDOW_LOST_FOCUS) {
@@ -299,34 +311,50 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             }
         }
         lastInputNanos = System.nanoTime();
-        postponePendingCapture();
     }
 
-    private synchronized void postponePendingCapture() {
-        final DeferredCapture existing = pendingDeferredCapture;
-        if (!enabled || existing == null) {
+    private synchronized void rearmPendingCapture(final DeferredCapture capture) {
+        if (!enabled || !Objects.equals(pendingDeferredCapture, capture)) {
             return;
         }
-        final long nextGeneration = deferredGeneration.incrementAndGet();
-        final DeferredCapture rescheduled = new DeferredCapture(nextGeneration, existing.name(), existing.hint());
-        pendingDeferredCapture = rescheduled;
-        scheduleIdleCheck(rescheduled);
+        final long remainingMillis = remainingIdleMillis();
+        armIdleCheckLocked(remainingMillis > 0L ? remainingMillis : SAVE_IDLE_MILLIS);
+    }
+
+    /** Computes remaining milliseconds until the editor qualifies as idle, or zero when already idle. */
+    private long remainingIdleMillis() {
+        if (activeMouseButtons != 0 || !pressedKeys.isEmpty()) {
+            return SAVE_IDLE_MILLIS;
+        }
+        final long elapsedNanos = System.nanoTime() - lastInputNanos;
+        if (elapsedNanos >= ACTIVE_INPUT_NANOS) {
+            return 0L;
+        }
+        final long remainingMillis = TimeUnit.NANOSECONDS.toMillis(ACTIVE_INPUT_NANOS - elapsedNanos) + 1L;
+        return Math.min(SAVE_IDLE_MILLIS, Math.max(MIN_REARM_DELAY_MILLIS, remainingMillis));
     }
 
     /** True only when no mouse button or key is held and recent input has settled. */
     private boolean isEditorIdle() {
-        return activeMouseButtons == 0
-                && pressedKeys.isEmpty()
-                && System.nanoTime() - lastInputNanos >= ACTIVE_INPUT_NANOS;
+        return remainingIdleMillis() == 0L;
     }
 
-    private void captureSavedPreview(final DeferredCapture capture) {
-        final RecentPreviewController current = controller;
-        if (!enabled || !Objects.equals(pendingDeferredCapture, capture) || current == null) return;
-        // Re-arm instead of blocking when input just arrived or a button/key is still held down.
-        if (!isEditorIdle()) {
-            postponePendingCapture();
-            return;
+    private void onIdleCheckDue() {
+        final DeferredCapture capture;
+        final RecentPreviewController current;
+        synchronized (this) {
+            idleCheckArmed = false;
+            capture = pendingDeferredCapture;
+            current = controller;
+            if (!enabled || capture == null || current == null) {
+                return;
+            }
+            // Re-arm once for the remaining idle window when input arrived or a button/key is held.
+            final long remainingMillis = remainingIdleMillis();
+            if (remainingMillis > 0L) {
+                armIdleCheckLocked(remainingMillis);
+                return;
+            }
         }
         final ExecutorService worker = captureWorker;
         if (worker == null || worker.isShutdown()) {
@@ -344,7 +372,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     private void runDeferredCapture(final DeferredCapture capture, final RecentPreviewController current) {
         if (!enabled || !Objects.equals(pendingDeferredCapture, capture)) return;
         if (!isEditorIdle()) {
-            postponePendingCapture();
+            rearmPendingCapture(capture);
             return;
         }
         boolean completed = false;
@@ -352,7 +380,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             final List<RecentFileSummary> files = current.refreshFiles();
             if (!enabled || !Objects.equals(pendingDeferredCapture, capture)) return;
             if (!isEditorIdle()) {
-                postponePendingCapture();
+                rearmPendingCapture(capture);
                 return;
             }
             completed = true;
@@ -374,6 +402,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     private synchronized void cancelSavedPreview() {
         deferredGeneration.incrementAndGet();
         pendingDeferredCapture = null;
+        idleCheckArmed = false;
     }
 
     private void stopCaptureWorker() {

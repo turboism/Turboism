@@ -296,7 +296,8 @@ class ModelHierarchyQueryServiceImplTest {
             final List<PluginPermission> permissions) {
         final CubismPermissionGate permissionGate =
                 new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK);
-        return new ModelHierarchyQueryServiceImpl(new CubismFacadeImpl(source, permissionGate), permissionGate);
+        return new ModelHierarchyQueryServiceImpl(
+                CubismFacadeImpl.builder(source, permissionGate).build(), permissionGate);
     }
 
     private static PluginPermission permission(final String id) {

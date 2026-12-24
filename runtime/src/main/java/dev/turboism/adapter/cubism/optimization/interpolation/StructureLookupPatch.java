@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import org.objectweb.asm.*;
 
 /** Adds one exception-safe lookup scope around the exact pinned native normal rebuild. */
@@ -17,8 +18,8 @@ final class StructureLookupPatch {
     private StructureLookupPatch() {}
 
     static byte[] patch(byte[] bytes) {
-        ClassReader reader = new ClassReader(bytes);
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         int[] setups = {0}, finds = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

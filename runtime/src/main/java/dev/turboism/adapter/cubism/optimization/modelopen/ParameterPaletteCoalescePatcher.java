@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.POP2;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.Set;
@@ -71,7 +72,7 @@ final class ParameterPaletteCoalescePatcher {
     }
 
     private static byte[] patchUpdateManager(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
@@ -149,7 +150,7 @@ final class ParameterPaletteCoalescePatcher {
     }
 
     private static byte[] patchDocLoadController(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
@@ -211,7 +212,7 @@ final class ParameterPaletteCoalescePatcher {
 
     private static byte[] patchPaletteListenerCallers(
             final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }

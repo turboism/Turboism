@@ -4,7 +4,6 @@ import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.CubismReadPermissionGate;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
-import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
 import dev.turboism.adapter.cubism.backup.AutoBackupAdapter;
 import dev.turboism.adapter.cubism.backup.AutoBackupCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
@@ -45,12 +44,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     private final PartLifecycleCoordinator partLifecycle;
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle;
     private final PhysicsEditorCoordinator physicsEditorCoordinator;
-    private CubismHistory history = CubismHistory.unavailable();
-
-    DefaultCubismServicesFactory() {
-        this(RuntimeHostAdapters.safeMode());
-    }
-
+    private final CubismHistory history;
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator;
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts;
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
@@ -63,84 +57,231 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     private final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles;
     private final AutoBackupAdapter autoBackup;
 
-    DefaultCubismServicesFactory(final RuntimeHostAdapters hostAdapters) {
-        this(
-                hostAdapters,
-                java.util.Optional::empty,
-                java.util.Set::of,
-                java.util.Optional::empty,
-                UNAVAILABLE_MODEL_ACCESS,
-                UNAVAILABLE_CORE_RUNTIME,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new EditorObjectLifecycleCoordinator(),
-                new PhysicsEditorCoordinator(),
-                PluginScopedCubismModelAccess.appearanceSource(
-                        hostAdapters.projectWorkspace(), UNAVAILABLE_MODEL_ACCESS),
-                new PaletteAppearanceCoordinator(),
-                new TextureAtlasLayoutCoordinator(),
-                new dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator(),
-                new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi(),
-                dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession.unavailable(),
-                new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry(),
-                dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable(),
-                dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable(),
-                hostAdapters.autoBackup(),
-                CubismHistory.unavailable());
+    private DefaultCubismServicesFactory(final Builder builder) {
+        this.hostAdapters = builder.hostAdapters;
+        this.cubismEditorVersion = builder.cubismEditorVersion;
+        this.admittedCubismCapabilities = builder.admittedCubismCapabilities;
+        this.admittedCubismGeneration = builder.admittedCubismGeneration;
+        this.modelAccess = builder.modelAccess;
+        this.appearanceSource = builder.appearanceSource != null
+                ? builder.appearanceSource
+                : PluginScopedCubismModelAccess.appearanceSource(
+                        builder.hostAdapters.projectWorkspace(), UNAVAILABLE_MODEL_ACCESS);
+        this.coreRuntimeInfo = builder.coreRuntimeInfo;
+        this.parameterLifecycle = builder.parameterLifecycle;
+        this.partLifecycle = builder.partLifecycle;
+        this.editorObjectLifecycle = builder.editorObjectLifecycle;
+        this.physicsEditorCoordinator = builder.physicsEditorCoordinator;
+        this.paletteAppearanceCoordinator = builder.paletteAppearanceCoordinator;
+        this.textureAtlasLayouts = builder.textureAtlasLayouts;
+        this.textureAtlasNativeInvocations = builder.textureAtlasNativeInvocations;
+        this.textureAtlasEditorUi = builder.textureAtlasEditorUi;
+        this.textureAtlasEditorSession = builder.textureAtlasEditorSession;
+        this.textureAtlasAlgorithms = builder.textureAtlasAlgorithms;
+        this.editorCommands = builder.editorCommands;
+        this.editorFiles = builder.editorFiles;
+        this.autoBackup = builder.autoBackup;
+        this.history = builder.history;
     }
 
-    DefaultCubismServicesFactory(
-            final RuntimeHostAdapters hostAdapters,
-            final java.util.function.Supplier<java.util.Optional<String>> cubismEditorVersion,
-            final java.util.function.Supplier<java.util.Set<String>> admittedCubismCapabilities,
-            final java.util.function.Supplier<java.util.Optional<String>> admittedCubismGeneration,
-            final CubismModelAccess modelAccess,
-            final CoreRuntimeInfo coreRuntimeInfo,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final PhysicsEditorCoordinator physicsEditorCoordinator,
-            final HostSnapshotSource appearanceSource,
-            final PaletteAppearanceCoordinator paletteAppearanceCoordinator,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
-                    textureAtlasNativeInvocations,
-            final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
-                    textureAtlasAlgorithms,
-            final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands,
-            final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles,
-            final AutoBackupAdapter autoBackup,
-            final CubismHistory history) {
-        this.hostAdapters = java.util.Objects.requireNonNull(hostAdapters, "hostAdapters");
-        this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
-        this.admittedCubismCapabilities =
-                java.util.Objects.requireNonNull(admittedCubismCapabilities, "admittedCubismCapabilities");
-        this.admittedCubismGeneration =
-                java.util.Objects.requireNonNull(admittedCubismGeneration, "admittedCubismGeneration");
-        this.modelAccess = java.util.Objects.requireNonNull(modelAccess, "modelAccess");
-        this.appearanceSource = java.util.Objects.requireNonNull(appearanceSource, "appearanceSource");
-        this.coreRuntimeInfo = java.util.Objects.requireNonNull(coreRuntimeInfo, "coreRuntimeInfo");
-        this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
-        this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
-        this.editorObjectLifecycle = java.util.Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
-        this.physicsEditorCoordinator =
-                java.util.Objects.requireNonNull(physicsEditorCoordinator, "physicsEditorCoordinator");
-        this.paletteAppearanceCoordinator =
-                java.util.Objects.requireNonNull(paletteAppearanceCoordinator, "paletteAppearanceCoordinator");
-        this.textureAtlasLayouts = java.util.Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
-        this.textureAtlasNativeInvocations =
-                java.util.Objects.requireNonNull(textureAtlasNativeInvocations, "textureAtlasNativeInvocations");
-        this.textureAtlasEditorUi = java.util.Objects.requireNonNull(textureAtlasEditorUi, "textureAtlasEditorUi");
-        this.textureAtlasEditorSession =
-                java.util.Objects.requireNonNull(textureAtlasEditorSession, "textureAtlasEditorSession");
-        this.textureAtlasAlgorithms =
-                java.util.Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
-        this.editorCommands = java.util.Objects.requireNonNull(editorCommands, "editorCommands");
-        this.editorFiles = java.util.Objects.requireNonNull(editorFiles, "editorFiles");
-        this.autoBackup = java.util.Objects.requireNonNull(autoBackup, "autoBackup");
-        this.history = java.util.Objects.requireNonNull(history, "history");
+    static Builder builder(final RuntimeHostAdapters hostAdapters) {
+        return new Builder(hostAdapters);
+    }
+
+    static Builder safeMode() {
+        return new Builder(RuntimeHostAdapters.safeMode());
+    }
+
+    static DefaultCubismServicesFactory fromHostAccess(
+            final dev.turboism.adapter.host.RuntimeHostAdapterAccess hostAccess,
+            final dev.turboism.sdk.ui.UserFileAccessService userFiles) {
+        final dev.turboism.adapter.host.RuntimeHostAdapterAccess checkedHostAccess =
+                java.util.Objects.requireNonNull(hostAccess, "hostAccess");
+        return builder(checkedHostAccess.adapters())
+                .cubismEditorVersion(checkedHostAccess::cubismEditorVersion)
+                .admittedCubismCapabilities(checkedHostAccess::admittedCubismCapabilities)
+                .admittedCubismGeneration(checkedHostAccess::admittedCubismGeneration)
+                .modelAccess(checkedHostAccess.modelAccess())
+                .coreRuntimeInfo(checkedHostAccess.coreRuntimeInfo())
+                .parameterLifecycle(checkedHostAccess.parameterLifecycle())
+                .partLifecycle(checkedHostAccess.partLifecycle())
+                .editorObjectLifecycle(checkedHostAccess.editorObjectLifecycle())
+                .physicsEditorCoordinator(checkedHostAccess.physicsEditorCoordinator())
+                .appearanceSource(checkedHostAccess.modelAppearanceSource())
+                .paletteAppearanceCoordinator(checkedHostAccess.paletteAppearanceCoordinator())
+                .textureAtlasLayouts(checkedHostAccess.textureAtlasLayouts())
+                .textureAtlasNativeInvocations(checkedHostAccess.textureAtlasNativeInvocations())
+                .textureAtlasEditorUi(checkedHostAccess.textureAtlasEditorUi())
+                .textureAtlasEditorSession(checkedHostAccess.textureAtlasEditorSession())
+                .textureAtlasAlgorithms(checkedHostAccess.textureAtlasAlgorithms())
+                .editorCommands(checkedHostAccess.editorCommands())
+                .editorFiles(
+                        userFiles instanceof dev.turboism.adapter.cubism.command.EditorFileCommandResolver resolver
+                                ? resolver
+                                : dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable())
+                .autoBackup(checkedHostAccess.adapters().autoBackup())
+                .history(checkedHostAccess.history())
+                .build();
+    }
+
+    static final class Builder {
+
+        private final RuntimeHostAdapters hostAdapters;
+        private java.util.function.Supplier<java.util.Optional<String>> cubismEditorVersion = java.util.Optional::empty;
+        private java.util.function.Supplier<java.util.Set<String>> admittedCubismCapabilities = java.util.Set::of;
+        private java.util.function.Supplier<java.util.Optional<String>> admittedCubismGeneration =
+                java.util.Optional::empty;
+        private CubismModelAccess modelAccess = UNAVAILABLE_MODEL_ACCESS;
+        private HostSnapshotSource appearanceSource;
+        private CoreRuntimeInfo coreRuntimeInfo = UNAVAILABLE_CORE_RUNTIME;
+        private ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
+        private PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
+        private EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
+        private PhysicsEditorCoordinator physicsEditorCoordinator = new PhysicsEditorCoordinator();
+        private PaletteAppearanceCoordinator paletteAppearanceCoordinator = new PaletteAppearanceCoordinator();
+        private TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
+        private dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
+                textureAtlasNativeInvocations =
+                        new dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator();
+        private dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi =
+                new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi();
+        private dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession =
+                dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession.unavailable();
+        private dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
+                textureAtlasAlgorithms =
+                        new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry();
+        private dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands =
+                dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
+        private dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles =
+                dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable();
+        private AutoBackupAdapter autoBackup;
+        private CubismHistory history = CubismHistory.unavailable();
+
+        private Builder(final RuntimeHostAdapters hostAdapters) {
+            this.hostAdapters = java.util.Objects.requireNonNull(hostAdapters, "hostAdapters");
+            this.autoBackup = java.util.Objects.requireNonNull(hostAdapters.autoBackup(), "autoBackup");
+        }
+
+        Builder cubismEditorVersion(final java.util.function.Supplier<java.util.Optional<String>> cubismEditorVersion) {
+            this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
+            return this;
+        }
+
+        Builder admittedCubismCapabilities(
+                final java.util.function.Supplier<java.util.Set<String>> admittedCubismCapabilities) {
+            this.admittedCubismCapabilities =
+                    java.util.Objects.requireNonNull(admittedCubismCapabilities, "admittedCubismCapabilities");
+            return this;
+        }
+
+        Builder admittedCubismGeneration(
+                final java.util.function.Supplier<java.util.Optional<String>> admittedCubismGeneration) {
+            this.admittedCubismGeneration =
+                    java.util.Objects.requireNonNull(admittedCubismGeneration, "admittedCubismGeneration");
+            return this;
+        }
+
+        Builder modelAccess(final CubismModelAccess modelAccess) {
+            this.modelAccess = java.util.Objects.requireNonNull(modelAccess, "modelAccess");
+            return this;
+        }
+
+        Builder appearanceSource(final HostSnapshotSource appearanceSource) {
+            this.appearanceSource = java.util.Objects.requireNonNull(appearanceSource, "appearanceSource");
+            return this;
+        }
+
+        Builder coreRuntimeInfo(final CoreRuntimeInfo coreRuntimeInfo) {
+            this.coreRuntimeInfo = java.util.Objects.requireNonNull(coreRuntimeInfo, "coreRuntimeInfo");
+            return this;
+        }
+
+        Builder parameterLifecycle(final ParameterLifecycleCoordinator parameterLifecycle) {
+            this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
+            return this;
+        }
+
+        Builder partLifecycle(final PartLifecycleCoordinator partLifecycle) {
+            this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
+            return this;
+        }
+
+        Builder editorObjectLifecycle(final EditorObjectLifecycleCoordinator editorObjectLifecycle) {
+            this.editorObjectLifecycle =
+                    java.util.Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
+            return this;
+        }
+
+        Builder physicsEditorCoordinator(final PhysicsEditorCoordinator physicsEditorCoordinator) {
+            this.physicsEditorCoordinator =
+                    java.util.Objects.requireNonNull(physicsEditorCoordinator, "physicsEditorCoordinator");
+            return this;
+        }
+
+        Builder paletteAppearanceCoordinator(final PaletteAppearanceCoordinator paletteAppearanceCoordinator) {
+            this.paletteAppearanceCoordinator =
+                    java.util.Objects.requireNonNull(paletteAppearanceCoordinator, "paletteAppearanceCoordinator");
+            return this;
+        }
+
+        Builder textureAtlasLayouts(final TextureAtlasLayoutCoordinator textureAtlasLayouts) {
+            this.textureAtlasLayouts = java.util.Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
+            return this;
+        }
+
+        Builder textureAtlasNativeInvocations(
+                final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
+                        textureAtlasNativeInvocations) {
+            this.textureAtlasNativeInvocations =
+                    java.util.Objects.requireNonNull(textureAtlasNativeInvocations, "textureAtlasNativeInvocations");
+            return this;
+        }
+
+        Builder textureAtlasEditorUi(
+                final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi) {
+            this.textureAtlasEditorUi = java.util.Objects.requireNonNull(textureAtlasEditorUi, "textureAtlasEditorUi");
+            return this;
+        }
+
+        Builder textureAtlasEditorSession(
+                final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession
+                        textureAtlasEditorSession) {
+            this.textureAtlasEditorSession =
+                    java.util.Objects.requireNonNull(textureAtlasEditorSession, "textureAtlasEditorSession");
+            return this;
+        }
+
+        Builder textureAtlasAlgorithms(
+                final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
+                        textureAtlasAlgorithms) {
+            this.textureAtlasAlgorithms =
+                    java.util.Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
+            return this;
+        }
+
+        Builder editorCommands(final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands) {
+            this.editorCommands = java.util.Objects.requireNonNull(editorCommands, "editorCommands");
+            return this;
+        }
+
+        Builder editorFiles(final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles) {
+            this.editorFiles = java.util.Objects.requireNonNull(editorFiles, "editorFiles");
+            return this;
+        }
+
+        Builder autoBackup(final AutoBackupAdapter autoBackup) {
+            this.autoBackup = java.util.Objects.requireNonNull(autoBackup, "autoBackup");
+            return this;
+        }
+
+        Builder history(final CubismHistory history) {
+            this.history = java.util.Objects.requireNonNull(history, "history");
+            return this;
+        }
+
+        DefaultCubismServicesFactory build() {
+            return new DefaultCubismServicesFactory(this);
+        }
     }
 
     java.util.function.Supplier<java.util.Optional<String>> cubismEditorVersion() {
@@ -158,39 +299,6 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     /** Wiring seam for tests: the adapter this factory forwards to the backup coordinator. */
     AutoBackupAdapter autoBackupAdapter() {
         return autoBackup;
-    }
-
-    DefaultCubismServicesFactory(
-            final RuntimeHostAdapters hostAdapters,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final PhysicsEditorCoordinator physicsEditorCoordinator,
-            final CubismHistory history) {
-        this(
-                hostAdapters,
-                java.util.Optional::empty,
-                java.util.Set::of,
-                java.util.Optional::empty,
-                modelAccess,
-                UNAVAILABLE_CORE_RUNTIME,
-                parameterLifecycle,
-                partLifecycle,
-                editorObjectLifecycle,
-                physicsEditorCoordinator,
-                PluginScopedCubismModelAccess.appearanceSource(
-                        hostAdapters.projectWorkspace(), UNAVAILABLE_MODEL_ACCESS),
-                new PaletteAppearanceCoordinator(),
-                new TextureAtlasLayoutCoordinator(),
-                new dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator(),
-                new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi(),
-                dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession.unavailable(),
-                new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry(),
-                dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable(),
-                dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable(),
-                hostAdapters.autoBackup(),
-                history);
     }
 
     CubismContextServices create(final CorePluginContext.Dependencies dependencies) {
@@ -222,35 +330,11 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         final java.util.function.BooleanSupplier activeScope = () -> !scopeClosed.get()
                 && !dependencies.disposableScope().isSealed()
                 && checkedGenerationAdmission.getAsBoolean();
-        final dev.turboism.sdk.cubism.transaction.AuthoringTransactionService authoringTransactions = modelAccess
-                        instanceof
-                        dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider provider
-                ? provider.authoringTransactions(dependencies.descriptor().id())
-                : dev.turboism.sdk.cubism.transaction.AuthoringTransactionService.unavailable();
-        final dev.turboism.sdk.cubism.edit.EditSessionService editSessions =
-                modelAccess instanceof dev.turboism.adapter.cubism.edit.RuntimeEditSessionProvider provider
-                        ? provider.editSessions(
-                                dependencies.descriptor().id(), () -> activeDocumentId(hostAdapters.projectWorkspace()))
-                        : dev.turboism.sdk.cubism.edit.EditSessionService.unavailable();
-        if (editSessions instanceof dev.turboism.adapter.cubism.edit.RuntimeEditSessionService runtimeService) {
-            dependencies.disposableScope().register(runtimeService::shutdown);
-        }
-        final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror = modelAccess
-                        instanceof dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider mirrorProvider
-                ? mirrorProvider.warpMirrorService(dependencies.descriptor().id())
-                : dev.turboism.sdk.cubism.mirror.WarpMirrorService.unavailable();
-        final dev.turboism.sdk.cubism.skinning.SkinningService skinningService =
-                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeSkinningProvider skinningProvider
-                        ? skinningProvider.skinningService()
-                        : dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
-        final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
-                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider templateProvider
-                        ? templateProvider.modelTemplateService()
-                        : dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
-        final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
-                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider deformPathProvider
-                        ? deformPathProvider.deformPathService()
-                        : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+        final ModelAccessCapabilityResolver.ResolvedCapabilities capabilities = ModelAccessCapabilityResolver.resolve(
+                modelAccess,
+                dependencies.descriptor().id(),
+                dependencies.disposableScope(),
+                () -> activeDocumentId(hostAdapters.projectWorkspace()));
         final CubismModelAccess pluginModelAccess = PluginScopedCubismModelAccess.bind(
                 modelAccess,
                 dependencies.disposableScope(),
@@ -258,9 +342,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 permissionChecker,
                 appearanceSource,
                 paletteAppearanceCoordinator,
-                modelAccess instanceof NativeLabelColorAuthoring authoring
-                        ? authoring
-                        : NativeLabelColorAuthoring.unavailable());
+                capabilities.labelColorAuthoring());
         final RuntimePsdExportService psdExportService;
         if (pluginTasks == null) {
             psdExportService = null;
@@ -278,31 +360,30 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                     dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks, psdExportService);
             dependencies.disposableScope().register(psdReplaceService);
         }
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                dependencies.hostSnapshotSource(),
-                permissionGate,
-                pluginModelAccess,
-                coreRuntimeInfo,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                textureAtlasNativeInvocations,
-                editorObjectLifecycle,
-                () -> !scopeClosed.get(),
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                psdExportService,
-                psdReplaceService,
-                dependencies.disposableScope(),
-                dependencies.disposableScope()::isSealed,
-                editSessions,
-                warpMirror,
-                skinningService,
-                modelTemplateService,
-                deformPathService);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(dependencies.hostSnapshotSource(), permissionGate)
+                .modelAccess(pluginModelAccess)
+                .coreRuntime(coreRuntimeInfo)
+                .parameterLifecycle(parameterLifecycle)
+                .partLifecycle(partLifecycle)
+                .textureAtlasLayouts(textureAtlasLayouts)
+                .nativeInvocations(textureAtlasNativeInvocations)
+                .editorObjectLifecycle(editorObjectLifecycle)
+                .activeScope(() -> !scopeClosed.get())
+                .textureAtlasEditorUi(textureAtlasEditorUi)
+                .textureAtlasEditorSession(textureAtlasEditorSession)
+                .textureAtlasAlgorithms(textureAtlasAlgorithms)
+                .history(history)
+                .authoringTransactions(capabilities.authoringTransactions())
+                .psdExportService(psdExportService)
+                .psdReplaceService(psdReplaceService)
+                .pluginScope(dependencies.disposableScope())
+                .pluginSealed(dependencies.disposableScope()::isSealed)
+                .editSessions(capabilities.editSessions())
+                .warpMirror(capabilities.warpMirror())
+                .skinningService(capabilities.skinningService())
+                .modelTemplateService(capabilities.modelTemplateService())
+                .deformPathService(capabilities.deformPathService())
+                .build();
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,
                 dependencies.m12ReadSnapshotSource(),

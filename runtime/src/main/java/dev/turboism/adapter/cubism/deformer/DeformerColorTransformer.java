@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.deformer;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.sdk.appearance.DeformerPart;
 import java.awt.Color;
@@ -12,7 +13,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -105,8 +105,8 @@ final class DeformerColorTransformer implements ClassFileTransformer {
             final byte[] bytes) {
         final var palette = colors;
         if (source != loader || palette.isEmpty() || owner == null || !OWNERS.contains(owner)) return null;
-        final var reader = new ClassReader(bytes);
-        final var writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final var reader = AdapterBytecode.newClassReader(bytes);
+        final var writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

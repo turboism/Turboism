@@ -141,6 +141,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.11
 
+- Replace periodic recent-preview polling and Swing timers with lifecycle hooks and a single-armed idle capture check.
+
+### 0.68.10
+
 - Validate PNG signatures and IHDR CRC-32 checksums when writing and serving cached thumbnails.
 
 ### 0.68.9

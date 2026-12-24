@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.LinkedHashMap;
@@ -172,7 +173,7 @@ public final class AtlasCacheReusePatcher {
     }
 
     private static byte[] rewrite(final ClassReader reader) {
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

@@ -139,6 +139,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log with t
 
 ### 0.68.6
 
+- Replace the 1-second relation refresh poller with coalesced, single-shot refreshes driven by SDK history/texture-atlas lifecycle events and model-open hooks.
+
+### 0.68.5
+
 - Republish the plugin archive for Turboism 0.70.18.
 
 ### 0.68.4

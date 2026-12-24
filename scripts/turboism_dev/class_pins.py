@@ -35,6 +35,11 @@ SUPPORTED_SINCE_KEY = "supportedSince"
 DEFAULT_KEY = "default"
 OVERRIDES_KEY = "overrides"
 VALUES_KEY = "values"
+SYMBOLS_KEY = "symbols"
+CATALOG_FORMAT = "turboism.host-class-catalog/v1"
+CATALOG_SCHEMA_VERSION = 1
+CATALOG_REL = Path("runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json")
+SYMBOL_REF_PREFIX = "@"
 RANGE_SEPARATOR = ".."
 COMPACT_KEYS = frozenset({
     FORMAT_KEY,
@@ -184,8 +189,88 @@ def expand_values(document: Any, versions: Sequence[str] | None = None) -> dict[
     return {version: resolved.get(version, defaults) for version in admitted}
 
 
+def load_catalog(
+    versions: Sequence[str], catalog_path: Path | str | None = None
+) -> dict[str, dict[str, str | None]]:
+    """Load and expand ``host-class-catalog.json`` into symbolId -> (version -> className | None)."""
+    path = Path(catalog_path) if catalog_path is not None else Path(__file__).resolve().parents[2] / CATALOG_REL
+    if not path.is_file():
+        raise ClassPinError(f"host class catalog not found: {path}")
+    document = read_json(path)
+    if not isinstance(document, dict):
+        raise ClassPinError(f"{path}: top-level object expected")
+    if document.get(FORMAT_KEY) != CATALOG_FORMAT:
+        raise ClassPinError(
+            f"{path}: unsupported or missing '{FORMAT_KEY}': expected '{CATALOG_FORMAT}'"
+        )
+    if type(document.get(SCHEMA_VERSION_KEY)) is not int or document.get(SCHEMA_VERSION_KEY) != CATALOG_SCHEMA_VERSION:
+        raise ClassPinError(
+            f"{path}: missing or unsupported '{SCHEMA_VERSION_KEY}': expected {CATALOG_SCHEMA_VERSION}"
+        )
+    symbols = document.get(SYMBOLS_KEY)
+    if not isinstance(symbols, dict):
+        raise ClassPinError(f"{path}: '{SYMBOLS_KEY}' must be an object")
+    admitted = [str(v) for v in versions]
+    expanded: dict[str, dict[str, str | None]] = {}
+    for sym_id, entry in symbols.items():
+        if not isinstance(sym_id, str) or not sym_id.strip():
+            raise ClassPinError(f"{path}: blank symbol id")
+        if not isinstance(entry, dict):
+            raise ClassPinError(f"{path}: symbol '{sym_id}' must be an object")
+        default_cls = entry.get(DEFAULT_KEY)
+        if not isinstance(default_cls, str) or not default_cls.strip():
+            raise ClassPinError(f"{path}: symbol '{sym_id}' requires non-blank '{DEFAULT_KEY}'")
+        overrides = entry.get(OVERRIDES_KEY, {})
+        if not isinstance(overrides, dict):
+            raise ClassPinError(f"{path}: symbol '{sym_id}.{OVERRIDES_KEY}' must be an object")
+        per_ver: dict[str, str | None] = {}
+        overridden: set[str] = set()
+        for selector, target in overrides.items():
+            if target is not None and (not isinstance(target, str) or not target.strip()):
+                raise ClassPinError(f"{path}: symbol '{sym_id}' override '{selector}' must be non-blank or null")
+            if target == default_cls:
+                raise ClassPinError(f"{path}: symbol '{sym_id}' override '{selector}' repeats 'default'")
+            for ver in _expand_selector(selector, admitted, f"symbol '{sym_id}' override"):
+                if ver in overridden:
+                    raise ClassPinError(f"{path}: symbol '{sym_id}' override overlaps on version '{ver}'")
+                overridden.add(ver)
+                per_ver[ver] = target
+        expanded[sym_id] = {ver: per_ver[ver] if ver in overridden else default_cls for ver in admitted}
+    return expanded
+
+
+def _resolve_symbol_refs(
+    raw_list: list[str],
+    version: str,
+    catalog: Mapping[str, Mapping[str, str | None]],
+) -> list[str]:
+    resolved: list[str] = []
+    seen: set[str] = set()
+    for entry in raw_list:
+        if entry.startswith(SYMBOL_REF_PREFIX):
+            sym_id = entry[1:]
+            if not sym_id.strip():
+                raise ClassPinError("blank host class catalog symbol reference")
+            if sym_id not in catalog:
+                raise ClassPinError(f"unknown host class catalog symbol '{entry}'")
+            target = catalog[sym_id].get(version)
+            if target is None:
+                continue
+        else:
+            target = entry
+        if target in seen:
+            raise ClassPinError(f"duplicate resolved target class '{target}' for version '{version}'")
+        seen.add(target)
+        resolved.append(target)
+    return resolved
+
+
 def expand(
-    document: Any, versions: Sequence[str] | None = None, *, require_v2: bool = False
+    document: Any,
+    versions: Sequence[str] | None = None,
+    *,
+    require_v2: bool = False,
+    catalog: Mapping[str, Mapping[str, str | None]] | None = None,
 ) -> dict[str, list[str]]:
     """Return version -> target classes for a compact/v2 or legacy flat document.
 
@@ -232,7 +317,17 @@ def expand(
                 raise ClassPinError(f"override overlaps on version '{version}'")
             resolved[version] = classes
     expand_values(document, versions)
-    return {version: resolved.get(version, defaults) for version in admitted}
+    result: dict[str, list[str]] = {}
+    loaded_catalog = catalog
+    for version in admitted:
+        raw_list = resolved.get(version, defaults)
+        if any(item.startswith(SYMBOL_REF_PREFIX) for item in raw_list):
+            if loaded_catalog is None:
+                loaded_catalog = load_catalog(admitted)
+            result[version] = _resolve_symbol_refs(raw_list, version, loaded_catalog)
+        else:
+            result[version] = raw_list
+    return result
 
 
 def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]:

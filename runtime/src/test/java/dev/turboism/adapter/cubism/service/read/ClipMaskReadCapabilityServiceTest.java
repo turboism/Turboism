@@ -76,7 +76,7 @@ class ClipMaskReadCapabilityServiceTest {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final CubismPermissionGate gate = gate(List.of(), auditEvents);
         final CubismReadCapabilityServiceImpl service = new CubismReadCapabilityServiceImpl(
-                new CubismFacadeImpl(modelSource(), gate),
+                CubismFacadeImpl.builder(modelSource(), gate).build(),
                 M12ReadSnapshotSource.EMPTY,
                 ThemeStatusAdapterImpl.safeMode(),
                 RenderStatusAdapter.Impl.safeMode(),
@@ -311,7 +311,7 @@ class ClipMaskReadCapabilityServiceTest {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final CubismPermissionGate gate = gate(List.of(), auditEvents);
         final CubismReadCapabilityServiceImpl service = new CubismReadCapabilityServiceImpl(
-                new CubismFacadeImpl(emptySource(), gate),
+                CubismFacadeImpl.builder(emptySource(), gate).build(),
                 fallback(fallbackReads),
                 ThemeStatusAdapterImpl.safeMode(),
                 RenderStatusAdapter.Impl.safeMode(),
@@ -365,7 +365,7 @@ class ClipMaskReadCapabilityServiceTest {
             final ClipMaskReadAdapter adapter, final M12ReadSnapshotSource fallback) {
         final CubismPermissionGate gate = modelReadGate();
         return new CubismReadCapabilityServiceImpl(
-                new CubismFacadeImpl(emptySource(), gate),
+                CubismFacadeImpl.builder(emptySource(), gate).build(),
                 fallback,
                 ThemeStatusAdapterImpl.safeMode(),
                 RenderStatusAdapter.Impl.safeMode(),

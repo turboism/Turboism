@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -49,7 +50,7 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
         if (loader != expectedLoader || !RESOURCE.equals(name) || bytes == null) return null;
         if (artifact != null && !HostCodeSource.matchesArtifact(domain, artifact)) return null;
         try {
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final int[] counts = new int[4];
             final int[] locals = new int[2];
             reader.accept(

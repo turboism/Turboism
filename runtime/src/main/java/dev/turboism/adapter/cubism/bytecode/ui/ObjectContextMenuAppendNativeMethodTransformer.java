@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
@@ -108,7 +108,7 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Cla
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final int[] appendPoints = {0};
-        final byte[] transformed = HostClassWriters.rewriteClass(
+        final byte[] transformed = AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 expectedClassLoader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {

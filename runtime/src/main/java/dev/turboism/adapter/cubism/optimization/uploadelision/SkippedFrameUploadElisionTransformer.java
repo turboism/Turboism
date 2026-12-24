@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uploadelision;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -132,7 +133,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
                 failure = "upload method shape changed: " + owner;
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final UploadVisitor[] applied = {null};
             reader.accept(

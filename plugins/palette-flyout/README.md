@@ -93,6 +93,10 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ### 0.68.16
 
+- Replace periodic dock polling with event-driven document, operation, and plugin lifecycle hooks.
+
+### 0.68.15
+
 - Republish the plugin archive for Turboism 0.70.18.
 
 ### 0.68.14

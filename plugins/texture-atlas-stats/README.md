@@ -108,6 +108,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.8
 
+- Replace periodic texture-atlas stats polling with host-view binding and texture-atlas lifecycle hooks.
+
+### 0.68.7
+
 - Republish the plugin archive for Turboism 0.70.18.
 
 ### 0.68.6

@@ -126,6 +126,10 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 
 ### 0.68.9
 
+- Replace periodic history polling with event-driven history and document lifecycle hooks.
+
+### 0.68.8
+
 - Show object names first in history entries, remove history flyout chrome, and recognize warp translations (`#522`, `#523`).
 
 ### 0.68.7

@@ -4,18 +4,15 @@ import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
-import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
-import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
-import java.util.EnumSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -31,25 +28,13 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
     private static final String PART_CONTEXT_MENU_ID = "external-psd-edit.open.part";
     private static final String DEFORMER_CONTEXT_MENU_ID = "external-psd-edit.open.deformer";
     private static final String WORKSPACE_CONTEXT_MENU_ID = "external-psd-edit.open.workspace";
-    private static final Set<CubismOperation> RELATION_REFRESH_OPERATIONS = EnumSet.of(
-            CubismOperation.UPDATE_MODEL_TEXTURES,
-            CubismOperation.REGISTER_MODEL_IMAGE,
-            CubismOperation.BIND_MODEL_IMAGE,
-            CubismOperation.REINITIALIZE_TEXTURE_ATLAS,
-            CubismOperation.REINITIALIZE_MODEL,
-            CubismOperation.UNDO,
-            CubismOperation.REDO,
-            CubismOperation.IMPORT_PROJECT,
-            CubismOperation.OPEN_DOCUMENT,
-            CubismOperation.CLOSE_DOCUMENT,
-            CubismOperation.SWITCH_DOCUMENT,
-            CubismOperation.RELOAD_DOCUMENT);
 
     private PluginContext context;
     private PluginLogger logger;
     private PluginLocalization localization;
     private ExternalPsdEditSessionManager sessions;
     private ExternalPsdEditSettings settings;
+    private final List<Registration> eventRegistrations = new ArrayList<>();
 
     public ExternalPsdEditPlugin() {}
 
@@ -74,6 +59,7 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
         sessions.reopen();
         try {
             settings.enable(localization);
+            subscribeRefreshEvents();
             registerAction(
                     OPEN_ACTION_ID,
                     text("external-psd-edit.action.open"),
@@ -82,6 +68,7 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
             registerContextMenu(DEFORMER_CONTEXT_MENU_ID, ContextMenuRegistry.Location.DEFORMER_TAB);
             registerContextMenu(WORKSPACE_CONTEXT_MENU_ID, ContextMenuRegistry.Location.WORKSPACE_OBJECT);
         } catch (RuntimeException failure) {
+            closeEventRegistrations();
             closeDisposableScopeQuietly();
             sessions.stopAll("plugin enable rollback");
             throw failure;
@@ -91,12 +78,14 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
 
     @Override
     public void disable() {
+        closeEventRegistrations();
         sessions.stopAll("plugin disabled");
         logger.info("ExternalPsdEditPlugin disabled");
     }
 
     @Override
     public void shutdown() {
+        closeEventRegistrations();
         sessions.stopAll("plugin shutdown");
         context = null;
         logger.info("ExternalPsdEditPlugin shutdown");
@@ -104,6 +93,13 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
 
     int liveSessions() {
         return sessions == null ? 0 : sessions.liveSessionCount();
+    }
+
+    @Override
+    public void onModelOpened(final ProjectContentSnapshot model) {
+        if (sessions != null) {
+            sessions.onModelOpened();
+        }
     }
 
     @Override
@@ -120,53 +116,25 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
         }
     }
 
-    /**
-     * Refreshes live session texture relations after a document lifecycle transition.
-     *
-     * @param event the document lifecycle event
-     */
-    @SubscribeEvent
-    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
-        if (sessions != null && event instanceof ProjectDocumentLifecycleEvent.After) {
-            sessions.requestRelationRefresh();
-        }
+    private void subscribeRefreshEvents() {
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(HistoryLifecycleEvent.After.class, event -> sessions.requestRelationRefresh())));
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(
+                                TextureAtlasLifecycleEvent.After.class, event -> sessions.requestRelationRefresh())));
     }
 
-    /**
-     * Refreshes live session texture relations after texture, model, document, or history mutations.
-     *
-     * @param event the Cubism operation lifecycle event
-     */
-    @SubscribeEvent
-    public void onCubismOperationLifecycle(final CubismOperationLifecycleEvent event) {
-        if (sessions != null
-                && event instanceof CubismOperationLifecycleEvent.After after
-                && RELATION_REFRESH_OPERATIONS.contains(after.operation().operation())) {
-            sessions.requestRelationRefresh();
-        }
-    }
-
-    /**
-     * Refreshes live session texture relations after a native history undo or redo settles.
-     *
-     * @param event the history lifecycle event
-     */
-    @SubscribeEvent
-    public void onHistoryLifecycle(final HistoryLifecycleEvent event) {
-        if (sessions != null && event instanceof HistoryLifecycleEvent.After) {
-            sessions.requestRelationRefresh();
-        }
-    }
-
-    /**
-     * Refreshes live session texture relations after a texture-atlas data-model change settles.
-     *
-     * @param event the texture-atlas lifecycle event
-     */
-    @SubscribeEvent
-    public void onTextureAtlasLifecycle(final TextureAtlasLifecycleEvent event) {
-        if (sessions != null && event instanceof TextureAtlasLifecycleEvent.After) {
-            sessions.requestRelationRefresh();
+    private void closeEventRegistrations() {
+        final List<Registration> snapshot = new ArrayList<>(eventRegistrations);
+        eventRegistrations.clear();
+        for (int i = snapshot.size() - 1; i >= 0; i--) {
+            try {
+                snapshot.get(i).close();
+            } catch (RuntimeException ignored) {
+                // Best effort: registrations are also enrolled in the disposable scope.
+            }
         }
     }
 

@@ -509,6 +509,52 @@ final class RecentPreviewPluginLifecycleTest {
         assertTrue(warnings.stream().anyMatch(w -> w.contains("popup contribution unavailable")));
     }
 
+    @Test
+    void rapidEditingInputDoesNotSpawnExtraDelayedIdleChecks() throws Exception {
+        final RecentFileSummary file = new RecentFileSummary(
+                new RecentFileId("one"), "One.cmo3", Optional.of(Instant.EPOCH), Optional.empty());
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final int[] captures = {0};
+        final AtomicInteger refreshes = new AtomicInteger();
+        final List<String> warnings = new ArrayList<>();
+        final AtomicInteger scheduledChecks = new AtomicInteger();
+        final List<Runnable> queuedCallbacks = new ArrayList<>();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+        plugin.idleDelayScheduler = (delayMillis, action) -> {
+            scheduledChecks.incrementAndGet();
+            queuedCallbacks.add(action);
+        };
+        plugin.init(context(file, renderers, captures, refreshes, warnings));
+        plugin.enable();
+        final javax.swing.JPanel canvas = new javax.swing.JPanel();
+        try {
+            plugin.onModelSaved(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            assertEquals(1, scheduledChecks.get(), "initial save must arm exactly one delayed check");
+
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                for (int i = 0; i < 100; i++) {
+                    canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                            canvas,
+                            java.awt.event.MouseEvent.MOUSE_MOVED,
+                            System.currentTimeMillis(),
+                            0,
+                            i,
+                            i,
+                            0,
+                            false));
+                }
+            });
+            assertEquals(
+                    1,
+                    scheduledChecks.get(),
+                    "rapid mouse moves must not enqueue additional delayed tasks while one idle check is armed");
+            assertEquals(1, queuedCallbacks.size());
+        } finally {
+            plugin.disable();
+        }
+    }
+
     private static void awaitCaptures(final int[] captures, final int expected) {
         awaitCondition(() -> captures[0] >= expected);
         assertEquals(expected, captures[0]);

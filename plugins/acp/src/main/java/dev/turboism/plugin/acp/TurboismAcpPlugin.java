@@ -4,6 +4,8 @@ import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -251,7 +253,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                     }
                 });
                 created.showTargetSdk(currentSettings.targetSdk());
-                next.startTargetSdkSync();
+                next.syncTargetSdkFromEditor();
                 next.openHistory();
                 window = created;
                 controller = next;
@@ -299,6 +301,21 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
         scheduleActiveProjectRefresh();
     }
 
+    /**
+     * Refreshes the Agent window Target SDK selector after confirmed model-settings updates.
+     *
+     * @param event post-operation lifecycle event
+     */
+    @SubscribeEvent
+    public void onCubismOperationLifecycle(final CubismOperationLifecycleEvent.After event) {
+        if (event == null
+                || !event.confirmed()
+                || event.operation().operation() != CubismOperation.UPDATE_MODEL_SETTINGS) {
+            return;
+        }
+        scheduleTargetSdkRefresh();
+    }
+
     private void scheduleActiveProjectRefresh() {
         final long activeGeneration;
         final UiScheduler scheduler;
@@ -309,11 +326,34 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
         }
         scheduler.runOnUiThread(() -> {
             final AcpChatWindow currentWindow;
+            final AcpChatController currentController;
             synchronized (this) {
                 if (!enabled || generation != activeGeneration || window == null) return;
                 currentWindow = window;
+                currentController = controller;
             }
             currentWindow.showActiveProject(resolveActiveProjectName());
+            if (currentController != null) {
+                currentController.syncTargetSdkFromEditor();
+            }
+        });
+    }
+
+    private void scheduleTargetSdkRefresh() {
+        final long activeGeneration;
+        final UiScheduler scheduler;
+        synchronized (this) {
+            if (!enabled || controller == null || uiScheduler == null) return;
+            activeGeneration = generation;
+            scheduler = uiScheduler;
+        }
+        scheduler.runOnUiThread(() -> {
+            final AcpChatController currentController;
+            synchronized (this) {
+                if (!enabled || generation != activeGeneration || controller == null) return;
+                currentController = controller;
+            }
+            currentController.syncTargetSdkFromEditor();
         });
     }
 

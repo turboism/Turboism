@@ -69,8 +69,9 @@ class SnapshotVersioningTest {
             final HostSnapshotSource source,
             final List<CubismFacadeAuditEvent> auditEvents,
             final List<PluginPermission> permissions) {
-        return new CubismFacadeImpl(
-                source, new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK));
+        return CubismFacadeImpl.builder(
+                        source, new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK))
+                .build();
     }
 
     private static PluginPermission permission(final String id) {
