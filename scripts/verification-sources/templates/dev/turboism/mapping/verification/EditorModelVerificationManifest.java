@@ -970,6 +970,79 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-history.semantic.part-membership.index",
         "cubism.editor-history.semantic.part-membership.is-add",
         "cubism.editor-history.semantic.add-remove.affecter.class",
+        "cubism.editor-history.semantic.add-remove.auto-deformer-ignore.class",
+        "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
+        "cubism.editor-history.semantic.add-remove.child-layer.class",
+        "cubism.editor-history.semantic.add-remove.child-layer.item",
+        "cubism.editor-history.semantic.add-remove.extension.class",
+        "cubism.editor-history.semantic.add-remove.extension.item",
+        "cubism.editor-history.semantic.add-remove.layer-input.class",
+        "cubism.editor-history.semantic.add-remove.layer-input.guid",
+        "cubism.editor-history.semantic.add-remove.marker-attr.class",
+        "cubism.editor-history.semantic.add-remove.model-image-group.class",
+        "cubism.editor-history.semantic.add-remove.model-image-group.item",
+        "cubism.editor-history.semantic.add-remove.model-image-input.class",
+        "cubism.editor-history.semantic.add-remove.model-image-input.item",
+        "cubism.editor-history.semantic.add-remove.model-image.class",
+        "cubism.editor-history.semantic.add-remove.model-image.item",
+        "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
+        "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+        "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
+        "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+        "cubism.editor-history.semantic.add-remove.raw-image.class",
+        "cubism.editor-history.semantic.add-remove.raw-image.item",
+        "cubism.editor-history.semantic.add-remove.step-frame.class",
+        "cubism.editor-history.semantic.add-remove.step-frame.item",
+        "cubism.editor-history.semantic.add-remove.texture-atlas.class",
+        "cubism.editor-history.semantic.add-remove.texture-atlas.item",
+        "cubism.editor-history.semantic.add-remove.track.class",
+        "cubism.editor-history.semantic.add-remove.track.item",
+        "cubism.editor-history.semantic.art-path-brush-add-remove.brush",
+        "cubism.editor-history.semantic.art-path-brush-add-remove.class",
+        "cubism.editor-history.semantic.art-path-brush-add-remove.is-add",
+        "cubism.editor-history.semantic.atlas-update.after",
+        "cubism.editor-history.semantic.atlas-update.before",
+        "cubism.editor-history.semantic.atlas-update.class",
+        "cubism.editor-history.semantic.auto-face-slider.after",
+        "cubism.editor-history.semantic.auto-face-slider.before",
+        "cubism.editor-history.semantic.auto-face-slider.class",
+        "cubism.editor-history.semantic.auto-yure-manager.class",
+        "cubism.editor-history.semantic.auto-yure-manager.deformer",
+        "cubism.editor-history.semantic.auto-yure-status.class",
+        "cubism.editor-history.semantic.auto-yure-status.parameter",
+        "cubism.editor-history.semantic.custom-empty-undo.class",
+        "cubism.editor-history.semantic.custom-empty-undo.custom-id",
+        "cubism.editor-history.semantic.deformer-original-shape.class",
+        "cubism.editor-history.semantic.deformer-original-shape.deformer",
+        "cubism.editor-history.semantic.editor-extension-add-remove.class",
+        "cubism.editor-history.semantic.editor-extension-add-remove.extension",
+        "cubism.editor-history.semantic.editor-extension-add-remove.is-add",
+        "cubism.editor-history.semantic.extension.guid",
+        "cubism.editor-history.semantic.form-animation-all.class",
+        "cubism.editor-history.semantic.form-animation.class",
+        "cubism.editor-history.semantic.form-animation.frame-pos",
+        "cubism.editor-history.semantic.form-animation.is-local",
+        "cubism.editor-history.semantic.lambda-undo.class",
+        "cubism.editor-history.semantic.local-simple-undo.class",
+        "cubism.editor-history.semantic.morph-target-add.class",
+        "cubism.editor-history.semantic.morph-target-add.is-add",
+        "cubism.editor-history.semantic.morph-target-add.obj",
+        "cubism.editor-history.semantic.morph-target-base-param.class",
+        "cubism.editor-history.semantic.morph-target-base-param.new-entries",
+        "cubism.editor-history.semantic.morph-target-base-param.old-entries",
+        "cubism.editor-history.semantic.morph-target-param.class",
+        "cubism.editor-history.semantic.morph-target-param.new-value",
+        "cubism.editor-history.semantic.morph-target-param.old-value",
+        "cubism.editor-history.semantic.param-ctrl-element.is-add",
+        "cubism.editor-history.semantic.param-ctrl-marker.class",
+        "cubism.editor-history.semantic.param-ctrl-point.class",
+        "cubism.editor-history.semantic.part-membership.handler.child",
+        "cubism.editor-history.semantic.part-membership.handler.class",
+        "cubism.editor-history.semantic.part-membership.handler.index",
+        "cubism.editor-history.semantic.part-membership.handler.is-add",
+        "cubism.editor-history.semantic.part-membership.handler.part",
+        "cubism.editor-history.semantic.undoable.class",
+        "cubism.editor-history.semantic.warp-deformer.source",
         "cubism.editor-history.semantic.add-remove.affecter.item",
         "cubism.editor-history.semantic.art-mesh-topology.class",
         "cubism.editor-history.semantic.art-mesh-topology.indices",
@@ -1583,6 +1656,65 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-history.semantic.part-membership.part",
             "cubism.editor-history.semantic.add-remove.affecter.class",
             "cubism.editor-history.semantic.add-remove.affecter.item",
+            "cubism.editor-history.semantic.add-remove.child-layer.class",
+            "cubism.editor-history.semantic.add-remove.child-layer.item",
+            "cubism.editor-history.semantic.add-remove.extension.class",
+            "cubism.editor-history.semantic.add-remove.extension.item",
+            "cubism.editor-history.semantic.add-remove.layer-input.class",
+            "cubism.editor-history.semantic.add-remove.layer-input.guid",
+            "cubism.editor-history.semantic.add-remove.model-image-group.class",
+            "cubism.editor-history.semantic.add-remove.model-image-group.item",
+            "cubism.editor-history.semantic.add-remove.model-image-input.class",
+            "cubism.editor-history.semantic.add-remove.model-image-input.item",
+            "cubism.editor-history.semantic.add-remove.model-image.class",
+            "cubism.editor-history.semantic.add-remove.model-image.item",
+            "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
+            "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+            "cubism.editor-history.semantic.add-remove.raw-image.class",
+            "cubism.editor-history.semantic.add-remove.raw-image.item",
+            "cubism.editor-history.semantic.add-remove.step-frame.class",
+            "cubism.editor-history.semantic.add-remove.step-frame.item",
+            "cubism.editor-history.semantic.add-remove.texture-atlas.class",
+            "cubism.editor-history.semantic.add-remove.texture-atlas.item",
+            "cubism.editor-history.semantic.add-remove.track.class",
+            "cubism.editor-history.semantic.add-remove.track.item",
+            "cubism.editor-history.semantic.art-path-brush-add-remove.brush",
+            "cubism.editor-history.semantic.art-path-brush-add-remove.class",
+            "cubism.editor-history.semantic.art-path-brush-add-remove.is-add",
+            "cubism.editor-history.semantic.atlas-update.after",
+            "cubism.editor-history.semantic.atlas-update.before",
+            "cubism.editor-history.semantic.atlas-update.class",
+            "cubism.editor-history.semantic.auto-face-slider.after",
+            "cubism.editor-history.semantic.auto-face-slider.before",
+            "cubism.editor-history.semantic.auto-face-slider.class",
+            "cubism.editor-history.semantic.custom-empty-undo.class",
+            "cubism.editor-history.semantic.custom-empty-undo.custom-id",
+            "cubism.editor-history.semantic.editor-extension-add-remove.class",
+            "cubism.editor-history.semantic.editor-extension-add-remove.extension",
+            "cubism.editor-history.semantic.editor-extension-add-remove.is-add",
+            "cubism.editor-history.semantic.extension.guid",
+            "cubism.editor-history.semantic.form-animation-all.class",
+            "cubism.editor-history.semantic.form-animation.class",
+            "cubism.editor-history.semantic.form-animation.frame-pos",
+            "cubism.editor-history.semantic.form-animation.is-local",
+            "cubism.editor-history.semantic.lambda-undo.class",
+            "cubism.editor-history.semantic.local-simple-undo.class",
+            "cubism.editor-history.semantic.morph-target-add.class",
+            "cubism.editor-history.semantic.morph-target-add.is-add",
+            "cubism.editor-history.semantic.morph-target-add.obj",
+            "cubism.editor-history.semantic.morph-target-base-param.class",
+            "cubism.editor-history.semantic.morph-target-base-param.new-entries",
+            "cubism.editor-history.semantic.morph-target-base-param.old-entries",
+            "cubism.editor-history.semantic.morph-target-param.class",
+            "cubism.editor-history.semantic.morph-target-param.new-value",
+            "cubism.editor-history.semantic.morph-target-param.old-value",
+            "cubism.editor-history.semantic.part-membership.handler.child",
+            "cubism.editor-history.semantic.part-membership.handler.class",
+            "cubism.editor-history.semantic.part-membership.handler.index",
+            "cubism.editor-history.semantic.part-membership.handler.is-add",
+            "cubism.editor-history.semantic.part-membership.handler.part",
+            "cubism.editor-history.semantic.undoable.class",
+            "cubism.editor-history.semantic.warp-deformer.source",
             "cubism.editor-history.semantic.art-mesh-topology.class",
             "cubism.editor-history.semantic.art-mesh-topology.indices",
             "cubism.editor-history.semantic.art-mesh-topology.original",
@@ -2903,6 +3035,10 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Aliases() {
         return union(cubism5_0_05Aliases(), Set.of(
+            "cubism.editor-history.semantic.add-remove.auto-deformer-ignore.class",
+            "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
+            "cubism.editor-history.semantic.auto-yure-manager.class",
+            "cubism.editor-history.semantic.auto-yure-manager.deformer",
             "cubism.editor-model.auto-yure-config-extension.add-config",
             "cubism.editor-model.auto-yure-config-extension.class",
             "cubism.editor-model.auto-yure-config-extension.create",
@@ -3074,10 +3210,21 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_1_01Aliases() {
-        return union(cubism5_1_00Aliases(), Set.of(
-            "cubism.editor-history.semantic.auto-yure-undoable.class",
-            "cubism.editor-history.semantic.auto-yure-undoable.target-extensions"
-        ));
+        return union(
+            without(
+                cubism5_1_00Aliases(),
+                Set.of(
+                    "cubism.editor-history.semantic.auto-yure-manager.class",
+                    "cubism.editor-history.semantic.auto-yure-manager.deformer"
+                )
+            ),
+            Set.of(
+                "cubism.editor-history.semantic.auto-yure-status.class",
+                "cubism.editor-history.semantic.auto-yure-status.parameter",
+                "cubism.editor-history.semantic.auto-yure-undoable.class",
+                "cubism.editor-history.semantic.auto-yure-undoable.target-extensions"
+            )
+        );
     }
 
     private static Set<String> cubism5_1_02Aliases() {
@@ -3090,6 +3237,16 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_2_00Aliases() {
         return union(cubism5_1_02Aliases(), Set.of(
+            "cubism.editor-history.semantic.add-remove.marker-attr.class",
+            "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
+            "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+            "cubism.editor-history.semantic.auto-yure-manager.class",
+            "cubism.editor-history.semantic.auto-yure-manager.deformer",
+            "cubism.editor-history.semantic.deformer-original-shape.class",
+            "cubism.editor-history.semantic.deformer-original-shape.deformer",
+            "cubism.editor-history.semantic.param-ctrl-element.is-add",
+            "cubism.editor-history.semantic.param-ctrl-marker.class",
+            "cubism.editor-history.semantic.param-ctrl-point.class",
             "cubism.editor-model.app-controller.view-change-listeners",
             "cubism.editor-model.attr-f.set-value-curve",
             "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
@@ -3372,6 +3529,15 @@ public final class EditorModelVerificationManifest {
             }
         }
         return java.util.Optional.empty();
+    }
+
+    private static Set<String> without(
+        final Set<String> base,
+        final Set<String> excluded
+    ) {
+        final java.util.LinkedHashSet<String> result = new java.util.LinkedHashSet<>(base);
+        result.removeAll(excluded);
+        return Set.copyOf(result);
     }
 
     private static Set<String> union(final Set<String> left, final Set<String> right) {

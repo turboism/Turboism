@@ -49,6 +49,12 @@ class HistoryPanelI18nTest {
             Map.entry("GLUE", "history.target.glue"),
             Map.entry("WARP_DEFORMER", "history.target.warp-deformer"),
             Map.entry("ROTATION_DEFORMER", "history.target.rotation-deformer"),
+            Map.entry("DEFORMER", "history.target.deformer"),
+            Map.entry("MORPH_TARGET", "history.target.morph-target"),
+            Map.entry("FORM_ANIMATION", "history.target.form-animation"),
+            Map.entry("TEXTURE_ATLAS", "history.target.texture-atlas"),
+            Map.entry("AUTO_FACE_DEFORMER", "history.target.auto-face-deformer"),
+            Map.entry("AUTO_YURE", "history.target.auto-yure"),
             Map.entry("DOCUMENT", "history.target.document"));
 
     private static final Map<String, String> PROPERTY_KEYS = Map.ofEntries(
@@ -80,6 +86,16 @@ class HistoryPanelI18nTest {
             Map.entry("scale", "history.property.scale"),
             Map.entry("reflectX", "history.property.reflect-x"),
             Map.entry("reflectY", "history.property.reflect-y"),
+            Map.entry("autoYureConfig", "history.property.auto-yure-config"),
+            Map.entry("originalShape", "history.property.original-shape"),
+            Map.entry("keyValue", "history.property.key-value"),
+            Map.entry("baseParameterMap", "history.property.base-parameter-map"),
+            Map.entry("frame", "history.property.frame"),
+            Map.entry("frames", "history.property.frames"),
+            Map.entry("atlasLayout", "history.property.atlas-layout"),
+            Map.entry("sliderValue", "history.property.slider-value"),
+            Map.entry("config", "history.property.config"),
+            Map.entry("genericUndo", "history.property.generic-undo"),
             Map.entry("selection", "history.property.selection"));
 
     @Test

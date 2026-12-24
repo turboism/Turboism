@@ -1,0 +1,134 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Decodes verified {@code Editor_ArtPathBrush$Undo_AddOrRemoveBrush} and
+ * {@code Editor_Extension$Undo_AddOrRemoveExtension} entries.
+ */
+final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
+
+    private static final String BRUSH_CLASS = "cubism.editor-history.semantic.art-path-brush-add-remove.class";
+    private static final String BRUSH_ITEM = "cubism.editor-history.semantic.art-path-brush-add-remove.brush";
+    private static final String BRUSH_IS_ADD = "cubism.editor-history.semantic.art-path-brush-add-remove.is-add";
+    private static final String BRUSH_GUID = "cubism.editor-model.art-path-brush.guid";
+    private static final String BRUSH_NAME = "cubism.editor-model.art-path-brush.name";
+
+    private static final String EXT_CLASS = "cubism.editor-history.semantic.editor-extension-add-remove.class";
+    private static final String EXT_ITEM = "cubism.editor-history.semantic.editor-extension-add-remove.extension";
+    private static final String EXT_IS_ADD = "cubism.editor-history.semantic.editor-extension-add-remove.is-add";
+    private static final String EXT_GUID = "cubism.editor-history.semantic.extension.guid";
+
+    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
+
+    boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
+        return isBrush(resolver, entry) || isExtension(resolver, entry);
+    }
+
+    @Override
+    public NativeHistoryDecodeResult decode(
+            final Object entry,
+            final String label,
+            final NativeHistoryDecodeContext context,
+            final int depth,
+            final NativeHistoryDecoderRegistry registry) {
+        final VerifiedMemberResolver resolver = context.resolver();
+        final String boundedLabel = context.boundedLabel(label);
+        if (isBrush(resolver, entry)) {
+            return decodeBrush(resolver, entry, boundedLabel);
+        }
+        return decodeExtension(resolver, entry, boundedLabel);
+    }
+
+    private static NativeHistoryDecodeResult decodeBrush(
+            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+        final Object rawAdd = resolver.invoke(BRUSH_IS_ADD, entry);
+        if (!(rawAdd instanceof Boolean isAdd)) {
+            return NativeHistoryDecodeResult.failed("history.detail.brush-add-remove-shape-invalid");
+        }
+        final Object brush = resolver.invoke(BRUSH_ITEM, entry);
+        final String id = brush == null ? "" : readGuid(resolver, brush, BRUSH_GUID);
+        final String name =
+                brush == null ? "" : ModelTargetProjection.semanticString(safeInvoke(resolver, BRUSH_NAME, brush));
+        return buildAddOrRemove(
+                label,
+                isAdd,
+                "ART_PATH_BRUSH",
+                id.isEmpty() ? Optional.empty() : Optional.of(id),
+                name.isEmpty() ? Optional.empty() : Optional.of(name));
+    }
+
+    private static NativeHistoryDecodeResult decodeExtension(
+            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+        final Object rawAdd = resolver.invoke(EXT_IS_ADD, entry);
+        if (!(rawAdd instanceof Boolean isAdd)) {
+            return NativeHistoryDecodeResult.failed("history.detail.extension-add-remove-shape-invalid");
+        }
+        final Object extension = resolver.invoke(EXT_ITEM, entry);
+        final String id = extension == null ? "" : readGuid(resolver, extension, EXT_GUID);
+        return buildAddOrRemove(
+                label, isAdd, "EXTENSION", id.isEmpty() ? Optional.empty() : Optional.of(id), Optional.empty());
+    }
+
+    private static NativeHistoryDecodeResult buildAddOrRemove(
+            final String label,
+            final boolean isAdd,
+            final String targetType,
+            final Optional<String> id,
+            final Optional<String> displayName) {
+        final boolean hasIdentity = id.isPresent() || displayName.isPresent();
+        final HistoryTarget target = new HistoryTarget(targetType, id, displayName);
+        final HistoryChange change = new HistoryChange(
+                isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE,
+                Optional.of(0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                label,
+                hasIdentity ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(change),
+                Optional.empty(),
+                hasIdentity ? Optional.empty() : Optional.of("history.detail.native-target-unavailable")));
+    }
+
+    private static boolean isBrush(final VerifiedMemberResolver resolver, final Object entry) {
+        return NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES)
+                && resolver.isExactInstance(BRUSH_CLASS, entry);
+    }
+
+    private static boolean isExtension(final VerifiedMemberResolver resolver, final Object entry) {
+        return NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES)
+                && resolver.isExactInstance(EXT_CLASS, entry);
+    }
+
+    private static String readGuid(final VerifiedMemberResolver resolver, final Object owner, final String guidAlias) {
+        final Object rawGuid = safeInvoke(resolver, guidAlias, owner);
+        if (rawGuid == null) {
+            return "";
+        }
+        return ModelTargetProjection.semanticString(safeInvoke(resolver, GUID_VALUE, rawGuid));
+    }
+
+    private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
+        try {
+            return resolver.invoke(alias, receiver);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+}
