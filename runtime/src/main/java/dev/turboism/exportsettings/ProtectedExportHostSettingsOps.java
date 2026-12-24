@@ -24,12 +24,22 @@ final class ProtectedExportHostSettingsOps {
 
     private final VerifiedMemberResolver resolver;
     private final ProtectedExportHostModelReadWriteOps model;
+    private final boolean hasMotionSyncCorrection;
 
     /** Binds the settings surface to one exact-version resolver and its model reads. */
     ProtectedExportHostSettingsOps(
             final VerifiedMemberResolver resolver, final ProtectedExportHostModelReadWriteOps model) {
+        this(resolver, model, true);
+    }
+
+    /** Binds the settings surface with an explicit MotionSync correction selector availability flag. */
+    ProtectedExportHostSettingsOps(
+            final VerifiedMemberResolver resolver,
+            final ProtectedExportHostModelReadWriteOps model,
+            final boolean hasMotionSyncCorrection) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.model = Objects.requireNonNull(model, "model");
+        this.hasMotionSyncCorrection = hasMotionSyncCorrection;
     }
 
     boolean isPhysicsSettingsSource(final Object object) {
@@ -96,10 +106,13 @@ final class ProtectedExportHostSettingsOps {
             if (mapping == null || postProc == null) {
                 return null;
             }
-            return List.of(
-                    "version=" + enumName(resolver.invoke(MOTION_SYNC_VERSION, settingsSource)),
-                    "mapping.checksum=" + resolver.invoke(MOTION_SYNC_MAPPING_CHECKSUM, mapping),
-                    "postproc.checksum=" + resolver.invoke(MOTION_SYNC_POSTPROC_CHECKSUM, postProc));
+            final List<String> tokens = new ArrayList<>();
+            if (hasMotionSyncCorrection) {
+                tokens.add("version=" + enumName(resolver.invoke(MOTION_SYNC_VERSION, settingsSource)));
+            }
+            tokens.add("mapping.checksum=" + resolver.invoke(MOTION_SYNC_MAPPING_CHECKSUM, mapping));
+            tokens.add("postproc.checksum=" + resolver.invoke(MOTION_SYNC_POSTPROC_CHECKSUM, postProc));
+            return List.copyOf(tokens);
         }
         return null;
     }

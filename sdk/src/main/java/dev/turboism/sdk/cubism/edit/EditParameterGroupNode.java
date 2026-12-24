@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param labelColor the label color
  * @param children the children
  */
-@CubismEditor(from = "5.1.02", to = "5.3.99")
+@CubismEditor(from = "5.1.00", to = "5.3.99")
 public record EditParameterGroupNode(
         ParameterGroupId id, String name, EditLabelColor labelColor, List<EditParameterStructureEntry> children)
         implements EditParameterStructureEntry {

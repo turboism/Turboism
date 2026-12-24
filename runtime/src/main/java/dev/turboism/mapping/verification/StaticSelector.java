@@ -15,6 +15,9 @@ public record StaticSelector(
         int forbiddenAccessFlags) {
 
     public static final int ACCESS_PUBLIC = 0x0001;
+    /** JVM {@code ACC_PRIVATE} access flag. */
+    public static final int ACCESS_PRIVATE = 0x0002;
+
     public static final int ACCESS_STATIC = 0x0008;
 
     public StaticSelector {

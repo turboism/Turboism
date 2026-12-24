@@ -26,7 +26,7 @@ import java.util.Optional;
  * @param labelColor the label color
  * @param rectangle the rectangle
  */
-@CubismEditor(from = "5.1.02", to = "5.3.99")
+@CubismEditor(from = "5.1.00", to = "5.3.99")
 public record EditWarpDeformerData(
         String name,
         Optional<PartId> parentId,

@@ -29,7 +29,7 @@ import java.util.Optional;
  * @param labelColor the label color
  * @param vertexCount the vertex count
  */
-@CubismEditor(from = "5.1.02", to = "5.3.99")
+@CubismEditor(from = "5.1.00", to = "5.3.99")
 public record EditArtMeshData(
         String name,
         Optional<PartId> parentId,

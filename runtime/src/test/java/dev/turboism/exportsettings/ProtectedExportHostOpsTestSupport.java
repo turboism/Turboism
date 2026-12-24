@@ -23,8 +23,13 @@ final class ProtectedExportHostOpsTestSupport {
 
     /** Returns a resolver whose plan authorizes nothing the protected-export halves resolve. */
     static VerifiedMemberResolver resolverWithoutProtectedExportAliases() {
+        return resolverWithoutProtectedExportAliases("5.3.02");
+    }
+
+    /** Returns a resolver for the given Cubism version whose plan authorizes nothing the protected-export halves resolve. */
+    static VerifiedMemberResolver resolverWithoutProtectedExportAliases(final String cubismVersion) {
         return TestVerifiedResolvers.create(
-                "5.3.02",
+                cubismVersion,
                 "fixture.slice",
                 Set.of("fixture.capability"),
                 List.of(StaticSelector.classSelector(UNRELATED_ALIAS, "java/lang/Object")),

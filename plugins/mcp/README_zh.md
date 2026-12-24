@@ -52,7 +52,7 @@ interface: swing
 - 部件剪贴蒙版写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件不透明度写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 原生纹理图集编辑器会话访问 仅 5.2.00–5.3.05（5.0.00–5.1.03 待确认）
-- 外部编辑会话 API（edit()） 不适用于 5.0.00–5.1.01（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 外部编辑会话 API（edit()） 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动（摆锤） 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动绑定 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动配置 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）

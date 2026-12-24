@@ -62,18 +62,23 @@ public record ProtectedExportChooserProfile(
 
     private static final String EXPORTER = CubismExportHostProfile.CHOOSER_EXPORTER;
     private static final String MODEL_SOURCE = CubismExportHostProfile.SETTINGS_MODEL_SOURCE;
-    private static final String FUNCTION2 = "kotlin/jvm/functions/Function2";
 
-    /** Target-class table stating the reviewed window panel of every release. */
+    /** Target-class table stating the reviewed window panel and callback contract of every release. */
     private static final String TABLE = "protected-export";
 
     /** Table value id naming the abstract window panel the chooser signatures carry. */
     private static final String WINDOW_PANEL_VALUE = "windowPanel";
 
+    /** Table value id naming the Kotlin Function interface the continuation signatures carry. */
+    private static final String EXPORT_CALLBACK_VALUE = "exportCallback";
+
     private static final Map<HostArtifactDigest, ProtectedExportChooserProfile> BY_ARTIFACT = buildProfilesByArtifact();
 
     private static ProtectedExportChooserProfile reviewedProfile(
-            final String hostVersion, final String windowPanel, final String mappingIdPrefix) {
+            final String hostVersion,
+            final String windowPanel,
+            final String exportCallback,
+            final String mappingIdPrefix) {
         return new ProtectedExportChooserProfile(
                 hostVersion,
                 new StaticSelector(
@@ -91,7 +96,7 @@ public record ProtectedExportChooserProfile(
                         StaticSelector.Kind.METHOD,
                         EXPORTER,
                         HOST_MOC3_CONTINUATION_METHOD,
-                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(FUNCTION2) + ")Z",
+                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(exportCallback) + ")Z",
                         ACCESS_PRIVATE,
                         FORBID_STATIC),
                 new StaticSelector(
@@ -109,7 +114,7 @@ public record ProtectedExportChooserProfile(
                         StaticSelector.Kind.METHOD,
                         EXPORTER,
                         HOST_GATED_CONTINUATION_METHOD,
-                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(FUNCTION2) + ")Z",
+                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(exportCallback) + ")Z",
                         ACCESS_PRIVATE,
                         FORBID_STATIC),
                 new StaticSelector(
@@ -181,6 +186,7 @@ public record ProtectedExportChooserProfile(
         return Optional.of(reviewedProfile(
                 hostVersion,
                 TargetClassTable.value(TABLE, hostVersion, WINDOW_PANEL_VALUE),
+                TargetClassTable.value(TABLE, hostVersion, EXPORT_CALLBACK_VALUE),
                 "cubism.mapping.v" + hostVersion.replace(".", "") + ".protected_export."));
     }
 

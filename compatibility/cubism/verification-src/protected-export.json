@@ -54,10 +54,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.app_controller_class"
         },
         {
@@ -92,10 +92,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.app_controller_close_content"
         },
         {
@@ -130,10 +130,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.app_controller_current_document"
         },
         {
@@ -168,10 +168,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.app_controller_current_project"
         },
         {
@@ -206,10 +206,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.app_controller_instance"
         },
         {
@@ -244,10 +244,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.app_controller_main_frame_ctrl"
         },
         {
@@ -282,10 +282,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.app_controller_open"
         },
         {
@@ -320,10 +320,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.art_mesh_form_class"
         },
         {
@@ -358,10 +358,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.art_mesh_form_positions"
         },
         {
@@ -396,10 +396,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.art_mesh_instance_calculated_form"
         },
         {
@@ -434,10 +434,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.art_mesh_instance_class"
         },
         {
@@ -472,10 +472,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.art_mesh_instance_source"
         },
         {
@@ -510,10 +510,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.art_mesh_class"
         },
         {
@@ -548,10 +548,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.art_path_source_class"
         },
         {
@@ -586,10 +586,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.art_path_brush_guid"
         },
         {
@@ -624,10 +624,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.controllable_source_class"
         },
         {
@@ -662,10 +662,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.deformer_source_children"
         },
         {
@@ -700,10 +700,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.deformer_source_class"
         },
         {
@@ -738,10 +738,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.deformer_guid"
         },
         {
@@ -776,10 +776,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.deformer_target_guid"
         },
         {
@@ -814,10 +814,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.document_class"
         },
         {
@@ -852,10 +852,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_edit_mode_current"
         },
         {
@@ -890,10 +890,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_edit_mode_main"
         },
         {
@@ -928,10 +928,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_file"
         },
         {
@@ -966,10 +966,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_file_content"
         },
         {
@@ -1004,10 +1004,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_mark_saved"
         },
         {
@@ -1042,10 +1042,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_model_source"
         },
         {
@@ -1080,10 +1080,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_selector"
         },
         {
@@ -1118,10 +1118,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.document_undo_manager"
         },
         {
@@ -1156,10 +1156,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.drawable_id_class"
         },
         {
@@ -1194,10 +1194,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.constructor.drawable_id_create"
         },
         {
@@ -1232,10 +1232,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.drawable_source_class"
         },
         {
@@ -1270,10 +1270,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.drawable_clip_guids"
         },
         {
@@ -1308,10 +1308,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.drawable_id"
         },
         {
@@ -1346,10 +1346,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.drawable_invert_clipping"
         },
         {
@@ -1384,10 +1384,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.drawable_set_id"
         },
         {
@@ -1422,10 +1422,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.edit_mode_base_class"
         },
         {
@@ -1460,10 +1460,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.edit_mode_apply_deformer"
         },
         {
@@ -1498,10 +1498,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.edit_mode_class"
         },
         {
@@ -1536,10 +1536,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.export_dialog_class"
         },
         {
@@ -1574,10 +1574,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.field.export_dialog_model_source"
         },
         {
@@ -1612,10 +1612,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.export_driver_class"
         },
         {
@@ -1688,10 +1688,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.field.export_driver_instance"
         },
         {
@@ -1726,10 +1726,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.extended_interpolation_type_class"
         },
         {
@@ -1764,10 +1764,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.file_cache_class"
         },
         {
@@ -1802,10 +1802,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_cache_handle_by_file"
         },
         {
@@ -1840,10 +1840,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_cache_handles"
         },
         {
@@ -1878,10 +1878,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.field.file_cache_instance"
         },
         {
@@ -1916,10 +1916,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_cache_remove"
         },
         {
@@ -1954,10 +1954,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.file_content_class"
         },
         {
@@ -1992,10 +1992,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_content_file"
         },
         {
@@ -2030,10 +2030,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_content_modified"
         },
         {
@@ -2068,10 +2068,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.file_handle_class"
         },
         {
@@ -2106,10 +2106,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_handle_file"
         },
         {
@@ -2144,10 +2144,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_handle_listeners"
         },
         {
@@ -2182,10 +2182,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_handle_loader"
         },
         {
@@ -2220,10 +2220,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_handle_release"
         },
         {
@@ -2258,10 +2258,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.file_handle_unload"
         },
         {
@@ -2296,10 +2296,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.glue_source_class"
         },
         {
@@ -2334,10 +2334,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.glue_source_target_art_mesh_a"
         },
         {
@@ -2372,10 +2372,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.glue_source_target_art_mesh_b"
         },
         {
@@ -2410,10 +2410,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.guid_class"
         },
         {
@@ -2448,10 +2448,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.guid_uuid_string"
         },
         {
@@ -2486,10 +2486,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.id_class"
         },
         {
@@ -2524,10 +2524,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.id_id_string"
         },
         {
@@ -2562,10 +2562,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.keyform_binding_class"
         },
         {
@@ -2600,10 +2600,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.keyform_binding_extended_type"
         },
         {
@@ -2638,10 +2638,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.keyform_binding_illegal_extended"
         },
         {
@@ -2676,10 +2676,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.keyform_binding_keys"
         },
         {
@@ -2714,10 +2714,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.keyform_binding_parameter_id"
         },
         {
@@ -2752,10 +2752,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.keyform_grid_bindings"
         },
         {
@@ -2790,10 +2790,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.keyform_grid_class"
         },
         {
@@ -2828,10 +2828,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.main_frame_ctrl_class"
         },
         {
@@ -2866,10 +2866,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.main_frame_ctrl_main_frame"
         },
         {
@@ -2904,10 +2904,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_art_meshes"
         },
         {
@@ -2942,10 +2942,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_deformers"
         },
         {
@@ -2980,10 +2980,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_motion_sync_settings"
         },
         {
@@ -3018,10 +3018,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_objects"
         },
         {
@@ -3056,10 +3056,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_parameters"
         },
         {
@@ -3094,10 +3094,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_parts"
         },
         {
@@ -3132,10 +3132,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_all_physics_settings"
         },
         {
@@ -3170,10 +3170,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.model_source_class"
         },
         {
@@ -3208,10 +3208,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_art_path"
         },
         {
@@ -3246,10 +3246,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_invert_clipping"
         },
         {
@@ -3284,10 +3284,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_morph_target"
         },
         {
@@ -3322,10 +3322,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_morph_target_enhancement"
         },
         {
@@ -3360,10 +3360,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_motion_sync"
         },
         {
@@ -3436,10 +3436,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_multiply_color"
         },
         {
@@ -3474,10 +3474,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_quad_transform"
         },
         {
@@ -3512,10 +3512,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source.contain_screen_color"
         },
         {
@@ -3550,10 +3550,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_current_instance"
         },
         {
@@ -3588,10 +3588,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_document"
         },
         {
@@ -3626,10 +3626,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_guid"
         },
         {
@@ -3664,10 +3664,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_physics_settings_set"
         },
         {
@@ -3702,10 +3702,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_root_part"
         },
         {
@@ -3740,10 +3740,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_save_model"
         },
         {
@@ -3778,10 +3778,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_all_art_meshes"
         },
         {
@@ -3816,10 +3816,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.model_class"
         },
         {
@@ -3854,10 +3854,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_parameter_set"
         },
         {
@@ -3892,10 +3892,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_reinit_instance_exe"
         },
         {
@@ -3930,10 +3930,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.morph_target_set_class"
         },
         {
@@ -3968,10 +3968,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.morph_target_set.morph_targets"
         },
         {
@@ -4006,10 +4006,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_mapping_checksum"
         },
         {
@@ -4044,10 +4044,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_postproc_checksum"
         },
         {
@@ -4082,10 +4082,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.motion_sync_setting_id_class"
         },
         {
@@ -4120,10 +4120,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.constructor.motion_sync_setting_id_create"
         },
         {
@@ -4158,10 +4158,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.motion_sync_setting_class"
         },
         {
@@ -4196,10 +4196,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_setting_guid"
         },
         {
@@ -4234,10 +4234,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_setting_id"
         },
         {
@@ -4272,10 +4272,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.field.motion_sync_setting_id_field"
         },
         {
@@ -4310,10 +4310,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_setting_mapping"
         },
         {
@@ -4348,10 +4348,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_setting_name"
         },
         {
@@ -4386,10 +4386,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_setting_postproc"
         },
         {
@@ -4424,10 +4424,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.motion_sync_setting_set_name"
         },
         {
@@ -4500,10 +4500,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.parameter_id_class"
         },
         {
@@ -4538,10 +4538,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.parameter_instance_class"
         },
         {
@@ -4576,10 +4576,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_instance_id"
         },
         {
@@ -4614,10 +4614,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_instance_set_value"
         },
         {
@@ -4652,10 +4652,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_instance_value"
         },
         {
@@ -4690,10 +4690,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.parameter_set_class"
         },
         {
@@ -4728,10 +4728,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_set_parameters"
         },
         {
@@ -4766,10 +4766,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_default_value"
         },
         {
@@ -4804,10 +4804,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_guid"
         },
         {
@@ -4842,10 +4842,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_id"
         },
         {
@@ -4880,10 +4880,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_max_value"
         },
         {
@@ -4918,10 +4918,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_min_value"
         },
         {
@@ -4956,10 +4956,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_name"
         },
         {
@@ -4994,10 +4994,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.parameter_source_repeat"
         },
         {
@@ -5032,10 +5032,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.parameter_class"
         },
         {
@@ -5070,10 +5070,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.part_child_guids"
         },
         {
@@ -5108,10 +5108,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.part_class"
         },
         {
@@ -5146,10 +5146,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_input_angle_scale"
         },
         {
@@ -5184,10 +5184,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_input_reverse"
         },
         {
@@ -5222,10 +5222,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_input_source"
         },
         {
@@ -5260,10 +5260,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_input_translation_scale"
         },
         {
@@ -5298,10 +5298,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_input_type"
         },
         {
@@ -5336,10 +5336,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_input_weight"
         },
         {
@@ -5374,10 +5374,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_angle_scale"
         },
         {
@@ -5412,10 +5412,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_destination"
         },
         {
@@ -5450,10 +5450,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_reverse"
         },
         {
@@ -5488,10 +5488,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_translation_scale"
         },
         {
@@ -5526,10 +5526,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_type"
         },
         {
@@ -5564,10 +5564,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_value_below_minimum"
         },
         {
@@ -5602,10 +5602,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_value_exceeded_maximum"
         },
         {
@@ -5640,10 +5640,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_vertex_index"
         },
         {
@@ -5678,10 +5678,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_output_weight"
         },
         {
@@ -5716,10 +5716,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.physics_setting_id_class"
         },
         {
@@ -5754,10 +5754,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.constructor.physics_setting_id_create"
         },
         {
@@ -5792,10 +5792,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_set_fps"
         },
         {
@@ -5830,10 +5830,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_set_gravity"
         },
         {
@@ -5868,10 +5868,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_set_selected"
         },
         {
@@ -5906,10 +5906,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_set_wind"
         },
         {
@@ -5944,10 +5944,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.physics_settings_source_class"
         },
         {
@@ -5982,10 +5982,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_enable"
         },
         {
@@ -6020,10 +6020,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_guid"
         },
         {
@@ -6058,10 +6058,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_id"
         },
         {
@@ -6096,10 +6096,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_inputs"
         },
         {
@@ -6134,10 +6134,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_name"
         },
         {
@@ -6172,10 +6172,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_normalization_angle_default"
         },
         {
@@ -6210,10 +6210,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_normalization_angle_max"
         },
         {
@@ -6248,10 +6248,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_normalization_angle_min"
         },
         {
@@ -6286,10 +6286,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_normalization_position_default"
         },
         {
@@ -6324,10 +6324,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_normalization_position_max"
         },
         {
@@ -6362,10 +6362,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_normalization_position_min"
         },
         {
@@ -6400,10 +6400,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_outputs"
         },
         {
@@ -6438,10 +6438,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_set_id"
         },
         {
@@ -6476,10 +6476,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_set_name"
         },
         {
@@ -6514,10 +6514,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_total_angle"
         },
         {
@@ -6552,10 +6552,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_settings_vertices"
         },
         {
@@ -6590,10 +6590,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_vertex_acceleration"
         },
         {
@@ -6628,10 +6628,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_vertex_delay"
         },
         {
@@ -6666,10 +6666,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_vertex_mobility"
         },
         {
@@ -6704,10 +6704,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_vertex_position"
         },
         {
@@ -6742,10 +6742,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.physics_vertex_radius"
         },
         {
@@ -6780,10 +6780,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.project_children"
         },
         {
@@ -6818,10 +6818,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.project_class"
         },
         {
@@ -6856,10 +6856,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.rotation_deformer_class"
         },
         {
@@ -6894,10 +6894,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.selector_interface_class"
         },
         {
@@ -6932,10 +6932,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.selector_add_source"
         },
         {
@@ -6970,10 +6970,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.selector_class"
         },
         {
@@ -7008,10 +7008,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.selector_clear"
         },
         {
@@ -7046,10 +7046,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.selector_selected"
         },
         {
@@ -7084,10 +7084,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.selector_selected_count"
         },
         {
@@ -7122,10 +7122,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.selector_selected_deformers"
         },
         {
@@ -7160,10 +7160,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_extended_keyform_grid"
         },
         {
@@ -7198,10 +7198,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source.extended_morph_target_set"
         },
         {
@@ -7236,10 +7236,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source.extensions"
         },
         {
@@ -7274,10 +7274,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_guid"
         },
         {
@@ -7312,10 +7312,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_id"
         },
         {
@@ -7350,10 +7350,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_keyform_grid"
         },
         {
@@ -7388,10 +7388,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source.keyform_morph_target_set"
         },
         {
@@ -7426,10 +7426,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_local_name"
         },
         {
@@ -7464,10 +7464,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_set_local_name"
         },
         {
@@ -7502,10 +7502,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.source_target_deformer_guid"
         },
         {
@@ -7540,10 +7540,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.undo_manager_can_undo"
         },
         {
@@ -7578,10 +7578,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.undo_manager_class"
         },
         {
@@ -7616,10 +7616,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.undo_manager_edit_count"
         },
         {
@@ -7654,10 +7654,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.undo_manager_position"
         },
         {
@@ -7692,10 +7692,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.vector2_x"
         },
         {
@@ -7730,10 +7730,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.vector2_y"
         },
         {
@@ -7768,10 +7768,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.warp_deformer_class"
         },
         {
@@ -8350,10 +8350,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.class.model_handler_class"
         },
         {
@@ -8388,10 +8388,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_handler"
         },
         {
@@ -8426,10 +8426,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.03",
+          "versions": "5.0.00-5.2.03",
           "id": "cubism.mapping.v5_2_03.protected_export.method.model_handler_bake_deformer"
         },
         {
@@ -8441,9 +8441,249 @@
           "id": "cubism.mapping.v5_3_02.protected_export.method.model_handler_bake_deformer"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.protected-export.export-driver.export",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/al",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/ui/window/CFrame;Lkotlin/jvm/functions/Function1;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.06",
+          "id": "cubism.mapping.v5_0_00.protected_export.method.export_driver_export"
+        }
+      ]
     }
   ],
   "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.06",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        223,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177,
+        178,
+        179,
+        180,
+        181,
+        182,
+        183,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190,
+        191,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        200,
+        201,
+        202,
+        203,
+        220,
+        221,
+        222
+      ]
+    },
     {
       "versions": "5.1.00-5.2.03",
       "value": [
@@ -8887,7 +9127,7 @@
   ],
   "layouts": [
     {
-      "versions": "5.1.00-5.2.02",
+      "versions": "5.0.00-5.2.02",
       "value": {
         "keyOrder": [
           "format",
@@ -9031,6 +9271,27 @@
     }
   ],
   "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
     "5.1.00": {
       "verifiedAt": "2026-09-27T00:00:00Z"
     },

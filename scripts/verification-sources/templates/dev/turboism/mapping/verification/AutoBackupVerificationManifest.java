@@ -27,6 +27,83 @@ public final class AutoBackupVerificationManifest {
         "cubism.autobackup.backup"
     );
 
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_00}. */
+    public static final String VERIFICATION_ID_5_0_00 = "${record:cubism-5.0.00-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_00}. */
+    public static final String CUBISM_VERSION_5_0_00 = "${record:cubism-5.0.00-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_00}. */
+    public static final String PROFILE_ID_5_0_00 = "${record:cubism-5.0.00-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_00}. */
+    public static final long ARTIFACT_SIZE_5_0_00 = ReviewedHostArtifacts.CUBISM_5_0_00.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_00}. */
+    public static final String ARTIFACT_SHA256_5_0_00 = ReviewedHostArtifacts.CUBISM_5_0_00.sha256();
+
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_01}. */
+    public static final String VERIFICATION_ID_5_0_01 = "${record:cubism-5.0.01-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_01}. */
+    public static final String CUBISM_VERSION_5_0_01 = "${record:cubism-5.0.01-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_01}. */
+    public static final String PROFILE_ID_5_0_01 = "${record:cubism-5.0.01-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_01}. */
+    public static final long ARTIFACT_SIZE_5_0_01 = ReviewedHostArtifacts.CUBISM_5_0_01.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_01}. */
+    public static final String ARTIFACT_SHA256_5_0_01 = ReviewedHostArtifacts.CUBISM_5_0_01.sha256();
+
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_02}. */
+    public static final String VERIFICATION_ID_5_0_02 = "${record:cubism-5.0.02-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_02}. */
+    public static final String CUBISM_VERSION_5_0_02 = "${record:cubism-5.0.02-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_02}. */
+    public static final String PROFILE_ID_5_0_02 = "${record:cubism-5.0.02-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_02}. */
+    public static final long ARTIFACT_SIZE_5_0_02 = ReviewedHostArtifacts.CUBISM_5_0_02.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_02}. */
+    public static final String ARTIFACT_SHA256_5_0_02 = ReviewedHostArtifacts.CUBISM_5_0_02.sha256();
+
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_03}. */
+    public static final String VERIFICATION_ID_5_0_03 = "${record:cubism-5.0.03-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_03}. */
+    public static final String CUBISM_VERSION_5_0_03 = "${record:cubism-5.0.03-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_03}. */
+    public static final String PROFILE_ID_5_0_03 = "${record:cubism-5.0.03-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_03}. */
+    public static final long ARTIFACT_SIZE_5_0_03 = ReviewedHostArtifacts.CUBISM_5_0_03.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_03}. */
+    public static final String ARTIFACT_SHA256_5_0_03 = ReviewedHostArtifacts.CUBISM_5_0_03.sha256();
+
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_04}. */
+    public static final String VERIFICATION_ID_5_0_04 = "${record:cubism-5.0.04-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_04}. */
+    public static final String CUBISM_VERSION_5_0_04 = "${record:cubism-5.0.04-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_04}. */
+    public static final String PROFILE_ID_5_0_04 = "${record:cubism-5.0.04-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_04}. */
+    public static final long ARTIFACT_SIZE_5_0_04 = ReviewedHostArtifacts.CUBISM_5_0_04.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_04}. */
+    public static final String ARTIFACT_SHA256_5_0_04 = ReviewedHostArtifacts.CUBISM_5_0_04.sha256();
+
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_05}. */
+    public static final String VERIFICATION_ID_5_0_05 = "${record:cubism-5.0.05-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_05}. */
+    public static final String CUBISM_VERSION_5_0_05 = "${record:cubism-5.0.05-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_05}. */
+    public static final String PROFILE_ID_5_0_05 = "${record:cubism-5.0.05-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_05}. */
+    public static final long ARTIFACT_SIZE_5_0_05 = ReviewedHostArtifacts.CUBISM_5_0_05.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_05}. */
+    public static final String ARTIFACT_SHA256_5_0_05 = ReviewedHostArtifacts.CUBISM_5_0_05.sha256();
+
+    /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_06}. */
+    public static final String VERIFICATION_ID_5_0_06 = "${record:cubism-5.0.06-autobackup.json:verificationId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code CUBISM_VERSION_5_0_06}. */
+    public static final String CUBISM_VERSION_5_0_06 = "${record:cubism-5.0.06-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism auto-backup metadata constant {@code PROFILE_ID_5_0_06}. */
+    public static final String PROFILE_ID_5_0_06 = "${record:cubism-5.0.06-autobackup.json:profileId}";
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SIZE_5_0_06}. */
+    public static final long ARTIFACT_SIZE_5_0_06 = ReviewedHostArtifacts.CUBISM_5_0_06.size();
+    /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_06}. */
+    public static final String ARTIFACT_SHA256_5_0_06 = ReviewedHostArtifacts.CUBISM_5_0_06.sha256();
+
     public static final String VERIFICATION_ID_5_1_00 = "${record:cubism-5.1.00-autobackup.json:verificationId}";
     public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-autobackup.json:cubismVersion}";
     public static final String PROFILE_ID_5_1_00 = "${record:cubism-5.1.00-autobackup.json:profileId}";
@@ -167,6 +244,34 @@ public final class AutoBackupVerificationManifest {
     );
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
+        if (artifact.size() == ARTIFACT_SIZE_5_0_00
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_00)) {
+            return manifest5_0_00();
+        }
+        if (artifact.size() == ARTIFACT_SIZE_5_0_01
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_01)) {
+            return manifest5_0_01();
+        }
+        if (artifact.size() == ARTIFACT_SIZE_5_0_02
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_02)) {
+            return manifest5_0_02();
+        }
+        if (artifact.size() == ARTIFACT_SIZE_5_0_03
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_03)) {
+            return manifest5_0_03();
+        }
+        if (artifact.size() == ARTIFACT_SIZE_5_0_04
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_04)) {
+            return manifest5_0_04();
+        }
+        if (artifact.size() == ARTIFACT_SIZE_5_0_05
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_05)) {
+            return manifest5_0_05();
+        }
+        if (artifact.size() == ARTIFACT_SIZE_5_0_06
+            && artifact.sha256().equals(ARTIFACT_SHA256_5_0_06)) {
+            return manifest5_0_06();
+        }
         if (artifact.size() == ARTIFACT_SIZE_5_1_00
             && artifact.sha256().equals(ARTIFACT_SHA256_5_1_00)) {
             return manifest5_1_00();
@@ -225,6 +330,97 @@ public final class AutoBackupVerificationManifest {
         }
         throw new IllegalArgumentException(
             "host artifact is not the reviewed Cubism auto-backup artifact"
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_00() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_00,
+            CUBISM_VERSION_5_0_00,
+            PROFILE_ID_5_0_00,
+            ARTIFACT_SIZE_5_0_00,
+            ARTIFACT_SHA256_5_0_00,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_01() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_01,
+            CUBISM_VERSION_5_0_01,
+            PROFILE_ID_5_0_01,
+            ARTIFACT_SIZE_5_0_01,
+            ARTIFACT_SHA256_5_0_01,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_02() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_02,
+            CUBISM_VERSION_5_0_02,
+            PROFILE_ID_5_0_02,
+            ARTIFACT_SIZE_5_0_02,
+            ARTIFACT_SHA256_5_0_02,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_03() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_03,
+            CUBISM_VERSION_5_0_03,
+            PROFILE_ID_5_0_03,
+            ARTIFACT_SIZE_5_0_03,
+            ARTIFACT_SHA256_5_0_03,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_04() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_04,
+            CUBISM_VERSION_5_0_04,
+            PROFILE_ID_5_0_04,
+            ARTIFACT_SIZE_5_0_04,
+            ARTIFACT_SHA256_5_0_04,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_05() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_05,
+            CUBISM_VERSION_5_0_05,
+            PROFILE_ID_5_0_05,
+            ARTIFACT_SIZE_5_0_05,
+            ARTIFACT_SHA256_5_0_05,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
+        );
+    }
+
+    private static PinnedVerifiedResolverWorkflow.Manifest manifest5_0_06() {
+        return new PinnedVerifiedResolverWorkflow.Manifest(
+            VERIFICATION_ID_5_0_06,
+            CUBISM_VERSION_5_0_06,
+            PROFILE_ID_5_0_06,
+            ARTIFACT_SIZE_5_0_06,
+            ARTIFACT_SHA256_5_0_06,
+            ADAPTER_SLICE_ID,
+            CAPABILITY_IDS,
+            REQUIRED_ALIASES
         );
     }
 

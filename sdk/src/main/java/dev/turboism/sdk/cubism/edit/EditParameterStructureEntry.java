@@ -6,5 +6,5 @@ import dev.turboism.sdk.CubismEditor;
  * One entry of the parameter-structure tree returned by {@code GetParameterStructure}: either a
  * parameter leaf or a parameter group with children.
  */
-@CubismEditor(from = "5.1.02", to = "5.3.99")
+@CubismEditor(from = "5.1.00", to = "5.3.99")
 public sealed interface EditParameterStructureEntry permits EditParameterNode, EditParameterGroupNode {}

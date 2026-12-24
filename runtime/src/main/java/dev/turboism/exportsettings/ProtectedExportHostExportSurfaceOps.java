@@ -3,6 +3,7 @@ package dev.turboism.exportsettings;
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
@@ -34,6 +35,12 @@ import javax.imageio.ImageIO;
  * {@link VerifiedMemberResolver}, so a mismatched host fails closed.</p>
  */
 final class ProtectedExportHostExportSurfaceOps {
+
+    private static final String TABLE = "protected-export";
+    private static final String EXPORT_CALLBACK_VALUE = "exportCallback";
+    private static final String DEFAULT_EXPORT_CALLBACK = "kotlin/jvm/functions/Function2";
+    private static final java.util.Set<String> REVIEWED_VERSIONS =
+            TargetClassTable.load(TABLE).keySet();
 
     private final VerifiedMemberResolver resolver;
     private final EditorMocExportAccess mocExportAccess;
@@ -84,13 +91,19 @@ final class ProtectedExportHostExportSurfaceOps {
 
     Object newExportCompletionProxy(final BiConsumer<File, List<String>> callback) {
         Objects.requireNonNull(callback, "callback");
-        // Function2 is stable Kotlin stdlib surface, not an obfuscated host member; the
-        // verified export descriptor already pins it as the callback parameter type.
+        // The reviewed protected-export host table declares the Kotlin callback interface per
+        // release (Function1 on 5.0.x, Function2 on 5.1.00+); the verified export descriptor
+        // pins the same interface as the callback parameter type.
+        final String cubismVersion = resolver.cubismVersion();
+        final String callbackInternalName = REVIEWED_VERSIONS.contains(cubismVersion)
+                ? TargetClassTable.value(TABLE, cubismVersion, EXPORT_CALLBACK_VALUE)
+                : DEFAULT_EXPORT_CALLBACK;
+        final String callbackBinaryName = callbackInternalName.replace('/', '.');
         final ClassLoader hostLoader = resolver.hostClassLoader();
         try {
-            final Class<?> function2 = Class.forName("kotlin.jvm.functions.Function2", false, hostLoader);
-            if (!function2.isInterface()) {
-                throw new IllegalStateException("host Function2 is not an interface");
+            final Class<?> callbackInterface = Class.forName(callbackBinaryName, false, hostLoader);
+            if (!callbackInterface.isInterface()) {
+                throw new IllegalStateException("host export callback is not an interface: " + callbackBinaryName);
             }
             final InvocationHandler handler = (proxy, method, arguments) -> {
                 if (method.getDeclaringClass() == Object.class) {
@@ -104,9 +117,10 @@ final class ProtectedExportHostExportSurfaceOps {
                 if (!Modifier.isAbstract(method.getModifiers())) {
                     return null;
                 }
-                final File file = arguments != null && arguments[0] instanceof File f ? f : null;
+                final File file =
+                        arguments != null && arguments.length > 0 && arguments[0] instanceof File f ? f : null;
                 final List<String> outputs = new ArrayList<>();
-                if (arguments != null && arguments[1] instanceof List<?> list) {
+                if (arguments != null && arguments.length > 1 && arguments[1] instanceof List<?> list) {
                     for (Object entry : list) {
                         if (entry instanceof String path) {
                             outputs.add(path);
@@ -116,9 +130,10 @@ final class ProtectedExportHostExportSurfaceOps {
                 callback.accept(file, List.copyOf(outputs));
                 return null;
             };
-            return Proxy.newProxyInstance(hostLoader, new Class<?>[] {function2}, handler);
+            return Proxy.newProxyInstance(hostLoader, new Class<?>[] {callbackInterface}, handler);
         } catch (ClassNotFoundException failure) {
-            throw new IllegalStateException("host Function2 interface is unavailable", failure);
+            throw new IllegalStateException(
+                    "host export callback interface is unavailable: " + callbackBinaryName, failure);
         }
     }
 

@@ -657,7 +657,8 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute"
+        "ui.object-context-menu.contribute",
+        "cubism.integration.edit-api-bridge.dispatch"
       ]
     },
     {
@@ -1525,6 +1526,9 @@
         ],
         "ui.object-context-menu.contribute": [
           "hook:object-context-menu"
+        ],
+        "cubism.integration.edit-api-bridge.dispatch": [
+          "hook:edit-api-dispatch"
         ]
       }
     },
@@ -65995,6 +65999,216 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.bezier_point_value"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.dispatch.session-lookup",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "b",
+        "descriptor": "(Lorg/java_websocket/WebSocket;)Lcom/live2d/cubism/doc/webSocket/aa;",
+        "requiredAccessFlags": 18,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.method.l_b"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.server.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/T",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.class.T_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.session.approved",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/aa",
+        "memberName": "f",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.method.aa_f"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.session.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/aa",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.class.aa_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.session.key",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/aa",
+        "memberName": "h",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.method.aa_h"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.session.registered",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/aa",
+        "memberName": "g",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.method.aa_g"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.integration.websocket.session.socket",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/aa",
+        "memberName": "c",
+        "descriptor": "()Lorg/java_websocket/WebSocket;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.01",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.01",
+          "id": "cubism.mapping.v5_1_00.integration_websocket.method.aa_c"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -72563,7 +72777,14 @@
         1711,
         1712,
         1713,
-        1714
+        1714,
+        1715,
+        1716,
+        1717,
+        1718,
+        1719,
+        1720,
+        1721
       ]
     },
     {
@@ -74039,7 +74260,14 @@
         1711,
         1712,
         1713,
-        1714
+        1714,
+        1715,
+        1716,
+        1717,
+        1718,
+        1719,
+        1720,
+        1721
       ]
     },
     {

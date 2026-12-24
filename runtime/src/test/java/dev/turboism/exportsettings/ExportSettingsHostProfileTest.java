@@ -197,8 +197,9 @@ class ExportSettingsHostProfileTest {
                 .isEmpty());
         assertEquals(
                 List.of(
-                        "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00",
-                        "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"),
+                        "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01",
+                        "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02",
+                        "5.3.03", "5.3.04", "5.3.05"),
                 ExportSettingsHostProfile.supportedHostVersions());
     }
 
@@ -226,10 +227,6 @@ class ExportSettingsHostProfileTest {
                     version);
 
             final var resolved = ExportSettingsHostProfile.forReviewedVersion(version);
-            if (version.compareTo("5.1.00") < 0) {
-                assertTrue(resolved.isEmpty(), version);
-                continue;
-            }
             assertEquals(
                     "(L" + expected + ";Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;"
                             + "Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z",
@@ -249,15 +246,15 @@ class ExportSettingsHostProfileTest {
             final String version =
                     ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
             final var resolved = ProtectedExportChooserProfile.forArtifact(artifact);
-            if (version.compareTo("5.1.00") < 0) {
-                assertTrue(resolved.isEmpty(), version);
-                continue;
-            }
             final ProtectedExportChooserProfile profile = resolved.orElseThrow();
-            final String expectedPanel =
-                    version.compareTo("5.3.00") < 0 ? "Lcom/live2d/ui/window/X;" : "Lcom/live2d/ui/window/V;";
+            final String expectedPanel = "L" + expectedWindowPanel(version) + ";";
+            final String expectedCallback = version.compareTo("5.1.00") < 0
+                    ? "Lkotlin/jvm/functions/Function1;"
+                    : "Lkotlin/jvm/functions/Function2;";
             assertTrue(profile.moc3Chooser().descriptor().contains(expectedPanel), version);
             assertTrue(profile.gatedChooser().descriptor().contains(expectedPanel), version);
+            assertTrue(profile.moc3Continuation().descriptor().contains(expectedCallback), version);
+            assertTrue(profile.gatedContinuation().descriptor().contains(expectedCallback), version);
         }
         assertTrue(ProtectedExportChooserProfile.forArtifact(
                         new dev.turboism.mapping.verification.HostArtifactDigest(1L, "0".repeat(64)))
