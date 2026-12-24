@@ -3,12 +3,15 @@ package dev.turboism.script.host;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.script.gateway.GeneratedSdkDispatcher;
+import dev.turboism.script.gateway.ObjectHandleRegistry;
+import dev.turboism.script.gateway.PythonSdkGatewaySession;
 import dev.turboism.script.gateway.SdkDispatchTable;
 import dev.turboism.script.gateway.SdkValueBridge;
 import dev.turboism.sdk.config.ConfigDocument;
@@ -30,13 +33,17 @@ import dev.turboism.sdk.ui.settings.SettingsChangeValidator;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -359,6 +366,377 @@ final class PythonCallbackProtocolParityTest {
         }
     }
 
+    @Test
+    void swingEdtBeforeEventReadsTargetHandleAndRejectsMutatingRpcs() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final RuntimeScheduler scheduler = testScheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final var owner = broker.admit("test.event.edt.readonly");
+        final DisposableScope scope = new DisposableScope();
+        final List<String> permIds = List.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT,
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                PermissionIds.TURBOISM_CUBISM_PARAMETER_READ);
+        final List<PluginPermission> granted =
+                permIds.stream().map(PythonCallbackProtocolParityTest::perm).toList();
+        final PluginEventBus eventBus =
+                new PluginEventBus(broker, owner.key(), dev.turboism.permissions.PermissionChecker.from(granted));
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(eventBus)
+                .permissions(granted)
+                .build();
+
+        final Path pluginDir = home.resolve("plugins/event-edt-readonly");
+        Files.createDirectories(pluginDir);
+        final Path logFile = pluginDir.resolve("edt-event-log.txt");
+        final Path entry = pluginDir.resolve("main.py");
+        Files.writeString(entry, """
+                from pathlib import Path
+                from turboism import authoring_transaction, subscribe_event
+                from turboism.cubism.event import ParameterValueEvent
+
+                LOG = Path("__LOG_FILE__")
+
+                def _record(msg):
+                    with LOG.open("a", encoding="utf-8") as f:
+                        f.write(msg + "\\n")
+
+                @subscribe_event(ParameterValueEvent.Before)
+                def on_param_before(event):
+                    param = event.parameter()
+                    param_id = param.id().value
+                    current_val = param.get_value()
+                    _record(f"read:{param_id}:{current_val:.1f}")
+
+                    mut_blocked = False
+                    try:
+                        param.set_value(99.0)
+                    except Exception as err:
+                        mut_blocked = "Nested EDT-bound host RPC" in str(err) or "IllegalStateException" in str(err)
+                    _record(f"mut_blocked:{mut_blocked}")
+
+                    tx_blocked = False
+                    try:
+                        with authoring_transaction("Blocked EDT Tx"):
+                            param.set_value(88.0)
+                    except Exception as err:
+                        tx_blocked = "Nested EDT-bound host RPC" in str(err) or "IllegalStateException" in str(err)
+                    _record(f"tx_blocked:{tx_blocked}")
+
+                    if param_id == "ParamAngleX":
+                        event.set_value(event.value() + current_val)
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """.replace("__LOG_FILE__", logFile.toString().replace("\\", "\\\\")));
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin("test.event.edt.readonly", entry, "", Set.copyOf(permIds), context, scope);
+            host.enablePlugin(session);
+            owner.activate();
+
+            final StubParameter angleParam = new StubParameter("ParamAngleX", 5.0f);
+            final StubParameter eyeParam = new StubParameter("ParamEyeLOpen", 1.0f);
+
+            final AtomicReference<Float> angleResult = new AtomicReference<>();
+            final AtomicReference<Float> eyeResult = new AtomicReference<>();
+            final AtomicReference<Throwable> edtErr = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    angleResult.set(publishParamBefore(broker, angleParam, 4.0f));
+                    eyeResult.set(publishParamBefore(broker, eyeParam, 2.5f));
+                } catch (Throwable t) {
+                    edtErr.set(t);
+                }
+            });
+
+            assertEquals(null, edtErr.get());
+            assertEquals(9.0f, angleResult.get(), 1e-4f);
+            assertEquals(2.5f, eyeResult.get(), 1e-4f);
+            assertEquals(5.0f, angleParam.getValue(), 1e-4f, "Mutating RPC during EDT callback must not apply");
+            assertEquals(1.0f, eyeParam.getValue(), 1e-4f, "Mutating RPC during EDT callback must not apply");
+
+            final List<String> lines = Files.readAllLines(logFile);
+            assertTrue(lines.contains("read:ParamAngleX:5.0"), () -> "Got: " + lines);
+            assertTrue(lines.contains("read:ParamEyeLOpen:1.0"), () -> "Got: " + lines);
+            assertTrue(lines.contains("mut_blocked:True"), () -> "Got: " + lines);
+            assertTrue(lines.contains("tx_blocked:True"), () -> "Got: " + lines);
+
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void readOnlyEdtRpcRunsOnEdtTurnAndFailsCleanlyWhenTurnCloses() throws Exception {
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        final DisposableScope scope = new DisposableScope();
+        handles.openBucket("owner-edt-ro", scope);
+
+        final AtomicBoolean readExecutedOnEdt = new AtomicBoolean(false);
+        final AtomicBoolean closeCalled = new AtomicBoolean(false);
+        final CountDownLatch enteredBlockingRead = new CountDownLatch(1);
+        final CountDownLatch releaseBlockingRead = new CountDownLatch(1);
+        final AutoCloseable cubismCloseable = new StubCubismCloseable(closeCalled);
+        final long closeHandleId = handles.register("owner-edt-ro", cubismCloseable, Parameter.class.getName());
+
+        final SdkDispatchTable testDispatcher = new SdkDispatchTable() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] wireArgs, final SdkValueBridge bridge)
+                    throws Exception {
+                if (methodId == 1) {
+                    readExecutedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    return "edt-read-ok";
+                }
+                if (methodId == 2) {
+                    return "mutated";
+                }
+                if (methodId == 3) {
+                    enteredBlockingRead.countDown();
+                    assertTrue(releaseBlockingRead.await(5, TimeUnit.SECONDS));
+                    return "unblocked";
+                }
+                throw new IllegalArgumentException("Unexpected methodId: " + methodId);
+            }
+
+            @Override
+            public int resolveMethodId(
+                    final String ownerBinaryName,
+                    final String memberName,
+                    final Object[] wireArgs,
+                    final SdkValueBridge bridge) {
+                return -1;
+            }
+
+            @Override
+            public String memberName(final int methodId) {
+                return switch (methodId) {
+                    case 1 -> "id";
+                    case 2 -> "setValue";
+                    case 3 -> "name";
+                    default -> "";
+                };
+            }
+
+            @Override
+            public boolean requiresUiThread(final int methodId) {
+                return methodId == 1 || methodId == 2 || methodId == 3;
+            }
+
+            @Override
+            public boolean isReadOnly(final int methodId) {
+                return methodId == 1 || methodId == 3;
+            }
+
+            @Override
+            public Object decodeValueType(
+                    final String typeBinaryName, final Object wireValue, final SdkValueBridge bridge) {
+                return wireValue;
+            }
+
+            @Override
+            public Object tryEncodeRecord(final Object recordValue, final SdkValueBridge bridge) {
+                return null;
+            }
+
+            @Override
+            public Class<?> resolveSdkClass(final String binaryName) {
+                return Object.class;
+            }
+        };
+
+        final AtomicReference<CompletableFuture<Object>> callbackFutureRef = new AtomicReference<>();
+        final CountDownLatch callbackStarted = new CountDownLatch(1);
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public CompletableFuture<Object> startSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout) {
+                final CompletableFuture<Object> future = new CompletableFuture<>();
+                callbackFutureRef.set(future);
+                callbackStarted.countDown();
+                return future;
+            }
+        };
+
+        final List<PluginPermission> perms = List.of(
+                perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                perm(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ));
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .permissions(perms)
+                .build();
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                "owner-edt-ro",
+                context,
+                Set.of(
+                        PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                        PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                        PermissionIds.TURBOISM_CUBISM_PARAMETER_READ),
+                handles,
+                testDispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(3),
+                Duration.ofMillis(250));
+
+        try {
+            @SuppressWarnings("unchecked")
+            final Predicate<String> syncCallback = session.fromWire(Map.of("$cb", 77), Predicate.class);
+            final AtomicReference<Boolean> callbackResult = new AtomicReference<>();
+            final AtomicReference<Throwable> edtFailure = new AtomicReference<>();
+            final CountDownLatch edtDone = new CountDownLatch(1);
+
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    callbackResult.set(syncCallback.test("tick"));
+                } catch (Throwable failure) {
+                    edtFailure.set(failure);
+                } finally {
+                    edtDone.countDown();
+                }
+            });
+
+            assertTrue(callbackStarted.await(5, TimeUnit.SECONDS), "EDT callback did not start");
+
+            // Read-only UI RPC routes through the active EDT SyncCallbackTurn
+            assertEquals("edt-read-ok", session.handleInvoke(1, null, List.of()));
+            assertTrue(readExecutedOnEdt.get(), "Read-only RPC must execute on the Swing EDT");
+
+            // Mutating UI RPC, authoring transaction, and UI-thread close() fail closed
+            assertThrows(IllegalStateException.class, () -> session.handleInvoke(2, null, List.of()));
+            assertThrows(IllegalStateException.class, () -> session.handleTransactionBatch("Blocked", List.of()));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> session.handleOverload(Parameter.class.getName(), "close", closeHandleId, List.of()));
+            assertFalse(closeCalled.get(), "UI-thread close() must not run during EDT callback");
+
+            // Queue a second read-only RPC while the EDT turn is closing -> must fail cleanly with
+            // IllegalStateException
+            final CompletableFuture<Object> blockingReadFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return session.handleInvoke(3, null, List.of());
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            assertTrue(enteredBlockingRead.await(5, TimeUnit.SECONDS), "Blocking read did not enter EDT");
+
+            // Complete the callback future so the pump loop exits as soon as method 3 returns
+            callbackFutureRef.get().complete(Boolean.TRUE);
+
+            final AtomicReference<Throwable> closedTurnRpcError = new AtomicReference<>();
+            final CountDownLatch lateRpcFinished = new CountDownLatch(1);
+            final Thread lateRpcThread = new Thread(
+                    () -> {
+                        try {
+                            session.handleInvoke(1, null, List.of());
+                        } catch (Throwable err) {
+                            closedTurnRpcError.set(err);
+                        } finally {
+                            lateRpcFinished.countDown();
+                        }
+                    },
+                    "late-readonly-rpc");
+            lateRpcThread.start();
+            // Wait until lateRpcThread is blocked in result.get inside executeOnOwnerThread
+            final long waitDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (lateRpcThread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < waitDeadline) {
+                Thread.onSpinWait();
+            }
+
+            releaseBlockingRead.countDown();
+            assertEquals("unblocked", blockingReadFuture.get(5, TimeUnit.SECONDS));
+            assertTrue(edtDone.await(5, TimeUnit.SECONDS), "EDT callback must exit cleanly");
+            assertEquals(null, edtFailure.get());
+            assertEquals(Boolean.TRUE, callbackResult.get());
+
+            assertTrue(lateRpcFinished.await(5, TimeUnit.SECONDS), "Late read-only RPC must not hang");
+            assertNotNull(closedTurnRpcError.get(), "Late read-only RPC after turn close must fail");
+            assertTrue(
+                    closedTurnRpcError.get() instanceof IllegalStateException,
+                    () -> "Expected IllegalStateException, got: " + closedTurnRpcError.get());
+
+            // Timeout/closed turn: a read-only RPC attempted when the turn times out fails cleanly and never hangs EDT
+            final CountDownLatch secondStarted = new CountDownLatch(1);
+            final CountDownLatch secondDone = new CountDownLatch(1);
+            final AtomicReference<Throwable> secondEdtErr = new AtomicReference<>();
+            final PythonSdkGatewaySession shortSession = new PythonSdkGatewaySession(
+                    "owner-edt-ro",
+                    context,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    testDispatcher,
+                    null,
+                    new PythonSdkGatewaySession.CallbackSender() {
+                        @Override
+                        public void sendAsyncCallback(
+                                final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+                        @Override
+                        public CompletableFuture<Object> startSyncCallback(
+                                final int callbackId,
+                                final String methodName,
+                                final long rootContextHandleId,
+                                final List<Object> wireArgs,
+                                final Duration timeout) {
+                            secondStarted.countDown();
+                            // Never completes -> forces turn timeout & close
+                            return new CompletableFuture<>();
+                        }
+                    },
+                    Duration.ofSeconds(3),
+                    Duration.ofMillis(40));
+
+            @SuppressWarnings("unchecked")
+            final Predicate<String> expiringCallback = shortSession.fromWire(Map.of("$cb", 78), Predicate.class);
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    expiringCallback.test("expire");
+                } catch (Throwable failure) {
+                    secondEdtErr.set(failure);
+                } finally {
+                    secondDone.countDown();
+                }
+            });
+
+            assertTrue(secondStarted.await(5, TimeUnit.SECONDS));
+            assertTrue(secondDone.await(5, TimeUnit.SECONDS), "Timed-out EDT turn must close promptly");
+            assertNotNull(secondEdtErr.get());
+            assertTrue(secondEdtErr.get() instanceof IllegalStateException);
+        } finally {
+            scope.close();
+        }
+    }
+
     private static float publishParamBefore(
             final RuntimeEventBroker broker, final Parameter parameter, final float requestedValue) {
         return broker.publishRuntimeTransform(
@@ -409,7 +787,7 @@ final class PythonCallbackProtocolParityTest {
         };
     }
 
-    private static final class StubParameter implements Parameter {
+    private static class StubParameter implements Parameter {
         private final ParameterId id;
         private float value;
 
@@ -456,6 +834,20 @@ final class PythonCallbackProtocolParityTest {
         @Override
         public void setValue(final float newValue) {
             this.value = newValue;
+        }
+    }
+
+    private static final class StubCubismCloseable extends StubParameter implements AutoCloseable {
+        private final AtomicBoolean closed;
+
+        private StubCubismCloseable(final AtomicBoolean closed) {
+            super("ParamCloseable", 0.0f);
+            this.closed = closed;
+        }
+
+        @Override
+        public void close() {
+            closed.set(true);
         }
     }
 }

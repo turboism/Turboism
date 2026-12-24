@@ -933,7 +933,18 @@ class GeneratePythonSdkTest(unittest.TestCase):
         self.assertTrue(classify("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame", "()I"))
         self.assertTrue(classify("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX", "()F"))
 
-        # Non-void mutating methods remain read_only=False
+        # Cubism handle inspection methods are read-only
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Parameter", "id", "()Ldev/turboism/sdk/cubism/id/ParameterId;"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Parameter", "name", "()Ljava/util/Optional;"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Parameter", "getValue", "()F"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "id", "()Ldev/turboism/sdk/cubism/id/ArtMeshId;"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "opacity", "()F"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "visible", "()Z"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "locked", "()Z"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Part", "index", "()I"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Part", "guid", "()Ljava/util/Optional;"))
+
+        # Non-void mutating, dialog, and Registration-returning methods remain read_only=False
         self.assertFalse(classify(drawable_cls.name, "autoGenerateMesh", "(Ljava/lang/String;)Z"))
         self.assertFalse(classify(attr_cls.name, "offsetKeyframes", "(I)I"))
         self.assertFalse(classify(attr_cls.name, "quantizeKeyframes", "(I)I"))
@@ -942,6 +953,27 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 facade_cls.name,
                 "controlModelTab",
                 "(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/cubism/CubismFacade$ModelTabAction;)Z",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/ui/UiHostCapabilityService",
+                "confirmDialog",
+                "(Ldev/turboism/sdk/ui/DialogRequest;)Z",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/guide/ModelingGuideService",
+                "observe",
+                "(Ljava/util/function/Consumer;)Ldev/turboism/sdk/plugin/Registration;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/temporarydeform/TemporaryDeformToolRegistry",
+                "activate",
+                "(Ljava/lang/String;)Z",
             )
         )
         # Void methods always fail closed as read_only=False
