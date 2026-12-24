@@ -182,7 +182,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state and vertex weights. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation, including `set_vertex_bindings`. |
 | `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
-| `turboism.textures.write` | Applies one guarded texture-library operation with native Undo (`transactionEligible: true`). |
+| `turboism.textures.write` | Applies one guarded texture-library operation (including `resize_texture_atlas`) with native Undo (`transactionEligible: true`). |
 | `turboism.assets.binding.read` | Read an ArtMesh authored image/atlas input and bounded registered image candidates against an authoring snapshot. |
 | `turboism.assets.binding.bind` | Bind one discovered existing model image with full CAS, exact native readback and an owned SDK transaction. |
 | `turboism.assets.binding.result` | Read retained historical binding results without querying the host. |
@@ -191,7 +191,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.assets.images.cancel` | Request cooperative cancellation before native transaction admission; never interrupt admitted host work. |
 | `turboism.atlas.read` | Read a bounded session-retained complete atlas snapshot. |
 | `turboism.atlas.plan` | Build a deterministic shelf plan, invoke a registered third-party packing algorithm (`ALGORITHM`), or patch placements/pages (`EDIT`) without writes. |
-| `turboism.atlas.apply` | Start a complete rectangle apply job with standalone native Undo. |
+| `turboism.atlas.apply` | Apply a complete texture-atlas layout (rectangle or rotated/scaled polygon placements) with native Undo (`transactionEligible: true`; synchronous inside transactions, async job standalone). |
 | `turboism.atlas.result` | Read retained atlas job outcome without host access. |
 | `turboism.atlas.cancel` | Request cancellation before native admission. |
 | `turboism.atlas.window` | Inspect live Texture Atlas editor session summary, list native and third-party packing algorithms, and select the active auto-layout algorithm. |
@@ -261,7 +261,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
-| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands. |
+| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `modeling_statistics`, `resize_model`, `modeling_reflection`, `new_animation`; listed dynamically in `turboism://host/editor-commands`). |
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
 | `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |
@@ -869,7 +869,7 @@ The production catalog now spans multiple tools/list pages (50 per page). Follow
 
 Use `turboism.atlas.read` with discovered documentId/modelId and explicit maxTotalPixels (1..67108864). The server retains the opaque native target for five minutes, up to 16 snapshots per server, bound to the MCP session and full document/model/history/native planning state. No target or filesystem path is returned or accepted. Temporary native packing invocations and polygon layouts are unavailable in this route.
 
-`turboism.atlas.plan` accepts snapshotId, operationId and policy `SHELF_HEIGHT_DESCENDING`. Its applyRequest can be inspected and sent to `turboism.atlas.apply`; planning performs no writes or operation reservation and claims no optimal packing. Apply also accepts a complete explicit rectangle plan: every issued image once, original dimensions, no rotation/scaling, explicit unique page names/sizes, exact margins/padding and page/pixel budgets. Limits: 512 images, 32 pages, dimension8192, 8192 total outline vertices, 240KiB projection/request. Outlines participate in CAS but are not used for packing.
+`turboism.atlas.plan` accepts snapshotId, operationId and policy `SHELF_HEIGHT_DESCENDING`. Its applyRequest can be inspected and sent to `turboism.atlas.apply`; planning performs no writes or operation reservation and claims no optimal packing. Apply also accepts an explicit complete layout (including optional `rotationDegrees` and `scale`, empty planning canvases, explicit unique page names/sizes, exact margins/padding and page/pixel budgets) and runs synchronously inside `turboism.transaction.execute` (`transactionEligible: true`). `turboism.atlas.window` also supports interactive `add_page`, `delete_page`, and `resize_page`. Limits: 512 images, 32 pages, dimension 8192, 8192 total outline vertices, 240KiB projection/request.
 
 Apply is asynchronous; poll `turboism.atlas.result`. One global active job and 256 retained operation identities prevent blind replay. `turboism.atlas.cancel` prevents native admission only; cancellation/disconnect/stop cannot claim admitted host work was cancelled. Native apply owns standalone atlas Undo; this is not transactionEligible, has no SDK transaction receipt and promises no MCP rollback. Exact Runtime admission remains authoritative. Provider failure/rejection or response loss is OUTCOME_UNKNOWN; a successful apply with failed readback is APPLIED_WITH_READBACK_WARNING. Normalized layout hashes/readback verify metadata only: ArtMesh texture bindings, pixel sampling, real Undo/Redo and save/reopen still require host acceptance.
 

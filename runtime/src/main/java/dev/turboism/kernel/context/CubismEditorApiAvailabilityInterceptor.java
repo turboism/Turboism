@@ -519,6 +519,7 @@ final class CubismEditorApiAvailabilityInterceptor {
                     "removeModelImage",
                     "addTextureAtlas",
                     "removeTextureAtlas",
+                    "resizeTextureAtlas",
                     "removeRawImage",
                     "appendTextureAtlasPages" -> true;
             default -> false;

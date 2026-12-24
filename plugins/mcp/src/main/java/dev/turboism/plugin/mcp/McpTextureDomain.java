@@ -60,6 +60,7 @@ final class McpTextureDomain {
     private static final String OP_REMOVE_MODEL_IMAGE = "remove_model_image";
     private static final String OP_ADD_TEXTURE_ATLAS = "add_texture_atlas";
     private static final String OP_APPEND_TEXTURE_ATLAS_PAGES = "append_texture_atlas_pages";
+    private static final String OP_RESIZE_TEXTURE_ATLAS = "resize_texture_atlas";
     private static final String OP_REMOVE_TEXTURE_ATLAS = "remove_texture_atlas";
     private static final String OP_REMOVE_RAW_IMAGE = "remove_raw_image";
 
@@ -294,6 +295,7 @@ final class McpTextureDomain {
                 case OP_REMOVE_MODEL_IMAGE -> executeRemoveModelImage(arguments, current);
                 case OP_ADD_TEXTURE_ATLAS -> executeAddTextureAtlas(arguments, current);
                 case OP_APPEND_TEXTURE_ATLAS_PAGES -> executeAppendTextureAtlasPages(arguments, current);
+                case OP_RESIZE_TEXTURE_ATLAS -> executeResizeTextureAtlas(arguments, current);
                 case OP_REMOVE_TEXTURE_ATLAS -> executeRemoveTextureAtlas(arguments, current);
                 case OP_REMOVE_RAW_IMAGE -> executeRemoveRawImage(arguments, current);
                 default ->
@@ -304,6 +306,7 @@ final class McpTextureDomain {
                                     + OP_REMOVE_MODEL_IMAGE + ", "
                                     + OP_ADD_TEXTURE_ATLAS + ", "
                                     + OP_APPEND_TEXTURE_ATLAS_PAGES + ", "
+                                    + OP_RESIZE_TEXTURE_ATLAS + ", "
                                     + OP_REMOVE_TEXTURE_ATLAS + ", "
                                     + OP_REMOVE_RAW_IMAGE);
             };
@@ -423,6 +426,42 @@ final class McpTextureDomain {
         preview.put("receipt", receipt);
         preview.put("id", generatedId);
         preview.put("name", name);
+        preview.put("widthPixels", widthPixels);
+        preview.put("heightPixels", heightPixels);
+        preview.put("diagnosticId", "mcp.textures.write.applied");
+        return preview;
+    }
+
+    private Map<String, Object> executeResizeTextureAtlas(
+            final Map<String, Object> arguments, final CurrentSnapshot current) {
+        only(arguments, "expectedState", "operation", "id", "widthPixels", "heightPixels");
+        final String id = boundedString(arguments, "id", MAX_ID_LENGTH, "id");
+        if (id.isBlank()) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "id must not be blank");
+        }
+        final int widthPixels = boundedDimension(arguments, "widthPixels");
+        final int heightPixels = boundedDimension(arguments, "heightPixels");
+        final AtlasTexture target = current.textures().textureAtlases().stream()
+                .filter(atlas -> id.equals(atlas.id().value()))
+                .findFirst()
+                .orElseThrow(
+                        () -> new TextureWriteException("UNKNOWN_TARGET", "No texture atlas with id '" + id + "'"));
+        final String receipt = UUID.randomUUID().toString();
+        try {
+            current.textures().resizeTextureAtlas(target.id(), widthPixels, heightPixels);
+        } catch (IllegalArgumentException invalid) {
+            throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+        } catch (RuntimeException failure) {
+            throw new TextureWriteException(
+                    nativeFailureCode(failure),
+                    "Native resizeTextureAtlas did not complete normally; do not retry automatically");
+        }
+        final Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("ok", true);
+        preview.put("operation", OP_RESIZE_TEXTURE_ATLAS);
+        preview.put("receipt", receipt);
+        preview.put("id", target.id().value());
+        preview.put("name", target.name());
         preview.put("widthPixels", widthPixels);
         preview.put("heightPixels", heightPixels);
         preview.put("diagnosticId", "mcp.textures.write.applied");
@@ -871,6 +910,7 @@ final class McpTextureDomain {
                                 OP_REMOVE_MODEL_IMAGE,
                                 OP_ADD_TEXTURE_ATLAS,
                                 OP_APPEND_TEXTURE_ATLAS_PAGES,
+                                OP_RESIZE_TEXTURE_ATLAS,
                                 OP_REMOVE_TEXTURE_ATLAS,
                                 OP_REMOVE_RAW_IMAGE)
                         .stream()
@@ -946,6 +986,14 @@ final class McpTextureDomain {
                                         entry("maxItems", MAX_ITEMS),
                                         entry("items", placementSchema)))),
                 List.of("operation", "expectedState", "pageWidth", "pageHeight", "pageCount", "placements"));
+        final Map<String, Object> resizeAtlas = object(
+                linked(
+                        entry("operation", enumSchema(List.of(OP_RESIZE_TEXTURE_ATLAS))),
+                        entry("expectedState", state),
+                        entry("id", idField),
+                        entry("widthPixels", dimension),
+                        entry("heightPixels", dimension)),
+                List.of("operation", "expectedState", "id", "widthPixels", "heightPixels"));
         final Map<String, Object> removeAtlas = object(
                 linked(
                         entry("operation", enumSchema(List.of(OP_REMOVE_TEXTURE_ATLAS))),
@@ -977,12 +1025,20 @@ final class McpTextureDomain {
                                                                 OP_REMOVE_MODEL_IMAGE,
                                                                 OP_ADD_TEXTURE_ATLAS,
                                                                 OP_APPEND_TEXTURE_ATLAS_PAGES,
+                                                                OP_RESIZE_TEXTURE_ATLAS,
                                                                 OP_REMOVE_TEXTURE_ATLAS,
                                                                 OP_REMOVE_RAW_IMAGE)))))),
                 entry("required", List.of("expectedState", "operation")),
                 entry(
                         "oneOf",
-                        List.of(addGroup, removeModelImage, addAtlas, appendAtlasPages, removeAtlas, removeRaw)));
+                        List.of(
+                                addGroup,
+                                removeModelImage,
+                                addAtlas,
+                                appendAtlasPages,
+                                resizeAtlas,
+                                removeAtlas,
+                                removeRaw)));
     }
 
     private static Map<String, Object> readOutputSchema() {

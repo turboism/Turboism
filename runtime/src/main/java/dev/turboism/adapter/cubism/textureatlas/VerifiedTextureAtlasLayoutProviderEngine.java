@@ -297,13 +297,16 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 final java.awt.geom.Rectangle2D bounds = affine.createTransformedShape(
                                 new java.awt.geom.Rectangle2D.Double(0, 0, item.width(), item.height()))
                         .getBounds2D();
+                final double scale = Math.sqrt(Math.abs(affine.getDeterminant()));
                 polygonPlacements.add(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement(
                         id,
                         affine.getTranslateX(),
                         affine.getTranslateY(),
                         Math.toDegrees(Math.atan2(affine.getShearY(), affine.getScaleX())),
-                        Math.sqrt(Math.abs(affine.getDeterminant()))));
-                if (bounds.getMinX() < 0 || bounds.getMinY() < 0) continue;
+                        scale));
+                final boolean axisAligned = (Math.abs(affine.getShearX()) < 1e-6 && Math.abs(affine.getShearY()) < 1e-6)
+                        || (Math.abs(affine.getScaleX()) < 1e-6 && Math.abs(affine.getScaleY()) < 1e-6);
+                if (bounds.getMinX() < 0 || bounds.getMinY() < 0 || !axisAligned) continue;
                 placements.add(new TextureAtlasPlacement(
                         id,
                         atlasIndex,

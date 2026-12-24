@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import java.nio.file.Path;
 import java.util.Set;
 
 /** Versioned host seam for safe no-argument Editor commands. */
@@ -36,6 +37,17 @@ public interface EditorCommandAdapter {
      * @return the structured result
      */
     EditorCommandResult execute(EditorParameterizedRequest command);
+
+    /**
+     * Executes a parameterized Editor command request with an optional pre-resolved file target.
+     *
+     * @param command the parameterized request
+     * @param resolvedFile the validated target path for file-backed requests, or {@code null}
+     * @return the structured result
+     */
+    default EditorCommandResult execute(final EditorParameterizedRequest command, final Path resolvedFile) {
+        return execute(command);
+    }
 
     /**
      * @return {@code true} while a live host command surface backs this adapter;

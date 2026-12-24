@@ -155,7 +155,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | 列出或读取精确版本路由的 Glue 创作状态。 |
 | `turboism.glues.write` | 应用一次带原生撤销能力的 Glue 修改。 |
 | `turboism.textures.read` | 读取有数量上限的纹理库元数据和当前状态前置条件。 |
-| `turboism.textures.write` | 执行一次受状态校验保护、支持原生撤销的纹理库操作（`transactionEligible: true`）。 |
+| `turboism.textures.write` | 执行一次受状态校验保护、支持原生撤销的纹理库操作（含 `resize_texture_atlas`，`transactionEligible: true`）。 |
 | `turboism.assets.binding.read` | 依据 authoring 快照读取 ArtMesh 当前图像/图集绑定和有界模型图像候选。 |
 | `turboism.assets.binding.bind` | 完整 CAS 下绑定一张已发现的现有模型图像，独立 SDK 事务与精确回读。 |
 | `turboism.assets.binding.result` | 读取会话内保留的历史绑定结果，不查询宿主。 |
@@ -164,7 +164,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.assets.images.cancel` | 请求在原生事务准入前取消，已经准入的宿主工作继续核对真实结果。 |
 | `turboism.atlas.read` | 读取有界、会话绑定的完整图集快照。 |
 | `turboism.atlas.plan` | 无写入生成可审阅的确定性 shelf 布局。 |
-| `turboism.atlas.apply` | 启动独立原生 Undo 的完整矩形布局任务。 |
+| `turboism.atlas.apply` | 应用完整纹理图集布局（支持矩形与旋转/缩放多边形摆放），支持原生撤销（`transactionEligible: true`，事务内同步提交）。 |
 | `turboism.atlas.result` | 不访问宿主读取保留任务结果。 |
 | `turboism.atlas.cancel` | 请求在原生准入前取消。 |
 | `turboism.export.moc.plan` | 读取导出设置和源元数据，签发会话内不可变计划；不导出、不消费授权。 |
@@ -550,7 +550,7 @@ render.capture 与 render.pose_grid 支持可选 `crop:{x,y,width,height}`，坐
 
 `turboism.atlas.read` 接收发现的 documentId/modelId 和显式 maxTotalPixels（1..67108864），将原生 opaque target 留在服务器五分钟（最多16快照），绑定会话和完整文档/模型/历史/原生规划状态；不接受路径或客户端 target。临时原生打包调用与 polygon 布局不在本路支持域。
 
-`turboism.atlas.plan` 使用 snapshotId、operationId 和 policy=SHELF_HEIGHT_DESCENDING，返回可审阅后提交 `turboism.atlas.apply` 的 applyRequest；不写入、不预留 operationId，不保证最优打包。也可显式提交完整矩形布局：全部输入图像恰好一次、原尺寸、无旋转缩放、显式唯一页名/尺寸、边距/间隔和页/像素预算。上限512图像、32页、单边8192、总轮廓8192顶点、投影/请求240KiB；轮廓参与 CAS 但不用于矩形打包。
+`turboism.atlas.plan` 使用 snapshotId、operationId 和 policy=SHELF_HEIGHT_DESCENDING，返回可审阅后提交 `turboism.atlas.apply` 的 applyRequest；不写入、不预留 operationId，不保证最优打包。也可显式提交完整图集布局（支持可选 `rotationDegrees`、`scale` 与空画布规划，校验显式唯一页名/尺寸、边距/间隔和页/像素预算），在 `turboism.transaction.execute` 内同步提交（`transactionEligible: true`）。`turboism.atlas.window` 同时支持交互式 `add_page`、`delete_page`、`resize_page`。上限512图像、32页、单边8192、总轮廓8192顶点、投影/请求240KiB。
 
 apply 为异步任务，通过 `turboism.atlas.result` 核对；全局一个活动任务、保留256个 operation 身份，重复请求不重放。`turboism.atlas.cancel` 仅阻止最终原生准入前的写入；断线/关闭/取消不表示已准入宿主被取消。原生图集有独立 Undo，不能并入普通 SDK transaction，无 SDK transaction receipt，不承诺 MCP 回滚。实际 Runtime 准入仍是权威；provider 失败/拒绝或响应丢失保守为 OUTCOME_UNKNOWN，原生成功而回读失败为 APPLIED_WITH_READBACK_WARNING。规范化布局哈希/回读只证明元数据，尚未证明 ArtMesh 绑定、像素采样、实机 Undo/Redo 或保存重开。
 

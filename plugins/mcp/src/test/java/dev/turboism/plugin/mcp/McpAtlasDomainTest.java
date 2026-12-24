@@ -340,6 +340,11 @@ class McpAtlasDomainTest {
         boolean windowOpen = true;
         int activePage = 0;
         int autoLayoutRuns = 0;
+
+        record EditorPageSpec(String name, int width, int height) {}
+
+        final List<EditorPageSpec> editorPages = new ArrayList<>(
+                List.of(new EditorPageSpec("Texture 0", 200, 200), new EditorPageSpec("Texture 1", 200, 200)));
         List<TextureAtlasEditorItem> editorItems = new ArrayList<>(List.of(
                 new TextureAtlasEditorItem("a", "Image A", 0, 100, 100, 0, 0, 0, 1.0, 0, 0, 100, 100),
                 new TextureAtlasEditorItem("b", "Image B", 1, 200, 100, 10, 20, 90, 0.5, 10, 20, 50, 100)));
@@ -365,11 +370,17 @@ class McpAtlasDomainTest {
 
             @Override
             public List<TextureAtlasEditorPage> pages() {
-                var p0 = editorItems.stream().filter(i -> i.pageIndex() == 0).toList();
-                var p1 = editorItems.stream().filter(i -> i.pageIndex() == 1).toList();
-                return List.of(
-                        new TextureAtlasEditorPage(0, "Texture 0", 200, 200, activePage == 0, p0),
-                        new TextureAtlasEditorPage(1, "Texture 1", 200, 200, activePage == 1, p1));
+                final List<TextureAtlasEditorPage> result = new ArrayList<>(editorPages.size());
+                for (int i = 0; i < editorPages.size(); i++) {
+                    final int idx = i;
+                    final var spec = editorPages.get(i);
+                    final var itemsOnPage = editorItems.stream()
+                            .filter(item -> item.pageIndex() == idx)
+                            .toList();
+                    result.add(new TextureAtlasEditorPage(
+                            idx, spec.name(), spec.width(), spec.height(), activePage == idx, itemsOnPage));
+                }
+                return List.copyOf(result);
             }
 
             @Override
@@ -379,8 +390,38 @@ class McpAtlasDomainTest {
 
             @Override
             public boolean selectPage(int pageIndex) {
-                if (pageIndex < 0 || pageIndex > 1) return false;
+                if (pageIndex < 0 || pageIndex >= editorPages.size()) return false;
                 activePage = pageIndex;
+                return true;
+            }
+
+            @Override
+            public int addPage(String name, int widthPixels, int heightPixels) {
+                if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
+                    throw new IllegalArgumentException("Invalid page dimensions");
+                }
+                final String pageName =
+                        (name != null && !name.isBlank()) ? name.strip() : "Texture " + editorPages.size();
+                editorPages.add(new EditorPageSpec(pageName, widthPixels, heightPixels));
+                return editorPages.size() - 1;
+            }
+
+            @Override
+            public boolean deletePage(int pageIndex) {
+                if (pageIndex < 0 || pageIndex >= editorPages.size()) return false;
+                editorPages.remove(pageIndex);
+                if (activePage >= editorPages.size()) activePage = Math.max(0, editorPages.size() - 1);
+                return true;
+            }
+
+            @Override
+            public boolean resizePage(int pageIndex, int widthPixels, int heightPixels) {
+                if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
+                    throw new IllegalArgumentException("Invalid page dimensions");
+                }
+                if (pageIndex < 0 || pageIndex >= editorPages.size()) return false;
+                final var prev = editorPages.get(pageIndex);
+                editorPages.set(pageIndex, new EditorPageSpec(prev.name(), widthPixels, heightPixels));
                 return true;
             }
 
@@ -676,5 +717,242 @@ class McpAtlasDomainTest {
         var confirmed = f.call(McpAtlasDomain.WINDOW, Map.of("action", "confirm"));
         assertEquals(true, confirmed.get("ok"), confirmed.toString());
         assertEquals(false, confirmed.get("windowOpen"));
+    }
+
+    @Test
+    void polygonReadPlanEditAndApplyPreservesArbitraryRotationAndScale() {
+        var f = new Fixture();
+        f.items = List.of(
+                new TextureAtlasLayoutItem("a", 40, 20, TextureAtlasOutline.rect(40, 20)),
+                new TextureAtlasLayoutItem("b", 40, 20, TextureAtlasOutline.rect(40, 20)));
+        f.constraints = new TextureAtlasLayoutConstraints(256, 256, 0, 0, 4, true, true);
+        f.layout = new TextureAtlasLayoutPlan(
+                256,
+                256,
+                1,
+                List.of("Polygon Page 0"),
+                List.of(),
+                1D,
+                List.of(new TextureAtlasPageSize(256, 256)),
+                List.of(new TextureAtlasPolygonPlan(
+                        256,
+                        256,
+                        1D,
+                        List.of(
+                                new TextureAtlasPolygonPlacement("a", 10, 10, 0.0, 1.0),
+                                new TextureAtlasPolygonPlacement("b", 120, 10, 0.0, 1.0)),
+                        List.of(),
+                        TextureAtlasLayoutBackend.AUTO,
+                        Map.of())));
+
+        var read =
+                f.call(McpAtlasDomain.READ, Map.of("documentId", "doc", "modelId", "model", "maxTotalPixels", 262144));
+        assertEquals(true, read.get("ok"), read.toString());
+        assertEquals("COMPLETE_POLYGONS", read.get("mode"));
+        assertEquals(true, read.get("outlinesUsedForPacking"));
+
+        var editPlan = f.call(
+                McpAtlasDomain.PLAN,
+                Map.of(
+                        "documentId",
+                        "doc",
+                        "modelId",
+                        "model",
+                        "snapshotId",
+                        read.get("snapshotId"),
+                        "operationId",
+                        "poly-edit",
+                        "policy",
+                        "EDIT",
+                        "allowRotation",
+                        true,
+                        "allowScaling",
+                        true,
+                        "placementUpdates",
+                        List.of(Map.of(
+                                "textureId", "a", "x", 30.0, "y", 40.0, "rotationDegrees", 45.0, "scale", 0.75))));
+        assertEquals(true, editPlan.get("ok"), editPlan.toString());
+
+        var applyReq = map(editPlan.get("applyRequest"));
+        assertEquals("QUEUED", f.call(McpAtlasDomain.APPLY, applyReq).get("phase"));
+        f.worker.runNext();
+        var result = f.result("poly-edit");
+        assertEquals("APPLIED", result.get("outcome"), result.toString());
+        assertEquals(true, result.get("readbackVerified"));
+        assertEquals(1, f.layout.polygonPages().size());
+        var placedA = f.layout.polygonPages().get(0).placements().stream()
+                .filter(p -> p.textureId().equals("a"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(45.0, placedA.angleDeg(), 1e-6);
+        assertEquals(0.75, placedA.scale(), 1e-6);
+    }
+
+    @Test
+    void applyInsideTransactionExecutesSynchronouslyAndRollsBackOnSubsequentFailure() {
+        var f = new Fixture();
+        final var txService = new dev.turboism.sdk.cubism.transaction.AuthoringTransactionService() {
+            @Override
+            public <T> dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult<T> execute(
+                    dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions options,
+                    dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork<T> work) {
+                final TextureAtlasLayoutPlan savedLayout = f.layout;
+                final long savedRevision = f.model.revision;
+                final var before = new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                        dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                        1,
+                        savedRevision,
+                        0,
+                        List.of(),
+                        false,
+                        false,
+                        "doc",
+                        "model");
+                try {
+                    final T value = work.run();
+                    final var after = new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                            dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                            1,
+                            f.model.revision,
+                            0,
+                            List.of(),
+                            false,
+                            false,
+                            "doc",
+                            "model");
+                    return dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult.committed(
+                            value,
+                            new dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt(
+                                    "tx-1", options.label(), before, after, Optional.of("e-1")));
+                } catch (Throwable failure) {
+                    f.layout = savedLayout;
+                    f.model.revision = savedRevision;
+                    return dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult.rolledBack(
+                            new dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt(
+                                    "tx-1", options.label(), before, before, Optional.empty()),
+                            failure.getMessage());
+                }
+            }
+        };
+        final var txTools = new McpTransactionDomain(f.tools, txService).tools(f.model.execution);
+
+        // 1. Successful transactional atlas.apply completes synchronously without polling worker.runNext()
+        var applyReq = f.plan("tx-sync-apply");
+        var committed = map(McpRequestRegistry.inSession(
+                        f.session,
+                        () -> txTools.call(
+                                McpTransactionDomain.TRANSACTION_EXECUTE,
+                                Map.of(
+                                        "label",
+                                        "Sync Atlas Apply",
+                                        "steps",
+                                        List.of(Map.of(
+                                                "id",
+                                                "applyStep",
+                                                "tool",
+                                                McpAtlasDomain.APPLY,
+                                                "arguments",
+                                                applyReq)))))
+                .get("structuredContent"));
+        assertEquals("COMMITTED", committed.get("outcome"), committed.toString());
+        assertEquals(1, f.writes, "atlas.apply must have executed synchronously inside transaction");
+        var steps = (List<?>) committed.get("steps");
+        var step0Output = map(map(steps.get(0)).get("output"));
+        assertEquals("APPLIED", step0Output.get("outcome"), step0Output.toString());
+        assertEquals(true, step0Output.get("readbackVerified"));
+
+        // 2. Subsequent step failure rolls back the atlas layout atomically
+        final TextureAtlasLayoutPlan layoutBeforeRollback = f.layout;
+        var applyReq2 = f.plan("tx-rollback-apply");
+        var rolledBack = map(McpRequestRegistry.inSession(
+                        f.session,
+                        () -> txTools.call(
+                                McpTransactionDomain.TRANSACTION_EXECUTE,
+                                Map.of(
+                                        "label",
+                                        "Rollback Atlas Apply",
+                                        "steps",
+                                        List.of(
+                                                Map.of(
+                                                        "id",
+                                                        "applyStep",
+                                                        "tool",
+                                                        McpAtlasDomain.APPLY,
+                                                        "arguments",
+                                                        applyReq2),
+                                                Map.of(
+                                                        "id",
+                                                        "failRead",
+                                                        "tool",
+                                                        McpAtlasDomain.READ,
+                                                        "arguments",
+                                                        Map.of("modelId", "stale-model"))))))
+                .get("structuredContent"));
+        assertEquals("ROLLED_BACK", rolledBack.get("outcome"), rolledBack.toString());
+        assertSame(layoutBeforeRollback, f.layout, "atlas layout must be restored on transaction rollback");
+    }
+
+    @Test
+    void windowSupportsAddResizeAndDeletePage() {
+        var f = new Fixture();
+        var added = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "add_page", "pageName", "Extra Page", "widthPixels", 512, "heightPixels", 1024));
+        assertEquals(true, added.get("ok"), added.toString());
+        var addedPages = (List<?>) added.get("pages");
+        assertEquals(3, addedPages.size());
+        var addedPage2 = map(addedPages.get(2));
+        assertEquals(2, ((Number) addedPage2.get("pageIndex")).intValue());
+        assertEquals("Extra Page", addedPage2.get("name"));
+        assertEquals(512, ((Number) addedPage2.get("width")).intValue());
+        assertEquals(1024, ((Number) addedPage2.get("height")).intValue());
+
+        var resized = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "resize_page", "pageIndex", 2, "widthPixels", 1024, "heightPixels", 1024));
+        assertEquals(true, resized.get("ok"), resized.toString());
+        var page2 = map(((List<?>) resized.get("pages")).get(2));
+        assertEquals(1024, ((Number) page2.get("width")).intValue());
+        assertEquals(1024, ((Number) page2.get("height")).intValue());
+
+        var deleted = f.call(McpAtlasDomain.WINDOW, Map.of("action", "delete_page", "pageIndex", 2));
+        assertEquals(true, deleted.get("ok"), deleted.toString());
+        assertEquals(2, ((List<?>) deleted.get("pages")).size());
+    }
+
+    @Test
+    void emptyPlanningCanvasSupportsReadPlanAndApply() {
+        var f = new Fixture();
+        f.layout = new TextureAtlasLayoutPlan(16, 16, 1, List.of());
+
+        var read = f.read();
+        assertEquals(true, read.get("ok"), read.toString());
+        assertEquals("COMPLETE_RECTANGLES", read.get("mode"));
+
+        // EDIT policy synthesizes placements from source items even when currentPlan has zero placements
+        var editPlan = f.call(
+                McpAtlasDomain.PLAN,
+                Map.of(
+                        "documentId",
+                        "doc",
+                        "modelId",
+                        "model",
+                        "snapshotId",
+                        read.get("snapshotId"),
+                        "operationId",
+                        "empty-canvas-edit",
+                        "policy",
+                        "EDIT",
+                        "placementUpdates",
+                        List.of(
+                                Map.of("textureId", "a", "pageIndex", 0, "x", 1, "y", 1),
+                                Map.of("textureId", "b", "pageIndex", 0, "x", 6, "y", 1))));
+        assertEquals(true, editPlan.get("ok"), editPlan.toString());
+        f.call(McpAtlasDomain.APPLY, map(editPlan.get("applyRequest")));
+        f.worker.runNext();
+        var result = f.result("empty-canvas-edit");
+        assertEquals("APPLIED", result.get("outcome"), result.toString());
+        assertEquals(true, result.get("readbackVerified"));
+        assertEquals(2, f.layout.placements().size());
     }
 }

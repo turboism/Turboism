@@ -75,5 +75,14 @@
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ExternalAppIntegrationVerificationManifest.java",
     "evidence": "javap and jar listing on every reviewed jar: package com/live2d/cubism/doc/webSocket holds zero classes on 5.0.00-5.0.06 and first appears on 5.1.00, so the typed external-application manifest pins 5.1.00-5.3.05 and no range can name the absent releases."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandModelingVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandModelingVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandAnimationVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandAnimationVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExportVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   } ]
 }

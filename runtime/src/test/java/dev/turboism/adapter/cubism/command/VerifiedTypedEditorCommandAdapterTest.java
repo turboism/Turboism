@@ -1346,6 +1346,10 @@ class VerifiedTypedEditorCommandAdapterTest {
             public FakePack getCompletePack() {
                 return new FakePack(host);
             }
+
+            public FakeUpdateManager getUpdateManager() {
+                return host.updateManager;
+            }
         }
 
         static class FakeView {
@@ -1469,6 +1473,17 @@ class VerifiedTypedEditorCommandAdapterTest {
                 return FakeHost.this.undoManager;
             }
 
+            public Object getSelector() {
+                return selectorHook == null ? null : selectorHook.get();
+            }
+
+            public void reflect(Object axis) {
+                if (reflectHook != null) reflectHook.accept(axis);
+            }
+
+            java.util.function.Supplier<Object> selectorHook;
+            java.util.function.Consumer<Object> reflectHook;
+
             public void endEditCalled(boolean value) {
                 endEditCalled = value;
             }
@@ -1500,6 +1515,12 @@ class VerifiedTypedEditorCommandAdapterTest {
             public FakeModelHandler getHandler() {
                 return FakeHost.this.handler;
             }
+
+            public Object renderPsd(int width, int height, Object params, Object bg, Object opt1, Object opt2) {
+                return psdHook == null ? null : psdHook.apply(width, height);
+            }
+
+            java.util.function.BiFunction<Integer, Integer, Object> psdHook;
         }
 
         public final class FakeCanvas implements FakeCopyable {
@@ -1827,7 +1848,11 @@ class VerifiedTypedEditorCommandAdapterTest {
             public FakeSimpleUndo(String label, FakeCopyable target, Object context) {}
         }
 
-        static final class FakeModel {}
+        static final class FakeModel {
+            public Object getParameterSet() {
+                return "params";
+            }
+        }
 
         static final class FakePack {
             private final FakeHost host;

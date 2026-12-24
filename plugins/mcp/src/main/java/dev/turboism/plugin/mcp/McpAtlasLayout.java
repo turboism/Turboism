@@ -17,7 +17,7 @@ final class McpAtlasLayout {
 
     static Map<String, Object> project(TextureAtlasLayoutSnapshot snapshot) {
         var c = snapshot.constraints();
-        if (c.singlePageOptions() != null || c.allowRotation() || c.allowScaling()) {
+        if (c.singlePageOptions() != null) {
             throw new UnsupportedOperationException();
         }
         if (c.pageWidth() > MAX_DIMENSION
@@ -60,19 +60,15 @@ final class McpAtlasLayout {
         result.put("documentId", McpDomainSupport.text(snapshot.documentId(), 4096));
         result.put("modelId", McpDomainSupport.text(snapshot.modelId(), 4096));
         result.put("atlasIdHash", McpWriteResults.digest(Map.of("nativeAtlasId", snapshot.atlasId())));
-        result.put(
-                "constraints",
-                Map.of(
-                        "pageWidth",
-                        c.pageWidth(),
-                        "pageHeight",
-                        c.pageHeight(),
-                        "edgeMargin",
-                        c.edgeMargin(),
-                        "itemPadding",
-                        c.itemPadding(),
-                        "maxPages",
-                        c.maxPages()));
+        var constraintsMap = new LinkedHashMap<String, Object>();
+        constraintsMap.put("pageWidth", c.pageWidth());
+        constraintsMap.put("pageHeight", c.pageHeight());
+        constraintsMap.put("edgeMargin", c.edgeMargin());
+        constraintsMap.put("itemPadding", c.itemPadding());
+        constraintsMap.put("maxPages", c.maxPages());
+        constraintsMap.put("allowRotation", c.allowRotation());
+        constraintsMap.put("allowScaling", c.allowScaling());
+        result.put("constraints", Collections.unmodifiableMap(constraintsMap));
         result.put("items", List.copyOf(rows));
         result.put("currentPlan", currentPlan);
         result.put("pageMetrics", occupancy.get("pages"));
@@ -87,8 +83,13 @@ final class McpAtlasLayout {
     }
 
     static Map<String, Object> project(TextureAtlasLayoutPlan plan, Map<String, TextureAtlasLayoutItem> itemsById) {
+        int totalPlacements = plan.polygonPages().isEmpty()
+                ? plan.placements().size()
+                : plan.polygonPages().stream()
+                        .mapToInt(p -> p.placements().size())
+                        .sum();
         if (plan.pageCount() > MAX_PAGES
-                || plan.placements().size() > MAX_ITEMS
+                || totalPlacements > MAX_ITEMS
                 || plan.pageWidth() > MAX_DIMENSION
                 || plan.pageHeight() > MAX_DIMENSION) throw new Budget();
         if (plan.scale() != 1D && plan.polygonPages().isEmpty()) throw new UnsupportedOperationException();
@@ -102,20 +103,21 @@ final class McpAtlasLayout {
                     var item = itemsById.get(p.textureId());
                     int srcW = item != null ? item.width() : 1;
                     int srcH = item != null ? item.height() : 1;
-                    double scale = Double.isFinite(p.scale()) && p.scale() > 0.0 ? p.scale() : 1.0;
+                    double scale = normalizeDouble(Double.isFinite(p.scale()) && p.scale() > 0.0 ? p.scale() : 1.0);
+                    double angleDeg = normalizeDouble(p.angleDeg());
+                    double xVal = normalizeDouble(p.x());
+                    double yVal = normalizeDouble(p.y());
                     int effW = Math.max(1, Math.min(MAX_DIMENSION, (int) Math.round(srcW * scale)));
                     int effH = Math.max(1, Math.min(MAX_DIMENSION, (int) Math.round(srcH * scale)));
-                    int clampedX = Math.max(0, Math.min(MAX_DIMENSION, (int) Math.round(p.x())));
-                    int clampedY = Math.max(0, Math.min(MAX_DIMENSION, (int) Math.round(p.y())));
                     var row = new LinkedHashMap<String, Object>();
                     row.put("textureId", McpDomainSupport.text(p.textureId(), 4096));
                     row.put("pageIndex", pageIndex);
-                    row.put("x", clampedX);
-                    row.put("y", clampedY);
+                    row.put("x", xVal);
+                    row.put("y", yVal);
                     row.put("width", effW);
                     row.put("height", effH);
-                    row.put("rotated", Math.abs(p.angleDeg()) > 1e-6);
-                    row.put("rotationDegrees", p.angleDeg());
+                    row.put("rotated", Math.abs(angleDeg) > 1e-6);
+                    row.put("rotationDegrees", angleDeg);
                     row.put("scale", scale);
                     polyPlacements.add(Collections.unmodifiableMap(row));
                 }
@@ -163,6 +165,29 @@ final class McpAtlasLayout {
                 placements,
                 "scale",
                 1);
+    }
+
+    static Map<String, TextureAtlasLayoutItem> itemsById(TextureAtlasLayoutSnapshot snapshot) {
+        var map = new HashMap<String, TextureAtlasLayoutItem>();
+        for (var item : snapshot.items()) {
+            map.put(item.textureId(), item);
+        }
+        return map;
+    }
+
+    static int placementCount(TextureAtlasLayoutPlan plan) {
+        if (!plan.polygonPages().isEmpty()) {
+            return plan.polygonPages().stream()
+                    .mapToInt(p -> p.placements().size())
+                    .sum();
+        }
+        return plan.placements().size();
+    }
+
+    private static double normalizeDouble(double value) {
+        if (!Double.isFinite(value)) return 0.0;
+        double rounded = Math.rint(value * 1_000_000.0) / 1_000_000.0;
+        return rounded == 0.0 ? 0.0 : rounded;
     }
 
     private static Map<String, Object> computeOccupancy(
@@ -254,33 +279,90 @@ final class McpAtlasLayout {
                     return new TextureAtlasPageSize(integer(row.get("width")), integer(row.get("height")));
                 })
                 .toList();
-        var placements = list(map.get("placements"), MAX_ITEMS).stream()
-                .map(v -> {
-                    var row = fields(v, "textureId", "pageIndex", "x", "y", "width", "height", "rotated");
-                    if (!(row.get("rotated") instanceof Boolean rotation)) throw new IllegalArgumentException();
-                    return new TextureAtlasPlacement(
-                            McpDomainSupport.text(row.get("textureId"), 4096),
-                            integer(row.get("pageIndex")),
-                            integer(row.get("x")),
-                            integer(row.get("y")),
-                            integer(row.get("width")),
-                            integer(row.get("height")),
-                            rotation);
-                })
+        int pageWidth = integer(map.get("pageWidth"));
+        int pageHeight = integer(map.get("pageHeight"));
+        int pageCount = integer(map.get("pageCount"));
+        var rawPlacements = list(map.get("placements"), MAX_ITEMS);
+        var requiredKeys = Set.of("textureId", "pageIndex", "x", "y", "width", "height", "rotated");
+        var allowedKeys =
+                Set.of("textureId", "pageIndex", "x", "y", "width", "height", "rotated", "rotationDegrees", "scale");
+        boolean polygonMode = false;
+        record ParsedRow(
+                String textureId,
+                int pageIndex,
+                Object rawX,
+                Object rawY,
+                int width,
+                int height,
+                boolean rotated,
+                Double rotationDegrees,
+                Double scale) {}
+        var parsedRows = new ArrayList<ParsedRow>(rawPlacements.size());
+        for (Object v : rawPlacements) {
+            if (!(v instanceof Map<?, ?> row)
+                    || !row.keySet().containsAll(requiredKeys)
+                    || !allowedKeys.containsAll(row.keySet())) {
+                throw new IllegalArgumentException();
+            }
+            if (!(row.get("rotated") instanceof Boolean rotation)) throw new IllegalArgumentException();
+            Double rotDeg = row.get("rotationDegrees") == null ? null : finiteDouble(row.get("rotationDegrees"));
+            Double itemScale = row.get("scale") == null ? null : positiveFiniteDouble(row.get("scale"));
+            String texId = McpDomainSupport.text(row.get("textureId"), 4096);
+            int pIdx = integer(row.get("pageIndex"));
+            int w = integer(row.get("width"));
+            int h = integer(row.get("height"));
+            Object rx = row.get("x");
+            Object ry = row.get("y");
+            if (!(rx instanceof Number) || !(ry instanceof Number)) throw new IllegalArgumentException();
+            if (rotDeg != null || itemScale != null || !isExactInt(rx) || !isExactInt(ry)) {
+                polygonMode = true;
+            }
+            parsedRows.add(new ParsedRow(texId, pIdx, rx, ry, w, h, rotation, rotDeg, itemScale));
+        }
+        if (polygonMode) {
+            if (sizes.size() != pageCount) throw new IllegalArgumentException();
+            var perPage = new ArrayList<List<TextureAtlasPolygonPlacement>>(pageCount);
+            for (int i = 0; i < pageCount; i++) perPage.add(new ArrayList<>());
+            for (var r : parsedRows) {
+                if (r.pageIndex() < 0 || r.pageIndex() >= pageCount) throw new IllegalArgumentException();
+                double angle = r.rotationDegrees() != null ? r.rotationDegrees() : (r.rotated() ? 90.0 : 0.0);
+                double sc = r.scale() != null ? r.scale() : 1.0;
+                perPage.get(r.pageIndex())
+                        .add(new TextureAtlasPolygonPlacement(
+                                r.textureId(), finiteDouble(r.rawX()), finiteDouble(r.rawY()), angle, sc));
+            }
+            var polygonPages = new ArrayList<TextureAtlasPolygonPlan>(pageCount);
+            for (int i = 0; i < pageCount; i++) {
+                var size = sizes.get(i);
+                polygonPages.add(new TextureAtlasPolygonPlan(
+                        size.width(),
+                        size.height(),
+                        1D,
+                        perPage.get(i),
+                        List.of(),
+                        TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                        Map.of()));
+            }
+            return new TextureAtlasLayoutPlan(
+                    pageWidth, pageHeight, pageCount, names, List.of(), 1D, sizes, polygonPages);
+        }
+        var placements = parsedRows.stream()
+                .map(r -> new TextureAtlasPlacement(
+                        r.textureId(),
+                        r.pageIndex(),
+                        integer(r.rawX()),
+                        integer(r.rawY()),
+                        r.width(),
+                        r.height(),
+                        r.rotated()))
                 .toList();
-        return new TextureAtlasLayoutPlan(
-                integer(map.get("pageWidth")),
-                integer(map.get("pageHeight")),
-                integer(map.get("pageCount")),
-                names,
-                placements,
-                1D,
-                sizes);
+        return new TextureAtlasLayoutPlan(pageWidth, pageHeight, pageCount, names, placements, 1D, sizes);
     }
 
     static void validate(TextureAtlasLayoutSnapshot source, TextureAtlasLayoutPlan plan, long maxPixels) {
         project(source);
-        project(plan);
+        var items = itemsById(source);
+        project(plan, items);
         var c = source.constraints();
         if (plan.pageCount() > c.maxPages()
                 || plan.pageNames().size() != plan.pageCount()
@@ -295,17 +377,20 @@ final class McpAtlasLayout {
         }
         if (maxWidth != plan.pageWidth() || maxHeight != plan.pageHeight()) throw new IllegalArgumentException();
         if (maxPixels < 1 || maxPixels > MAX_PIXELS || pixels > maxPixels) throw new Budget();
-        var items = new HashMap<String, TextureAtlasLayoutItem>();
-        source.items().forEach(i -> items.put(i.textureId(), i));
+        if (!plan.polygonPages().isEmpty()) {
+            validatePolygonPlan(c, items, plan);
+            budget(project(plan, items));
+            return;
+        }
         var seen = new HashSet<String>();
         var pages = new HashSet<Integer>();
         for (var placement : plan.placements()) {
             var item = items.get(placement.textureId());
-            if (item == null
-                    || !seen.add(placement.textureId())
-                    || placement.rotated()
-                    || placement.width() != item.width()
-                    || placement.height() != item.height()) throw new IllegalArgumentException();
+            if (item == null || !seen.add(placement.textureId())) throw new IllegalArgumentException();
+            if (placement.rotated() && !c.allowRotation()) throw new IllegalArgumentException();
+            int expectedW = placement.rotated() ? item.height() : item.width();
+            int expectedH = placement.rotated() ? item.width() : item.height();
+            if (placement.width() != expectedW || placement.height() != expectedH) throw new IllegalArgumentException();
             var page = plan.pageSize(placement.pageIndex());
             if (placement.x() < c.edgeMargin()
                     || placement.y() < c.edgeMargin()
@@ -328,29 +413,180 @@ final class McpAtlasLayout {
                         && (long) a.y() < (long) b.y() + b.height() + gap
                         && (long) b.y() < (long) a.y() + a.height() + gap) throw new IllegalArgumentException();
             }
-        budget(project(plan));
+        budget(project(plan, items));
+    }
+
+    private static void validatePolygonPlan(
+            TextureAtlasLayoutConstraints c, Map<String, TextureAtlasLayoutItem> items, TextureAtlasLayoutPlan plan) {
+        var seen = new HashSet<String>();
+        var pages = new HashSet<Integer>();
+        for (int pageIndex = 0; pageIndex < plan.polygonPages().size(); pageIndex++) {
+            var polyPage = plan.polygonPages().get(pageIndex);
+            var pageSize = plan.pageSize(pageIndex);
+            for (var p : polyPage.placements()) {
+                var item = items.get(p.textureId());
+                if (item == null || !seen.add(p.textureId())) throw new IllegalArgumentException();
+                if (!c.allowRotation() && Math.abs(p.angleDeg()) > 1e-6) throw new IllegalArgumentException();
+                if (!c.allowScaling() && Math.abs(p.scale() - 1.0) > 1e-9) throw new IllegalArgumentException();
+                if (!Double.isFinite(p.x())
+                        || !Double.isFinite(p.y())
+                        || !Double.isFinite(p.angleDeg())
+                        || !Double.isFinite(p.scale())
+                        || p.scale() <= 0D) throw new IllegalArgumentException();
+                validatePolygonBounds(item, p, pageSize, c.edgeMargin());
+                pages.add(pageIndex);
+            }
+        }
+        if (!seen.equals(items.keySet())
+                || (!items.isEmpty() && pages.size() != plan.pageCount())
+                || (items.isEmpty() && plan.pageCount() != 1)) throw new IllegalArgumentException();
+    }
+
+    private static void validatePolygonBounds(
+            TextureAtlasLayoutItem item,
+            TextureAtlasPolygonPlacement p,
+            TextureAtlasPageSize pageSize,
+            int edgeMargin) {
+        var at = new java.awt.geom.AffineTransform();
+        at.translate(p.x(), p.y());
+        at.rotate(Math.toRadians(p.angleDeg()));
+        at.scale(p.scale(), p.scale());
+        double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
+        double[] pt = new double[2];
+        double[] dst = new double[2];
+        if (item.outline() != null && !item.outline().rings().isEmpty()) {
+            for (double[][] ring : item.outline().rings()) {
+                for (double[] v : ring) {
+                    pt[0] = v[0];
+                    pt[1] = v[1];
+                    at.transform(pt, 0, dst, 0, 1);
+                    minX = Math.min(minX, dst[0]);
+                    maxX = Math.max(maxX, dst[0]);
+                    minY = Math.min(minY, dst[1]);
+                    maxY = Math.max(maxY, dst[1]);
+                }
+            }
+        } else {
+            double[] corners = {0, 0, item.width(), 0, item.width(), item.height(), 0, item.height()};
+            double[] out = new double[8];
+            at.transform(corners, 0, out, 0, 4);
+            for (int i = 0; i < 8; i += 2) {
+                minX = Math.min(minX, out[i]);
+                maxX = Math.max(maxX, out[i]);
+                minY = Math.min(minY, out[i + 1]);
+                maxY = Math.max(maxY, out[i + 1]);
+            }
+        }
+        double eps = 1e-4;
+        if (minX < edgeMargin - eps
+                || minY < edgeMargin - eps
+                || maxX > pageSize.width() - edgeMargin + eps
+                || maxY > pageSize.height() - edgeMargin + eps) {
+            throw new IllegalArgumentException();
+        }
     }
 
     static TextureAtlasLayoutPlan edit(TextureAtlasLayoutSnapshot source, Map<String, Object> args, long maxPixels) {
         project(source);
+        var itemsById = itemsById(source);
         var current = source.currentPlan();
-        var placementsById = new LinkedHashMap<String, TextureAtlasPlacement>();
-        for (var placement : current.placements()) {
-            placementsById.put(placement.textureId(), placement);
+        record EditablePlacement(
+                String textureId,
+                int pageIndex,
+                double x,
+                double y,
+                int width,
+                int height,
+                boolean rotated,
+                double rotationDegrees,
+                double scale,
+                boolean polygon) {}
+        var placementsById = new LinkedHashMap<String, EditablePlacement>();
+        boolean polygonMode = !current.polygonPages().isEmpty();
+        if (polygonMode) {
+            for (int pageIndex = 0; pageIndex < current.polygonPages().size(); pageIndex++) {
+                for (var p : current.polygonPages().get(pageIndex).placements()) {
+                    var item = itemsById.get(p.textureId());
+                    int w = item != null ? item.width() : 1;
+                    int h = item != null ? item.height() : 1;
+                    placementsById.put(
+                            p.textureId(),
+                            new EditablePlacement(
+                                    p.textureId(),
+                                    pageIndex,
+                                    p.x(),
+                                    p.y(),
+                                    w,
+                                    h,
+                                    Math.abs(p.angleDeg()) > 1e-6,
+                                    p.angleDeg(),
+                                    p.scale(),
+                                    true));
+                }
+            }
+        } else {
+            for (var placement : current.placements()) {
+                placementsById.put(
+                        placement.textureId(),
+                        new EditablePlacement(
+                                placement.textureId(),
+                                placement.pageIndex(),
+                                placement.x(),
+                                placement.y(),
+                                placement.width(),
+                                placement.height(),
+                                placement.rotated(),
+                                placement.rotated() ? 90.0 : 0.0,
+                                1.0,
+                                false));
+            }
         }
         if (args.get("placementUpdates") instanceof List<?> updates) {
             for (Object rawUpdate : updates) {
                 if (!(rawUpdate instanceof Map<?, ?> row)) throw new IllegalArgumentException();
                 String textureId = McpDomainSupport.text(row.get("textureId"), 4096);
                 var existing = placementsById.get(textureId);
-                if (existing == null) throw new IllegalArgumentException();
-                int pageIndex = row.containsKey("pageIndex") ? integer(row.get("pageIndex")) : existing.pageIndex();
-                int x = row.containsKey("x") ? integer(row.get("x")) : existing.x();
-                int y = row.containsKey("y") ? integer(row.get("y")) : existing.y();
+                var item = itemsById.get(textureId);
+                if (existing == null && item == null) throw new IllegalArgumentException();
+                int pageIndex = row.containsKey("pageIndex")
+                        ? integer(row.get("pageIndex"))
+                        : (existing != null ? existing.pageIndex() : 0);
+                boolean hasRotDeg = row.containsKey("rotationDegrees") && row.get("rotationDegrees") != null;
+                boolean hasScale = row.containsKey("scale") && row.get("scale") != null;
+                boolean nonIntXY = (row.containsKey("x") && !isExactInt(row.get("x")))
+                        || (row.containsKey("y") && !isExactInt(row.get("y")));
+                double x = row.containsKey("x") ? finiteDouble(row.get("x")) : (existing != null ? existing.x() : 0.0);
+                double y = row.containsKey("y") ? finiteDouble(row.get("y")) : (existing != null ? existing.y() : 0.0);
+                boolean rotated = row.containsKey("rotated")
+                        ? (row.get("rotated") instanceof Boolean b ? b : throwInvalid())
+                        : (existing != null && existing.rotated());
+                double rotDeg = hasRotDeg
+                        ? finiteDouble(row.get("rotationDegrees"))
+                        : (row.containsKey("rotated")
+                                ? (rotated ? 90.0 : 0.0)
+                                : (existing != null ? existing.rotationDegrees() : 0.0));
+                double sc =
+                        hasScale ? positiveFiniteDouble(row.get("scale")) : (existing != null ? existing.scale() : 1.0);
+                boolean isPoly = (existing != null && existing.polygon()) || hasRotDeg || hasScale || nonIntXY;
+                if (isPoly) polygonMode = true;
+                int baseW = item != null ? item.width() : existing.width();
+                int baseH = item != null ? item.height() : existing.height();
+                int w = rotated && !isPoly ? baseH : baseW;
+                int h = rotated && !isPoly ? baseW : baseH;
                 placementsById.put(
                         textureId,
-                        new TextureAtlasPlacement(
-                                textureId, pageIndex, x, y, existing.width(), existing.height(), false));
+                        new EditablePlacement(
+                                textureId,
+                                pageIndex,
+                                x,
+                                y,
+                                w,
+                                h,
+                                rotated || Math.abs(rotDeg) > 1e-6,
+                                rotDeg,
+                                sc,
+                                isPoly));
             }
         }
         List<TextureAtlasPageSize> sizes;
@@ -381,10 +617,72 @@ final class McpAtlasLayout {
                 sizes.stream().mapToInt(TextureAtlasPageSize::width).max().orElse(current.pageWidth());
         int maxHeight =
                 sizes.stream().mapToInt(TextureAtlasPageSize::height).max().orElse(current.pageHeight());
-        var edited = new TextureAtlasLayoutPlan(
-                maxWidth, maxHeight, pageCount, names, List.copyOf(placementsById.values()), 1D, sizes);
+        final TextureAtlasLayoutPlan edited;
+        if (polygonMode) {
+            var perPage = new ArrayList<List<TextureAtlasPolygonPlacement>>(pageCount);
+            for (int i = 0; i < pageCount; i++) perPage.add(new ArrayList<>());
+            for (var p : placementsById.values()) {
+                if (p.pageIndex() < 0 || p.pageIndex() >= pageCount) throw new IllegalArgumentException();
+                perPage.get(p.pageIndex())
+                        .add(new TextureAtlasPolygonPlacement(
+                                p.textureId(), p.x(), p.y(), p.rotationDegrees(), p.scale()));
+            }
+            var polygonPages = new ArrayList<TextureAtlasPolygonPlan>(pageCount);
+            for (int i = 0; i < pageCount; i++) {
+                var size = sizes.get(i);
+                polygonPages.add(new TextureAtlasPolygonPlan(
+                        size.width(),
+                        size.height(),
+                        1D,
+                        perPage.get(i),
+                        List.of(),
+                        TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                        Map.of()));
+            }
+            edited = new TextureAtlasLayoutPlan(
+                    maxWidth, maxHeight, pageCount, names, List.of(), 1D, sizes, polygonPages);
+        } else {
+            var rectPlacements = placementsById.values().stream()
+                    .map(p -> new TextureAtlasPlacement(
+                            p.textureId(),
+                            p.pageIndex(),
+                            (int) Math.round(p.x()),
+                            (int) Math.round(p.y()),
+                            p.width(),
+                            p.height(),
+                            p.rotated()))
+                    .toList();
+            edited = new TextureAtlasLayoutPlan(maxWidth, maxHeight, pageCount, names, rectPlacements, 1D, sizes);
+        }
         validate(source, edited, maxPixels);
         return edited;
+    }
+
+    private static boolean throwInvalid() {
+        throw new IllegalArgumentException();
+    }
+
+    private static boolean isExactInt(Object value) {
+        if (!(value instanceof Number n)) return false;
+        try {
+            new BigDecimal(n.toString()).intValueExact();
+            return true;
+        } catch (NumberFormatException | ArithmeticException ex) {
+            return false;
+        }
+    }
+
+    private static double finiteDouble(Object value) {
+        if (!(value instanceof Number n)) throw new IllegalArgumentException();
+        double d = n.doubleValue();
+        if (!Double.isFinite(d)) throw new IllegalArgumentException();
+        return d;
+    }
+
+    private static double positiveFiniteDouble(Object value) {
+        double d = finiteDouble(value);
+        if (d <= 0D) throw new IllegalArgumentException();
+        return d;
     }
 
     static TextureAtlasLayoutPlan normalizePlan(
