@@ -168,15 +168,30 @@ val checkCommandTables by
 val checkCommandTablesSelfTest by
     tasks.registering(Exec::class) {
         group = "verification"
-        description = "Self-test for the SDK command version-table renderer."
+        description =
+            "Self-test for the SDK command version-table and parameterized catalog renderers."
         workingDir(rootDir)
         inputs.files(
             "scripts/generate_command_tables.py",
+            "scripts/generate_parameterized_catalog.py",
             "scripts/test/test_generate_command_tables.py",
+            "scripts/test/test_generate_parameterized_catalog.py",
             "scripts/test/reviewed_releases_fixture.py",
+            "compatibility/cubism/reviewed-releases.json",
+            "compatibility/cubism/version-boundaries.json",
+            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java",
+            "compatibility/cubism/editor-commands/top-menu-parameterized-static-contract.tsv",
+            "sdk/api-contracts/editor-parameterized-static-evidence.tsv",
         )
         VerificationStamps.apply(this)
-        commandLine("python3", "-m", "unittest", "-v", "scripts.test.test_generate_command_tables")
+        commandLine(
+            "python3",
+            "-m",
+            "unittest",
+            "-v",
+            "scripts.test.test_generate_command_tables",
+            "scripts.test.test_generate_parameterized_catalog",
+        )
     }
 
 val checkReviewedReleases by
