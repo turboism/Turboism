@@ -210,6 +210,11 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bRuntimeThreads\.serialTimer\s*\("
     r"|\bThread\.sleep\s*\("
     r"|\bTimeUnit\.[A-Z_]+\.sleep\s*\("
+    r"|\bCompletableFuture\.delayedExecutor\s*\("
+    r"|\bExecutors\.newSingleThreadScheduledExecutor\s*\("
+    r"|\bExecutors\.newScheduledThreadPool\s*\("
+    r"|\bScheduledThreadPoolExecutor\b"
+    r"|\bLockSupport\.parkNanos\s*\("
 )
 
 # License/startup/version-warning answering has exactly one audited implementation,
@@ -624,7 +629,7 @@ def check_controlchars(root: Path) -> list[str]:
     return failures
 
 
-def _load_timer_allowlist(root: Path) -> dict[str, dict[str, str]]:
+def _load_timer_allowlist(root: Path) -> dict[str, dict[str, object]]:
     allowlist_file = root / TIMER_GUARDRAIL_ALLOWLIST_PATH
     if not allowlist_file.exists():
         return {}
@@ -638,8 +643,9 @@ def _load_timer_allowlist(root: Path) -> dict[str, dict[str, str]]:
         raise QualityToolError(
             f"{TIMER_GUARDRAIL_ALLOWLIST_PATH} must contain an 'entries' object"
         )
-    entries: dict[str, dict[str, str]] = {}
+    entries: dict[str, dict[str, object]] = {}
     for rel_path, meta in payload["entries"].items():
+        max_matches = meta.get("max_matches") if isinstance(meta, dict) else None
         if (
             not isinstance(rel_path, str)
             or not rel_path
@@ -648,6 +654,9 @@ def _load_timer_allowlist(root: Path) -> dict[str, dict[str, str]]:
             or not meta["category"].strip()
             or not isinstance(meta.get("rationale"), str)
             or not meta["rationale"].strip()
+            or isinstance(max_matches, bool)
+            or not isinstance(max_matches, int)
+            or max_matches < 1
         ):
             raise QualityToolError(
                 f"invalid allowlist entry in {TIMER_GUARDRAIL_ALLOWLIST_PATH}: {rel_path!r}"
@@ -673,18 +682,36 @@ def check_no_timers(root: Path) -> list[str]:
     for source in sorted(set(candidates)):
         relative_path = source.relative_to(root).as_posix()
         stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
-        match = FORBIDDEN_TIMER_PATTERN.search(stripped)
-        if not match:
+        matches = list(FORBIDDEN_TIMER_PATTERN.finditer(stripped))
+        if not matches:
             continue
         if relative_path in allowlist:
             matched_allowlisted.add(relative_path)
+            max_matches = int(allowlist[relative_path]["max_matches"])
+            actual = len(matches)
+            if actual > max_matches:
+                details = ", ".join(
+                    f"L{stripped.count(chr(10), 0, match.start()) + 1}:{match.group().strip()}"
+                    for match in matches
+                )
+                failures.append(
+                    f"timer-guardrail allowlist count exceeded for {relative_path}: "
+                    f"found {actual} forbidden token(s), max_matches={max_matches} ({details})"
+                )
+            elif actual < max_matches:
+                failures.append(
+                    f"stale timer-guardrail allowlist max_matches for {relative_path}: "
+                    f"found {actual} forbidden token(s), lower max_matches from {max_matches} "
+                    f"to {actual} in {TIMER_GUARDRAIL_ALLOWLIST_PATH}"
+                )
             continue
-        line = stripped.count("\n", 0, match.start()) + 1
-        token = match.group().strip()
-        failures.append(
-            f"timer or polling-loop primitive ({token}) in production source "
-            f"(use event-driven hooks/listeners instead): {relative_path}:{line}"
-        )
+        for match in matches:
+            line = stripped.count("\n", 0, match.start()) + 1
+            token = match.group().strip()
+            failures.append(
+                f"timer or polling-loop primitive ({token}) in production source "
+                f"(use event-driven hooks/listeners instead): {relative_path}:{line}"
+            )
 
     for rel_path in sorted(set(allowlist) - matched_allowlisted):
         failures.append(
