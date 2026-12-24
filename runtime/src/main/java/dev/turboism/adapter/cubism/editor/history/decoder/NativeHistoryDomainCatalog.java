@@ -1,0 +1,221 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Immutable JSON-driven catalog of Cubism 5 and Animation history targets, properties, undo
+ * entry aliases, and semantic operation mappings.
+ *
+ * <p>Loaded once from {@code /dev/turboism/adapter/cubism/editor-history-domains.json}. Fails
+ * closed to an empty catalog if the resource cannot be parsed so runtime history decoding never
+ * throws on startup.</p>
+ */
+public final class NativeHistoryDomainCatalog {
+
+    private static final String RESOURCE_PATH = "/dev/turboism/adapter/cubism/editor-history-domains.json";
+    private static final NativeHistoryDomainCatalog INSTANCE = load();
+
+    private final List<TargetRule> targets;
+    private final Map<String, TargetRule> targetsByType;
+    private final List<PropertyRule> properties;
+    private final Map<PropertyKey, CubismOperation> operations;
+    private final Map<String, String> propertyAliases;
+    private final Map<String, Map<String, String>> undoEntries;
+
+    private NativeHistoryDomainCatalog(
+            final List<TargetRule> targets,
+            final List<PropertyRule> properties,
+            final Map<String, String> propertyAliases,
+            final Map<String, Map<String, String>> undoEntries) {
+        this.targets = List.copyOf(targets);
+        final Map<String, TargetRule> byType = new HashMap<>();
+        for (final TargetRule rule : targets) {
+            byType.putIfAbsent(rule.targetType(), rule);
+        }
+        this.targetsByType = Collections.unmodifiableMap(byType);
+        this.properties = List.copyOf(properties);
+        final Map<PropertyKey, CubismOperation> ops = new HashMap<>();
+        for (final PropertyRule rule : properties) {
+            ops.put(new PropertyKey(rule.targetType(), rule.property()), rule.operation());
+        }
+        this.operations = Collections.unmodifiableMap(ops);
+        this.propertyAliases = Map.copyOf(propertyAliases);
+        this.undoEntries = Map.copyOf(undoEntries);
+    }
+
+    /**
+     * Returns the singleton catalog loaded from the bundled JSON resource.
+     *
+     * @return the immutable domain catalog instance
+     */
+    public static NativeHistoryDomainCatalog instance() {
+        return INSTANCE;
+    }
+
+    /** Returns all JSON-configured domain target rules. */
+    List<TargetRule> targets() {
+        return targets;
+    }
+
+    /** Looks up the default property name for a projected domain target type. */
+    Optional<String> defaultPropertyFor(final String targetType) {
+        final TargetRule rule = targetsByType.get(targetType);
+        return rule == null ? Optional.empty() : Optional.of(rule.defaultProperty());
+    }
+
+    /** Returns all JSON-configured domain property descriptors. */
+    List<PropertyRule> properties() {
+        return properties;
+    }
+
+    /**
+     * Resolves the typed {@link CubismOperation} for a domain {@code (targetType, property)} pair.
+     *
+     * @param targetType the projected history target type
+     * @param property the canonical history property name
+     * @return the mapped {@link CubismOperation}, or empty when unmapped
+     */
+    public Optional<CubismOperation> operationFor(final String targetType, final String property) {
+        return Optional.ofNullable(operations.get(new PropertyKey(targetType, property)));
+    }
+
+    /** Returns additional normalized property aliases admitted for {@link PropertyUndoDecoder}. */
+    Map<String, String> propertyAliases() {
+        return propertyAliases;
+    }
+
+    /** Returns one named undo-entry alias group from {@code undoEntries}. */
+    Map<String, String> undoEntry(final String key) {
+        return undoEntries.getOrDefault(key, Map.of());
+    }
+
+    /** Resolves the required selector alias set for a JSON feature group name. */
+    static Set<String> requiredAliasesForFeatureGroup(final String featureGroup) {
+        return switch (featureGroup) {
+            case "PHYSICS" -> EditorHistorySemanticSelectorContract.PHYSICS_DOMAIN_REQUIRED_ALIASES;
+            case "MOTION_SYNC" -> EditorHistorySemanticSelectorContract.MOTION_SYNC_DOMAIN_REQUIRED_ALIASES;
+            case "EFFECT_PARAMETER_GROUPS" ->
+                EditorHistorySemanticSelectorContract.EFFECT_PARAMETER_GROUPS_DOMAIN_REQUIRED_ALIASES;
+            case "DEFORM_PATH" -> EditorHistorySemanticSelectorContract.DEFORM_PATH_DOMAIN_REQUIRED_ALIASES;
+            case "BLEND_SHAPE" -> EditorHistorySemanticSelectorContract.BLEND_SHAPE_DOMAIN_REQUIRED_ALIASES;
+            case "AUTO_YURE_EXTENSION" ->
+                EditorHistorySemanticSelectorContract.AUTO_YURE_EXTENSION_DOMAIN_REQUIRED_ALIASES;
+            case "ROTATE_3D" -> EditorHistorySemanticSelectorContract.ROTATE_3D_DOMAIN_REQUIRED_ALIASES;
+            case "ANIMATION" -> EditorHistorySemanticSelectorContract.ANIMATION_DOMAIN_REQUIRED_ALIASES;
+            default -> Set.of();
+        };
+    }
+
+    private static NativeHistoryDomainCatalog load() {
+        try (InputStream stream = NativeHistoryDomainCatalog.class.getResourceAsStream(RESOURCE_PATH)) {
+            if (stream == null) {
+                return empty();
+            }
+            final JsonNode root = RuntimeJson.strict().readTree(stream);
+            final List<TargetRule> targets = new ArrayList<>();
+            for (final JsonNode node : root.path("targets")) {
+                targets.add(new TargetRule(
+                        text(node, "targetType"),
+                        text(node, "classAlias"),
+                        text(node, "featureGroup"),
+                        IdStrategy.valueOf(text(node, "idStrategy")),
+                        optionalText(node, "idAlias"),
+                        optionalText(node, "idValueAlias"),
+                        optionalText(node, "nameAlias"),
+                        optionalText(node, "ownerAlias"),
+                        text(node, "fallbackId"),
+                        text(node, "defaultProperty")));
+            }
+            final List<PropertyRule> properties = new ArrayList<>();
+            for (final JsonNode node : root.path("properties")) {
+                properties.add(new PropertyRule(
+                        text(node, "targetType"),
+                        text(node, "property"),
+                        SemanticHistoryOperationCatalog.ValueKind.valueOf(text(node, "valueKind")),
+                        CubismOperation.valueOf(text(node, "operation"))));
+            }
+            final Map<String, String> propertyAliases = new HashMap<>();
+            root.path("propertyAliases")
+                    .fields()
+                    .forEachRemaining(entry -> propertyAliases.put(
+                            entry.getKey().toLowerCase(Locale.ROOT),
+                            entry.getValue().asText()));
+            final Map<String, Map<String, String>> undoEntries = new HashMap<>();
+            root.path("undoEntries").fields().forEachRemaining(entry -> {
+                final Map<String, String> fields = new HashMap<>();
+                entry.getValue()
+                        .fields()
+                        .forEachRemaining(
+                                f -> fields.put(f.getKey(), f.getValue().asText()));
+                undoEntries.put(entry.getKey(), Map.copyOf(fields));
+            });
+            return new NativeHistoryDomainCatalog(targets, properties, propertyAliases, undoEntries);
+        } catch (IOException | RuntimeException ignored) {
+            return empty();
+        }
+    }
+
+    private static NativeHistoryDomainCatalog empty() {
+        return new NativeHistoryDomainCatalog(List.of(), List.of(), Map.of(), Map.of());
+    }
+
+    private static String text(final JsonNode node, final String field) {
+        final JsonNode value = node.path(field);
+        if (!value.isTextual() || value.asText().isBlank()) {
+            throw new IllegalArgumentException("Missing required text field: " + field);
+        }
+        return value.asText();
+    }
+
+    private static Optional<String> optionalText(final JsonNode node, final String field) {
+        final JsonNode value = node.path(field);
+        if (!value.isTextual() || value.asText().isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(value.asText());
+    }
+
+    /** Strategy for extracting a non-empty subject identifier from a verified domain source object. */
+    enum IdStrategy {
+        ID_VALUE,
+        GUID_VALUE,
+        OWNER_CONTROLLABLE,
+        NAME_OR_FALLBACK,
+        SINGLETON
+    }
+
+    /** One JSON-configured target source projection rule. */
+    record TargetRule(
+            String targetType,
+            String classAlias,
+            String featureGroup,
+            IdStrategy idStrategy,
+            Optional<String> idAlias,
+            Optional<String> idValueAlias,
+            Optional<String> nameAlias,
+            Optional<String> ownerAlias,
+            String fallbackId,
+            String defaultProperty) {}
+
+    /** One JSON-configured domain property descriptor and operation mapping. */
+    record PropertyRule(
+            String targetType,
+            String property,
+            SemanticHistoryOperationCatalog.ValueKind valueKind,
+            CubismOperation operation) {}
+
+    private record PropertyKey(String targetType, String property) {}
+}

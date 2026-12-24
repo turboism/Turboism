@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditParameterKeyCondition;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -76,6 +78,23 @@ final class EditSessionOps {
     /** The session edit token writes register their undo payloads on. */
     Object editToken() {
         return session.editToken();
+    }
+
+    /** Buffers a typed mutating operation intent for post-commit semantic event emission. */
+    void recordMutation(final CubismOperation operation, final String subjectId, final String label) {
+        final Optional<String> subject =
+                (subjectId == null || subjectId.isBlank()) ? Optional.empty() : Optional.of(subjectId);
+        final Optional<String> presentation =
+                (label == null || label.isBlank()) ? Optional.empty() : Optional.of(label);
+        session.recordOperation(operation, subject, presentation);
+    }
+
+    /** Buffers a typed mutating operation intent with an optional subject identifier. */
+    void recordMutation(final CubismOperation operation, final Optional<String> subjectId, final String label) {
+        final Optional<String> subject = subjectId == null ? Optional.empty() : subjectId.filter(s -> !s.isBlank());
+        final Optional<String> presentation =
+                (label == null || label.isBlank()) ? Optional.empty() : Optional.of(label);
+        session.recordOperation(operation, subject, presentation);
     }
 
     // ------------------------------------------------------------------

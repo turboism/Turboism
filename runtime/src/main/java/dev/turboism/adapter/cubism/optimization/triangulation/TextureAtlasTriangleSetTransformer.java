@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import org.objectweb.asm.ClassReader;
@@ -21,7 +23,8 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /** Substitutes the backing collection of reviewed native triangle lists. */
-public final class TextureAtlasTriangleSetTransformer implements ModuleClassFileTransformer {
+public final class TextureAtlasTriangleSetTransformer
+        implements ModuleClassFileTransformer, TargetedClassFileTransformer {
     private static final String OWNER = TriangulationEdgeIndexPatcher.OWNER;
     private static final String SET_FIELD = TriangulationEdgeIndexPatcher.SET_FIELD;
     private static final String SET_TYPE = "Ljava/util/LinkedHashSet;";
@@ -57,6 +60,16 @@ public final class TextureAtlasTriangleSetTransformer implements ModuleClassFile
     public TextureAtlasTriangleSetTransformer(final boolean indexEdges, final boolean useGlobalHash) {
         this.indexEdges = indexEdges;
         this.useGlobalHash = useGlobalHash;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return indexEdges ? Set.of(OWNER, ANGLE_CALLER) : Set.of(OWNER);
+    }
+
+    @Override
+    public boolean matchesExpectedLoader(final ClassLoader loader) {
+        return loader != null;
     }
 
     @Override

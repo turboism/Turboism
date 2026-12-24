@@ -300,6 +300,57 @@ final class NativePhysicsBakeBridgeTest {
     }
 
     @Test
+    void bakeAsyncDoesNotBlockSwingEdtWhileStage2SimulationRuns() throws Exception {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final CountDownLatch simulationStarted = new CountDownLatch(1);
+        final CountDownLatch allowSimulationFinish = new CountDownLatch(1);
+        FakePhysicsControllerCompanion.onStep = () -> {
+            simulationStarted.countDown();
+            try {
+                allowSimulationFinish.await(5, TimeUnit.SECONDS);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            final AtomicReference<CompletableFuture<PhysicsSettings.PhysicsBakeResult>> futureRef =
+                    new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> futureRef.set(NativePhysicsBakeBridge.bakeAsync(
+                    resolver,
+                    (id, m) -> {},
+                    null,
+                    "model-1",
+                    host.modelSource,
+                    host.model,
+                    defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false),
+                    worker)));
+
+            assertTrue(simulationStarted.await(5, TimeUnit.SECONDS));
+            assertFalse(futureRef.get().isDone());
+
+            // Prove Swing EDT stays responsive while Stage 2 simulation is paused off-EDT.
+            final AtomicBoolean edtResponsive = new AtomicBoolean(false);
+            SwingUtilities.invokeAndWait(() -> edtResponsive.set(SwingUtilities.isEventDispatchThread()));
+            assertTrue(edtResponsive.get());
+            assertFalse(FakePhysicsControllerCompanion.steppedOnEdt.get());
+
+            allowSimulationFinish.countDown();
+            final PhysicsSettings.PhysicsBakeResult result = futureRef.get().get(5, TimeUnit.SECONDS);
+            assertTrue(result.totalKeyframesWritten() > 0);
+            assertEquals(1, host.editMode.beginCount);
+            assertEquals(1, host.editMode.endCount);
+            assertFalse(AnimationBakingBridge.isBakingActive());
+        } finally {
+            FakePhysicsControllerCompanion.onStep = null;
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
     void asyncSimulationFailurePropagatesCauseAndRestoresState() throws Exception {
         final FakeHost host = new FakeHost();
         host.movieInfo.loopMotion = true;
