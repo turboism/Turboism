@@ -94,6 +94,18 @@ PROBE_TERMINAL_SOURCES = {
     "validation/plugin-smoke-host-probe/src/dev/turboism/validation/pluginsmoke/PluginSmokeHostValidationPlugin.java": (
         "validation/plugin-smoke-host-probe/build.sh",
     ),
+    "validation/cubism5-deform-path-host-probe/src/dev/turboism/validation/cubism5deformpath/Cubism5DeformPathHostValidationPlugin.java": (
+        "validation/cubism5-deform-path-host-probe/build.sh",
+    ),
+    "validation/cubism5-moc-metadata-export-host-probe/src/dev/turboism/validation/cubism5mocmetadata/Cubism5MocMetadataExportHostValidationPlugin.java": (
+        "validation/cubism5-moc-metadata-export-host-probe/build.sh",
+    ),
+    "validation/cubism5-art-path-host-probe/src/dev/turboism/validation/cubism5artpath/Cubism5ArtPathHostValidationPlugin.java": (
+        "validation/cubism5-art-path-host-probe/build.sh",
+    ),
+    "validation/cubism5-modeling-extensions-host-probe/src/dev/turboism/validation/cubism5modelingextensions/Cubism5ModelingExtensionsHostValidationPlugin.java": (
+        "validation/cubism5-modeling-extensions-host-probe/build.sh",
+    ),
 }
 
 SHARED_EVIDENCE_SOURCES = (
@@ -166,6 +178,18 @@ TRIGGER_GATE_CONSUMERS = {
     ),
     "validation/plugin-smoke-host-probe/src/dev/turboism/validation/pluginsmoke/PluginSmokeHostValidationPlugin.java": (
         "validation/plugin-smoke-host-probe/build.sh",
+    ),
+    "validation/cubism5-deform-path-host-probe/src/dev/turboism/validation/cubism5deformpath/Cubism5DeformPathHostValidationPlugin.java": (
+        "validation/cubism5-deform-path-host-probe/build.sh",
+    ),
+    "validation/cubism5-moc-metadata-export-host-probe/src/dev/turboism/validation/cubism5mocmetadata/Cubism5MocMetadataExportHostValidationPlugin.java": (
+        "validation/cubism5-moc-metadata-export-host-probe/build.sh",
+    ),
+    "validation/cubism5-art-path-host-probe/src/dev/turboism/validation/cubism5artpath/Cubism5ArtPathHostValidationPlugin.java": (
+        "validation/cubism5-art-path-host-probe/build.sh",
+    ),
+    "validation/cubism5-modeling-extensions-host-probe/src/dev/turboism/validation/cubism5modelingextensions/Cubism5ModelingExtensionsHostValidationPlugin.java": (
+        "validation/cubism5-modeling-extensions-host-probe/build.sh",
     ),
 }
 

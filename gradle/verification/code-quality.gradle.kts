@@ -21,7 +21,7 @@ val codeQualityJavaHome = JavaToolchainHomes.compilerHome(project, 17)
 // The ratchet rule set the gate enforces unless -PturboismCodeQualityRules selects a subset.
 val DEFAULT_CODE_QUALITY_RULES =
     "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages," +
-        "naming,assets,edt-dispatch,controlchars,startup-dialogs,no-timers"
+        "naming,assets,edt-dispatch,controlchars,startup-dialogs,no-timers,validation-catalog"
 
 /*
  * Every catch (Throwable) site must classify through FatalErrors.rethrowIfFatal, a preceding
@@ -67,7 +67,10 @@ tasks.register<Exec>("checkCodeQuality") {
     inputs.files(
         "scripts/test/check_code_quality.py",
         "scripts/test/timer-guardrail-allowlist.json",
+        "scripts/preview/host-validation-tasks.json",
+        "scripts/compat_matrix/constants.py",
     )
+    inputs.files(fileTree("plugins") { include("*/src/main/resources/META-INF/turboism/plugin.json") })
     inputs.files(fileTree("scripts/test/java") { include("**/*.java") })
     inputs.files(
         fileTree("sdk/src/main/java") { include("**/*.java") },

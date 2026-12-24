@@ -1,5 +1,6 @@
 package dev.turboism.validation.physicseditor;
 
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
@@ -8,6 +9,9 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurfaceService;
+import dev.turboism.validation.ActiveModelGate;
 import dev.turboism.validation.SessionGate;
 import dev.turboism.validation.shared.verdict.ProbeAssertions;
 import dev.turboism.validation.shared.verdict.ProbeTerminal;
@@ -15,20 +19,26 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Exact-host validation probe for {@code physics-editor}.
+ * Exact-host validation probe for the split physics plugins
+ * ({@code physics-editor-group-batch}, {@code physics-gif-recorder}, and
+ * {@code physics-runtime-parameter-monitor}).
  *
- * <p>Exercises the SDK contracts used by {@code physics-editor}: typed
- * {@link PreviewFrameService#subscribeFocusChanges} event delivery and
- * {@link PhysicsEditorService#contribute} lifecycle. Publishes a shared verdict via
- * {@link ProbeAssertions#appendPublication}.</p>
+ * <p>Exercises the SDK contracts used across the physics plugin family: typed
+ * {@link PreviewFrameService#subscribeFocusChanges} event delivery,
+ * {@link PhysicsEditorService#contribute} lifecycle, and host surface registration
+ * ({@link HostTableSurfaceService} and {@link HostPanelSurfaceService}). Publishes a shared
+ * verdict via {@link ProbeAssertions#appendPublication}.</p>
  */
 public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
 
     private static final String FLAG_TIMEOUT_MARKER = "PHYSICS_EDITOR_PROBE_FLAG_TIMEOUT";
     private static final String SESSION_ENDED_MARKER = "PHYSICS_EDITOR_PROBE_SESSION_ENDED_WITHOUT_TURN";
+    private static final String TARGET_DIR_PROPERTY = "turboism.validation.physics.pluginDir";
+    private static final String TARGET_ID_PROPERTY = "turboism.validation.physics.pluginId";
     private static final long READY_TIMEOUT_MILLIS = 180_000L;
 
     private PluginContext context;
@@ -64,13 +74,23 @@ public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
     }
 
     private void runMatrix() {
+        final String targetDir = System.getProperty(TARGET_DIR_PROPERTY, "").trim();
+        final String targetId = System.getProperty(TARGET_ID_PROPERTY, "").trim();
         final StringBuilder report = new StringBuilder();
         report.append("probe=physics-editor-host-probe\n");
+        if (!targetDir.isEmpty()) {
+            report.append("targetPluginDir=").append(ProbeAssertions.singleLine(targetDir)).append('\n');
+        }
+        if (!targetId.isEmpty()) {
+            report.append("targetPluginId=").append(ProbeAssertions.singleLine(targetId)).append('\n');
+        }
         try {
-            if (!awaitActiveModel()) {
+            final Optional<CubismModel> activeModel = ActiveModelGate.await(context, READY_TIMEOUT_MILLIS);
+            if (activeModel.isEmpty()) {
                 assertions.record("host.activeModel", "present", "missing", ProbeTerminal.BLOCKED);
             } else {
-                exercise(report);
+                assertions.record("host.activeModel", "present", "present", ProbeTerminal.PASS);
+                exercise(report, targetDir);
             }
         } catch (final Throwable failure) {
             assertions.record(
@@ -83,22 +103,7 @@ public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
         }
     }
 
-    private boolean awaitActiveModel() {
-        final long deadline = System.currentTimeMillis() + READY_TIMEOUT_MILLIS;
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                if (context.cubism().activeModel().isPresent()) {
-                    return true;
-                }
-            } catch (RuntimeException ignored) {
-                // Host not ready yet.
-            }
-            sleep(1000L);
-        }
-        return false;
-    }
-
-    private void exercise(final StringBuilder report) {
+    private void exercise(final StringBuilder report, final String targetDir) {
         final PhysicsEditorService physicsService = context.services().require(PhysicsEditorService.class);
         try (Registration contribution = physicsService.contribute(new PhysicsEditorContribution(true, true))) {
             assertions.record("physicsEditor.contribute", true, contribution != null, ProbeTerminal.PASS);
@@ -124,6 +129,22 @@ public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
                 report.append("initialFocusKind=").append(focusEvents.get(0).kind().name()).append('\n');
             }
         }
+
+        if ("physics-editor-group-batch".equals(targetDir)) {
+            final boolean tablesPresent = context.services().find(HostTableSurfaceService.class).isPresent();
+            assertions.record(
+                    "hostTableSurface.available",
+                    true,
+                    tablesPresent,
+                    tablesPresent ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        } else if ("physics-runtime-parameter-monitor".equals(targetDir)) {
+            final boolean panelsPresent = context.services().find(HostPanelSurfaceService.class).isPresent();
+            assertions.record(
+                    "hostPanelSurface.available",
+                    true,
+                    panelsPresent,
+                    panelsPresent ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        }
     }
 
     private void publish(final StringBuilder report) {
@@ -138,14 +159,6 @@ public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
         logger.info("PHYSICS_EDITOR_PROBE_TERMINAL status=" + terminal.name() + " " + assertions.counts());
         if (SessionGate.enabled()) {
             SessionGate.complete(stateDir, terminal.name());
-        }
-    }
-
-    private static void sleep(final long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
         }
     }
 }

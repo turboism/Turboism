@@ -89,6 +89,14 @@ TASK_REQUIRED_CAPABILITIES: dict[str, tuple[str, ...]] = {
     # IllegalStateException" on 5.1.x — the same admission wall).
     "backup": ("cubism.editor-model.write",),
     "animation-timeline": ("cubism.editor-model.animation-timeline.write",),
+    "cubism5-deform-path": ("cubism.editor-model.read",),
+    "cubism5-moc-metadata-export": ("cubism.editor-model.moc-export.read",),
+    "cubism5-art-path": ("cubism.editor-model.art-path.authoring.write",),
+    "cubism5-modeling-extensions": (
+        "cubism.editor-model.rotate-3d.read",
+        "cubism.editor-model.parameter-controller.read",
+        "cubism.editor-model.auto-face.write",
+    ),
 }
 
 # Editor-model verification record per version. Other slices (psd, workspace)
