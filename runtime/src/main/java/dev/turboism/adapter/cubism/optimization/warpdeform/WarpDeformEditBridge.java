@@ -2,12 +2,15 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -45,6 +48,7 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     private final EditOverlayBridge overlayBridge;
     private final BezierGridBridge bezierGridBridge;
     private final Consumer<ProjectFileOperationResult> projectFileCloseListener = this::onProjectFileCompleted;
+    private final Set<String> openContentIds = ConcurrentHashMap.newKeySet();
 
     private ProjectFileLifecycleCoordinator projectFileLifecycle;
     private boolean closeListenerRegistered;
@@ -187,6 +191,7 @@ public final class WarpDeformEditBridge implements AutoCloseable {
         LIVE_BRIDGES.remove(this);
         activeSlot.set(false);
         unregisterCloseListenerLocked();
+        openContentIds.clear();
         subtreeBridge.deactivate();
         overlayBridge.deactivate();
         if (bezierGridBridge != null) {
@@ -244,8 +249,25 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     }
 
     private void onProjectFileCompleted(final ProjectFileOperationResult result) {
-        if (result != null && result.succeeded() && result.request().operation() == ProjectFileOperationType.CLOSE) {
+        if (result == null || !result.succeeded()) {
+            return;
+        }
+        final ProjectFileOperationType operation = result.request().operation();
+        final String contentId = result.content()
+                .map(ProjectContentSnapshot::contentId)
+                .orElse(result.request().contentId().orElse(null));
+        if (operation == ProjectFileOperationType.CLOSE) {
+            if (contentId != null) {
+                openContentIds.remove(contentId);
+            }
             clearCaches();
+        } else if (operation == ProjectFileOperationType.OPEN) {
+            final boolean alreadyOpen = contentId != null && !openContentIds.add(contentId);
+            if (alreadyOpen || result.request().contentId().isPresent()) {
+                clearCaches();
+            }
+        } else if (operation == ProjectFileOperationType.CREATE && contentId != null) {
+            openContentIds.add(contentId);
         }
     }
 

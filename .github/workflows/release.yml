@@ -100,7 +100,7 @@ jobs:
       ORG_GRADLE_PROJECT_turboismRelease: 'true'
       ORG_GRADLE_PROJECT_runtimeTestForks: '2'
     if: needs.preflight.outputs.should_build == 'true' && needs.preflight.outputs.build_mode == 'full'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -197,7 +197,10 @@ jobs:
           echo "TURBOISM_TEST_GIFSICLE=/usr/bin/gifsicle" >> "$GITHUB_ENV"
 
       - name: Install the pinned scripts lint tool
-        run: python3 -m pip install 'ruff==0.16.9' 'PyYAML==6.0.3'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
+          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'ruff==0.16.9' 'PyYAML==6.0.3'
+          printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
 
       - name: Install the pinned AST architecture tool
         run: npm install --global '@ast-grep/cli@0.51.4'
@@ -393,7 +396,7 @@ jobs:
       TURBOISM_BUILD_VERSION: ${{ needs.allocate-build.outputs.build_version }}
       TURBOISM_BUILD_CHANNEL: ${{ needs.allocate-build.outputs.build_channel }}
       ORG_GRADLE_PROJECT_turboismRelease: 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}

@@ -189,11 +189,42 @@ ALL_RULES = (
     "controlchars",
     "startup-dialogs",
     "no-timers",
+    "host-mapping-externalization",
     "python-runtime-docstrings",
     "validation-catalog",
 )
 
 PYTHON_RUNTIME_PATH = "scripts/python_sdk_template/_runtime.py"
+
+# Obfuscated Cubism/Noids class/method/field names and version-dependent host mappings must be
+# externalized into JSON (target-classes/*.json, host-symbols.json, or scripts/verification-sources/)
+# rather than hardcoded in Java. Any legacy exception must be explicitly recorded in
+# HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH; stale or underutilized entries fail closed.
+HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/host-mapping-guardrail-allowlist.json"
+HOST_MAPPING_GENERATED_EXEMPT = frozenset(
+    {
+        "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+        "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedReleaseTable.java",
+    }
+)
+HOST_NON_OBFUSCATED_SHORT_SEGMENTS = frozenset({"ui", "gl", "io", "id", "Id", "GL", "Ok"})
+HOST_STRING_LITERAL_PATTERN = re.compile(r'"((?:[^"\\]|\\.)*)"')
+HOST_CLASS_REF_PATTERN = re.compile(r"(?:com[/.]live2d|jp[/.]noids)[/.][A-Za-z0-9_$/.-]+")
+HOST_OBFUSCATED_REFLECTION_PATTERN = re.compile(
+    r"\b(?:getDeclaredMethod|getMethod|getDeclaredField|getField)\s*\(\s*\"([a-zA-Z]{1,2})\""
+    r"|\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle)"
+    r"\s*\([^;]*?\"([a-zA-Z]{1,2})\""
+)
+HOST_OBFUSCATED_ASM_PATTERN = re.compile(
+    r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)"
+    r"\s*\([^;]*?\"([a-zA-Z]{1,2})\"\s*,"
+)
+HOST_VERSION_BRANCH_PATTERN = re.compile(
+    r"\bcase\s+\"5\.\d+\.\d{2}\""
+    r"|\.equals\s*\(\s*\"5\.\d+\.\d{2}\"\s*\)"
+    r"|\"5\.\d+\.\d{2}\"\.equals\s*\("
+    r"|\.startsWith\s*\(\s*\"5\.\d*"
+)
 
 # Production code must be event-driven rather than timer- or polling-loop-driven, because
 # periodic timers and sleep loops can cause time-complexity blowups on large Cubism projects.
@@ -721,6 +752,216 @@ def check_no_timers(root: Path) -> list[str]:
     return sorted(failures)
 
 
+def _strip_java_comments(source: str) -> str:
+    """Strip // and /* */ comments while preserving string/char literals and newlines."""
+    output: list[str] = []
+    state = "code"
+    escaped = False
+    index = 0
+    length = len(source)
+    while index < length:
+        character = source[index]
+        if state == "code":
+            if source.startswith("//", index):
+                state = "line"
+                index += 2
+            elif source.startswith("/*", index):
+                output.append(" ")
+                state = "block"
+                index += 2
+            elif character == '"':
+                output.append(character)
+                state = "string"
+                index += 1
+            elif character == "'":
+                output.append(character)
+                state = "char"
+                index += 1
+            else:
+                output.append(character)
+                index += 1
+        elif state == "line":
+            if character == "\n":
+                output.append("\n")
+                state = "code"
+            index += 1
+        elif state == "block":
+            if source.startswith("*/", index):
+                output.append(" ")
+                state = "code"
+                index += 2
+            else:
+                if character == "\n":
+                    output.append("\n")
+                index += 1
+        else:
+            closing = '"' if state == "string" else "'"
+            output.append(character)
+            if character == "\\" and not escaped:
+                escaped = True
+            elif escaped:
+                escaped = False
+            elif character == closing or character == "\n":
+                state = "code"
+            index += 1
+    return "".join(output)
+
+
+def _load_host_mapping_allowlist(root: Path) -> dict[str, dict[str, object]]:
+    allowlist_file = root / HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH
+    if not allowlist_file.exists():
+        return {}
+    try:
+        payload = json.loads(allowlist_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise QualityToolError(
+            f"failed to parse {HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH}: {error}"
+        ) from error
+    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), dict):
+        raise QualityToolError(
+            f"{HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH} must contain an 'entries' object"
+        )
+    entries: dict[str, dict[str, object]] = {}
+    for rel_path, meta in payload["entries"].items():
+        if (
+            not isinstance(rel_path, str)
+            or not rel_path
+            or not isinstance(meta, dict)
+            or not isinstance(meta.get("category"), str)
+            or not meta["category"].strip()
+            or not isinstance(meta.get("rationale"), str)
+            or not meta["rationale"].strip()
+        ):
+            raise QualityToolError(
+                f"invalid allowlist entry in {HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH}: {rel_path!r}"
+            )
+        max_occurrences = meta.get("maxOccurrences")
+        if max_occurrences is not None and (
+            isinstance(max_occurrences, bool)
+            or not isinstance(max_occurrences, int)
+            or max_occurrences < 1
+        ):
+            raise QualityToolError(
+                f"invalid maxOccurrences in {HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH}: {rel_path!r}"
+            )
+        entries[rel_path] = meta
+    return entries
+
+
+def _is_obfuscated_host_class_ref(ref: str) -> bool:
+    parts = re.split(r"[/.]", ref)
+    for idx, segment in enumerate(parts[2:], start=2):
+        subparts = segment.split("$")
+        is_last = idx == len(parts) - 1
+        if is_last:
+            outer = subparts[0]
+            if len(outer) <= 2 and outer.isalpha() and outer not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS:
+                return True
+            if len(subparts) > 1 and any(
+                len(inner) <= 2
+                and inner.isalpha()
+                and inner not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS
+                for inner in subparts[1:]
+            ):
+                return True
+        else:
+            if len(subparts[0]) == 1 and subparts[0].isalpha():
+                return True
+    return False
+
+
+def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int, str]]:
+    """Return sorted (line_number, description) hits for hardcoded obfuscated host mappings."""
+    hits: list[tuple[int, str]] = []
+    has_live2d_class_literal = False
+
+    for lit_match in HOST_STRING_LITERAL_PATTERN.finditer(code_without_comments):
+        literal = lit_match.group(1)
+        for ref_match in HOST_CLASS_REF_PATTERN.finditer(literal):
+            ref = ref_match.group(0)
+            has_live2d_class_literal = True
+            if _is_obfuscated_host_class_ref(ref):
+                line = code_without_comments.count("\n", 0, lit_match.start()) + 1
+                hits.append((line, f"obfuscated host class literal {ref!r}"))
+
+    for refl_match in HOST_OBFUSCATED_REFLECTION_PATTERN.finditer(code_without_comments):
+        member = refl_match.group(1) or refl_match.group(2)
+        if member and member not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS:
+            line = code_without_comments.count("\n", 0, refl_match.start()) + 1
+            hits.append((line, f"hardcoded obfuscated reflection member {member!r}"))
+
+    for asm_match in HOST_OBFUSCATED_ASM_PATTERN.finditer(code_without_comments):
+        member = asm_match.group(1)
+        if member and member not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS:
+            line = code_without_comments.count("\n", 0, asm_match.start()) + 1
+            hits.append((line, f"hardcoded obfuscated ASM member {member!r}"))
+
+    if has_live2d_class_literal:
+        branch_match = HOST_VERSION_BRANCH_PATTERN.search(code_without_comments)
+        if branch_match:
+            line = code_without_comments.count("\n", 0, branch_match.start()) + 1
+            hits.append(
+                (line, f"version-dependent host mapping branch ({branch_match.group().strip()})")
+            )
+
+    return hits
+
+
+def check_host_mapping_externalization(root: Path) -> list[str]:
+    """Fail closed if Java production sources hardcode obfuscated Cubism host mappings."""
+    allowlist = _load_host_mapping_allowlist(root)
+    candidates: list[Path] = []
+    for relative in PRODUCTION_ROOTS:
+        candidates.extend(java_sources(root, relative))
+    plugin_root = root / PLUGIN_ROOT
+    if plugin_root.is_dir():
+        for plugin_dir in sorted(plugin_root.iterdir()):
+            src_main = plugin_dir / "src" / "main" / "java"
+            if src_main.is_dir():
+                candidates.extend(sorted(src_main.rglob("*.java")))
+
+    matched_allowlisted: set[str] = set()
+    failures: list[str] = []
+    for source in sorted(set(candidates)):
+        relative_path = source.relative_to(root).as_posix()
+        if relative_path in HOST_MAPPING_GENERATED_EXEMPT:
+            continue
+        code = _strip_java_comments(source.read_text(encoding="utf-8"))
+        hits = _find_hardcoded_host_mappings(code)
+        if not hits:
+            continue
+        if relative_path in allowlist:
+            matched_allowlisted.add(relative_path)
+            max_occurrences = allowlist[relative_path].get("maxOccurrences")
+            if isinstance(max_occurrences, int):
+                if len(hits) > max_occurrences:
+                    failures.append(
+                        f"hardcoded host mapping count ({len(hits)}) exceeds allowlisted "
+                        f"maxOccurrences ({max_occurrences}) in {relative_path}; externalize "
+                        "new mappings into JSON (target-classes/*.json or host-symbols.json)"
+                    )
+                elif len(hits) < max_occurrences:
+                    failures.append(
+                        f"stale host-mapping-guardrail allowlist maxOccurrences in "
+                        f"{HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH}: {relative_path} has "
+                        f"{len(hits)} occurrence(s), lower maxOccurrences from {max_occurrences}"
+                    )
+            continue
+        line, detail = hits[0]
+        failures.append(
+            f"hardcoded host/obfuscation mapping ({detail}) in production source "
+            f"(externalize into target-classes/*.json, host-symbols.json, or "
+            f"scripts/verification-sources/): {relative_path}:{line}"
+        )
+
+    for rel_path in sorted(set(allowlist) - matched_allowlisted):
+        failures.append(
+            f"stale host-mapping-guardrail allowlist entry (remove from "
+            f"{HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
+    return sorted(failures)
+
+
 def _javadoc_module_for_finding(finding: str) -> str:
     """Classify a formatted Javadoc finding into its owning module ratchet bucket."""
     path_part = finding.rsplit(": ", 1)[-1]
@@ -865,6 +1106,7 @@ CHECKS = {
     "controlchars": check_controlchars,
     "startup-dialogs": check_startup_dialogs,
     "no-timers": check_no_timers,
+    "host-mapping-externalization": check_host_mapping_externalization,
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
 }

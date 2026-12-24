@@ -1638,6 +1638,182 @@ class CubismEditorApiAvailabilityInterceptorTest {
         assertSame(expected, thrown);
     }
 
+    @Test
+    void modelingToolInterfacesAndHostViewPanelArePermittedAcrossAllReviewedReleases() {
+        final AtomicReference<Optional<String>> version = new AtomicReference<>(Optional.of("5.0.00"));
+        final Set<String> admitted = Set.of("cubism.modeling.custom-tools");
+        final CubismEditorApiAvailabilityInterceptor interceptor =
+                new CubismEditorApiAvailabilityInterceptor(version::get, () -> admitted);
+        final AtomicInteger registrations = new AtomicInteger();
+        final AtomicInteger radius = new AtomicInteger(32);
+        final AtomicInteger attaches = new AtomicInteger();
+
+        final var brushDelegate = new dev.turboism.sdk.cubism.modeling.ModelingBrush() {
+            @Override
+            public int radiusPixels() {
+                return radius.get();
+            }
+
+            @Override
+            public void setRadiusPixels(final int radiusPixels) {
+                radius.set(radiusPixels);
+            }
+
+            @Override
+            public void close() {}
+        };
+        final dev.turboism.sdk.cubism.modeling.ModelingToolContext contextDelegate = () -> brushDelegate;
+        final var registryDelegate = new dev.turboism.sdk.cubism.modeling.ModelingToolRegistry() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration register(
+                    final dev.turboism.sdk.cubism.modeling.ModelingTool tool,
+                    final dev.turboism.sdk.ui.toolbar.MainToolbarRegistry.Placement placement) {
+                registrations.incrementAndGet();
+                return () -> {};
+            }
+
+            @Override
+            public void close() {}
+        };
+        final var panelHandleDelegate = new dev.turboism.sdk.ui.HostViewPanelHandle() {
+            @Override
+            public void setContent(final dev.turboism.sdk.ui.PanelView content) {}
+
+            @Override
+            public boolean isVisible() {
+                return true;
+            }
+
+            @Override
+            public void close() {}
+        };
+        final var hostViewPanelDelegate = new dev.turboism.sdk.ui.HostViewPanel() {
+            @Override
+            public dev.turboism.sdk.ui.HostViewPanelHandle attach(
+                    final String anchor, final dev.turboism.sdk.ui.PanelView content, final int order) {
+                attaches.incrementAndGet();
+                return panelHandleDelegate;
+            }
+        };
+
+        final var registry = interceptor.wrapForTesting(
+                registryDelegate, dev.turboism.sdk.cubism.modeling.ModelingToolRegistry.class);
+        final var toolContext =
+                interceptor.wrapForTesting(contextDelegate, dev.turboism.sdk.cubism.modeling.ModelingToolContext.class);
+        final var hostViewPanel =
+                interceptor.wrapForTesting(hostViewPanelDelegate, dev.turboism.sdk.ui.HostViewPanel.class);
+        final var dummyTool = (dev.turboism.sdk.cubism.modeling.ModelingTool) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {dev.turboism.sdk.cubism.modeling.ModelingTool.class},
+                (proxy, method, args) -> null);
+        final var placement = dev.turboism.sdk.ui.toolbar.MainToolbarRegistry.Placement.after(
+                dev.turboism.sdk.ui.toolbar.MainToolbarRegistry.Anchor.HOST_BRUSH_SELECTION_TOOL);
+
+        for (final String hostVersion : List.of("5.0.00", "5.1.03", "5.2.00", "5.3.05")) {
+            version.set(Optional.of(hostVersion));
+            assertTrue(registry.isAvailable(), "ModelingToolRegistry should be available on " + hostVersion);
+            assertNotNull(registry.register(dummyTool, placement));
+            final var brush = toolContext.selectionBrush();
+            brush.setRadiusPixels(48);
+            assertEquals(48, brush.radiusPixels());
+            assertTrue(hostViewPanel.isAvailable(), "HostViewPanel should be available on " + hostVersion);
+            final var handle = hostViewPanel.attach(
+                    dev.turboism.sdk.ui.HostViewAnchors.TEXTURE_ATLAS_EDITOR,
+                    dev.turboism.sdk.ui.PanelView.text("stats"),
+                    0);
+            assertTrue(handle.isVisible());
+        }
+        assertEquals(4, registrations.get());
+        assertEquals(4, attaches.get());
+
+        // Fail-closed enforcement remains intact below the 5.0.00 floor.
+        version.set(Optional.of("4.9.99"));
+        assertThrows(CubismEditorApiUnavailableException.class, registry::isAvailable);
+    }
+
+    @Test
+    void selectionBrushPluginEnablesThroughInterceptedModelingToolRegistryAcrossReviewedReleases() throws Exception {
+        for (final String hostVersion : List.of("5.0.00", "5.1.03", "5.2.00", "5.3.05")) {
+            final AtomicInteger meshTools = new AtomicInteger();
+            final AtomicInteger meshSliders = new AtomicInteger();
+            final AtomicInteger modelingTools = new AtomicInteger();
+            final AtomicInteger modelingCloses = new AtomicInteger();
+            final var meshRegistry = new dev.turboism.sdk.cubism.mesh.MeshToolRegistry() {
+                @Override
+                public dev.turboism.sdk.plugin.Registration register(final dev.turboism.sdk.cubism.mesh.MeshTool tool) {
+                    meshTools.incrementAndGet();
+                    return () -> {};
+                }
+
+                @Override
+                public dev.turboism.sdk.plugin.Registration contributeSlider(
+                        final dev.turboism.sdk.cubism.mesh.MeshToolbarSlider slider) {
+                    meshSliders.incrementAndGet();
+                    return () -> {};
+                }
+
+                @Override
+                public void close() {}
+            };
+            final var modelingRegistry = new dev.turboism.sdk.cubism.modeling.ModelingToolRegistry() {
+                @Override
+                public dev.turboism.sdk.plugin.Registration register(
+                        final dev.turboism.sdk.cubism.modeling.ModelingTool tool,
+                        final dev.turboism.sdk.ui.toolbar.MainToolbarRegistry.Placement placement) {
+                    modelingTools.incrementAndGet();
+                    return modelingCloses::incrementAndGet;
+                }
+
+                @Override
+                public void close() {}
+            };
+            final var interceptor = new CubismEditorApiAvailabilityInterceptor(
+                    () -> Optional.of(hostVersion), () -> Set.of("cubism.modeling.custom-tools"));
+            final PluginServiceDirectory rawDirectory = new PluginServiceDirectory() {
+                @Override
+                public Set<dev.turboism.sdk.plugin.PluginService> installed() {
+                    return Set.of(
+                            dev.turboism.sdk.plugin.PluginService.MESH_TOOLS,
+                            dev.turboism.sdk.plugin.PluginService.MODELING_TOOLS);
+                }
+
+                @Override
+                public <T> Optional<T> find(final Class<T> type) {
+                    if (type == dev.turboism.sdk.cubism.mesh.MeshToolRegistry.class) {
+                        return Optional.of(type.cast(meshRegistry));
+                    }
+                    if (type == dev.turboism.sdk.cubism.modeling.ModelingToolRegistry.class) {
+                        return Optional.of(type.cast(modelingRegistry));
+                    }
+                    return Optional.empty();
+                }
+            };
+            final PluginServiceDirectory wrappedDirectory =
+                    interceptor.wrapForTesting(rawDirectory, PluginServiceDirectory.class);
+            final dev.turboism.sdk.plugin.DisposableScope scope = new dev.turboism.sdk.plugin.DisposableScope();
+            final dev.turboism.sdk.plugin.PluginContext pluginContext =
+                    (dev.turboism.sdk.plugin.PluginContext) Proxy.newProxyInstance(
+                            getClass().getClassLoader(),
+                            new Class<?>[] {dev.turboism.sdk.plugin.PluginContext.class},
+                            (proxy, method, args) -> switch (method.getName()) {
+                                case "services" -> wrappedDirectory;
+                                case "disposableScope" -> scope;
+                                case "localization" -> dev.turboism.sdk.i18n.PluginLocalization.unavailable();
+                                case "toString" -> "SelectionBrushInterceptedContext[" + hostVersion + "]";
+                                default -> throw new UnsupportedOperationException(method.getName());
+                            });
+
+            final var plugin = new dev.turboism.plugin.selectionbrush.SelectionBrushPlugin();
+            plugin.init(pluginContext);
+            assertDoesNotThrow(plugin::enable, "SelectionBrushPlugin.enable() must succeed on " + hostVersion);
+            assertEquals(1, meshTools.get(), "mesh tool registered on " + hostVersion);
+            assertEquals(1, meshSliders.get(), "mesh slider registered on " + hostVersion);
+            assertEquals(1, modelingTools.get(), "modeling tool registered on " + hostVersion);
+            scope.close();
+            assertEquals(1, modelingCloses.get(), "modeling registration closed on " + hostVersion);
+        }
+    }
+
     static final class InvalidExampleImpl implements InvalidExample {
         @Override
         public void mixed() {}

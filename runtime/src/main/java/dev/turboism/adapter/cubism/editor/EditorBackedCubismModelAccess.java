@@ -221,7 +221,10 @@ public final class EditorBackedCubismModelAccess
         this.skinningBridge =
                 new NativeSkinningBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
         this.modelTemplateBridge = new NativeModelTemplateBridge(
-                resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
+                resolver.hostClassLoader(),
+                resolver.admittedCubismVersion(),
+                this.authoringWriter,
+                this.authoringCoordinator);
         this.deformPathBridge =
                 new NativeDeformPathBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
     }
