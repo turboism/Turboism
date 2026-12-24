@@ -10,40 +10,72 @@ import java.util.Optional;
 /** One Cubism deformer. */
 @CubismEditor
 public interface Deformer {
-    /** Read-only ordinary stored writer prerequisites; success does not promise a write will apply. */
+    /**
+     * Read-only ordinary stored writer prerequisites; success does not promise a write will apply.
+     *
+     * @return the ordinary keyform write support
+     */
     default OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
         return OrdinaryKeyformWriteSupport.unknown();
     }
 
-    /** Returns this Deformer's stable identity within the model. */
+    /**
+     * Returns this Deformer's stable identity within the model.
+     *
+     * @return the ID
+     */
     DeformerId id();
 
-    /** Returns this Deformer's Cubism palette UI projection. */
+    /**
+     * Returns this Deformer's Cubism palette UI projection.
+     *
+     * @return the UI
+     */
     default DeformerAppearance ui() {
         return DeformerAppearance.unavailable();
     }
 
-    /** Returns this Deformer's position within its owner's child list. */
+    /**
+     * Returns this Deformer's position within its owner's child list.
+     *
+     * @return the index
+     */
     default int index() {
         throw unavailable("Deformer index");
     }
 
-    /** Returns the parent Part identity, or empty when this Deformer is not under a Part. */
+    /**
+     * Returns the parent Part identity, or empty when this Deformer is not under a Part.
+     *
+     * @return an optional parent part ID
+     */
     default Optional<PartId> parentPartId() {
         throw unavailable("Deformer parent Part");
     }
 
-    /** Returns the parent Deformer identity, or empty when this Deformer is at the model root. */
+    /**
+     * Returns the parent Deformer identity, or empty when this Deformer is at the model root.
+     *
+     * @return an optional parent deformer ID
+     */
     default Optional<DeformerId> parentDeformerId() {
         throw unavailable("Deformer parent Deformer");
     }
 
-    /** Returns the identities of the parameters bound to this Deformer. */
+    /**
+     * Returns the identities of the parameters bound to this Deformer.
+     *
+     * @return the parameter IDs
+     */
     default List<ParameterId> parameterIds() {
         throw unavailable("Deformer parameters");
     }
 
-    /** Editor display name, or the ID text when no authoring name is available. */
+    /**
+     * Editor display name, or the ID text when no authoring name is available.
+     *
+     * @return the name
+     */
     default String name() {
         throw unavailable("Deformer name");
     }
@@ -51,6 +83,8 @@ public interface Deformer {
     /**
      * Renames this Deformer (Inspector {@code name} entry) inside the native Undo
      * envelope, then refreshes the Part and Deformer palettes.
+     *
+     * @param name the name
      */
     default void setName(final String name) {
         throw unavailable("Deformer name editing");
@@ -60,6 +94,8 @@ public interface Deformer {
      * Renames this Deformer's Cubism ID (Inspector {@code id} entry) mirroring the
      * Inspector sequence (id rules, undo envelope, model instance refresh, verify,
      * palette refresh).
+     *
+     * @param id the ID
      */
     default void setId(final DeformerId id) {
         throw unavailable("Deformer ID editing");
@@ -71,6 +107,8 @@ public interface Deformer {
      * <p>The native Cubism Part tree owns the detach/attach semantics and Undo/Redo.</p>
      *
      * @throws IllegalArgumentException when {@code parent} is this Deformer or one of its descendants
+     * @param parent the parent
+     * @param index the index
      */
     default void setParent(Part parent, int index) {
         throw unavailable("Deformer reparenting");
@@ -83,6 +121,8 @@ public interface Deformer {
      * Inspector-shaped alias of {@code setParent(deformer, -1)}.</p>
      *
      * @throws IllegalArgumentException when {@code parent} is this Deformer or one of its descendants
+     * @param parent the parent
+     * @param index the index
      */
     default void setParent(Deformer parent, int index) {
         throw unavailable("Deformer reparenting");
@@ -95,56 +135,98 @@ public interface Deformer {
      * preserved; self-assignment, no-ops and descendant targets fail closed.
      *
      * <p>Alias of {@link #setParent(Deformer, int)} (empty = model root detach).</p>
+     *
+     * @param target the target
      */
     default void setTargetDeformer(final Optional<DeformerId> target) {
         throw unavailable("Deformer target-deformer editing");
     }
-    /** Returns this Deformer's own visibility flag. */
+    /**
+     * Returns this Deformer's own visibility flag.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean visible() {
         throw unavailable("Deformer visibility");
     }
 
-    /** Writes this Deformer's visibility flag through the Editor authoring path. */
+    /**
+     * Writes this Deformer's visibility flag through the Editor authoring path.
+     *
+     * @param visible the visible
+     */
     default void setVisible(final boolean visible) {
         throw unavailable("Deformer visibility editing");
     }
 
-    /** Returns this Deformer's own lock flag. */
+    /**
+     * Returns this Deformer's own lock flag.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean locked() {
         throw unavailable("Deformer lock state");
     }
 
-    /** Writes this Deformer's lock flag through the Editor authoring path. */
+    /**
+     * Writes this Deformer's lock flag through the Editor authoring path.
+     *
+     * @param locked the locked
+     */
     default void setLocked(final boolean locked) {
         throw unavailable("Deformer lock editing");
     }
 
-    /** Returns whether this Deformer is effectively visible, including ancestor state. */
+    /**
+     * Returns whether this Deformer is effectively visible, including ancestor state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean visibleInHierarchy() {
         throw unavailable("Deformer effective visibility");
     }
 
-    /** Returns whether this Deformer is effectively locked, including ancestor state. */
+    /**
+     * Returns whether this Deformer is effectively locked, including ancestor state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean lockedInHierarchy() {
         throw unavailable("Deformer effective lock state");
     }
 
-    /** Returns this Deformer's opacity in {@code [0,1]}. */
+    /**
+     * Returns this Deformer's opacity in {@code [0,1]}.
+     *
+     * @return the opacity
+     */
     default float getOpacity() {
         throw unavailable("Deformer opacity");
     }
 
-    /** Writes this Deformer's opacity through the Editor authoring path. */
+    /**
+     * Writes this Deformer's opacity through the Editor authoring path.
+     *
+     * @param opacity the opacity
+     */
     default void setOpacity(final float opacity) {
         throw unavailable("Deformer opacity editing");
     }
 
-    /** Returns this Deformer's multiply (blend) color, channels in {@code [0,1]}. */
+    /**
+     * Returns this Deformer's multiply (blend) color, channels in {@code [0,1]}.
+     *
+     * @return the multiply color
+     */
     default Color multiplyColor() {
         throw unavailable("Deformer multiply color");
     }
 
-    /** Returns this Deformer's screen (additive) color, channels in {@code [0,1]}. */
+    /**
+     * Returns this Deformer's screen (additive) color, channels in {@code [0,1]}.
+     *
+     * @return the screen color
+     */
     default Color screenColor() {
         throw unavailable("Deformer screen color");
     }
@@ -153,6 +235,8 @@ public interface Deformer {
      * Writes the Deformer multiply color (Inspector {@code multiplyColor} entry)
      * inside the native Undo envelope. Requires a Cubism 4.2+ target version
      * (CUB3-3264 gate); channels must be within {@code [0,1]}.
+     *
+     * @param color the color
      */
     default void setMultiplyColor(final Color color) {
         throw unavailable("Deformer multiply-color editing");
@@ -162,20 +246,34 @@ public interface Deformer {
      * Writes the Deformer screen color (Inspector {@code screenColor} entry) inside
      * the native Undo envelope. Requires a Cubism 4.2+ target version (CUB3-3265
      * gate); channels must be within {@code [0,1]}.
+     *
+     * @param color the color
      */
     default void setScreenColor(final Color color) {
         throw unavailable("Deformer screen-color editing");
     }
 
-    /** Returns the Core index of the parent Part, or a negative value when there is none. */
+    /**
+     * Returns the Core index of the parent Part, or a negative value when there is none.
+     *
+     * @return the parent part index
+     */
     default int parentPartIndex() {
         throw unavailable("Deformer parent Part");
     }
 
-    /** Returns the Core index of the parent Deformer, or a negative value when there is none. */
+    /**
+     * Returns the Core index of the parent Deformer, or a negative value when there is none.
+     *
+     * @return the parent deformer index
+     */
     int parentDeformerIndex();
 
-    /** Returns the Core parameter indexes bound to this Deformer. */
+    /**
+     * Returns the Core parameter indexes bound to this Deformer.
+     *
+     * @return the parameters
+     */
     IntSequence parameters();
 
     /**
@@ -185,12 +283,18 @@ public interface Deformer {
      * stable host order. Use {@link #getNormalParameterBindings()},
      * {@link #getMorphParameterBindings()} and {@link #getCombinedParameterBindings()}
      * to select one family.
+     *
+     * @return the get parameter bindings
      */
     default List<ParameterBinding> getParameterBindings() {
         throw unavailable("Deformer parameter binding projection");
     }
 
-    /** Returns this Deformer's morph-target (BLEND_SHAPE) bindings only. */
+    /**
+     * Returns this Deformer's morph-target (BLEND_SHAPE) bindings only.
+     *
+     * @return the get morph parameter bindings
+     */
     default List<ParameterBinding> getMorphParameterBindings() {
         return getParameterBindings().stream()
                 .filter(binding -> binding.family() == ParameterBindingFamily.BLEND_SHAPE)
@@ -202,6 +306,8 @@ public interface Deformer {
      * parameter is neither a morph target nor Combined in the Editor. Requires
      * parameter-combined knowledge, so implementations that only project
      * bindings throw {@link UnsupportedOperationException}.
+     *
+     * @return the get normal parameter bindings
      */
     default List<ParameterBinding> getNormalParameterBindings() {
         throw unavailable("Normal Deformer parameter binding projection");
@@ -211,6 +317,8 @@ public interface Deformer {
      * Returns this Deformer's keyform bindings whose parameter is Combined in the
      * Editor. Requires parameter-combined knowledge, so implementations that
      * only project bindings throw {@link UnsupportedOperationException}.
+     *
+     * @return the get combined parameter bindings
      */
     default List<ParameterBinding> getCombinedParameterBindings() {
         throw unavailable("Combined Deformer parameter binding projection");

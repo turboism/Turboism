@@ -4,7 +4,17 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable plugin-facing projection of one native Cubism Undo entry. */
+/**
+ * Immutable plugin-facing projection of one native Cubism Undo entry.
+ *
+ * @param index the index
+ * @param label the label
+ * @param significant the significant
+ * @param action the action
+ * @param entryId the entry ID
+ * @param transactionId the transaction ID
+ * @param detail the detail
+ */
 @CubismEditor
 public record HistoryEntry(
         int index,
@@ -15,6 +25,13 @@ public record HistoryEntry(
         Optional<String> transactionId,
         HistoryEntryDetail detail) {
 
+    /**
+     * Creates a new {@code HistoryEntry} instance.
+     *
+     * @param index the index
+     * @param label the label
+     * @param significant the significant
+     */
     public HistoryEntry(final int index, final String label, final boolean significant) {
         this(
                 index,
@@ -26,11 +43,29 @@ public record HistoryEntry(
                 HistoryEntryDetail.labelOnly(label));
     }
 
+    /**
+     * Creates a new {@code HistoryEntry} instance.
+     *
+     * @param index the index
+     * @param label the label
+     * @param significant the significant
+     * @param action the action
+     */
     public HistoryEntry(
             final int index, final String label, final boolean significant, final Optional<HistoryAction> action) {
         this(index, label, significant, action, Optional.empty(), Optional.empty(), defaultDetail(label, action));
     }
 
+    /**
+     * Creates a new {@code HistoryEntry} instance.
+     *
+     * @param index the index
+     * @param label the label
+     * @param significant the significant
+     * @param action the action
+     * @param entryId the entry ID
+     * @param transactionId the transaction ID
+     */
     public HistoryEntry(
             final int index,
             final String label,
@@ -41,6 +76,17 @@ public record HistoryEntry(
         this(index, label, significant, action, entryId, transactionId, defaultDetail(label, action));
     }
 
+    /**
+     * Creates a new {@code HistoryEntry} instance.
+     *
+     * @param index the index
+     * @param label the label
+     * @param significant the significant
+     * @param action the action
+     * @param entryId the entry ID
+     * @param transactionId the transaction ID
+     * @param detail the detail
+     */
     public HistoryEntry {
         if (index < 0) throw new IllegalArgumentException("index must not be negative");
         label = Objects.requireNonNull(label, "label");

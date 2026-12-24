@@ -18,7 +18,11 @@ import java.util.Objects;
 @CubismEditor
 public interface ModelObjectService {
 
-    /** Returns every model object in the active authoring model, in host order. */
+    /**
+     * Returns every model object in the active authoring model, in host order.
+     *
+     * @return the list
+     */
     List<ModelObjectDescriptor> list();
 
     /**
@@ -44,6 +48,7 @@ public interface ModelObjectService {
      * Creates one model object described by {@code request}.
      *
      * @return the descriptor observed after creation
+     * @param request the request
      */
     ModelObjectDescriptor create(ModelObjectCreateRequest request);
 
@@ -65,13 +70,18 @@ public interface ModelObjectService {
         return true;
     }
 
-    /** Returns the fail-closed service whose calls all report {@code UNAVAILABLE}. */
+    /**
+     * Returns the fail-closed service whose calls all report {@code UNAVAILABLE}.
+     *
+     * @return the unavailable
+     */
     static ModelObjectService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements ModelObjectService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

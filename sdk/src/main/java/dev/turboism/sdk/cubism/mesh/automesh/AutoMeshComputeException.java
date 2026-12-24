@@ -12,10 +12,21 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public final class AutoMeshComputeException extends Exception {
+    /**
+     * Creates a new {@code AutoMeshComputeException} instance.
+     *
+     * @param message the detail message
+     */
     public AutoMeshComputeException(final String message) {
         super(message);
     }
 
+    /**
+     * Creates a new {@code AutoMeshComputeException} instance.
+     *
+     * @param message the detail message
+     * @param cause the underlying cause
+     */
     public AutoMeshComputeException(final String message, final Throwable cause) {
         super(message, cause);
     }

@@ -7,12 +7,20 @@ import java.nio.file.Path;
  */
 public interface PluginPaths {
 
-    /** Persistent plugin settings. */
+    /**
+     * Persistent plugin settings.
+     *
+     * @return the config dir
+     */
     default Path configDir() {
         return dataDir();
     }
 
-    /** Returns the plugin's persistent data directory. */
+    /**
+     * Returns the plugin's persistent data directory.
+     *
+     * @return the data dir
+     */
     Path dataDir();
 
     /**
@@ -26,9 +34,17 @@ public interface PluginPaths {
         throw new UnsupportedOperationException("direct plugin log paths are unavailable; use PluginContext.logger()");
     }
 
-    /** Returns the plugin's session or host-lifetime state directory. */
+    /**
+     * Returns the plugin's session or host-lifetime state directory.
+     *
+     * @return the state dir
+     */
     Path stateDir();
 
-    /** Returns the plugin's disposable cache directory. */
+    /**
+     * Returns the plugin's disposable cache directory.
+     *
+     * @return the cache dir
+     */
     Path cacheDir();
 }

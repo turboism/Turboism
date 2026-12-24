@@ -19,23 +19,39 @@ import java.util.function.Predicate;
 @CubismEditor
 public interface Parameters {
 
-    /** Returns all parameters in stable model order. */
+    /**
+     * Returns all parameters in stable model order.
+     *
+     * @return the all
+     */
     List<Parameter> all();
 
     /**
      * Finds one parameter by ID.
      *
      * @throws NoSuchElementException when the ID is absent
+     * @param id the ID
+     * @return the find
      */
     Parameter find(ParameterId id);
 
-    /** Returns the parameter with the exact ID, or empty when it is absent. */
+    /**
+     * Returns the parameter with the exact ID, or empty when it is absent.
+     *
+     * @param id the ID
+     * @return an optional find by ID
+     */
     default Optional<Parameter> findById(final ParameterId id) {
         Objects.requireNonNull(id, "id");
         return all().stream().filter(parameter -> parameter.id().equals(id)).findFirst();
     }
 
-    /** Convenience overload for an exact parameter ID string. */
+    /**
+     * Convenience overload for an exact parameter ID string.
+     *
+     * @param id the ID
+     * @return an optional find by ID
+     */
     default Optional<Parameter> findById(final String id) {
         return findById(new ParameterId(Objects.requireNonNull(id, "id")));
     }
@@ -43,6 +59,9 @@ public interface Parameters {
     /**
      * Returns parameters whose available user-facing name exactly equals {@code name}.
      * Duplicate names are preserved in stable model order.
+     *
+     * @param name the name
+     * @return the find by name
      */
     default List<Parameter> findByName(final String name) {
         Objects.requireNonNull(name, "name");
@@ -52,6 +71,9 @@ public interface Parameters {
     /**
      * Searches IDs and available user-facing names using a case-insensitive contains match.
      * Results preserve stable model order.
+     *
+     * @param text the text
+     * @return the search
      */
     default List<Parameter> search(final String text) {
         Objects.requireNonNull(text, "text");
@@ -64,7 +86,12 @@ public interface Parameters {
                                 .orElse(false));
     }
 
-    /** Applies a developer-defined filter and returns an immutable stable-order result. */
+    /**
+     * Applies a developer-defined filter and returns an immutable stable-order result.
+     *
+     * @param predicate the predicate
+     * @return the filter
+     */
     default List<Parameter> filter(final Predicate<Parameter> predicate) {
         Objects.requireNonNull(predicate, "predicate");
         return all().stream().filter(predicate).toList();
@@ -78,6 +105,8 @@ public interface Parameters {
      *
      * @throws IllegalArgumentException when the ID is already present or the definition is invalid
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param definition the definition
+     * @return the resulting {@code Parameter}
      */
     default Parameter create(final ParameterDefinition definition) {
         return create(definition, java.util.Optional.empty());
@@ -89,6 +118,9 @@ public interface Parameters {
      * @throws IllegalArgumentException when the ID is already present or the definition is invalid
      * @throws NoSuchElementException when the folder is absent
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param definition the definition
+     * @param folderId the folder ID
+     * @return the resulting {@code Parameter}
      */
     default Parameter create(
             final ParameterDefinition definition,
@@ -106,6 +138,8 @@ public interface Parameters {
      *
      * @throws NoSuchElementException when the source parameter is absent
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param id the ID
+     * @return the copy
      */
     default Parameter copy(final ParameterId id) {
         Objects.requireNonNull(id, "id");
@@ -117,6 +151,7 @@ public interface Parameters {
      *
      * @throws NoSuchElementException when the parameter is absent
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param id the ID
      */
     default void remove(final ParameterId id) {
         Objects.requireNonNull(id, "id");
@@ -132,6 +167,8 @@ public interface Parameters {
      * @throws IllegalArgumentException when an ID is already present, duplicated within
      *                                  the batch, or a definition is invalid
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param definitions the definitions
+     * @return the create many
      */
     default List<Parameter> createMany(final List<ParameterDefinition> definitions) {
         return createMany(definitions, java.util.Optional.empty());
@@ -144,6 +181,9 @@ public interface Parameters {
      *                                  the batch, or a definition is invalid
      * @throws NoSuchElementException   when the folder is absent
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param definitions the definitions
+     * @param folderId the folder ID
+     * @return the create many
      */
     default List<Parameter> createMany(
             final List<ParameterDefinition> definitions,
@@ -158,6 +198,7 @@ public interface Parameters {
      *
      * @throws NoSuchElementException when any parameter is absent
      * @throws UnsupportedOperationException when the backend does not support parameter authoring
+     * @param ids the IDs
      */
     default void removeMany(final List<ParameterId> ids) {
         Objects.requireNonNull(ids, "ids");

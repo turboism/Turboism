@@ -15,6 +15,12 @@ import java.util.Objects;
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditObjectSnapshot(ModelObjectId object, EditObjectData data) {
 
+    /**
+     * Creates a new {@code EditObjectSnapshot} instance.
+     *
+     * @param object the object
+     * @param data the data
+     */
     public EditObjectSnapshot {
         Objects.requireNonNull(object, "object");
         Objects.requireNonNull(data, "data");

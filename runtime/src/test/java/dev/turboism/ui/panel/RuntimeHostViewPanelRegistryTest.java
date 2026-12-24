@@ -176,6 +176,44 @@ class RuntimeHostViewPanelRegistryTest {
     }
 
     @Test
+    void bindListenerFiresOnBindAndOnShowingTransitionAndStopsAfterClose() throws Exception {
+        final RuntimeHostViewPanelRegistry registry = new RuntimeHostViewPanelRegistry();
+        final java.util.List<Object> observed = new java.util.ArrayList<>();
+        final dev.turboism.sdk.plugin.Registration reg = registry.registerBindListener(ANCHOR, observed::add);
+        final JPanel view = new JPanel(new BorderLayout());
+        final HostViewPanelHandle handle = registry.attach(ANCHOR, PanelView.text("line"), 0);
+
+        registry.ingress(ANCHOR).accept(view);
+        assertEquals(java.util.List.of(view), observed, "bind listener must fire on view bind");
+
+        if (!GraphicsEnvironment.isHeadless()) {
+            final JFrame frame = new JFrame("bind listener fixture");
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    frame.setContentPane(view);
+                    frame.pack();
+                    frame.setVisible(true);
+                });
+                assertTrue(awaitVisible(handle, true));
+                SwingUtilities.invokeAndWait(() -> {});
+                assertTrue(
+                        observed.size() >= 2,
+                        "bind listener must also fire when a rendered handle transitions to showing");
+            } finally {
+                SwingUtilities.invokeAndWait(frame::dispose);
+            }
+        }
+
+        final int countBeforeClose = observed.size();
+        reg.close();
+        registry.ingress(ANCHOR).accept(new JPanel(new BorderLayout()));
+        assertEquals(countBeforeClose, observed.size(), "closed bind listener must not be notified");
+
+        handle.close();
+        registry.close();
+    }
+
+    @Test
     void visibilityFollowsTheShowingHostView() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires a displayable host window");
         final RuntimeHostViewPanelRegistry registry = new RuntimeHostViewPanelRegistry();

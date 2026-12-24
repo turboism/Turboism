@@ -169,18 +169,22 @@ final class EditorRawImagePsdAccess {
     private record BoundExport(ExportResult rejection, Object nativeSource) {}
 
     /**
-     * Parses one runtime-owned staged PSD into a verified native layered image for replacement.
+     * Parses one runtime-owned staged PSD into a verified native layered image on the calling
+     * thread (off the Swing EDT) so large PSDs do not stall the editor UI.
      *
-     * <p>Host thread only. The reconstructed value is type-checked against the same verified
-     * constructors admitted for staged replacement; a non-fatal parse or construct failure is reported
-     * as an {@link IOException} so the caller can classify it without inspecting native text, while
-     * fatal JVM errors propagate unchanged.</p>
+     * <p>The caller must bracket host-state guards and native mutation on {@link EditorHostThread},
+     * matching the pattern used by {@link #exportPsd}. The reconstructed value is type-checked
+     * against the same verified constructors admitted for staged replacement; a non-fatal parse or
+     * construct failure is reported as an {@link IOException} so the caller can classify it without
+     * inspecting native text, while fatal JVM errors propagate unchanged.</p>
      *
      * @param stage runtime-owned non-empty staged PSD
      * @param name runtime-issued edit file basename, matching official file-open naming semantics;
      *             explicit document/raw identity selects the target independently of this name
+     * @return verified native {@code CLayeredImage} instance
+     * @throws IOException when native parsing or layered-image construction fails
      */
-    Object parseStageOnHostThread(final Path stage, final String name) throws IOException {
+    Object parseStage(final Path stage, final String name) throws IOException {
         Objects.requireNonNull(stage, "stage");
         Objects.requireNonNull(name, "name");
         FailurePhase phase = FailurePhase.PARSE;
@@ -203,6 +207,19 @@ final class EditorRawImagePsdAccess {
         } catch (IOException | RuntimeException failure) {
             throw new StageReadFailure(phase, failure);
         }
+    }
+
+    /**
+     * Compatibility delegate for callers that invoke {@link #parseStage} while already on the host
+     * thread.
+     *
+     * @param stage runtime-owned non-empty staged PSD
+     * @param name runtime-issued edit file basename
+     * @return verified native {@code CLayeredImage} instance
+     * @throws IOException when native parsing or layered-image construction fails
+     */
+    Object parseStageOnHostThread(final Path stage, final String name) throws IOException {
+        return parseStage(stage, name);
     }
 
     static PsdReplaceHost.Replacement unreadableStage(final Throwable failure) {

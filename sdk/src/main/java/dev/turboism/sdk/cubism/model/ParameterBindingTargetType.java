@@ -5,8 +5,11 @@ import dev.turboism.sdk.CubismEditor;
 /** Supported Editor authoring target families for parameter bindings. */
 @CubismEditor
 public enum ParameterBindingTargetType {
+    /** Art mesh option. */
     ART_MESH,
+    /** Warp deformer option. */
     WARP_DEFORMER,
+    /** Rotation deformer option. */
     ROTATION_DEFORMER,
     /** Glue seam relation target. */
     GLUE,

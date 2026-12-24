@@ -20,6 +20,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.HashSet;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -209,11 +210,13 @@ public final class BufferedRandomAccessPatcher {
             mv.visitMethodInsn(INVOKEVIRTUAL, WRITER_INTERNAL, "writeLong", DESC_LONG_XOR, false);
             mv.visitInsn(RETURN);
         } else if (DESC_BYTES.equals(desc)) {
+            final BytecodeContractTable.MethodContract contract =
+                    BytecodeContractTable.load("buffered-random-access").method("writeBytes");
             mv.visitVarInsn(ALOAD, 1);
             mv.visitVarInsn(ILOAD, 2);
             mv.visitVarInsn(ILOAD, 3);
-            mv.visitVarInsn(ILOAD, 4);
-            mv.visitVarInsn(ILOAD, 5);
+            mv.visitVarInsn(ILOAD, contract.hostSlot("arg4"));
+            mv.visitVarInsn(ILOAD, contract.hostSlot("arg5"));
             mv.visitMethodInsn(INVOKEVIRTUAL, WRITER_INTERNAL, "writeBytes", DESC_BYTES, false);
             mv.visitInsn(RETURN);
         }

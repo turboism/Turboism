@@ -34,17 +34,23 @@ public interface CubismReadCapabilityService {
 
     /**
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-project read.
+     * @return an optional active project
      */
     @Deprecated
     Optional<ProjectSnapshot> activeProject();
 
     /**
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-document read.
+     * @return an optional active document
      */
     @Deprecated
     Optional<DocumentSnapshot> activeDocument();
 
-    /** Returns active canvas overlay hints for the focused document. */
+    /**
+     * Returns active canvas overlay hints for the focused document.
+     *
+     * @return the active canvas hints
+     */
     default List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
         return List.of();
     }
@@ -53,6 +59,7 @@ public interface CubismReadCapabilityService {
      * Model owned by the active MODEL document only.
      *
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-model read.
+     * @return an optional active model
      */
     @Deprecated
     Optional<ModelSnapshot> activeModel();
@@ -61,6 +68,7 @@ public interface CubismReadCapabilityService {
      * Animation file owning the active ANIMATION_SCENE document.
      *
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-animation projection.
+     * @return an optional active animation
      */
     @Deprecated
     default Optional<AnimationSnapshot> activeAnimation() {
@@ -71,6 +79,7 @@ public interface CubismReadCapabilityService {
      * Active layered image/PSD document, when applicable.
      *
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-image-document projection.
+     * @return an optional active image document
      */
     @Deprecated
     default Optional<DocumentSnapshot> activeImageDocument() {
@@ -81,43 +90,88 @@ public interface CubismReadCapabilityService {
      * Project entry owning the active document.
      *
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-project-content projection.
+     * @return an optional active project content
      */
     @Deprecated
     default Optional<ProjectContentSnapshot> activeProjectContent() {
         return ActiveReadProjections.projectContentOf(activeProject(), activeDocument());
     }
 
-    /** Returns a snapshot of the Editor's current selection. */
+    /**
+     * Returns a snapshot of the Editor's current selection.
+     *
+     * @return the selection
+     */
     SelectionSnapshot selection();
 
-    /** Returns snapshots of the active model's parameters, in stable model order. */
+    /**
+     * Returns snapshots of the active model's parameters, in stable model order.
+     *
+     * @return the parameters
+     */
     List<ParameterSnapshot> parameters();
 
-    /** Returns snapshots of the active model's objects, in stable model order. */
+    /**
+     * Returns snapshots of the active model's objects, in stable model order.
+     *
+     * @return the model objects
+     */
     List<ModelObjectSnapshot> modelObjects();
 
-    /** Returns snapshots of the active model's ArtMeshes, in stable model order. */
+    /**
+     * Returns snapshots of the active model's ArtMeshes, in stable model order.
+     *
+     * @return the meshes
+     */
     List<ArtMeshSnapshot> meshes();
 
-    /** Returns snapshots of the active model's Deformers, in stable model order. */
+    /**
+     * Returns snapshots of the active model's Deformers, in stable model order.
+     *
+     * @return the deformers
+     */
     List<DeformerSnapshot> deformers();
 
-    /** Returns snapshots of the project's layered image (PSD) documents. */
+    /**
+     * Returns snapshots of the project's layered image (PSD) documents.
+     *
+     * @return the PSD documents
+     */
     List<PsdDocumentSnapshot> psdDocuments();
 
-    /** Returns snapshots of the active model's clip masks. */
+    /**
+     * Returns snapshots of the active model's clip masks.
+     *
+     * @return the clip masks
+     */
     List<ClipMaskSnapshot> clipMasks();
 
-    /** Returns snapshots of the model's texture atlases. */
+    /**
+     * Returns snapshots of the model's texture atlases.
+     *
+     * @return the texture atlases
+     */
     List<TextureAtlasSnapshot> textureAtlases();
 
-    /** Returns the current render status, or empty when no render state is reported. */
+    /**
+     * Returns the current render status, or empty when no render state is reported.
+     *
+     * @return an optional render status
+     */
     Optional<RenderStatusSnapshot> renderStatus();
 
-    /** Returns the active workspace layout snapshot, or empty when none is open. */
+    /**
+     * Returns the active workspace layout snapshot, or empty when none is open.
+     *
+     * @return an optional workspace
+     */
     Optional<WorkspaceSnapshot> workspace();
 
-    /** Returns the current theme status, or empty when the host does not report one. */
+    /**
+     * Returns the current theme status, or empty when the host does not report one.
+     *
+     * @return an optional theme status
+     */
     Optional<ThemeStatusSnapshot> themeStatus();
 
     /**
@@ -140,6 +194,7 @@ public interface CubismReadCapabilityService {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements CubismReadCapabilityService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

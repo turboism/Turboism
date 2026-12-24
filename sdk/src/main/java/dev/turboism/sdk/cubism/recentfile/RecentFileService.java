@@ -12,6 +12,8 @@ public interface RecentFileService {
      * Returns the recent project files in host menu order. The currently open project
      * is merged ahead of the menu entries and deduplicated against them. A menu entry
      * whose file no longer exists is omitted (fail closed).
+     *
+     * @return the list
      */
     List<RecentFileSummary> list();
 
@@ -43,13 +45,18 @@ public interface RecentFileService {
         return true;
     }
 
-    /** Safe-mode instance: never touches the host and returns no fabricated files. */
+    /**
+     * Safe-mode instance: never touches the host and returns no fabricated files.
+     *
+     * @return the unavailable
+     */
     static RecentFileService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements RecentFileService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

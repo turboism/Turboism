@@ -16,6 +16,8 @@ public interface PsdEditFile {
     /**
      * Opens this file using the system's default PSD association after runtime authorization.
      * An unavailable association must not change system settings or discard the temporary file.
+     *
+     * @return the open in default application
      */
     CompletionStage<PsdFileOperationResult> openInDefaultApplication();
 
@@ -49,6 +51,8 @@ public interface PsdEditFile {
      * Idempotently revokes this handle and waits for already-started work to settle.
      * No new mutation may start after revocation. Does not delete any temporary PSD or staging
      * file, kill an external application, or attempt to detect when that application closes.
+     *
+     * @return the stop
      */
     CompletionStage<PsdFileOperationResult> stop();
 }

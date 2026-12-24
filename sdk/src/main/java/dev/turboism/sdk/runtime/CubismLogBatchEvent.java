@@ -12,9 +12,18 @@ import java.util.Objects;
  * batch because the observation queue was full. The direct
  * {@link CubismLogService} stream remains the command-side source for host log
  * filtering and exact in-process inspection.</p>
+ *
+ * @param entries the entries
+ * @param droppedEntries the dropped entries
  */
 public record CubismLogBatchEvent(List<Entry> entries, long droppedEntries) implements TurboismEvent {
 
+    /**
+     * Creates a new {@code CubismLogBatchEvent} instance.
+     *
+     * @param entries the entries
+     * @param droppedEntries the dropped entries
+     */
     public CubismLogBatchEvent {
         entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
         if (droppedEntries < 0L) {
@@ -25,8 +34,21 @@ public record CubismLogBatchEvent(List<Entry> entries, long droppedEntries) impl
         }
     }
 
-    /** One detached entry with no host logger object, throwable, or file handle. */
+    /**
+     * One detached entry with no host logger object, throwable, or file handle.
+     *
+     * @param level the level
+     * @param message the detail message
+     * @param timestampNanos the timestamp nanos
+     */
     public record Entry(CubismLogService.LogLevel level, String message, long timestampNanos) {
+        /**
+         * Creates a new {@code Entry} instance.
+         *
+         * @param level the level
+         * @param message the detail message
+         * @param timestampNanos the timestamp nanos
+         */
         public Entry {
             level = Objects.requireNonNull(level, "level");
             message = Objects.requireNonNull(message, "message");

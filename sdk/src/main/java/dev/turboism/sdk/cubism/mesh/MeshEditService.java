@@ -20,26 +20,53 @@ import java.util.List;
 @CubismEditor(from = "5.0.00")
 public interface MeshEditService {
 
-    /** Adds points at the given positions; Cubism assigns their ids. */
+    /**
+     * Adds points at the given positions; Cubism assigns their ids.
+     *
+     * @param points the points
+     * @return the add points
+     */
     MeshEditResult addPoints(List<MeshPointPosition> points);
 
-    /** Deletes the referenced live points; stale references are rejected. */
+    /**
+     * Deletes the referenced live points; stale references are rejected.
+     *
+     * @param points the points
+     * @return the delete points
+     */
     MeshEditResult deletePoints(List<MeshPointRef> points);
 
-    /** Moves each live point id to the position carried by its reference. */
+    /**
+     * Moves each live point id to the position carried by its reference.
+     *
+     * @param points the points
+     * @return the move points
+     */
     MeshEditResult movePoints(List<MeshPointRef> points);
 
     /**
      * Adds edges between pairs of live point ids. A granted, non-empty edit is grouped as
      * one host undo step; a refused call — or a {@code null}/empty request, which still
      * returns an applied result — performs no edit and no undo entry.
+     *
+     * @param edges the edges
+     * @return the add edges
      */
     MeshEditResult addEdges(List<MeshEdgeRef> edges);
 
-    /** Deletes the referenced edges; stale references are rejected. */
+    /**
+     * Deletes the referenced edges; stale references are rejected.
+     *
+     * @param edges the edges
+     * @return the delete edges
+     */
     MeshEditResult deleteEdges(List<MeshEdgeRef> edges);
 
-    /** The current mesh, or an empty snapshot when no mesh is being edited. */
+    /**
+     * The current mesh, or an empty snapshot when no mesh is being edited.
+     *
+     * @return the snapshot
+     */
     MeshSnapshot snapshot();
 
     /**
@@ -63,6 +90,7 @@ public interface MeshEditService {
 
     /** Sentinel returned by {@link #unavailable()}: calls refuse work without reaching the host. */
     enum Unavailable implements MeshEditService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

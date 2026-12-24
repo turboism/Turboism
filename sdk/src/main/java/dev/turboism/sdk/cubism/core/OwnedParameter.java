@@ -14,6 +14,15 @@ import java.util.Optional;
  * <p>This record belongs to the detached {@link OwnedModel} plane, which is a Turboism-owned model
  * not attached to an Editor document. It is not the write handle for the open Editor model;
  * use {@link dev.turboism.sdk.cubism.model.Parameter} for that.
+ *
+ * @param id the ID
+ * @param typeNumber the type number
+ * @param minimumValue the minimum value
+ * @param maximumValue the maximum value
+ * @param defaultValue the default value
+ * @param currentValue the current value
+ * @param keyValues the key values
+ * @param repeat the repeat
  */
 @CubismEditor
 public record OwnedParameter(
@@ -26,6 +35,18 @@ public record OwnedParameter(
         List<Float> keyValues,
         Optional<Boolean> repeat) {
 
+    /**
+     * Creates a new {@code OwnedParameter} instance.
+     *
+     * @param id the ID
+     * @param typeNumber the type number
+     * @param minimumValue the minimum value
+     * @param maximumValue the maximum value
+     * @param defaultValue the default value
+     * @param currentValue the current value
+     * @param keyValues the key values
+     * @param repeat the repeat
+     */
     public OwnedParameter {
         Objects.requireNonNull(id, "id");
         if (id.isBlank()) {

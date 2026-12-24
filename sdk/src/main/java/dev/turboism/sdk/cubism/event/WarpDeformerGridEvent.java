@@ -11,7 +11,11 @@ import java.util.Objects;
 public sealed interface WarpDeformerGridEvent extends TurboismEvent
         permits WarpDeformerGridEvent.Before, WarpDeformerGridEvent.On, WarpDeformerGridEvent.After {
 
-    /** Returns the detached Warp Deformer projection participating in the operation. */
+    /**
+     * Returns the detached Warp Deformer projection participating in the operation.
+     *
+     * @return the deformer
+     */
     WarpDeformer deformer();
 
     /** Synchronous state published before the host grid replacement. */
@@ -21,6 +25,13 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private WarpGrid grid;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param deformer the deformer
+         * @param requestedGrid the requested grid
+         * @param grid the grid
+         */
         public Before(final WarpDeformer deformer, final WarpGrid requestedGrid, final WarpGrid grid) {
             this(deformer, requestedGrid, grid, null);
         }
@@ -36,7 +47,14 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted grid edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted grid edit.
+         *
+         * @param deformer the deformer
+         * @param requestedGrid the requested grid
+         * @param grid the grid
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final WarpDeformer deformer, final WarpGrid requestedGrid, final WarpGrid grid) {
             return new Callback(deformer, requestedGrid, grid);
@@ -46,16 +64,28 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
         public WarpDeformer deformer() {
             return deformer;
         }
-        /** Returns the grid value originally requested by the write call. */
+        /**
+         * Returns the grid value originally requested by the write call.
+         *
+         * @return the requested grid
+         */
         public WarpGrid requestedGrid() {
             return requestedGrid;
         }
-        /** Returns the candidate grid value that will be applied. */
+        /**
+         * Returns the candidate grid value that will be applied.
+         *
+         * @return the grid
+         */
         public WarpGrid grid() {
             return grid;
         }
 
-        /** Replaces the candidate grid value for the current callback. */
+        /**
+         * Replaces the candidate grid value for the current callback.
+         *
+         * @param grid the grid
+         */
         public void setGrid(final WarpGrid grid) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.grid = Objects.requireNonNull(grid, "grid");
@@ -71,7 +101,11 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
                 event = new Before(deformer, requestedGrid, grid, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -104,8 +138,21 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful grid replacement that changed the value. */
+    /**
+     * State published after a successful grid replacement that changed the value.
+     *
+     * @param deformer the deformer
+     * @param oldGrid the old grid
+     * @param newGrid the new grid
+     */
     record On(WarpDeformer deformer, WarpGrid oldGrid, WarpGrid newGrid) implements WarpDeformerGridEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param deformer the deformer
+         * @param oldGrid the old grid
+         * @param newGrid the new grid
+         */
         public On {
             deformer = Objects.requireNonNull(deformer, "deformer");
             oldGrid = Objects.requireNonNull(oldGrid, "oldGrid");
@@ -113,8 +160,19 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
         }
     }
 
-    /** State published after every successful grid replacement. */
+    /**
+     * State published after every successful grid replacement.
+     *
+     * @param deformer the deformer
+     * @param finalGrid the final grid
+     */
     record After(WarpDeformer deformer, WarpGrid finalGrid) implements WarpDeformerGridEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param deformer the deformer
+         * @param finalGrid the final grid
+         */
         public After {
             deformer = Objects.requireNonNull(deformer, "deformer");
             finalGrid = Objects.requireNonNull(finalGrid, "finalGrid");

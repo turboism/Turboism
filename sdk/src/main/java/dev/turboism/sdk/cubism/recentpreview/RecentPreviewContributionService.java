@@ -15,6 +15,9 @@ public interface RecentPreviewContributionService {
      * Registers a renderer for the recent-file hover popup. Renderers are consulted in
      * contribution order; the first non-empty result wins. Closing the returned
      * {@link Registration} removes the renderer.
+     *
+     * @param renderer the renderer
+     * @return the contribute
      */
     Registration contribute(RecentPreviewRenderer renderer);
 
@@ -35,13 +38,18 @@ public interface RecentPreviewContributionService {
         return true;
     }
 
-    /** Safe-mode instance: contribution is refused and refresh is a no-op. */
+    /**
+     * Safe-mode instance: contribution is refused and refresh is a no-op.
+     *
+     * @return the unavailable
+     */
     static RecentPreviewContributionService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements RecentPreviewContributionService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

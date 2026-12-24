@@ -53,6 +53,7 @@ public interface HostViewPanel {
      * surfaces; probe with {@link #isAvailable()} first.
      */
     enum Unavailable implements HostViewPanel {
+        /** Instance option. */
         INSTANCE;
 
         @Override

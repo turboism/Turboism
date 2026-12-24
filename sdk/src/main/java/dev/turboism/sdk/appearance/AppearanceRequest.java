@@ -23,19 +23,42 @@ public record AppearanceRequest(
         AppearancePalette palette,
         long expectedRevision,
         Map<DeformerPart, Integer> deformerColors) {
+    /** Constant for native ID. */
     public static final String NATIVE_ID = "__native__";
+
     private static final int MAX_APPEARANCE_ID_LENGTH = 128;
 
-    /** The native entry overrides only canvas controls. Other themes can also use the native base. */
+    /**
+     * The native entry overrides only canvas controls. Other themes can also use the native base.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     public boolean usesNativeInterface() {
         return base == AppearanceBase.NATIVE && NATIVE_ID.equals(appearanceId);
     }
 
+    /**
+     * Creates a new {@code AppearanceRequest} instance.
+     *
+     * @param appearanceId the appearance ID
+     * @param base the base
+     * @param palette the palette
+     * @param expectedRevision the expected revision
+     */
     public AppearanceRequest(
             String appearanceId, AppearanceBase base, AppearancePalette palette, long expectedRevision) {
         this(appearanceId, base, palette, expectedRevision, Map.of());
     }
 
+    /**
+     * Creates a new {@code AppearanceRequest} instance.
+     *
+     * @param appearanceId the appearance ID
+     * @param base the base
+     * @param palette the palette
+     * @param expectedRevision the expected revision
+     * @param deformerColors the deformer colors
+     */
     public AppearanceRequest {
         deformerColors = Map.copyOf(deformerColors);
         Objects.requireNonNull(appearanceId, "appearanceId");

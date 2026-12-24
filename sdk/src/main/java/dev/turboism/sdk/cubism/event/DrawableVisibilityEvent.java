@@ -10,7 +10,11 @@ import java.util.Objects;
 public sealed interface DrawableVisibilityEvent extends TurboismEvent
         permits DrawableVisibilityEvent.Before, DrawableVisibilityEvent.On, DrawableVisibilityEvent.After {
 
-    /** Returns the detached ArtMesh projection participating in the operation. */
+    /**
+     * Returns the detached ArtMesh projection participating in the operation.
+     *
+     * @return the drawable
+     */
     Drawable drawable();
 
     /** Synchronous state published before the host visibility write. */
@@ -20,6 +24,13 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private boolean visible;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param drawable the drawable
+         * @param requestedVisible the requested visible
+         * @param visible the visible
+         */
         public Before(final Drawable drawable, final boolean requestedVisible, final boolean visible) {
             this(drawable, requestedVisible, visible, null);
         }
@@ -35,7 +46,14 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted visibility edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted visibility edit.
+         *
+         * @param drawable the drawable
+         * @param requestedVisible the requested visible
+         * @param visible the visible
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final Drawable drawable, final boolean requestedVisible, final boolean visible) {
             return new Callback(drawable, requestedVisible, visible);
@@ -45,16 +63,28 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
         public Drawable drawable() {
             return drawable;
         }
-        /** Returns the visibility value originally requested by the write call. */
+        /**
+         * Returns the visibility value originally requested by the write call.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean requestedVisible() {
             return requestedVisible;
         }
-        /** Returns the candidate visibility value that will be applied. */
+        /**
+         * Returns the candidate visibility value that will be applied.
+         *
+         * @return {@code true} if the operation succeeded, otherwise {@code false}
+         */
         public boolean visible() {
             return visible;
         }
 
-        /** Replaces the candidate visibility value for the current callback. */
+        /**
+         * Replaces the candidate visibility value for the current callback.
+         *
+         * @param visible the visible
+         */
         public void setVisible(final boolean visible) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.visible = visible;
@@ -70,7 +100,11 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
                 event = new Before(drawable, requestedVisible, visible, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -104,15 +138,39 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful visibility write that changed the value. */
+    /**
+     * State published after a successful visibility write that changed the value.
+     *
+     * @param drawable the drawable
+     * @param oldVisible the old visible
+     * @param newVisible the new visible
+     */
     record On(Drawable drawable, boolean oldVisible, boolean newVisible) implements DrawableVisibilityEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param drawable the drawable
+         * @param oldVisible the old visible
+         * @param newVisible the new visible
+         */
         public On {
             drawable = Objects.requireNonNull(drawable, "drawable");
         }
     }
 
-    /** State published after every successful visibility write. */
+    /**
+     * State published after every successful visibility write.
+     *
+     * @param drawable the drawable
+     * @param finalVisible the final visible
+     */
     record After(Drawable drawable, boolean finalVisible) implements DrawableVisibilityEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param drawable the drawable
+         * @param finalVisible the final visible
+         */
         public After {
             drawable = Objects.requireNonNull(drawable, "drawable");
         }

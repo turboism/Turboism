@@ -16,6 +16,13 @@ import java.util.Objects;
  */
 @CubismEditor
 public record BackupArtifact(String fileName, long sizeBytes, boolean temporary) {
+    /**
+     * Creates a new {@code BackupArtifact} instance.
+     *
+     * @param fileName the file name
+     * @param sizeBytes the size bytes
+     * @param temporary the temporary
+     */
     public BackupArtifact {
         Objects.requireNonNull(fileName, "fileName");
         if (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\")) {

@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -301,13 +302,15 @@ public final class AtlasTileBboxPatcher {
                         return new MethodVisitor(Opcodes.ASM9) {
                             @Override
                             public void visitCode() {
+                                final BytecodeContractTable.MethodContract contract =
+                                        BytecodeContractTable.load(HOST_TABLE).method("draw");
                                 delegate.visitCode();
                                 delegate.visitLdcInsn(Type.getObjectType(ownerInternalName));
                                 delegate.visitVarInsn(Opcodes.ALOAD, 1);
                                 delegate.visitVarInsn(Opcodes.ALOAD, 2);
                                 delegate.visitVarInsn(Opcodes.ALOAD, 3);
-                                delegate.visitVarInsn(Opcodes.ILOAD, 4);
-                                delegate.visitVarInsn(Opcodes.ILOAD, 5);
+                                delegate.visitVarInsn(Opcodes.ILOAD, contract.hostSlot("arg4"));
+                                delegate.visitVarInsn(Opcodes.ILOAD, contract.hostSlot("arg5"));
                                 delegate.visitMethodInsn(
                                         Opcodes.INVOKESTATIC, DELEGATE, DELEGATE_METHOD, DELEGATE_DESC, false);
                                 delegate.visitInsn(Opcodes.RETURN);

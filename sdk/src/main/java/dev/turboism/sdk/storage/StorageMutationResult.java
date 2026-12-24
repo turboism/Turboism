@@ -12,6 +12,12 @@ import java.util.Optional;
  *     all of a recursive delete succeeded
  */
 public record StorageMutationResult(boolean changed, Optional<StorageError> error) {
+    /**
+     * Creates a new {@code StorageMutationResult} instance.
+     *
+     * @param changed the changed
+     * @param error the error
+     */
     public StorageMutationResult {
         error = StorageContracts.requireOptional(error, "error");
         StorageContracts.validateMutation(changed, error);

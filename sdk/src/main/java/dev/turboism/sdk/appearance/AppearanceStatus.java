@@ -26,6 +26,16 @@ public record AppearanceStatus(
         AppearanceBase base,
         long revision,
         Optional<String> diagnosticId) {
+    /**
+     * Creates a new {@code AppearanceStatus} instance.
+     *
+     * @param availability the availability
+     * @param source the source
+     * @param appearanceId the appearance ID
+     * @param base the base
+     * @param revision the revision
+     * @param diagnosticId the diagnostic ID
+     */
     public AppearanceStatus {
         availability = Objects.requireNonNull(availability, "availability");
         source = Objects.requireNonNull(source, "source");
@@ -39,15 +49,21 @@ public record AppearanceStatus(
 
     /** Whether appearance control is usable at all on this host. */
     public enum Availability {
+        /** Available option. */
         AVAILABLE,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Unsupported option. */
         UNSUPPORTED,
+        /** Safe mode option. */
         SAFE_MODE
     }
 
     /** Whether the Editor's own appearance or a plugin overlay is in force. */
     public enum Source {
+        /** Native option. */
         NATIVE,
+        /** Plugin overlay option. */
         PLUGIN_OVERLAY
     }
 

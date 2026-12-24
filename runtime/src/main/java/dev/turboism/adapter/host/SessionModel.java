@@ -50,6 +50,11 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public ReadScope openReadScope() {
+        return host.current(generation, CubismModel::openReadScope, delegate);
+    }
+
+    @Override
     public String name() {
         return host.current(generation, CubismModel::name, delegate);
     }

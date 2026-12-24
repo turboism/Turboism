@@ -10,6 +10,13 @@ import java.util.Objects;
  * content ("A") during render synthesis; B sections are ordered by
  * {@code order} ascending, then {@code sectionId} lexicographically, regardless
  * of plugin load order.</p>
+ *
+ * @param targetPanelId the target panel ID
+ * @param sectionId the section ID
+ * @param title the title
+ * @param order the order
+ * @param expandedByDefault the expanded by default
+ * @param content the content
  */
 public record CollapsibleSectionContribution(
         EmbeddedPanelId targetPanelId,
@@ -19,6 +26,16 @@ public record CollapsibleSectionContribution(
         boolean expandedByDefault,
         PanelView content) {
 
+    /**
+     * Creates a new {@code CollapsibleSectionContribution} instance.
+     *
+     * @param targetPanelId the target panel ID
+     * @param sectionId the section ID
+     * @param title the title
+     * @param order the order
+     * @param expandedByDefault the expanded by default
+     * @param content the content
+     */
     public CollapsibleSectionContribution {
         Objects.requireNonNull(targetPanelId, "targetPanelId");
         sectionId = UiContracts.requireText(sectionId, "sectionId");

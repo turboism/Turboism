@@ -4,8 +4,21 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
 
-/** One user-initiated HTTPS link offered after a settings change is rejected. */
+/**
+ * One user-initiated HTTPS link offered after a settings change is rejected.
+ *
+ * @param label the label
+ * @param uri the URI
+ * @param openFailureMessage the open failure message
+ */
 public record SettingsLink(String label, URI uri, String openFailureMessage) {
+    /**
+     * Creates a new {@code SettingsLink} instance.
+     *
+     * @param label the label
+     * @param uri the URI
+     * @param openFailureMessage the open failure message
+     */
     public SettingsLink {
         label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LINK_LABEL_LENGTH);
         uri = Objects.requireNonNull(uri, "uri");

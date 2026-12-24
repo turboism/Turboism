@@ -24,6 +24,10 @@ import java.util.Objects;
  * can render a recent-project board before the first new capture in the session. A
  * subscriber that starts much later should keep its own copy from received events or
  * request a new capture through the host screenshot service.</p>
+ *
+ * @param id the ID
+ * @param displayName the display name
+ * @param image the image
  */
 @CubismEditor
 public record RecentPreviewCapturedEvent(RecentFileId id, String displayName, ScreenshotImage image)
@@ -32,6 +36,13 @@ public record RecentPreviewCapturedEvent(RecentFileId id, String displayName, Sc
     /** Logical popup display bounds used by the official plugin's thumbnail part. */
     private static final int DISPLAY_MAX = 150;
 
+    /**
+     * Creates a new {@code RecentPreviewCapturedEvent} instance.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     * @param image the image
+     */
     public RecentPreviewCapturedEvent {
         id = Objects.requireNonNull(id, "id");
         displayName = Objects.requireNonNull(displayName, "displayName");
@@ -45,6 +56,8 @@ public record RecentPreviewCapturedEvent(RecentFileId id, String displayName, Sc
      * Returns a high-resolution image part displayed within the established popup bounds.
      * The returned view keeps the logical 150x150 layout while retaining the captured
      * pixels as a HiDPI variant.
+     *
+     * @return the thumbnail
      */
     public PanelView thumbnail() {
         return PanelView.scaledImage(image.png(), displayName, DISPLAY_MAX, DISPLAY_MAX);

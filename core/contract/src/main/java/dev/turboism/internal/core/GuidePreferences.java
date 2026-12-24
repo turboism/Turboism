@@ -33,6 +33,7 @@ public interface GuidePreferences {
 
     /** Sentinel returned by {@link #unavailable()}: never shows the guide and stores nothing. */
     enum Unavailable implements GuidePreferences {
+        /** Instance option. */
         INSTANCE;
 
         @Override

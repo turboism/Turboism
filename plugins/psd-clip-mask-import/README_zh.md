@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: psd, import, clip-mask
-turboismApi: "[0.70.10,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | 类别 | `workflow` |
 | 标签 | psd, import, clip-mask |
@@ -37,7 +37,7 @@ interface: embedded
 
 ## 要求与兼容性
 
-- **SDK API 范围：**`[0.70.10,)`。
+- **SDK API 范围：**`[0.70.19,)`。
 - **Cubism：**需要受支持精确版本提供活动模型 PSD 关系、剪贴蒙版读取、有序替换、事务/Undo、嵌入面板、对话框和状态通知服务。
 - **界面模式：**`embedded`。
 - **插件依赖项：**未声明。

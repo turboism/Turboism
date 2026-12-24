@@ -3,9 +3,20 @@ package dev.turboism.sdk.script;
 import java.util.Map;
 import java.util.Objects;
 
-/** Request to execute one installed script. */
+/**
+ * Request to execute one installed script.
+ *
+ * @param scriptId the script ID
+ * @param arguments the arguments
+ */
 public record ScriptRunRequest(ScriptId scriptId, Map<String, String> arguments) {
 
+    /**
+     * Creates a new {@code ScriptRunRequest} instance.
+     *
+     * @param scriptId the script ID
+     * @param arguments the arguments
+     */
     public ScriptRunRequest {
         scriptId = Objects.requireNonNull(scriptId, "scriptId");
         arguments = Map.copyOf(Objects.requireNonNull(arguments, "arguments"));
@@ -25,6 +36,11 @@ public record ScriptRunRequest(ScriptId scriptId, Map<String, String> arguments)
         });
     }
 
+    /**
+     * Creates a new {@code ScriptRunRequest} instance.
+     *
+     * @param scriptId the script ID
+     */
     public ScriptRunRequest(final ScriptId scriptId) {
         this(scriptId, Map.of());
     }

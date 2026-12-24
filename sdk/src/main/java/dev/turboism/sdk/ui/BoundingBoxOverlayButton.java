@@ -4,9 +4,28 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** Preview contribution for one button attached to Cubism's red bounding-box overlay. */
+/**
+ * Preview contribution for one button attached to Cubism's red bounding-box overlay.
+ *
+ * @param id the ID
+ * @param tooltip the tooltip
+ * @param icons the icons
+ * @param order the order
+ * @param onClick the on click
+ * @param targetKinds the target kinds
+ */
 public record BoundingBoxOverlayButton(
         String id, String tooltip, IconVariants icons, int order, Runnable onClick, Set<TargetKind> targetKinds) {
+    /**
+     * Creates a new {@code BoundingBoxOverlayButton} instance.
+     *
+     * @param id the ID
+     * @param tooltip the tooltip
+     * @param icons the icons
+     * @param order the order
+     * @param onClick the on click
+     * @param targetKinds the target kinds
+     */
     public BoundingBoxOverlayButton {
         id = UiContracts.requireText(id, "id");
         tooltip = UiContracts.requireText(tooltip, "tooltip");
@@ -51,9 +70,13 @@ public record BoundingBoxOverlayButton(
      * contains at least one object of a listed kind.</p>
      */
     public enum TargetKind {
+        /** Warp deformer option. */
         WARP_DEFORMER,
+        /** Rotation deformer option. */
         ROTATION_DEFORMER,
+        /** Art mesh option. */
         ART_MESH,
+        /** Other option. */
         OTHER
     }
 
@@ -79,6 +102,10 @@ public record BoundingBoxOverlayButton(
          *
          * @throws IllegalArgumentException when any supplied path is blank or not a
          *     normalized classpath resource
+         * @param normal the normal
+         * @param hover the hover
+         * @param pressed the pressed
+         * @param disabled the disabled
          */
         public IconVariants {
             normal = requireResourcePath(normal, "normal");

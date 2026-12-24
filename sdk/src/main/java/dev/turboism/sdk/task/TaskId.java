@@ -11,6 +11,7 @@ public record TaskId(String value) {
      *
      * @throws NullPointerException if {@code value} is {@code null}
      * @throws IllegalArgumentException if {@code value} is blank or too long
+     * @param value the value
      */
     public TaskId {
         value = TaskContracts.requireText(value, "value", TaskContracts.MAX_TASK_ID_LENGTH);

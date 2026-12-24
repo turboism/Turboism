@@ -52,6 +52,7 @@ public interface MainToolbarRegistry {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements MainToolbarRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -83,7 +84,16 @@ public interface MainToolbarRegistry {
             String iconResourcePath,
             String anchor,
             int order) {
-        /** @throws IllegalArgumentException when any text component is blank */
+        /**
+         * @throws IllegalArgumentException when any text component is blank
+         *
+         * @param contributionId the contribution ID
+         * @param actionId the action ID
+         * @param labelKey the label key
+         * @param iconResourcePath the icon resource path
+         * @param anchor the anchor
+         * @param order the order
+         */
         public MainToolbarContribution {
             contributionId = requireText(contributionId, "contributionId");
             actionId = requireText(actionId, "actionId");
@@ -115,6 +125,13 @@ public interface MainToolbarRegistry {
         /**
          * @throws IllegalArgumentException when any text component is blank
          * @throws NullPointerException when icons or placement are null
+         * @param contributionId the contribution ID
+         * @param actionId the action ID
+         * @param labelKey the label key
+         * @param tooltipKey the tooltip key
+         * @param icons the icons
+         * @param placement the placement
+         * @param order the order
          */
         public MainToolbarButtonContribution {
             contributionId = requireText(contributionId, "contributionId");
@@ -155,7 +172,16 @@ public interface MainToolbarRegistry {
             Optional<String> disabled,
             Optional<String> light,
             Optional<String> dark) {
-        /** @throws IllegalArgumentException when any present path is blank */
+        /**
+         * @throws IllegalArgumentException when any present path is blank
+         *
+         * @param normal the normal
+         * @param hover the hover
+         * @param selected the selected
+         * @param disabled the disabled
+         * @param light the light
+         * @param dark the dark
+         */
         public IconVariants {
             normal = requireText(normal, "normal");
             hover = normalized(hover, "hover");
@@ -192,6 +218,8 @@ public interface MainToolbarRegistry {
         /**
          * @throws IllegalArgumentException when a relative position has no anchor, or an absolute
          *     position supplies one
+         * @param position the position
+         * @param anchor the anchor
          */
         public Placement {
             position = Objects.requireNonNull(position, "position");

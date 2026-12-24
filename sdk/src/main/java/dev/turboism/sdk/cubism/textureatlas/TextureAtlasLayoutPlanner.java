@@ -30,6 +30,8 @@ public interface TextureAtlasLayoutPlanner {
     /**
      * Whether this planner accepts complete-atlas rectangle requests without current-page options.
      * Current-page-only implementations return false so independent authoring tools can disable them.
+     *
+     * @return {@code true} if supports complete atlas, otherwise {@code false}
      */
     default boolean supportsCompleteAtlas() {
         return true;
@@ -39,6 +41,11 @@ public interface TextureAtlasLayoutPlanner {
      * Parallel variant. The default ignores {@code parallel} and delegates to the
      * serial {@link #plan(List, TextureAtlasLayoutConstraints)}; algorithms that can
      * parallelize their search should override this and preserve result determinism.
+     *
+     * @param items the items
+     * @param constraints the constraints
+     * @param parallel the parallel
+     * @return the plan
      */
     default TextureAtlasLayoutPlan plan(
             final List<TextureAtlasLayoutItem> items,

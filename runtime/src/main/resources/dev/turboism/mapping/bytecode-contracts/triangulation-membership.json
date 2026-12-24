@@ -1,0 +1,25 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "triangulation-membership",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "triangulate": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "receiverList": 4
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.triangulation.TriangulationMembershipPatcher",
+    "description": "Host local slot bindings for TriangulationMembershipPatcher."
+  }
+}

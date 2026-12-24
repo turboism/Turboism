@@ -13,6 +13,13 @@ import java.util.Objects;
 @CubismEditor
 public record RuntimeAnimationAsset(String fileName, RuntimeAnimationAssetKind kind, String jsonContent) {
 
+    /**
+     * Creates a new {@code RuntimeAnimationAsset} instance.
+     *
+     * @param fileName the file name
+     * @param kind the kind
+     * @param jsonContent the JSON content
+     */
     public RuntimeAnimationAsset {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(fileName, "fileName");

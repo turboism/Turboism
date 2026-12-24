@@ -29,6 +29,12 @@ import java.util.Optional;
  * <p>{@link #parameterValues()} holds canonical text for every parameter the run resolved; nested
  * object, array and map values use strict canonical JSON text, and a parameter absent from the map
  * keeps the default declared by its descriptor.</p>
+ *
+ * @param targetId the target ID
+ * @param geometry the geometry
+ * @param texture the texture
+ * @param keyformCount the keyform count
+ * @param parameterValues the parameter values
  */
 @CubismEditor
 public record AutoMeshRequest(
@@ -38,6 +44,15 @@ public record AutoMeshRequest(
         int keyformCount,
         Map<String, String> parameterValues) {
 
+    /**
+     * Creates a new {@code AutoMeshRequest} instance.
+     *
+     * @param targetId the target ID
+     * @param geometry the geometry
+     * @param texture the texture
+     * @param keyformCount the keyform count
+     * @param parameterValues the parameter values
+     */
     public AutoMeshRequest {
         targetId = AutoMeshContracts.requireHostId(targetId, "targetId");
         geometry = Objects.requireNonNull(geometry, "geometry");

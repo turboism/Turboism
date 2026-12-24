@@ -87,6 +87,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator;
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator;
     private final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private final MeshToolbarProviderFactory meshToolbarProviderFactory;
 
     static CubismModelAccess productionEditorAccess(
             final VerifiedMemberResolver resolver, final String sessionId, final RuntimeCoreModelBackend coreBackend) {
@@ -128,6 +129,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.meshToolCoordinator = builder.meshToolCoordinator;
         this.modelingToolCoordinator = builder.modelingToolCoordinator;
         this.projectFileLifecycle = builder.projectFileLifecycle;
+        this.meshToolbarProviderFactory = builder.meshToolbarProviderFactory;
     }
 
     static Builder builder() {
@@ -164,6 +166,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         private dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator =
                 new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
         private dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
+        private MeshToolbarProviderFactory meshToolbarProviderFactory = MeshToolbarProviderFactory.empty();
 
         private Builder() {}
 
@@ -259,6 +262,12 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         Builder projectFileLifecycle(
                 final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle) {
             this.projectFileLifecycle = projectFileLifecycle;
+            return this;
+        }
+
+        Builder meshToolbarProviderFactory(final MeshToolbarProviderFactory meshToolbarProviderFactory) {
+            this.meshToolbarProviderFactory =
+                    Objects.requireNonNull(meshToolbarProviderFactory, "meshToolbarProviderFactory");
             return this;
         }
 
@@ -1204,20 +1213,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         toolbar.resolver(), editorUiPluginResources),
                                 editorUiActionRouter));
                     }
-                    if (toolbar != null
-                            && toolbar.resolver()
-                                    .authorizesFeature(
-                                            dev.turboism.ui.mesh.MeshToolbarSelectorContract.ADAPTER_SLICE_ID,
-                                            dev.turboism.ui.mesh.MeshToolbarSelectorContract.CAPABILITY_ID,
-                                            dev.turboism.ui.mesh.MeshToolbarSelectorContract.REQUIRED_ALIASES)) {
-                        providers.add(new dev.turboism.ui.mesh.MeshToolbarContributionProvider(
-                                EditorUiProviderAdmission.admitted(
-                                        EditorUiFamily.MESH_TOOLBAR,
+                    if (toolbar != null) {
+                        meshToolbarProviderFactory
+                                .create(
+                                        toolbar.resolver(),
                                         hostGeneration,
-                                        verificationEvidence(toolbar.admission())),
-                                new dev.turboism.ui.mesh.VerifiedMeshToolbarHostOperations(
-                                        toolbar.resolver(), editorUiPluginResources, meshToolCoordinator),
-                                meshToolCoordinator));
+                                        verificationEvidence(toolbar.admission()),
+                                        editorUiPluginResources,
+                                        meshToolCoordinator)
+                                .ifPresent(providers::add);
                     }
                     if (panel != null) {
                         providers.add(new EmbeddedPanelContributionProvider(

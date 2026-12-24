@@ -14,6 +14,11 @@ import java.util.Objects;
  */
 @CubismEditor
 public record ArtMeshId(String value) {
+    /**
+     * Creates a new {@code ArtMeshId} instance.
+     *
+     * @param value the value
+     */
     public ArtMeshId {
         value = Objects.requireNonNull(value, "value");
     }

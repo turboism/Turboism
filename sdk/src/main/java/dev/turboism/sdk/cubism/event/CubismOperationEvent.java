@@ -22,7 +22,15 @@ public record CubismOperationEvent(
         CubismOperationOrigin origin,
         Optional<String> subjectId,
         Optional<String> label) {
-    /** Validates and normalizes one operation event. */
+    /**
+     * Validates and normalizes one operation event.
+     *
+     * @param sequence the sequence
+     * @param operation the operation
+     * @param origin the origin
+     * @param subjectId the subject ID
+     * @param label the label
+     */
     public CubismOperationEvent {
         if (sequence < 1L) {
             throw new IllegalArgumentException("sequence must be positive");

@@ -17,21 +17,40 @@ import java.util.Optional;
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditSessionOptions(boolean silent, Optional<EditSessionListener> undoCancelListener) {
 
+    /**
+     * Creates a new {@code EditSessionOptions} instance.
+     *
+     * @param silent the silent
+     * @param undoCancelListener the undo cancel listener
+     */
     public EditSessionOptions {
         undoCancelListener = Objects.requireNonNull(undoCancelListener, "undoCancelListener");
     }
 
-    /** Returns the default options: not silent, no undo-cancel listener. */
+    /**
+     * Returns the default options: not silent, no undo-cancel listener.
+     *
+     * @return the defaults
+     */
     public static EditSessionOptions defaults() {
         return new EditSessionOptions(false, Optional.empty());
     }
 
-    /** Returns options that request a silent (minimized) editing dialog. */
+    /**
+     * Returns options that request a silent (minimized) editing dialog.
+     *
+     * @return the silent dialog
+     */
     public static EditSessionOptions silentDialog() {
         return new EditSessionOptions(true, Optional.empty());
     }
 
-    /** Returns a copy of these options with the given undo-cancel listener registered. */
+    /**
+     * Returns a copy of these options with the given undo-cancel listener registered.
+     *
+     * @param listener the listener
+     * @return the resulting {@code EditSessionOptions}
+     */
     public EditSessionOptions withUndoCancelListener(final EditSessionListener listener) {
         return new EditSessionOptions(silent, Optional.of(Objects.requireNonNull(listener, "listener")));
     }
