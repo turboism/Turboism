@@ -490,6 +490,11 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public void shiftDrawOrders(final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
+        host.guardedVoid(generation, () -> delegate.shiftDrawOrders(shifts));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.CubismMocExport exportMoc(
             final dev.turboism.sdk.cubism.model.CubismMocExportSettings settings) {
         return host.current(generation, model -> model.exportMoc(settings), delegate);

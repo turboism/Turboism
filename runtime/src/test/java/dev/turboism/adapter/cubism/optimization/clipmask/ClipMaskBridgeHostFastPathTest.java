@@ -134,11 +134,13 @@ final class ClipMaskBridgeHostFastPathTest {
         // First use of a pooled attachment keeps the original full clear.
         pass(renderSystem, rendererA);
         assertEquals(0, field("scissorCalls"), "the untracked attachment is cleared in full");
+        assertEquals(1, field("isEnabledQueries"), "the first frame queries GL_SCISSOR_TEST once");
         frame().run();
 
         // From the second frame on the dirty rectangle is known and the clear is scissored.
         pass(renderSystem, rendererA);
         assertEquals(2, field("viewportQueries"), "one viewport read serves each frame");
+        assertEquals(2, field("isEnabledQueries"), "one scissor-state read serves each frame");
         assertEquals(4, count("meshReads"), "each mask silhouette is scanned once per frame");
         assertEquals(1, field("scissorCalls"));
         assertEquals(1, field("enableCalls"));
@@ -148,9 +150,101 @@ final class ClipMaskBridgeHostFastPathTest {
         // A different mask set in the same frame reuses the memoized silhouette.
         pass(renderSystem, call("renderer", 2));
         assertEquals(2, field("viewportQueries"), "the second pass reuses the frame's viewport");
+        assertEquals(2, field("isEnabledQueries"), "the second pass reuses the frame's scissor state");
         assertEquals(4, count("meshReads"), "the shared mask mesh is not scanned again");
         assertEquals(2, field("scissorCalls"));
         assertEquals(2L, scissor.snapshot().get("scissorPasses"));
+    }
+
+    @Test
+    void scissorStateIsCachedPerAttachmentAndInvalidatedOnFrameBoundarySwitchAndAbort() throws Exception {
+        final Object renderSystem = call("renderSystem");
+        final Object rendererA = call("renderer", 0);
+        final Object rendererC = call("renderer", 2);
+        call("hostScissor", 10, 20, 640, 480, true);
+
+        // Frame 1, 1920x1080 attachment: first pass queries GL_SCISSOR_TEST and GL_SCISSOR_BOX once.
+        call("selectAttachment", 0);
+        call("setViewport", 0, 0, 1920, 1080);
+        pass(renderSystem, rendererA);
+        assertEquals(1, field("isEnabledQueries"));
+        assertEquals(1, field("scissorBoxQueries"));
+        assertEquals(10, field("currentScissorX"));
+        assertEquals(640, field("currentScissorWidth"));
+
+        // Second pass on the same GL context and attachment size in the same frame hits the cache.
+        pass(renderSystem, rendererC);
+        assertEquals(1, field("isEnabledQueries"), "same attachment in same frame must reuse cached scissor state");
+        assertEquals(1, field("scissorBoxQueries"), "same attachment in same frame must reuse cached scissor box");
+        assertEquals(10, field("currentScissorX"));
+        assertEquals(640, field("currentScissorWidth"));
+
+        // Mid-frame attachment switch invalidates the scissor state cache and re-queries once for the new size.
+        call("selectAttachment", 1);
+        call("setViewport", 0, 0, 640, 360);
+        scissorPass(renderSystem, rendererC);
+        assertEquals(2, field("isEnabledQueries"), "switching attachment dimensions must re-query GL_SCISSOR_TEST");
+        assertEquals(2, field("scissorBoxQueries"), "switching attachment dimensions must re-query GL_SCISSOR_BOX");
+
+        // Another pass on the 640x360 attachment in the same frame hits the cache again.
+        scissorPass(renderSystem, rendererA);
+        assertEquals(2, field("isEnabledQueries"));
+        assertEquals(2, field("scissorBoxQueries"));
+
+        // Frame boundary invalidates the cache so updated host scissor state is observed on the next frame.
+        frame().run();
+        call("selectAttachment", 0);
+        call("setViewport", 0, 0, 1920, 1080);
+        call("hostScissor", 30, 40, 500, 300, true);
+        pass(renderSystem, rendererA);
+        assertEquals(3, field("isEnabledQueries"), "endedFrame must invalidate cached scissor state");
+        assertEquals(3, field("scissorBoxQueries"), "endedFrame must invalidate cached scissor box");
+        assertEquals(30, field("currentScissorX"));
+        assertEquals(40, field("currentScissorY"));
+        assertEquals(500, field("currentScissorWidth"));
+        assertEquals(300, field("currentScissorHeight"));
+
+        pass(renderSystem, rendererC);
+        assertEquals(3, field("isEnabledQueries"));
+        assertEquals(3, field("scissorBoxQueries"));
+
+        // Failed clear triggers abortPending(), which must invalidate cached scissor state within the same frame.
+        scissor.beganPass(renderSystem, rendererA);
+        call("bindLease", renderSystem);
+        final Consumer<Boolean> failedRestore = clear().apply(call("context"));
+        assertNotNull(failedRestore);
+        failedRestore.accept(Boolean.FALSE);
+        scissor.endedPass();
+
+        call("hostScissor", 50, 60, 400, 250, true);
+        scissorPass(renderSystem, rendererA);
+        assertEquals(4, field("isEnabledQueries"), "failed clear abortPending must invalidate cached scissor state");
+        assertEquals(4, field("scissorBoxQueries"));
+        assertEquals(50, field("currentScissorX"));
+        assertEquals(60, field("currentScissorY"));
+        assertEquals(400, field("currentScissorWidth"));
+        assertEquals(250, field("currentScissorHeight"));
+
+        // Abandoned pass (endedPass without afterClear) also triggers abortPending() and invalidates the cache.
+        scissor.beganPass(renderSystem, rendererC);
+        call("bindLease", renderSystem);
+        assertNotNull(clear().apply(call("context")));
+        scissor.endedPass();
+
+        call("hostScissor", 70, 80, 320, 240, true);
+        scissorPass(renderSystem, rendererC);
+        assertEquals(5, field("isEnabledQueries"), "abandoned pass abortPending must invalidate cached scissor state");
+        assertEquals(5, field("scissorBoxQueries"));
+        assertEquals(70, field("currentScissorX"));
+        assertEquals(80, field("currentScissorY"));
+        assertEquals(320, field("currentScissorWidth"));
+        assertEquals(240, field("currentScissorHeight"));
+    }
+
+    private void scissorPass(final Object renderSystem, final Object renderer) throws Exception {
+        scissor.beganPass(renderSystem, renderer);
+        runClear(renderSystem);
+        scissor.endedPass();
     }
 
     @Test
@@ -686,6 +780,7 @@ final class ClipMaskBridgeHostFastPathTest {
                 public final class Host {
                     public int viewportQueries;
                     public int isEnabledQueries;
+                    public int scissorBoxQueries;
                     public int enableCalls;
                     public int disableCalls;
                     public int scissorCalls;
@@ -850,6 +945,7 @@ final class ClipMaskBridgeHostFastPathTest {
                             return;
                         }
                         if (name == 0x0C10) {
+                            host.scissorBoxQueries++;
                             values[offset] = host.hostScissorX();
                             values[offset + 1] = host.hostScissorY();
                             values[offset + 2] = host.hostScissorWidth();

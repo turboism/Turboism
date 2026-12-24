@@ -432,7 +432,7 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     assert not triggers['pull_request'], 'pull requests must not be path/branch filtered'
     assert triggers['push'] == {'branches': ['main']}, 'main pushes must run CI'
     assert workflow.get('permissions') == {'contents': 'read'}, 'CI must be read-only'
-    assert 'secrets.' not in str(workflow), 'ordinary CI must not consume secrets'
+    assert 'secrets.' not in str(workflow['jobs']['dev-check']), 'ordinary devCheck CI must not consume secrets'
     assert 'devCheck' in {job.get('name') for job in workflow['jobs'].values()}, \
         'the required devCheck check name must stay'
     assert gates['ci.yml'] == set(ORDINARY_GATES), \
@@ -503,6 +503,7 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     check_plugin_version_bump_workflow(root)
     release_workflow = workflow_document(root, 'release.yml')
     check_windows_release_gate(release_workflow)
+    check_host_table_jar_verification_gate(workflow, release_workflow)
     check_fast_stable_promotion(release_workflow)
 
 
@@ -745,6 +746,47 @@ def check_windows_release_gate(workflow: dict) -> None:
                          'FrameworkInstallationReceiptLoaderTest', 'FrameworkUpdateApplierTest',
                          'FrameworkUpdateNextLaunchTest'):
         assert verification in commands, f'Windows release gate lost {verification}'
+
+
+def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: dict) -> None:
+    """Ensure the 21-JAR host table verification job is wired into CI and release gates."""
+    name = 'host-table-jar-verification'
+    ci_job = ci_workflow['jobs'].get(name)
+    assert ci_job is not None, f'ci.yml is missing {name}'
+    ci_if = str(ci_job.get('if', ''))
+    assert "github.repository == 'turboism/Turboism'" in ci_if, \
+        'ci.yml host-table-jar-verification must be restricted to turboism/Turboism'
+    assert 'github.event.pull_request.head.repo.full_name == github.repository' in ci_if, \
+        'ci.yml host-table-jar-verification must skip fork pull requests'
+    ci_runs = job_runs(ci_job)
+    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
+        assert marker in ci_runs, f'ci.yml {name} lost {marker}'
+    assert any(
+        step.get('uses', '').startswith('actions/checkout@')
+        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
+        for step in ci_job.get('steps', [])
+    ), f'ci.yml {name} must check out turboism/cubism-host-artifacts'
+
+    release_jobs = release_workflow['jobs']
+    assert name in release_jobs, f'release.yml is missing {name}'
+    assert name not in release_jobs['build']['needs'], \
+        'host-table-jar-verification must run beside the candidate build, not serialize it'
+    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
+        assert name in release_jobs[gated]['needs'], f'{gated} must wait for {name}'
+        condition = release_jobs[gated].get('if', '')
+        assert '!failure()' in condition or f'needs.{name}.result' in condition, \
+            f'{gated} must fail closed when {name} fails'
+    rel_job = release_jobs[name]
+    assert rel_job['needs'] == 'preflight' and rel_job['if'] == release_jobs['build']['if'], \
+        f'release.yml {name} must test every channel that produces a candidate'
+    rel_runs = job_runs(rel_job)
+    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
+        assert marker in rel_runs, f'release.yml {name} lost {marker}'
+    assert any(
+        step.get('uses', '').startswith('actions/checkout@')
+        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
+        for step in rel_job.get('steps', [])
+    ), f'release.yml {name} must check out turboism/cubism-host-artifacts'
 
 
 def check_channel_topology(document: dict) -> None:

@@ -111,4 +111,22 @@ public interface RotationDeformer extends Deformer {
             dev.turboism.sdk.cubism.id.ParameterId parameterId, float keyValue, RotationDeformerForm absoluteForm) {
         throw new UnsupportedOperationException("Rotation morph creation is unavailable");
     }
+
+    /**
+     * Creates and binds a new rotation parameter for this Rotation Deformer with three keyforms
+     * ({@code -maxAngle}, {@code 0}, {@code +maxAngle}) inside one native Undo entry without
+     * mutating editor selection state.
+     *
+     * @param parameterName the display name for the new parameter
+     * @param parameterId the parameter ID to create
+     * @param maxAngle the positive symmetric rotation range in degrees
+     * @return the created parameter ID
+     * @throws IllegalArgumentException when {@code parameterName} is blank, {@code parameterId} is null,
+     *         or {@code maxAngle} is not positive and finite
+     */
+    @CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.id.ParameterId addRotationParameter(
+            String parameterName, dev.turboism.sdk.cubism.id.ParameterId parameterId, float maxAngle) {
+        throw new UnsupportedOperationException("Rotation Deformer parameter addition is unavailable");
+    }
 }

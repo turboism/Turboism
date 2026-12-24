@@ -147,6 +147,27 @@ class SwingFlatLafHostOperationsTest {
     }
 
     @Test
+    void captureNativeOffCanvasBackgroundWakesOnNotifyHostDefaultsReadyWithoutPropertyChange() throws Exception {
+        final Color delayedBackground = new Color(77, 88, 99);
+        final java.util.concurrent.atomic.AtomicReference<Color> dynamicColor =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        javax.swing.SwingUtilities.invokeAndWait(
+                () -> UIManager.put("CubismCommon.gl.viewArea.background", (javax.swing.UIDefaults.ActiveValue)
+                        table -> dynamicColor.get()));
+        final java.util.concurrent.CompletableFuture<Void> capture = java.util.concurrent.CompletableFuture.runAsync(
+                () -> SwingFlatLafHostOperations.captureNativeOffCanvasBackground(3_000L));
+        Thread.sleep(60L);
+        assertFalse(capture.isDone(), "capture must stay parked while the off-canvas background is still unset");
+        // Populate the dynamic value without firing any UIManager or UIDefaults PropertyChangeEvent.
+        dynamicColor.set(delayedBackground);
+        SwingFlatLafHostOperations.notifyHostDefaultsReady();
+        capture.get(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(
+                new ColorUIResource(delayedBackground),
+                UIManager.get("Turboism.native.CubismCommon.gl.viewArea.background"));
+    }
+
+    @Test
     void captureNativeOffCanvasBackgroundRespectsBoundedTimeoutWhenUnpopulated() {
         final long startNanos = System.nanoTime();
         SwingFlatLafHostOperations.captureNativeOffCanvasBackground(120L);

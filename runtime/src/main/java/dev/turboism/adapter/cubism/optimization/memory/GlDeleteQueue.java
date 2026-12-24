@@ -68,6 +68,7 @@ final class GlDeleteQueue {
     private final WeakIdentityMap<Object, TextureSlot> textureSlots = new WeakIdentityMap<>();
     private final ThreadLocal<TraversalScratch> traversalScratch = ThreadLocal.withInitial(TraversalScratch::new);
     private final ThreadLocal<int[]> deleteBatchScratch = ThreadLocal.withInitial(() -> new int[DRAIN_BATCH_LIMIT]);
+    private final ThreadLocal<int[]> genBufferScratch = ThreadLocal.withInitial(() -> new int[1]);
 
     // Buffer accessors on mesh/a/a
     private final Class<?> bufferBaseClass;
@@ -326,10 +327,15 @@ final class GlDeleteQueue {
             final BufferSlot slot = getOrCreateBufferSlot(meshBuffer);
 
             if (oldGl == gl && currentId > INVALID_GL_NAME) {
+                final WeakReference<Object> existingCtxRef = slot.ctxRef.get();
+                final boolean ctxMatches =
+                        currentCtx == null || (existingCtxRef != null && existingCtxRef.get() == currentCtx);
+                if (ctxMatches && slot.bufferId.get() == currentId && slot.queuedReleaseId == INVALID_GL_NAME) {
+                    recordVboReused();
+                    return true;
+                }
                 synchronized (slot) {
-                    if (currentCtx != null) {
-                        slot.ctxRef.set(new WeakReference<>(currentCtx));
-                    }
+                    updateSlotContextRef(slot, currentCtx);
                     slot.bufferId.set(currentId);
                     slot.queuedReleaseId = INVALID_GL_NAME;
                 }
@@ -363,13 +369,15 @@ final class GlDeleteQueue {
             }
             nameBuf.put(0, INVALID_GL_NAME);
 
-            final int[] generated = {INVALID_GL_NAME};
+            final int[] generated = genBufferScratch.get();
+            generated[0] = INVALID_GL_NAME;
             glGenBuffersArray.invokeExact(gl, 1, generated, 0);
-            nameBuf.put(0, generated[0]);
-            if (generated[0] > INVALID_GL_NAME && currentCtx != null) {
+            final int generatedId = generated[0];
+            nameBuf.put(0, generatedId);
+            if (generatedId > INVALID_GL_NAME && currentCtx != null) {
                 synchronized (slot) {
-                    slot.ctxRef.set(new WeakReference<>(currentCtx));
-                    slot.bufferId.set(generated[0]);
+                    updateSlotContextRef(slot, currentCtx);
+                    slot.bufferId.set(generatedId);
                     slot.queuedReleaseId = INVALID_GL_NAME;
                 }
             }
@@ -573,6 +581,7 @@ final class GlDeleteQueue {
         textureSlots.clear();
         traversalScratch.remove();
         deleteBatchScratch.remove();
+        genBufferScratch.remove();
     }
 
     private void releaseSubtreeBuffers(final Object entity, final int depth, final Set<Object> visited) {
@@ -722,6 +731,16 @@ final class GlDeleteQueue {
                 .bufferReleases
                 .add(new PendingBufferRelease(new WeakReference<>(meshBuffer), new WeakReference<>(oldGl), currentId));
         recordVboQueued();
+    }
+
+    private static void updateSlotContextRef(final BufferSlot slot, final Object currentCtx) {
+        if (currentCtx == null) {
+            return;
+        }
+        final WeakReference<Object> existingRef = slot.ctxRef.get();
+        if (existingRef == null || existingRef.get() != currentCtx) {
+            slot.ctxRef.set(new WeakReference<>(currentCtx));
+        }
     }
 
     private static boolean clearAndDisarmSlot(final BufferSlot removedSlot, final int currentId) {
@@ -1398,7 +1417,7 @@ final class GlDeleteQueue {
         private final GlDeleteQueue owner;
         private final AtomicReference<WeakReference<Object>> ctxRef = new AtomicReference<>();
         private final AtomicInteger bufferId = new AtomicInteger(INVALID_GL_NAME);
-        private int queuedReleaseId = INVALID_GL_NAME;
+        private volatile int queuedReleaseId = INVALID_GL_NAME;
         private Cleaner.Cleanable cleanable;
 
         private BufferSlot(final GlDeleteQueue owner) {

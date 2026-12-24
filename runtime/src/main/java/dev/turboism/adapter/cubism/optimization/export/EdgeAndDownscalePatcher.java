@@ -79,7 +79,9 @@ final class EdgeAndDownscalePatcher {
 
     private static boolean isDownscaleCandidate(final String internalName) {
         return internalName != null
-                && internalName.length() == OptimizationHostNames.IS_DOWNSCALE_CANDIDATE_HOST_CLASS.length()
+                && internalName.length()
+                        == OptimizationHostNames.isDownscaleCandidateHostClassDefault()
+                                .length()
                 && internalName.startsWith("com/live2d/util/")
                 && internalName.endsWith("/g");
     }

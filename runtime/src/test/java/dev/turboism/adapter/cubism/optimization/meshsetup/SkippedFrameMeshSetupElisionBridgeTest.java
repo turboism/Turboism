@@ -3,11 +3,14 @@ package dev.turboism.adapter.cubism.optimization.meshsetup;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import javax.tools.ToolProvider;
@@ -25,14 +28,19 @@ class SkippedFrameMeshSetupElisionBridgeTest {
         final SkippedFrameMeshSetupElisionBridge bridge;
         final AtomicBoolean skipped = new AtomicBoolean(true);
         final Object oldSkipped;
+        final Object oldEpoch;
 
         Host() throws Exception {
             final var sources = Map.of(
                     "com/jogamp/opengl/GL.java", """
                         package com.jogamp.opengl;
                         public class GL {
+                            public static int getContextCalls;
                             public GLContext context = new GLContext();
-                            public GLContext getContext() { return context; }
+                            public GLContext getContext() {
+                                getContextCalls++;
+                                return context;
+                            }
                         }
                         """,
                     "com/jogamp/opengl/GL3.java", """
@@ -43,19 +51,33 @@ class SkippedFrameMeshSetupElisionBridgeTest {
                         package com.jogamp.opengl;
                         public class GLContext {
                             public static GLContext current;
+                            public static int getCurrentCalls, isCreatedCalls, getHandleCalls;
                             public boolean created = true, shared;
                             public long handle = 1;
-                            public static GLContext getCurrent() { return current; }
-                            public boolean isCreated() { return created; }
+                            public static GLContext getCurrent() {
+                                getCurrentCalls++;
+                                return current;
+                            }
+                            public boolean isCreated() {
+                                isCreatedCalls++;
+                                return created;
+                            }
                             public boolean isShared() { return shared; }
-                            public long getHandle() { return handle; }
+                            public long getHandle() {
+                                getHandleCalls++;
+                                return handle;
+                            }
                         }
                         """,
                     "com/live2d/graphics3d/a.java", """
                         package com.live2d.graphics3d;
                         public class a {
                             public static com.jogamp.opengl.GL3 gl;
-                            public com.jogamp.opengl.GL3 a() { return gl; }
+                            public static int glQueries;
+                            public com.jogamp.opengl.GL3 a() {
+                                glQueries++;
+                                return gl;
+                            }
                         }
                         """,
                     "com/live2d/graphics3d/mesh/a/a.java", """
@@ -133,21 +155,53 @@ class SkippedFrameMeshSetupElisionBridgeTest {
                     .getConstructor()
                     .newInstance();
             oldSkipped = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+            oldEpoch = System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
             System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, skipped);
             bridge = new SkippedFrameMeshSetupElisionBridge(loader);
             bridge.install();
         }
 
+        AtomicLong publishEpoch(final long initialValue) {
+            final AtomicLong epoch = new AtomicLong(initialValue);
+            System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY, epoch);
+            return epoch;
+        }
+
+        int contextQueryCount() throws Exception {
+            final Class<?> frameType = loader.loadClass("com.live2d.graphics3d.a");
+            final Class<?> glType = loader.loadClass("com.jogamp.opengl.GL");
+            final Class<?> ctxType = loader.loadClass("com.jogamp.opengl.GLContext");
+            return frameType.getField("glQueries").getInt(null)
+                    + glType.getField("getContextCalls").getInt(null)
+                    + ctxType.getField("getCurrentCalls").getInt(null)
+                    + ctxType.getField("isCreatedCalls").getInt(null)
+                    + ctxType.getField("getHandleCalls").getInt(null);
+        }
+
+        void resetContextQueryCount() throws Exception {
+            loader.loadClass("com.live2d.graphics3d.a").getField("glQueries").setInt(null, 0);
+            loader.loadClass("com.jogamp.opengl.GL").getField("getContextCalls").setInt(null, 0);
+            final Class<?> ctxType = loader.loadClass("com.jogamp.opengl.GLContext");
+            ctxType.getField("getCurrentCalls").setInt(null, 0);
+            ctxType.getField("isCreatedCalls").setInt(null, 0);
+            ctxType.getField("getHandleCalls").setInt(null, 0);
+        }
+
         @SuppressWarnings("unchecked")
         boolean consult() {
-            return consult(mesh);
+            return consult(mesh, frame);
         }
 
         @SuppressWarnings("unchecked")
         boolean consult(final Object instance) {
+            return consult(instance, frame);
+        }
+
+        @SuppressWarnings("unchecked")
+        boolean consult(final Object instance, final Object targetFrame) {
             return ((BiPredicate<Object, Object>)
                             System.getProperties().get(SkippedFrameMeshSetupElisionBridge.PREDICATE_PROPERTY))
-                    .test(instance, frame);
+                    .test(instance, targetFrame);
         }
 
         void complete() {
@@ -188,6 +242,8 @@ class SkippedFrameMeshSetupElisionBridgeTest {
             loader.close();
             if (oldSkipped == null) System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
             else System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, oldSkipped);
+            if (oldEpoch == null) System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
+            else System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY, oldEpoch);
         }
     }
 
@@ -344,6 +400,200 @@ class SkippedFrameMeshSetupElisionBridgeTest {
                 worker.join(10_000L);
             }
             assertNull(workerFailure.get());
+        }
+    }
+
+    @Test
+    void closedGlContextAndExitedThreadAreGcCollectableWithoutClose() throws Exception {
+        try (var host = new Host()) {
+            host.usable();
+            final ReferenceQueue<Object> glQueue = new ReferenceQueue<>();
+            final ReferenceQueue<Object> ctxQueue = new ReferenceQueue<>();
+            final WeakReference<Object>[] refs = establishTemporaryContextBaseline(host, 99L, glQueue, ctxQueue);
+            final WeakReference<Object> weakGl = refs[0];
+            final WeakReference<Object> weakCtx = refs[1];
+
+            boolean glReclaimed = false;
+            boolean ctxReclaimed = false;
+            for (int attempt = 0; attempt < 25; attempt++) {
+                System.gc();
+                if (!glReclaimed && (glQueue.remove(50L) == weakGl || weakGl.get() == null)) {
+                    glReclaimed = true;
+                }
+                if (!ctxReclaimed && (ctxQueue.remove(50L) == weakCtx || weakCtx.get() == null)) {
+                    ctxReclaimed = true;
+                }
+                if (glReclaimed && ctxReclaimed) {
+                    break;
+                }
+            }
+            assertTrue(glReclaimed, "closed GL must be GC-collectable without close()");
+            assertTrue(ctxReclaimed, "closed GLContext must be GC-collectable without close()");
+
+            // Reusing the original context after the prior GL/context were GC'd must still
+            // record a context change and invalidate previously tracked meshes.
+            assertFalse(host.consult(), "collected prior context must still advance generation");
+            assertEquals(1L, host.bridge.snapshot().get("contextChanges"));
+        }
+
+        try (var host = new Host()) {
+            host.usable();
+            final ReferenceQueue<Thread> threadQueue = new ReferenceQueue<>();
+            final WeakReference<Thread> weakThread = runTemporaryRenderThread(host, threadQueue);
+
+            boolean threadReclaimed = false;
+            for (int attempt = 0; attempt < 25; attempt++) {
+                System.gc();
+                if (threadQueue.remove(50L) == weakThread || weakThread.get() == null) {
+                    threadReclaimed = true;
+                    break;
+                }
+            }
+            assertTrue(threadReclaimed, "exited render thread must be GC-collectable without close()");
+
+            // Switching to another thread after the prior thread exited and was GC'd must still
+            // detect a thread change and invalidate tracked meshes.
+            assertFalse(host.consult(), "collected prior thread must still trigger thread change");
+            assertEquals(1L, host.bridge.snapshot().get("threadChanges"));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static WeakReference<Object>[] establishTemporaryContextBaseline(
+            final Host host,
+            final long handle,
+            final ReferenceQueue<Object> glQueue,
+            final ReferenceQueue<Object> ctxQueue)
+            throws Exception {
+        final Object temporaryGl = host.gl.getClass().getConstructor().newInstance();
+        final Object temporaryContext =
+                temporaryGl.getClass().getField("context").get(temporaryGl);
+        temporaryContext.getClass().getField("handle").setLong(temporaryContext, handle);
+        temporaryContext.getClass().getField("current").set(null, temporaryContext);
+        host.frame.getClass().getField("gl").set(null, temporaryGl);
+
+        assertFalse(host.consult());
+        host.complete();
+        assertTrue(host.consult());
+
+        // Restore static host references without closing the bridge or consulting again.
+        host.frame.getClass().getField("gl").set(null, host.gl);
+        temporaryContext.getClass().getField("current").set(null, host.context);
+        return new WeakReference[] {
+            new WeakReference<>(temporaryGl, glQueue), new WeakReference<>(temporaryContext, ctxQueue)
+        };
+    }
+
+    private static WeakReference<Thread> runTemporaryRenderThread(
+            final Host host, final ReferenceQueue<Thread> threadQueue) throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<Throwable> failure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread worker = new Thread(() -> {
+            try {
+                assertFalse(host.consult());
+                host.complete();
+                assertTrue(host.consult());
+            } catch (Throwable problem) {
+                failure.set(problem);
+            }
+        });
+        final WeakReference<Thread> weakWorker = new WeakReference<>(worker, threadQueue);
+        worker.start();
+        worker.join(10_000L);
+        assertNull(failure.get());
+        worker = null;
+        return weakWorker;
+    }
+
+    @Test
+    void perFrameEpochCachesContextValidationAndRevalidatesOnChanges() throws Exception {
+        try (var host = new Host()) {
+            final AtomicLong epoch = host.publishEpoch(1L);
+            host.usable();
+            final Object secondMesh = host.loader
+                    .loadClass("com.live2d.graphics3d.mesh.GMesh2")
+                    .getConstructor()
+                    .newInstance();
+            assertFalse(host.consult(host.mesh));
+            host.complete(host.mesh);
+            assertFalse(host.consult(secondMesh));
+            host.complete(secondMesh);
+
+            // Next skipped frame: first mesh runs the 5 MethodHandle context queries, subsequent
+            // meshes in the same epoch elide all 5 queries.
+            host.resetContextQueryCount();
+            epoch.incrementAndGet();
+            assertTrue(host.consult(host.mesh));
+            assertEquals(5, host.contextQueryCount(), "first consult in a new epoch runs 5 context queries");
+            assertTrue(host.consult(secondMesh));
+            assertTrue(host.consult(host.mesh));
+            assertTrue(host.consult(secondMesh));
+            assertEquals(5, host.contextQueryCount(), "subsequent consults in the same epoch skip context queries");
+
+            // Epoch change forces revalidation once for the new frame.
+            epoch.incrementAndGet();
+            assertTrue(host.consult(host.mesh));
+            assertEquals(10, host.contextQueryCount(), "epoch increment revalidates context once");
+            assertTrue(host.consult(secondMesh));
+            assertEquals(10, host.contextQueryCount(), "second mesh in the new epoch reuses cached validation");
+
+            // Non-skipped frame (e.g. DirectUpdateResetVisitor) clears the validation cache even if
+            // the epoch value has not changed.
+            host.skipped.set(false);
+            assertFalse(host.consult(host.mesh));
+            host.skipped.set(true);
+            assertTrue(host.consult(host.mesh));
+            assertEquals(15, host.contextQueryCount(), "non-skipped transition clears cached validation");
+
+            // Different frame instance within the same epoch revalidates and caches for that frame.
+            final Object otherFrame = host.frame.getClass().getConstructor().newInstance();
+            assertTrue(host.consult(host.mesh, otherFrame));
+            assertEquals(20, host.contextQueryCount(), "different frame instance revalidates context");
+            assertTrue(host.consult(secondMesh, otherFrame));
+            assertEquals(20, host.contextQueryCount(), "same new frame instance reuses cached validation");
+
+            // Invalid context clears cached validation so recovery revalidates immediately.
+            epoch.incrementAndGet();
+            host.context.getClass().getField("created").setBoolean(host.context, false);
+            assertFalse(host.consult(host.mesh, otherFrame));
+            host.context.getClass().getField("created").setBoolean(host.context, true);
+            assertTrue(host.consult(host.mesh, otherFrame));
+        }
+    }
+
+    @Test
+    void steadyStateHitWithEpochCacheDoesNotAllocateOnHeap() throws Exception {
+        final com.sun.management.ThreadMXBean threadMx =
+                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                threadMx != null && threadMx.isThreadAllocatedMemorySupported(),
+                "ThreadMXBean allocation tracking unavailable");
+        threadMx.setThreadAllocatedMemoryEnabled(true);
+        try (var host = new Host()) {
+            host.publishEpoch(1L);
+            host.usable();
+            host.complete();
+            assertTrue(host.consult());
+            for (int i = 0; i < 5_000; i++) {
+                assertTrue(host.consult());
+                host.complete();
+            }
+            host.resetContextQueryCount();
+            long minDelta = Long.MAX_VALUE;
+            final long tid = Thread.currentThread().getId();
+            for (int pass = 0; pass < 3; pass++) {
+                final long before = threadMx.getThreadAllocatedBytes(tid);
+                for (int i = 0; i < 2_000; i++) {
+                    if (!host.consult()) {
+                        throw new AssertionError("expected steady-state elision");
+                    }
+                    host.complete();
+                }
+                final long after = threadMx.getThreadAllocatedBytes(tid);
+                minDelta = Math.min(minDelta, after - before);
+            }
+            assertEquals(0L, minDelta, "steady-state mesh setup hit with epoch cache must allocate zero bytes");
+            assertEquals(0, host.contextQueryCount(), "steady-state epoch hits must not invoke context queries");
         }
     }
 }

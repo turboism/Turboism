@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -496,8 +497,8 @@ final class EditSubtreeHandles {
         final String warpOOwner = WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.WARP_O_OWNER_VALUE);
         final String formAnimTOwner =
                 WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.FORM_ANIM_T_OWNER_VALUE);
-        final String conflictPolyOwner =
-                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE);
+        final String conflictPolyOwner = TargetClassTable.values(WarpDeformEditTarget.TARGET_TABLE, version)
+                .get(WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE);
 
         final Class<?> modelClass = HostHandles.load(loader, CMODEL_OWNER);
         final Class<?> modelSourceClass = HostHandles.load(loader, CMODEL_SOURCE_OWNER);
@@ -1143,10 +1144,12 @@ final class EditSubtreeHandles {
                 ? null
                 : tryOptionalVirtual(
                         actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_Q, "()Ljava/util/List;", objUnary);
-        actionPackGetS = tryOptionalVirtual(actionPackBaseClass, "S", "()Ljava/util/List;", objUnary);
+        actionPackGetS = tryOptionalVirtual(
+                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_S, "()Ljava/util/List;", objUnary);
         actionPackGetU = tryOptionalVirtual(
                 actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_U, "()Ljava/util/List;", objUnary);
-        actionPackGetF = HostHandles.virtual(actionPackBaseClass, "F", "()Ljava/util/List;", objUnary);
+        actionPackGetF = HostHandles.virtual(
+                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_F, "()Ljava/util/List;", objUnary);
         actionPackGetG = HostHandles.virtual(
                 actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_G, "()Ljava/util/List;", objUnary);
         actionPackGetW = tryOptionalVirtual(
@@ -1155,8 +1158,10 @@ final class EditSubtreeHandles {
                 actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_X_SET, "()Ljava/util/Set;", objUnary);
         actionPackGetK = tryOptionalVirtual(
                 actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_K, "()Ljava/util/List;", objUnary);
-        actionPackGetD = tryOptionalVirtual(actionPackBaseClass, "D", "()Ljava/util/List;", objUnary);
-        actionPackGetLList = tryOptionalVirtual(actionPackBaseClass, "L", "()Ljava/util/List;", objUnary);
+        actionPackGetD = tryOptionalVirtual(
+                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_D, "()Ljava/util/List;", objUnary);
+        actionPackGetLList = tryOptionalVirtual(
+                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_L_LIST, "()Ljava/util/List;", objUnary);
         actionPackGetAm =
                 tryOptionalMethodReturnType(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_AM, objUnary);
         actionPackGetL =
@@ -1171,10 +1176,10 @@ final class EditSubtreeHandles {
                 : tryOptionalInterface(kotlinLazyClass, "isInitialized", "()Z", boolUnary);
         actionPackLazyEField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_E_FIELD);
         actionPackLazyGField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_G_FIELD);
-        actionPackLazyIField = tryOptionalField(actionPackBaseClass, "I");
+        actionPackLazyIField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_I_FIELD);
         actionPackLazyQField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_Q_FIELD);
         actionPackLazyAField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_A_FIELD);
-        actionPackLazyBField = tryOptionalField(actionPackBaseClass, "B");
+        actionPackLazyBField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_B_FIELD);
 
         final Class<?> overlayViewClass = HostHandles.load(
                 loader, WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.OVERLAY_VIEW_OWNER_VALUE));
@@ -1192,7 +1197,11 @@ final class EditSubtreeHandles {
                 overlayViewClass, OptimizationHostNames.OVERLAY_VIEW_GET_MODEL, "()L" + CMODEL_OWNER + ";", objUnary);
         if (legacyOverlayModel) {
             jViewGetModelingView = overlayViewGetModelingView;
-            actionPackGetDeformers = HostHandles.virtual(actionPackBaseClass, "V", "()Ljava/util/List;", objUnary);
+            actionPackGetDeformers = HostHandles.virtual(
+                    actionPackBaseClass,
+                    OptimizationHostNames.ACTION_PACK_BASE_DEFORMERS_METHOD,
+                    "()Ljava/util/List;",
+                    objUnary);
         } else {
             jViewGetModelingView = null;
             actionPackGetDeformers = tryOptionalVirtual(

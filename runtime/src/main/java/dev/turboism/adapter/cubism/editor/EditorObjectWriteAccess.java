@@ -227,17 +227,273 @@ final class EditorObjectWriteAccess {
     }
 
     boolean autoGenerateArtMesh(final Object modelSource, final ObjectRef value, final String preset) {
+        return autoGenerateArtMesh(
+                modelSource, value, dev.turboism.sdk.cubism.model.NativeAutoMeshOptions.forPreset(preset));
+    }
+
+    boolean autoGenerateArtMesh(
+            final Object modelSource,
+            final ObjectRef value,
+            final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
         if (!EditorHostThread.isCurrent()) {
             return EditorHostThread.dispatch(
-                    "Cubism native auto-mesh", () -> autoGenerateArtMesh(modelSource, value, preset));
+                    "Cubism native auto-mesh", () -> autoGenerateArtMesh(modelSource, value, options));
         }
-        Objects.requireNonNull(preset, "preset");
+        Objects.requireNonNull(options, "options");
         requireWriteAuthorized(Kind.ART_MESH);
         final boolean[] generated = new boolean[1];
         write(Kind.ART_MESH, modelSource, value.source(), "Auto-generate ArtMesh", () -> {
-            generated[0] = NativeArtMeshTopologyWrite.autoGenerateNativeMesh(resolver, value.source(), preset);
+            generated[0] = NativeArtMeshTopologyWrite.autoGenerateNativeMesh(resolver, value.source(), options);
         });
         return generated[0];
+    }
+
+    void resizeArtMeshWithScale(
+            final Object modelSource,
+            final ObjectRef value,
+            final float scaleX,
+            final float scaleY,
+            final dev.turboism.sdk.cubism.model.Point2 anchor) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism resize ArtMesh", () -> {
+                resizeArtMeshWithScale(modelSource, value, scaleX, scaleY, anchor);
+                return null;
+            });
+            return;
+        }
+        Objects.requireNonNull(anchor, "anchor");
+        if (!Float.isFinite(scaleX) || scaleX == 0.0f) {
+            throw new IllegalArgumentException("scaleX must be finite and non-zero, got " + scaleX);
+        }
+        if (!Float.isFinite(scaleY) || scaleY == 0.0f) {
+            throw new IllegalArgumentException("scaleY must be finite and non-zero, got " + scaleY);
+        }
+        requireWriteAuthorized(Kind.ART_MESH);
+        if (scaleX == 1.0f && scaleY == 1.0f) {
+            return;
+        }
+        final float[] originalSourcePositions = floats(
+                        resolver.invoke("cubism.editor-model.art-mesh-source.positions", value.source()),
+                        "Editor ArtMesh source positions")
+                .clone();
+        final float[] scaledSourcePositions = scaleXY(originalSourcePositions, scaleX, scaleY, anchor);
+
+        final java.util.IdentityHashMap<Object, float[]> originalFormPositions = new java.util.IdentityHashMap<>();
+        final java.util.ArrayList<Object> orderedForms = new java.util.ArrayList<>();
+        final Object rawKeyforms = resolver.invoke("cubism.editor-model.art-mesh-source.keyforms", value.source());
+        if (rawKeyforms instanceof Iterable<?> iterable) {
+            for (final Object form : iterable) {
+                if (form != null && !originalFormPositions.containsKey(form)) {
+                    final float[] pos = floats(
+                                    resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
+                                    "Editor ArtMesh keyform positions")
+                            .clone();
+                    originalFormPositions.put(form, pos);
+                    orderedForms.add(form);
+                }
+            }
+        }
+        final Object currentForm = core.artMeshForm(value.instance());
+        if (currentForm != null && !originalFormPositions.containsKey(currentForm)) {
+            final float[] pos = floats(
+                            resolver.invoke("cubism.editor-model.art-mesh-form.positions", currentForm),
+                            "Editor ArtMesh form positions")
+                    .clone();
+            originalFormPositions.put(currentForm, pos);
+            orderedForms.add(currentForm);
+        }
+        final java.util.ArrayList<float[]> scaledFormPositions = new java.util.ArrayList<>(orderedForms.size());
+        for (final Object form : orderedForms) {
+            scaledFormPositions.add(scaleXY(originalFormPositions.get(form), scaleX, scaleY, anchor));
+        }
+        write(Kind.ART_MESH, modelSource, value.source(), "Resize ArtMesh with scale", () -> {
+            try {
+                resolver.invoke(
+                        "cubism.editor-model.art-mesh-source.set-positions",
+                        value.source(),
+                        scaledSourcePositions.clone());
+                for (int i = 0; i < orderedForms.size(); i++) {
+                    resolver.invoke(
+                            "cubism.editor-model.art-mesh-form.set-positions",
+                            orderedForms.get(i),
+                            scaledFormPositions.get(i).clone());
+                }
+            } catch (RuntimeException failure) {
+                compensate(
+                        "ArtMesh resize",
+                        failure,
+                        () -> {
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-positions",
+                                    value.source(),
+                                    originalSourcePositions.clone());
+                            for (final Object form : orderedForms) {
+                                resolver.invoke(
+                                        "cubism.editor-model.art-mesh-form.set-positions",
+                                        form,
+                                        originalFormPositions.get(form).clone());
+                            }
+                        },
+                        () -> {
+                            if (!java.util.Arrays.equals(
+                                    originalSourcePositions,
+                                    floats(
+                                            resolver.invoke(
+                                                    "cubism.editor-model.art-mesh-source.positions", value.source()),
+                                            "Editor ArtMesh source positions"))) {
+                                return false;
+                            }
+                            for (final Object form : orderedForms) {
+                                if (!java.util.Arrays.equals(
+                                        originalFormPositions.get(form),
+                                        floats(
+                                                resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
+                                                "Editor ArtMesh form positions"))) {
+                                    return false;
+                                }
+                            }
+                            return true;
+                        });
+            }
+        });
+    }
+
+    private static float[] scaleXY(
+            final float[] points,
+            final float scaleX,
+            final float scaleY,
+            final dev.turboism.sdk.cubism.model.Point2 anchor) {
+        final float[] result = new float[points.length];
+        final float ax = anchor.x();
+        final float ay = anchor.y();
+        for (int i = 0; i + 1 < points.length; i += 2) {
+            result[i] = ax + (points[i] - ax) * scaleX;
+            result[i + 1] = ay + (points[i + 1] - ay) * scaleY;
+        }
+        return result;
+    }
+
+    boolean fitArtMeshContour(final Object modelSource, final ObjectRef value) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch("Cubism fit ArtMesh contour", () -> fitArtMeshContour(modelSource, value));
+        }
+        requireWriteAuthorized(Kind.ART_MESH);
+        final boolean[] updated = new boolean[1];
+        write(Kind.ART_MESH, modelSource, value.source(), "Fit ArtMesh contour", () -> {
+            updated[0] = NativeArtMeshTopologyWrite.fitArtMeshContour(resolver, value.source());
+        });
+        return updated[0];
+    }
+
+    boolean autoConnectArtMesh(final Object modelSource, final ObjectRef value) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism auto-connect ArtMesh", () -> autoConnectArtMesh(modelSource, value));
+        }
+        requireWriteAuthorized(Kind.ART_MESH);
+        final boolean[] updated = new boolean[1];
+        write(Kind.ART_MESH, modelSource, value.source(), "Auto-connect ArtMesh", () -> {
+            updated[0] = NativeArtMeshTopologyWrite.autoConnectMesh(resolver, value.source());
+        });
+        return updated[0];
+    }
+
+    boolean resetArtMesh(final Object modelSource, final ObjectRef value) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch("Cubism reset ArtMesh", () -> resetArtMesh(modelSource, value));
+        }
+        requireWriteAuthorized(Kind.ART_MESH);
+        final NativeArtMeshTopologyWrite.QuadGeometry quad =
+                NativeArtMeshTopologyWrite.computeResetQuad(resolver, value.source());
+        if (quad == null) {
+            return false;
+        }
+        final Object form = core.artMeshForm(value.instance());
+        final float[] originalSourcePositions = floats(
+                        resolver.invoke("cubism.editor-model.art-mesh-source.positions", value.source()),
+                        "Editor ArtMesh source positions")
+                .clone();
+        final float[] originalUvs = floats(
+                        resolver.invoke("cubism.editor-model.art-mesh-source.uvs", value.source()),
+                        "Editor ArtMesh UVs")
+                .clone();
+        final int[] originalIndices = ints(
+                        resolver.invoke("cubism.editor-model.art-mesh-source.indices", value.source()),
+                        "Editor ArtMesh indices")
+                .clone();
+        final float[] originalFormPositions = floats(
+                        resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
+                        "Editor ArtMesh form positions")
+                .clone();
+        write(Kind.ART_MESH, modelSource, value.source(), "Reset ArtMesh", () -> {
+            if (NativeArtMeshTopologyWrite.tryReplaceTopology(
+                    resolver, value.source(), quad.positions(), quad.uvs(), quad.indices())) {
+                return;
+            }
+            try {
+                resolver.invoke(
+                        "cubism.editor-model.art-mesh-source.set-positions",
+                        value.source(),
+                        quad.positions().clone());
+                resolver.invoke(
+                        "cubism.editor-model.art-mesh-source.set-uvs",
+                        value.source(),
+                        quad.uvs().clone());
+                resolver.invoke(
+                        "cubism.editor-model.art-mesh-source.set-indices",
+                        value.source(),
+                        quad.indices().clone());
+                resolver.invoke(
+                        "cubism.editor-model.art-mesh-form.set-positions",
+                        form,
+                        quad.positions().clone());
+            } catch (RuntimeException failure) {
+                compensate(
+                        "ArtMesh reset",
+                        failure,
+                        () -> {
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-positions",
+                                    value.source(),
+                                    originalSourcePositions.clone());
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-uvs", value.source(), originalUvs.clone());
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-indices",
+                                    value.source(),
+                                    originalIndices.clone());
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-form.set-positions",
+                                    form,
+                                    originalFormPositions.clone());
+                        },
+                        () -> java.util.Arrays.equals(
+                                        originalSourcePositions,
+                                        floats(
+                                                resolver.invoke(
+                                                        "cubism.editor-model.art-mesh-source.positions",
+                                                        value.source()),
+                                                "Editor ArtMesh source positions"))
+                                && java.util.Arrays.equals(
+                                        originalUvs,
+                                        floats(
+                                                resolver.invoke(
+                                                        "cubism.editor-model.art-mesh-source.uvs", value.source()),
+                                                "Editor ArtMesh UVs"))
+                                && java.util.Arrays.equals(
+                                        originalIndices,
+                                        ints(
+                                                resolver.invoke(
+                                                        "cubism.editor-model.art-mesh-source.indices", value.source()),
+                                                "Editor ArtMesh indices"))
+                                && java.util.Arrays.equals(
+                                        originalFormPositions,
+                                        floats(
+                                                resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
+                                                "Editor ArtMesh form positions")));
+            }
+        });
+        return true;
     }
 
     void replaceWarpGrid(final Object modelSource, final DeformerRef value, final WarpGrid grid) {
@@ -1678,6 +1934,72 @@ final class EditorObjectWriteAccess {
                         "cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(original)),
                 () -> integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "draw order")
                         == original);
+    }
+
+    record DrawOrderShiftTarget(Object objectSource, Object form, int originalDrawOrder, int targetDrawOrder) {}
+
+    void shiftDrawOrders(final Object modelSource, final List<DrawOrderShiftTarget> targets) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism shift draw orders", () -> {
+                shiftDrawOrders(modelSource, targets);
+                return null;
+            });
+            return;
+        }
+        requireInspectorWriteAuthorized();
+        final java.util.ArrayList<DrawOrderShiftTarget> changed = new java.util.ArrayList<>();
+        final java.util.ArrayList<Object> undoSources = new java.util.ArrayList<>();
+        for (final DrawOrderShiftTarget target : targets) {
+            if (target.originalDrawOrder() != target.targetDrawOrder()) {
+                changed.add(target);
+                undoSources.add(target.objectSource());
+            }
+        }
+        if (changed.isEmpty()) {
+            return;
+        }
+        writeEnvelope(
+                UndoKind.KEYFORM_EDIT,
+                Kind.ART_MESH,
+                modelSource,
+                undoSources,
+                "Shift ArtMesh draw orders",
+                () -> {
+                    try {
+                        for (final DrawOrderShiftTarget target : changed) {
+                            resolver.invoke(
+                                    "cubism.editor-model.drawable-form.set-draw-order",
+                                    target.form(),
+                                    Integer.valueOf(target.targetDrawOrder()));
+                        }
+                    } catch (RuntimeException failure) {
+                        compensate(
+                                "ArtMesh batch draw order",
+                                failure,
+                                () -> {
+                                    for (final DrawOrderShiftTarget target : changed) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.drawable-form.set-draw-order",
+                                                target.form(),
+                                                Integer.valueOf(target.originalDrawOrder()));
+                                    }
+                                },
+                                () -> {
+                                    for (final DrawOrderShiftTarget target : changed) {
+                                        if (integer(
+                                                        resolver.invoke(
+                                                                "cubism.editor-model.drawable-form.draw-order",
+                                                                target.form()),
+                                                        "draw order")
+                                                != target.originalDrawOrder()) {
+                                            return false;
+                                        }
+                                    }
+                                    return true;
+                                });
+                    }
+                },
+                true);
     }
 
     void setColor(

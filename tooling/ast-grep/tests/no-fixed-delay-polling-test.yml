@@ -1,7 +1,14 @@
 id: no-fixed-delay-polling
 valid:
   - 'class Safe { void run() { executor.schedule(task, 5, TimeUnit.SECONDS); } }'
+  - 'class SafeDeadline { void start() { timer.schedule(this::timeout, 5, TimeUnit.SECONDS); } void timeout() { cancelled = true; } }'
+  - 'class SafeLambdaDeadline { void start() { timer.schedule(() -> stop(true), 5, TimeUnit.SECONDS); } void stop(boolean force) { done = force; } }'
 invalid:
   - 'class Bad { void run() { executor.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS); } }'
   - 'class Bad { void run() { tasks.scheduleWithFixedDelay(request); } }'
   - 'class Bad { void run() { executor.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS); } }'
+  - 'class BadDirect { void tick() { scheduler.schedule(delay, this::tick); } }'
+  - 'class BadDirectLambda { void tick() { scheduler.schedule(delay, () -> tick()); } }'
+  - 'class BadOneHop { void scheduleNext(Duration delay) { scheduler.schedule(delay, this::tick); } void tick() { scheduleNext(interval); } }'
+  - 'class BadTwoHop { void scheduleNext(Duration delay) { scheduler.schedule(delay, this::tick); } void tick() { armNext(); } void armNext() { scheduleNext(interval); } }'
+  - 'class BadLambdaLoop { void scheduleNext() { scheduler.schedule(delay, () -> fallbackTick(true)); } void fallbackTick(boolean retry) { scheduleNext(); } }'

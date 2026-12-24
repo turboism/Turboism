@@ -17,11 +17,11 @@ import java.util.concurrent.atomic.LongAdder;
  */
 final class ExtensionBezierSupport {
 
-    private static final String EXT_C_OWNER = OptimizationHostNames.EXT_C_OWNER;
+    private static final String EXT_C_OWNER = OptimizationHostNames.extCOwnerDefault();
     private static final String EXT_D_OWNER = WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER;
-    private static final String EXT_I_OWNER = OptimizationHostNames.EXT_I_OWNER;
-    private static final String EXT_J_OWNER = OptimizationHostNames.EXT_J_OWNER;
-    private static final String EXT_K_OWNER = OptimizationHostNames.EXT_K_OWNER;
+    private static final String EXT_I_OWNER = OptimizationHostNames.extIOwnerDefault();
+    private static final String EXT_J_OWNER = OptimizationHostNames.extJOwnerDefault();
+    private static final String EXT_K_OWNER = OptimizationHostNames.extKOwnerDefault();
 
     private static final String VEC2_DESCRIPTOR = "L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";";
     private static final String GET_VEC2_DESCRIPTOR = "()" + VEC2_DESCRIPTOR;

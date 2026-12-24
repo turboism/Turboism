@@ -80,6 +80,7 @@ final class HostClassLocator {
                             Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(FALLBACK_POLL_INTERVAL_MILLIS));
                     if (hostClassDefined.await(waitNanos, TimeUnit.NANOSECONDS)) {
                         // Allow the JVM to finish publishing the newly defined class to the system dictionary.
+                        // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
                         Thread.sleep(Math.min(
                                 POST_SIGNAL_RETRY_MILLIS,
                                 Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
@@ -88,6 +89,7 @@ final class HostClassLocator {
                     final long sleepMillis = Math.min(
                             registered ? POST_SIGNAL_RETRY_MILLIS : FALLBACK_POLL_INTERVAL_MILLIS,
                             Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+                    // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
                     Thread.sleep(sleepMillis);
                 }
             } while (System.nanoTime() < deadline);
