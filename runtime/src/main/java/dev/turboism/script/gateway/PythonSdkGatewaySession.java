@@ -36,9 +36,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -96,6 +98,8 @@ import javax.swing.SwingUtilities;
  *   <li>{@code {"$err": javaType, "msg": message}}: Marshaled {@link Throwable} payload.</li>
  *   <li>{@code {"$fut": handleId, "done": boolean, ...}}: Non-blocking handle-backed
  *       {@link CompletionStage} proxy paired with {@code FUT_DONE} / {@code FUT_CANCEL} frames.</li>
+ *   <li>{@code {"$p": token, "v": displayPath}}: Session-scoped unforgeable host {@link Path}
+ *       token envelope enabling read-only snapshot round-tripping without guest path forging.</li>
  * </ul>
  */
 public final class PythonSdkGatewaySession implements SdkValueBridge {
@@ -112,13 +116,18 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
+    /** Maximum host-issued {@link Path} tokens retained concurrently in a single gateway session. */
+    public static final int MAX_ISSUED_PATH_TOKENS = 4_096;
+
+    private static final int PATH_TOKEN_BYTES = 24;
+    private static final SecureRandom PATH_TOKEN_RANDOM = new SecureRandom();
     private static final String CLOSE_MEMBER_NAME = "close";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
     private static final Runnable WAKEUP_SENTINEL = () -> {};
-    private static final Set<String> RESERVED_WIRE_TAGS =
-            Set.of("$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut");
+    private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
+            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p");
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -138,6 +147,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
+    private final Object pathTokensLock = new Object();
+    private final Map<String, IssuedHostPath> issuedHostPaths = new LinkedHashMap<>(64, 0.75f, false) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, IssuedHostPath> eldest) {
+            return size() > MAX_ISSUED_PATH_TOKENS;
+        }
+    };
+    private boolean pathTokensClosed;
 
     /** Reverse callback sink used to push asynchronous or synchronous callback frames to the Python worker. */
     @FunctionalInterface
@@ -388,6 +405,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             this.effectiveContext = GatewayPermissionPolicy.narrowContext(callerContext, this.grantedPermissionIds);
         }
         this.rootContextHandleId = handles.register(this.ownerId, this.effectiveContext, PluginContext.class.getName());
+        handles.registerReleaseHook(this.ownerId, this::close);
+    }
+
+    /**
+     * Closes session-local state such as issued host {@link Path} tokens.
+     *
+     * <p>This method is idempotent and is also triggered automatically when the bound
+     * {@link ObjectHandleRegistry} owner bucket is released.</p>
+     */
+    public void close() {
+        synchronized (pathTokensLock) {
+            pathTokensClosed = true;
+            issuedHostPaths.clear();
+        }
     }
 
     /**
@@ -1185,6 +1216,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return (T) OptionalDouble.of(((Number) wireValue).doubleValue());
         }
         if (targetType == String.class) {
+            if (wireValue instanceof Map<?, ?> map && map.containsKey("$p")) {
+                return (T) resolveHostPath(wireValue).toString();
+            }
             return (T) String.valueOf(wireValue);
         }
         if (targetType == Boolean.class || targetType == boolean.class) {
@@ -1220,7 +1254,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return (T) Character.valueOf(s.charAt(0));
         }
         if (targetType == Path.class) {
-            throw new SecurityException("Direct host filesystem Path construction from guest wire is forbidden");
+            return (T) resolveHostPath(wireValue);
         }
         if (targetType == java.net.URI.class) {
             return (T) java.net.URI.create(String.valueOf(wireValue));
@@ -1392,6 +1426,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (map.get("$cls") instanceof String cname) {
                 return dispatcher.resolveSdkClass(cname);
             }
+            if (map.containsKey("$p")) {
+                return resolveHostPath(map);
+            }
             final Map<Object, Object> out = new LinkedHashMap<>();
             for (Map.Entry<?, ?> e : map.entrySet()) {
                 out.put(decodeDynamicWire(e.getKey()), decodeDynamicWire(e.getValue()));
@@ -1546,7 +1583,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return optDouble.isPresent() ? optDouble.getAsDouble() : null;
         }
         if (javaValue instanceof Path path) {
-            return path.toString();
+            return issueHostPathEnvelope(path);
         }
         if (javaValue instanceof java.net.URI uri) {
             return uri.toString();
@@ -1791,6 +1828,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             if (map.get("$cls") != null && targetType == Class.class) {
                 return 10;
+            }
+            if (map.containsKey("$p")) {
+                if (targetType == Path.class) {
+                    return tryResolveHostPath(map) != null ? 10 : -1;
+                }
+                if (targetType == String.class) {
+                    return tryResolveHostPath(map) != null ? 9 : -1;
+                }
+                return targetType == Optional.class ? 3 : (targetType == Object.class ? 1 : -1);
             }
             if (map.get("$e") instanceof String etype) {
                 if (targetType.getName().equals(etype)) {
@@ -2303,4 +2349,49 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return service instanceof Enum<?> e
                 && "Unavailable".equals(e.getDeclaringClass().getSimpleName());
     }
+
+    private Map<String, Object> issueHostPathEnvelope(final Path path) {
+        final String token;
+        synchronized (pathTokensLock) {
+            if (pathTokensClosed) {
+                throw new IllegalStateException("Gateway session is closed for owner: " + ownerId);
+            }
+            String candidate;
+            do {
+                candidate = generatePathToken();
+            } while (issuedHostPaths.containsKey(candidate));
+            issuedHostPaths.put(candidate, new IssuedHostPath(ownerId, path));
+            token = candidate;
+        }
+        return Map.of("$p", token, "v", path.toString());
+    }
+
+    private Path resolveHostPath(final Object wireValue) {
+        final Path resolved = tryResolveHostPath(wireValue);
+        if (resolved != null) {
+            return resolved;
+        }
+        throw new SecurityException("Direct host filesystem Path construction from guest wire is forbidden");
+    }
+
+    private Path tryResolveHostPath(final Object wireValue) {
+        if (wireValue instanceof Map<?, ?> map && map.get("$p") instanceof String token && !token.isEmpty()) {
+            final IssuedHostPath issued;
+            synchronized (pathTokensLock) {
+                issued = pathTokensClosed ? null : issuedHostPaths.get(token);
+            }
+            if (issued != null && ownerId.equals(issued.ownerId())) {
+                return issued.path();
+            }
+        }
+        return null;
+    }
+
+    private static String generatePathToken() {
+        final byte[] randomBytes = new byte[PATH_TOKEN_BYTES];
+        PATH_TOKEN_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    }
+
+    private record IssuedHostPath(String ownerId, Path path) {}
 }
