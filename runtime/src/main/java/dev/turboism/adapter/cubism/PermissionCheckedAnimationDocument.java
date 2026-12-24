@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import java.util.List;
@@ -53,24 +54,33 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     @Override
     public AnimationScene createScene(final String name) {
         facade.requireModelWrite("model.animationDocument.createScene");
-        return new PermissionCheckedAnimationScene(facade, delegate.createScene(name));
+        final AnimationScene created = facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_ANIMATION_SCENES, delegate.animationName(), () -> delegate.createScene(name));
+        return new PermissionCheckedAnimationScene(facade, created);
     }
 
     @Override
     public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
         facade.requireModelWrite("model.animationDocument.duplicateScene");
-        return new PermissionCheckedAnimationScene(facade, delegate.duplicateScene(sceneGuid, newName));
+        final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
+        final AnimationScene duplicated = facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.duplicateScene(sceneGuid, newName));
+        return new PermissionCheckedAnimationScene(facade, duplicated);
     }
 
     @Override
     public void reorderScene(final String sceneGuid, final int targetIndex) {
         facade.requireModelWrite("model.animationDocument.reorderScene");
-        delegate.reorderScene(sceneGuid, targetIndex);
+        final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.reorderScene(sceneGuid, targetIndex));
     }
 
     @Override
     public void deleteScene(final String sceneGuid) {
         facade.requireModelWrite("model.animationDocument.deleteScene");
-        delegate.deleteScene(sceneGuid);
+        final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.deleteScene(sceneGuid));
     }
 }

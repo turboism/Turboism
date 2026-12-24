@@ -1,20 +1,79 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.EditorTestFixtures.Id;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
+import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.model.Parts;
+import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 final class NativeMotionSyncBridgeTest {
+
+    private static final List<String> SIX_PARAMS = List.of(
+            "ParamMouthOpenY", "ParamMouthForm", "ParamAngleX", "ParamAngleY", "ParamAngleZ", "ParamBodyAngleX");
+
+    @TempDir
+    Path tempDir;
+
+    @BeforeEach
+    void setUp() {
+        AnimationBakingBridge.resetForTesting();
+        FakeMotionSyncHost.reset();
+    }
+
+    @AfterEach
+    void tearDown() {
+        AnimationBakingBridge.resetForTesting();
+        FakeMotionSyncHost.reset();
+    }
 
     @Test
     void replaceFailsClosedWithoutAuthoringRuntime() {
@@ -84,5 +143,1445 @@ final class NativeMotionSyncBridgeTest {
         final var doc = new MotionSyncSettings.DocumentSpec(List.of(setting));
         assertEquals(1, doc.settings().size());
         assertEquals("Default", doc.settings().get(0).id());
+    }
+
+    @Test
+    void bakeRunsAnalysisResamplingAndSteppingOffEdtWithDetachedSettingCopy() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("speech.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 40, 20);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(20, result.frameCount());
+        assertTrue(result.keyframesWritten() > 0);
+        assertEquals(0, FakeMotionSyncHost.analyzeOnEdtCount.get());
+        assertEquals(0, FakeMotionSyncHost.resampleOnEdtCount.get());
+        assertEquals(0, FakeMotionSyncHost.stepOnEdtCount.get());
+        assertTrue(FakeMotionSyncHost.analyzeCallCount.get() == 1);
+        assertTrue(FakeMotionSyncHost.resampleCallCount.get() == 1);
+        assertTrue(FakeMotionSyncHost.stepCallCount.get() == 19);
+        assertFalse(FakeMotionSyncHost.bakingActiveDuringStage2.get());
+        assertNotSame(host.liveSetting, FakeMotionSyncHost.analyzerSettingArg.get());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void bakeAsyncFromEdtOffloadsStage2AndCommitsStage3OnEdt() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("async.wav"), new byte[] {5, 6, 7, 8});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 30, 15);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final AtomicReference<CompletableFuture<MotionSyncSettings.BakeResult>> futureRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> futureRef.set(NativeMotionSyncBridge.bakeAsync(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request)));
+
+        final MotionSyncSettings.BakeResult result = futureRef.get().get(10, TimeUnit.SECONDS);
+        assertEquals(15, result.frameCount());
+        assertTrue(result.keyframesWritten() > 0);
+        assertEquals(0, FakeMotionSyncHost.analyzeOnEdtCount.get());
+        assertEquals(0, FakeMotionSyncHost.resampleOnEdtCount.get());
+        assertEquals(0, FakeMotionSyncHost.stepOnEdtCount.get());
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void readOnlyAnalysisSkipsStage3AndTimelineWrites() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("readonly.wav"), new byte[] {1, 2});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 12, 12);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default", wav, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(12, result.frameCount());
+        assertEquals(0, result.keyframesWritten());
+        assertEquals(SIX_PARAMS.size(), result.parameterKeyframes().size());
+        assertEquals(0, host.editMode.beginCount);
+        assertEquals(0, host.completePack.projectUpdates);
+        assertEquals(0, host.completePack.repaints);
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("sessionsEntered"));
+    }
+
+    @Test
+    void sixParametersBy300FramesUsesSingleTransactionSingleRepaintAndAtMostPPlusOneSimpleUndos() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("ten-seconds.wav"), new byte[] {9, 9, 9});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 300, 300);
+        host.trackSource.duration = 60; // shorter than 300 so duration is extended too
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult result = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(300, result.frameCount());
+        // offsetFrames = (int) (0.14f * 30.0) = 4; frame 0 + frames 1..295 => 296 keyframes per parameter
+        assertEquals(SIX_PARAMS.size() * 296, result.keyframesWritten());
+        assertEquals(300, host.trackSource.duration);
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertFalse(host.editMode.lastCancelled);
+        assertEquals(SIX_PARAMS.size() + 1, FakeMotionSyncHost.simpleUndoCount.get());
+        assertEquals(1, host.editMode.lastGroup.listeners.size());
+        assertEquals(1, host.completePack.projectUpdates);
+        assertEquals(1, host.completePack.repaints);
+        assertEquals(1, host.sceneDocument.modifiedUpdates);
+    }
+
+    @Test
+    void singleNativeUndoRestoresTrackDurationAndAllModifiedParametersCleanly() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("undo-test.wav"), new byte[] {4, 3, 2, 1});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 40, 40);
+        host.trackSource.duration = 20;
+        // Seed pre-existing keyframes on two parameters to verify exact restoration.
+        host.attributes.get(0).values.put(0, 0.25);
+        host.attributes.get(0).values.put(5, 0.75);
+        host.attributes.get(2).values.put(10, -0.5);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(40, host.trackSource.duration);
+        for (final FakeAttr attr : host.attributes) {
+            assertTrue(attr.values.size() > 10);
+        }
+
+        // Single native Undo reverts track duration and all 6 parameters together.
+        host.editMode.lastGroup.undo();
+        assertEquals(20, host.trackSource.duration);
+        assertEquals(Map.of(0, 0.25, 5, 0.75), host.attributes.get(0).values);
+        assertEquals(Map.of(), host.attributes.get(1).values);
+        assertEquals(Map.of(10, -0.5), host.attributes.get(2).values);
+        assertEquals(Map.of(), host.attributes.get(3).values);
+        assertEquals(Map.of(), host.attributes.get(4).values);
+        assertEquals(Map.of(), host.attributes.get(5).values);
+        // Group listener fired once on undo.
+        assertEquals(2, host.completePack.projectUpdates);
+        assertEquals(2, host.completePack.repaints);
+    }
+
+    @Test
+    void staleModelStateInStage3FailsFastWithoutPartialWrites() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("stale.wav"), new byte[] {7, 7});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 25, 25);
+        host.trackSource.duration = 15;
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final AtomicBoolean stale = new AtomicBoolean(false);
+        FakeMotionSyncHost.onAnalyzeHook = () -> stale.set(true);
+
+        final EditorParameterCombinedAccess.ModelGuard guard = (id, m) -> {
+            if (stale.get()) {
+                throw new IllegalStateException("Active model changed during background analysis.");
+            }
+        };
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativeMotionSyncBridge.bake(
+                        resolver, guard, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request));
+
+        assertEquals(15, host.trackSource.duration);
+        assertEquals(0, host.editMode.beginCount);
+        for (final FakeAttr attr : host.attributes) {
+            assertTrue(attr.values.isEmpty());
+        }
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void writeToAnimationTargetUsesBatchApiAndNeverCallsPerKeyframeSetKeyframe() {
+        final AtomicInteger batchCalls = new AtomicInteger(0);
+        final AtomicReference<OptionalInt> capturedDuration = new AtomicReference<>();
+        final AnimationAttribute forbiddingAttr = new AnimationAttribute() {
+            @Override
+            public String id() {
+                return "live2dParam_ParamMouthOpenY";
+            }
+
+            @Override
+            public String name() {
+                return "Mouth";
+            }
+
+            @Override
+            public String guid() {
+                return "attr-1";
+            }
+
+            @Override
+            public String effectId() {
+                return "effect-1";
+            }
+
+            @Override
+            public Optional<ParameterId> parameterId() {
+                return Optional.of(new ParameterId("ParamMouthOpenY"));
+            }
+
+            @Override
+            public AnimationAttributeKind kind() {
+                return AnimationAttributeKind.FLOAT;
+            }
+
+            @Override
+            public boolean active() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public List<AnimationKeyframe> keyframes() {
+                return List.of();
+            }
+
+            @Override
+            public void setKeyframe(final int frame, final double value) {
+                throw new AssertionError("Regression: writeToAnimationTarget must not call attr.setKeyframe()");
+            }
+        };
+        final AnimationTrack recordingTrack = new AnimationTrack() {
+            @Override
+            public String guid() {
+                return "track-1";
+            }
+
+            @Override
+            public String name() {
+                return "Model";
+            }
+
+            @Override
+            public AnimationTrackKind kind() {
+                return AnimationTrackKind.LIVE2D_MODEL;
+            }
+
+            @Override
+            public int startFrame() {
+                return 0;
+            }
+
+            @Override
+            public int durationFrames() {
+                return 10;
+            }
+
+            @Override
+            public List<Integer> keyframeFrames() {
+                return List.of();
+            }
+
+            @Override
+            public boolean visible() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public boolean muted() {
+                return false;
+            }
+
+            @Override
+            public boolean repeat() {
+                return false;
+            }
+
+            @Override
+            public List<AnimationTrack> children() {
+                return List.of();
+            }
+
+            @Override
+            public List<AnimationAttribute> attributes() {
+                return List.of(forbiddingAttr);
+            }
+
+            @Override
+            public Optional<String> linkedModelGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> linkedSceneGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public void setDurationFrames(final int durationFrames) {
+                throw new AssertionError("Regression: writeToAnimationTarget must batch duration update");
+            }
+
+            @Override
+            public int setParameterKeyframes(
+                    final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
+                batchCalls.incrementAndGet();
+                capturedDuration.set(durationFrames);
+                return parameterKeyframes.values().stream().mapToInt(Map::size).sum();
+            }
+        };
+
+        final ParameterId mouth = new ParameterId("ParamMouthOpenY");
+        final int written = NativeMotionSyncBridge.writeToAnimationTarget(
+                recordingTrack,
+                Map.of(
+                        mouth,
+                        List.of(
+                                new MotionSyncSettings.BakedKeyframe(0, 0.1f),
+                                new MotionSyncSettings.BakedKeyframe(1, 0.5f),
+                                new MotionSyncSettings.BakedKeyframe(2, 0.9f))),
+                0,
+                30,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f));
+
+        assertEquals(3, written);
+        assertEquals(1, batchCalls.get());
+        assertEquals(OptionalInt.of(30), capturedDuration.get());
+    }
+
+    @Test
+    void projectedAttributeSetKeyframesWritesMultipleKeysInOneTransaction() {
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 10, 10);
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final AnimationTrack track = host.projectedTrack(resolver);
+        final AnimationAttribute attr = track.attributes().get(0);
+
+        final Map<Integer, Double> keys = new LinkedHashMap<>();
+        keys.put(0, 0.1);
+        keys.put(5, 0.5);
+        keys.put(10, 0.9);
+        final int written = attr.setKeyframes(keys);
+
+        assertEquals(3, written);
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertEquals(1, FakeMotionSyncHost.simpleUndoCount.get());
+        assertEquals(1, host.completePack.projectUpdates);
+        assertEquals(1, host.completePack.repaints);
+        assertEquals(keys, host.attributes.get(0).values);
+    }
+
+    // ------------------------------------------------------------------
+    // Fake Cubism MotionSync + Animation Timeline Host
+    // ------------------------------------------------------------------
+
+    static final class FakeMotionSyncHost {
+        static final AtomicInteger analyzeCallCount = new AtomicInteger();
+        static final AtomicInteger resampleCallCount = new AtomicInteger();
+        static final AtomicInteger stepCallCount = new AtomicInteger();
+        static final AtomicInteger analyzeOnEdtCount = new AtomicInteger();
+        static final AtomicInteger resampleOnEdtCount = new AtomicInteger();
+        static final AtomicInteger stepOnEdtCount = new AtomicInteger();
+        static final AtomicInteger simpleUndoCount = new AtomicInteger();
+        static final AtomicBoolean bakingActiveDuringStage2 = new AtomicBoolean();
+        static final AtomicReference<Object> analyzerSettingArg = new AtomicReference<>();
+        static volatile Runnable onAnalyzeHook;
+        static volatile int analyzedFrameCount = 10;
+        static volatile int resampledFrameCount = 10;
+        static volatile List<String> paramNames = List.of();
+
+        final FakeModelSource modelSource;
+        final Object model = new Object();
+        final FakeSettingSource liveSetting;
+        final FakeFileContent fileContent;
+        final FakeSceneSource sceneSource;
+        final FakeSceneDocument sceneDocument;
+        final FakeEditMode editMode = new FakeEditMode();
+        final FakeCompletePack completePack = new FakeCompletePack();
+        final FakeTrackSource trackSource = new FakeTrackSource();
+        final List<FakeAttr> attributes = new ArrayList<>();
+
+        FakeMotionSyncHost(
+                final List<String> params,
+                final float sampleRate,
+                final int analyzedFrames,
+                final int resampledFrames) {
+            paramNames = List.copyOf(params);
+            analyzedFrameCount = analyzedFrames;
+            resampledFrameCount = resampledFrames;
+
+            final FakePostProc postProc = new FakePostProc(50f, 2, sampleRate);
+            final FakeMapping mapping = new FakeMapping(FakeSyncType.CRI);
+            for (final String p : params) {
+                mapping.cubismParams.add(new FakeCubismParam(p, p, 0f, 1f, 0.5f, 1));
+            }
+            this.liveSetting = new FakeSettingSource(new Id("Default"), mapping, postProc);
+            this.liveSetting.setName("Default Setting");
+            final FakeSettingSet set = new FakeSettingSet(List.of(liveSetting));
+            this.modelSource = new FakeModelSource(set);
+
+            this.sceneSource = new FakeSceneSource();
+            this.sceneDocument = new FakeSceneDocument(sceneSource, editMode, completePack);
+            this.fileContent = new FakeFileContent(List.of(sceneDocument));
+            for (final String p : params) {
+                this.attributes.add(new FakeAttr(p, trackSource));
+            }
+        }
+
+        static void reset() {
+            analyzeCallCount.set(0);
+            resampleCallCount.set(0);
+            stepCallCount.set(0);
+            analyzeOnEdtCount.set(0);
+            resampleOnEdtCount.set(0);
+            stepOnEdtCount.set(0);
+            simpleUndoCount.set(0);
+            bakingActiveDuringStage2.set(false);
+            analyzerSettingArg.set(null);
+            onAnalyzeHook = null;
+        }
+
+        AnimationTrack projectedTrack(final VerifiedMemberResolver resolver) {
+            final EditorTimelineAccessCore core =
+                    new EditorTimelineAccessCore(resolver, (id, m) -> {}, "model-1", model, null);
+            final List<AnimationAttribute> projectedAttrs = new ArrayList<>();
+            for (final FakeAttr attr : attributes) {
+                projectedAttrs.add(new EditorTimelineProjections.ProjectedAttribute(
+                        core,
+                        attr,
+                        trackSource,
+                        sceneSource,
+                        fileContent,
+                        "live2dParam_" + attr.paramId,
+                        attr.paramId,
+                        "attr-guid-" + attr.paramId,
+                        "effect-1",
+                        Optional.of(new ParameterId(attr.paramId)),
+                        Optional.empty(),
+                        AnimationAttributeKind.FLOAT,
+                        true,
+                        true,
+                        List.of()));
+            }
+            return new EditorTimelineProjections.ProjectedTrack(
+                    core,
+                    null,
+                    trackSource,
+                    sceneSource,
+                    fileContent,
+                    "track-1",
+                    "Model Track",
+                    AnimationTrackKind.LIVE2D_MODEL,
+                    0,
+                    trackSource.duration,
+                    List.of(),
+                    true,
+                    true,
+                    false,
+                    false,
+                    List.of(),
+                    List.copyOf(projectedAttrs),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Map.of());
+        }
+
+        CubismModel sdkModel(final VerifiedMemberResolver resolver) {
+            final AnimationTrack track = projectedTrack(resolver);
+            final AnimationScene scene = new AnimationScene() {
+                @Override
+                public String name() {
+                    return "Scene 1";
+                }
+
+                @Override
+                public String guid() {
+                    return "scene-1";
+                }
+
+                @Override
+                public Optional<String> tag() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Map<Integer, String> markers() {
+                    return Map.of();
+                }
+
+                @Override
+                public int startFrame() {
+                    return 0;
+                }
+
+                @Override
+                public int durationFrames() {
+                    return 600;
+                }
+
+                @Override
+                public double framesPerSecond() {
+                    return 30.0;
+                }
+
+                @Override
+                public int width() {
+                    return 1920;
+                }
+
+                @Override
+                public int height() {
+                    return 1080;
+                }
+
+                @Override
+                public boolean loopMotion() {
+                    return false;
+                }
+
+                @Override
+                public int workspaceStartFrame() {
+                    return 0;
+                }
+
+                @Override
+                public int workspaceEndFrame() {
+                    return 600;
+                }
+
+                @Override
+                public List<AnimationTrack> tracks() {
+                    return List.of(track);
+                }
+            };
+            final AnimationDocument doc = new AnimationDocument() {
+                @Override
+                public String animationName() {
+                    return "AnimA";
+                }
+
+                @Override
+                public int sceneCount() {
+                    return 1;
+                }
+
+                @Override
+                public Optional<String> currentSceneName() {
+                    return Optional.of("Scene 1");
+                }
+
+                @Override
+                public List<String> sceneNames() {
+                    return List.of("Scene 1");
+                }
+
+                @Override
+                public List<AnimationScene> scenes() {
+                    return List.of(scene);
+                }
+            };
+            return new CubismModel() {
+                @Override
+                public ModelId id() {
+                    return new ModelId("model-1");
+                }
+
+                @Override
+                public String name() {
+                    return "TestModel";
+                }
+
+                @Override
+                public Parameters parameters() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Parts parts() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Drawables drawables() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Deformers deformers() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void update() {}
+
+                @Override
+                public Glues glues() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public List<AnimationDocument> animationDocuments() {
+                    return List.of(doc);
+                }
+            };
+        }
+
+        VerifiedMemberResolver resolver(final boolean includeReadWrite) {
+            final List<StaticSelector> selectors = new ArrayList<>();
+            // MotionSync selectors
+            selectors.add(StaticSelector.classSelector(
+                    "cubism.editor-model.motion-sync-set.class", internal(FakeSettingSet.class)));
+            selectors.add(method(
+                    "cubism.editor-model.model-source.motion-sync-setting-source-set",
+                    FakeModelSource.class,
+                    "settingSet",
+                    "()L" + internal(FakeSettingSet.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-set.sources",
+                    FakeSettingSet.class,
+                    "sources",
+                    "()Ljava/util/List;"));
+            selectors.add(StaticSelector.classSelector(
+                    "cubism.editor-model.motion-sync-source.class", internal(FakeSettingSource.class)));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-source.create",
+                    internal(FakeSettingSource.class),
+                    "(L" + internal(Id.class) + ";L" + internal(FakeMapping.class) + ";L" + internal(FakePostProc.class)
+                            + ";)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-source.id",
+                    FakeSettingSource.class,
+                    "id",
+                    "()L" + internal(Id.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-source.name",
+                    FakeSettingSource.class,
+                    "name",
+                    "()Ljava/lang/String;"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-source.set-name",
+                    FakeSettingSource.class,
+                    "setName",
+                    "(Ljava/lang/String;)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-source.post-proc-setting",
+                    FakeSettingSource.class,
+                    "postProc",
+                    "()L" + internal(FakePostProc.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-source.mapping",
+                    FakeSettingSource.class,
+                    "mapping",
+                    "()L" + internal(FakeMapping.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
+                    FakeSettingSource.class,
+                    "ready",
+                    "()Z"));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-id.create",
+                    internal(Id.class),
+                    "(Ljava/lang/String;)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method("cubism.editor-model.id.value", Id.class, "value", "()Ljava/lang/String;"));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-post-proc.create",
+                    internal(FakePostProc.class),
+                    "()V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-post-proc.blend-percentage", FakePostProc.class, "blend", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-post-proc.set-blend-percentage",
+                    FakePostProc.class,
+                    "setBlend",
+                    "(F)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-post-proc.smooth-amount", FakePostProc.class, "smooth", "()I"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-post-proc.set-smooth-amount",
+                    FakePostProc.class,
+                    "setSmooth",
+                    "(I)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-post-proc.sample-rate", FakePostProc.class, "sampleRate", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-post-proc.set-sample-rate",
+                    FakePostProc.class,
+                    "setSampleRate",
+                    "(F)V"));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-mapping.create",
+                    internal(FakeMapping.class),
+                    "(L" + internal(FakeSyncType.class) + ";)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-mapping.sync-type",
+                    FakeMapping.class,
+                    "syncType",
+                    "()L" + internal(FakeSyncType.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-mapping.use-case",
+                    FakeMapping.class,
+                    "useCase",
+                    "()L" + internal(FakeUseCase.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-mapping.set-use-case",
+                    FakeMapping.class,
+                    "setUseCase",
+                    "(L" + internal(FakeUseCase.class) + ";)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-mapping.cubism-parameters",
+                    FakeMapping.class,
+                    "cubismParams",
+                    "()Ljava/util/List;"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-mapping.audio-parameters",
+                    FakeMapping.class,
+                    "audioParams",
+                    "()Ljava/util/List;"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-mapping.mapping-map",
+                    FakeMapping.class,
+                    "mappingMap",
+                    "()Ljava/util/Map;"));
+            selectors.add(StaticSelector.field(
+                    "cubism.editor-model.motion-sync-sync-type.cri",
+                    internal(FakeSyncType.class),
+                    "CRI",
+                    "L" + internal(FakeSyncType.class) + ";",
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            selectors.add(StaticSelector.field(
+                    "cubism.editor-model.motion-sync-use-case.mouth",
+                    internal(FakeUseCase.class),
+                    "MOUTH",
+                    "L" + internal(FakeUseCase.class) + ";",
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            selectors.add(StaticSelector.field(
+                    "cubism.editor-model.motion-sync-use-case.common",
+                    internal(FakeUseCase.class),
+                    "COMMON",
+                    "L" + internal(FakeUseCase.class) + ";",
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-cubism-param.create",
+                    internal(FakeCubismParam.class),
+                    "(Ljava/lang/String;FFLjava/lang/String;FI)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cubism-param.parameter-id",
+                    FakeCubismParam.class,
+                    "parameterId",
+                    "()Ljava/lang/String;"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cubism-param.name",
+                    FakeCubismParam.class,
+                    "name",
+                    "()Ljava/lang/String;"));
+            selectors.add(
+                    method("cubism.editor-model.motion-sync-cubism-param.min", FakeCubismParam.class, "min", "()F"));
+            selectors.add(
+                    method("cubism.editor-model.motion-sync-cubism-param.max", FakeCubismParam.class, "max", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cubism-param.damper", FakeCubismParam.class, "damper", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cubism-param.smooth", FakeCubismParam.class, "smooth", "()I"));
+
+            // Bake setting, analyzer, resampler
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-bake-setting.create",
+                    internal(FakeBakeSetting.class),
+                    "()V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-bake-setting.set-making-curve",
+                    FakeBakeSetting.class,
+                    "setMakingCurve",
+                    "(Z)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len",
+                    FakeBakeSetting.class,
+                    "setAdjustLen",
+                    "(Z)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit",
+                    FakeBakeSetting.class,
+                    "setLevelLimit",
+                    "(F)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-bake-setting.set-mic-input",
+                    FakeBakeSetting.class,
+                    "setMicInput",
+                    "(Z)V"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio",
+                    FakeBakeSetting.class,
+                    "setEffectRatio",
+                    "(F)V"));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.motion-sync-cri-analyzer.create",
+                    internal(FakeAnalyzer.class),
+                    "(L" + internal(FakeSettingSource.class) + ";)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cri-analyzer.analyze",
+                    FakeAnalyzer.class,
+                    "analyze",
+                    "(Ljava/io/File;L" + internal(FakeBakeSetting.class) + ";D)[[F"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
+                    FakeAnalyzer.class,
+                    "initialParams",
+                    "()Ljava/util/Map;"));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
+                    FakeAnalyzer.class,
+                    "stepFrame",
+                    "([FILjava/util/Map;Ljava/util/Map;)Ljava/util/Map;"));
+            selectors.add(StaticSelector.field(
+                    "cubism.editor-model.motion-sync-resampler.instance",
+                    internal(FakeResampler.class),
+                    "INSTANCE",
+                    "L" + internal(FakeResampler.class) + ";",
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            selectors.add(method(
+                    "cubism.editor-model.motion-sync-resampler.resample",
+                    FakeResampler.class,
+                    "resample",
+                    "([[FDD)[[F"));
+
+            // Timeline write selectors
+            selectors.add(StaticSelector.classSelector(
+                    "cubism.editor-model.animation-file-content.class", internal(FakeFileContent.class)));
+            selectors.add(method(
+                    "cubism.editor-model.animation-file-content.scene-docs",
+                    FakeFileContent.class,
+                    "sceneDocs",
+                    "()Ljava/util/List;"));
+            selectors.add(StaticSelector.classSelector(
+                    "cubism.editor-model.scene-document.class", internal(FakeSceneDocument.class)));
+            selectors.add(method(
+                    "cubism.editor-model.scene-document.scene-source",
+                    FakeSceneDocument.class,
+                    "sceneSource",
+                    "()L" + internal(FakeSceneSource.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.scene-document.current-edit-mode",
+                    FakeSceneDocument.class,
+                    "currentEditMode",
+                    "()L" + internal(FakeEditMode.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.scene-document.complete-pack",
+                    FakeSceneDocument.class,
+                    "completePack",
+                    "()L" + internal(FakeCompletePack.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.scene-document.update-modified",
+                    FakeSceneDocument.class,
+                    "updateModified",
+                    "()V"));
+            selectors.add(method(
+                    "cubism.editor-model.edit-mode-base.begin",
+                    FakeEditMode.class,
+                    "begin",
+                    "(Ljava/lang/String;)L" + internal(FakeGroupUndo.class) + ";"));
+            selectors.add(method(
+                    "cubism.editor-model.edit-mode-base.end", FakeEditMode.class, "end", "(ZLjava/lang/Object;)Z"));
+            selectors.add(StaticSelector.constructor(
+                    "cubism.editor-model.simple-undo.create",
+                    internal(FakeSimpleUndo.class),
+                    "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(method(
+                    "cubism.editor-model.undo.add",
+                    FakeGroupUndo.class,
+                    "add",
+                    "(L" + internal(FakeUndo.class) + ";Z)Z"));
+            selectors.add(method(
+                    "cubism.editor-model.undo.add-listener",
+                    FakeUndo.class,
+                    "addListener",
+                    "(L" + internal(FakeUndoListener.class) + ";)Z"));
+            selectors.add(StaticSelector.classSelector(
+                    "cubism.editor-model.undo-listener.class", internal(FakeUndoListener.class)));
+            selectors.add(method(
+                    "cubism.editor-model.complete-pack.update-project",
+                    FakeCompletePack.class,
+                    "updateProject",
+                    "()V"));
+            selectors.add(method(
+                    "cubism.editor-model.complete-pack.repaint-canvas", FakeCompletePack.class, "repaint", "(Z)V"));
+            selectors.add(method(
+                    "cubism.editor-model.track-source.set-duration", FakeTrackSource.class, "setDuration", "(I)V"));
+            selectors.add(StaticSelector.classSelector("cubism.editor-model.attr.class", internal(FakeAttr.class)));
+            selectors.add(method(
+                    "cubism.editor-model.attr.track",
+                    FakeAttr.class,
+                    "track",
+                    "()L" + internal(FakeTrackSource.class) + ";"));
+            selectors.add(method("cubism.editor-model.attr.editable", FakeAttr.class, "editable", "()Z"));
+            selectors.add(method("cubism.editor-model.attr-f.read-only", FakeAttr.class, "readOnly", "()Z"));
+            selectors.add(method(
+                    "cubism.editor-model.attr.set-value-auto",
+                    FakeAttr.class,
+                    "setValueAuto",
+                    "(ILjava/lang/Object;)V"));
+
+            final Set<String> capabilities = includeReadWrite
+                    ? Set.of(
+                            EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+                            EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
+                            EditorMotionSyncWriteSelectorContract.CAPABILITY_ID,
+                            EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID)
+                    : Set.of(
+                            EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+                            EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
+
+            // Add placeholder aliases for unused read/write details so authorizesFeature passes when includeReadWrite
+            if (includeReadWrite) {
+                for (final String alias : EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES) {
+                    if (selectors.stream().noneMatch(s -> s.alias().equals(alias))) {
+                        selectors.add(StaticSelector.classSelector(alias, internal(Object.class)));
+                    }
+                }
+                for (final String alias : EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES) {
+                    if (selectors.stream().noneMatch(s -> s.alias().equals(alias))) {
+                        selectors.add(StaticSelector.classSelector(alias, internal(Object.class)));
+                    }
+                }
+            }
+            for (final String alias : EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES) {
+                if (selectors.stream().noneMatch(s -> s.alias().equals(alias))) {
+                    selectors.add(StaticSelector.classSelector(alias, internal(Object.class)));
+                }
+            }
+
+            return TestVerifiedResolvers.create(
+                    "5.3.02",
+                    EditorMotionSyncBakeSelectorContract.ADAPTER_SLICE_ID,
+                    capabilities,
+                    selectors,
+                    FakeMotionSyncHost.class.getClassLoader());
+        }
+    }
+
+    public static final class FakeModelSource {
+        final FakeSettingSet set;
+
+        FakeModelSource(final FakeSettingSet set) {
+            this.set = set;
+        }
+
+        public FakeSettingSet settingSet() {
+            return set;
+        }
+    }
+
+    public static final class FakeSettingSet {
+        final List<FakeSettingSource> sources;
+
+        FakeSettingSet(final List<FakeSettingSource> sources) {
+            this.sources = sources;
+        }
+
+        public List<FakeSettingSource> sources() {
+            return sources;
+        }
+    }
+
+    public static final class FakeSettingSource {
+        final Id id;
+        final FakeMapping mapping;
+        final FakePostProc postProc;
+        String name = "";
+
+        public FakeSettingSource(final Id id, final FakeMapping mapping, final FakePostProc postProc) {
+            this.id = id;
+            this.mapping = mapping;
+            this.postProc = postProc;
+        }
+
+        public Id id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public void setName(final String name) {
+            this.name = name;
+        }
+
+        public FakePostProc postProc() {
+            return postProc;
+        }
+
+        public FakeMapping mapping() {
+            return mapping;
+        }
+
+        public boolean ready() {
+            return true;
+        }
+    }
+
+    public static final class FakePostProc {
+        float blend;
+        int smooth;
+        float sampleRate;
+
+        public FakePostProc() {}
+
+        FakePostProc(final float blend, final int smooth, final float sampleRate) {
+            this.blend = blend;
+            this.smooth = smooth;
+            this.sampleRate = sampleRate;
+        }
+
+        public float blend() {
+            return blend;
+        }
+
+        public void setBlend(final float v) {
+            this.blend = v;
+        }
+
+        public int smooth() {
+            return smooth;
+        }
+
+        public void setSmooth(final int v) {
+            this.smooth = v;
+        }
+
+        public float sampleRate() {
+            return sampleRate;
+        }
+
+        public void setSampleRate(final float v) {
+            this.sampleRate = v;
+        }
+    }
+
+    public enum FakeSyncType {
+        CRI
+    }
+
+    public enum FakeUseCase {
+        MOUTH,
+        COMMON
+    }
+
+    public static final class FakeCubismParam {
+        final String parameterId;
+        final String name;
+        final float min;
+        final float max;
+        final float damper;
+        final int smooth;
+
+        public FakeCubismParam(
+                final String parameterId,
+                final float min,
+                final float max,
+                final String name,
+                final float damper,
+                final int smooth) {
+            this(parameterId, name, min, max, damper, smooth);
+        }
+
+        FakeCubismParam(
+                final String parameterId,
+                final String name,
+                final float min,
+                final float max,
+                final float damper,
+                final int smooth) {
+            this.parameterId = parameterId;
+            this.name = name;
+            this.min = min;
+            this.max = max;
+            this.damper = damper;
+            this.smooth = smooth;
+        }
+
+        public String parameterId() {
+            return parameterId;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public float min() {
+            return min;
+        }
+
+        public float max() {
+            return max;
+        }
+
+        public float damper() {
+            return damper;
+        }
+
+        public int smooth() {
+            return smooth;
+        }
+    }
+
+    public static final class FakeMapping {
+        final FakeSyncType syncType;
+        FakeUseCase useCase = FakeUseCase.MOUTH;
+        final List<FakeCubismParam> cubismParams = new ArrayList<>();
+        final List<Object> audioParams = new ArrayList<>();
+        final Map<Object, Object> mappingMap = new LinkedHashMap<>();
+
+        public FakeMapping(final FakeSyncType syncType) {
+            this.syncType = syncType;
+        }
+
+        public FakeSyncType syncType() {
+            return syncType;
+        }
+
+        public FakeUseCase useCase() {
+            return useCase;
+        }
+
+        public void setUseCase(final FakeUseCase useCase) {
+            this.useCase = useCase;
+        }
+
+        public List<FakeCubismParam> cubismParams() {
+            return cubismParams;
+        }
+
+        public List<Object> audioParams() {
+            return audioParams;
+        }
+
+        public Map<Object, Object> mappingMap() {
+            return mappingMap;
+        }
+    }
+
+    public static final class FakeBakeSetting {
+        public FakeBakeSetting() {}
+
+        public void setMakingCurve(final boolean v) {}
+
+        public void setAdjustLen(final boolean v) {}
+
+        public void setLevelLimit(final float v) {}
+
+        public void setMicInput(final boolean v) {}
+
+        public void setEffectRatio(final float v) {}
+    }
+
+    public static final class FakeAnalyzer {
+        public FakeAnalyzer(final FakeSettingSource setting) {
+            FakeMotionSyncHost.analyzerSettingArg.set(setting);
+            if (AnimationBakingBridge.isBakingActive()) {
+                FakeMotionSyncHost.bakingActiveDuringStage2.set(true);
+            }
+        }
+
+        public float[][] analyze(final File file, final FakeBakeSetting bakeSetting, final double sampleRate) {
+            FakeMotionSyncHost.analyzeCallCount.incrementAndGet();
+            if (SwingUtilities.isEventDispatchThread()) {
+                FakeMotionSyncHost.analyzeOnEdtCount.incrementAndGet();
+            }
+            if (AnimationBakingBridge.isBakingActive()) {
+                FakeMotionSyncHost.bakingActiveDuringStage2.set(true);
+            }
+            final Runnable hook = FakeMotionSyncHost.onAnalyzeHook;
+            if (hook != null) {
+                hook.run();
+            }
+            final float[][] frames = new float[FakeMotionSyncHost.analyzedFrameCount][1];
+            for (int i = 0; i < frames.length; i++) {
+                frames[i][0] = i * 0.01f;
+            }
+            return frames;
+        }
+
+        public Map<String, Float> initialParams() {
+            final Map<String, Float> map = new LinkedHashMap<>();
+            for (final String p : FakeMotionSyncHost.paramNames) {
+                map.put(p, 0.0f);
+            }
+            return map;
+        }
+
+        public Map<String, Float> stepFrame(
+                final float[] sample,
+                final int evalFrame,
+                final Map<String, Float> prev,
+                final Map<String, Float> work) {
+            FakeMotionSyncHost.stepCallCount.incrementAndGet();
+            if (SwingUtilities.isEventDispatchThread()) {
+                FakeMotionSyncHost.stepOnEdtCount.incrementAndGet();
+            }
+            if (AnimationBakingBridge.isBakingActive()) {
+                FakeMotionSyncHost.bakingActiveDuringStage2.set(true);
+            }
+            final Map<String, Float> out = new LinkedHashMap<>();
+            int idx = 0;
+            for (final String p : FakeMotionSyncHost.paramNames) {
+                out.put(p, sample[0] + idx * 0.1f);
+                idx++;
+            }
+            return out;
+        }
+    }
+
+    public static final class FakeResampler {
+        public static final FakeResampler INSTANCE = new FakeResampler();
+
+        public float[][] resample(final float[][] analyzed, final double targetFps, final double sourceRate) {
+            FakeMotionSyncHost.resampleCallCount.incrementAndGet();
+            if (SwingUtilities.isEventDispatchThread()) {
+                FakeMotionSyncHost.resampleOnEdtCount.incrementAndGet();
+            }
+            if (AnimationBakingBridge.isBakingActive()) {
+                FakeMotionSyncHost.bakingActiveDuringStage2.set(true);
+            }
+            final float[][] out = new float[FakeMotionSyncHost.resampledFrameCount][1];
+            for (int i = 0; i < out.length; i++) {
+                out[i][0] = i * 0.02f;
+            }
+            return out;
+        }
+    }
+
+    public static final class FakeFileContent {
+        final List<FakeSceneDocument> docs;
+
+        FakeFileContent(final List<FakeSceneDocument> docs) {
+            this.docs = docs;
+        }
+
+        public List<FakeSceneDocument> sceneDocs() {
+            return docs;
+        }
+    }
+
+    public static final class FakeSceneSource {}
+
+    public static final class FakeSceneDocument {
+        final FakeSceneSource sceneSource;
+        final FakeEditMode editMode;
+        final FakeCompletePack completePack;
+        int modifiedUpdates;
+
+        FakeSceneDocument(
+                final FakeSceneSource sceneSource, final FakeEditMode editMode, final FakeCompletePack completePack) {
+            this.sceneSource = sceneSource;
+            this.editMode = editMode;
+            this.completePack = completePack;
+        }
+
+        public FakeSceneSource sceneSource() {
+            return sceneSource;
+        }
+
+        public FakeEditMode currentEditMode() {
+            return editMode;
+        }
+
+        public FakeCompletePack completePack() {
+            return completePack;
+        }
+
+        public void updateModified() {
+            modifiedUpdates++;
+        }
+    }
+
+    public static final class FakeCompletePack {
+        int projectUpdates;
+        int repaints;
+
+        public void updateProject() {
+            projectUpdates++;
+        }
+
+        public void repaint(final boolean all) {
+            if (all) {
+                repaints++;
+            }
+        }
+    }
+
+    public interface FakeUndoListener {
+        void changed(Object event);
+    }
+
+    public static class FakeUndo {
+        final List<FakeUndoListener> listeners = new ArrayList<>();
+
+        public boolean addListener(final FakeUndoListener listener) {
+            return listeners.add(listener);
+        }
+
+        public void undo() {
+            for (final FakeUndoListener listener : listeners) {
+                listener.changed(this);
+            }
+        }
+    }
+
+    public static final class FakeGroupUndo extends FakeUndo {
+        final List<FakeUndo> edits = new ArrayList<>();
+
+        public boolean add(final FakeUndo undo, final boolean unused) {
+            return edits.add(undo);
+        }
+
+        @Override
+        public void undo() {
+            for (int i = edits.size() - 1; i >= 0; i--) {
+                edits.get(i).undo();
+            }
+            super.undo();
+        }
+    }
+
+    public static final class FakeSimpleUndo extends FakeUndo {
+        final Object target;
+        final Object snapshot;
+
+        public FakeSimpleUndo(final String label, final Object target, final Object copier) {
+            FakeMotionSyncHost.simpleUndoCount.incrementAndGet();
+            this.target = target;
+            if (target instanceof FakeAttr attr) {
+                this.snapshot = new TreeMap<>(attr.values);
+            } else if (target instanceof FakeTrackSource track) {
+                this.snapshot = Integer.valueOf(track.duration);
+            } else {
+                this.snapshot = null;
+            }
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public void undo() {
+            if (target instanceof FakeAttr attr) {
+                attr.values.clear();
+                attr.values.putAll((Map<Integer, Double>) snapshot);
+            } else if (target instanceof FakeTrackSource track) {
+                track.duration = (Integer) snapshot;
+            }
+            super.undo();
+        }
+    }
+
+    public static final class FakeEditMode {
+        int beginCount;
+        int endCount;
+        boolean lastCancelled;
+        FakeGroupUndo current;
+        FakeGroupUndo lastGroup;
+
+        public FakeGroupUndo begin(final String label) {
+            beginCount++;
+            current = new FakeGroupUndo();
+            lastGroup = current;
+            return current;
+        }
+
+        public boolean end(final boolean cancelled, final Object fn) {
+            endCount++;
+            lastCancelled = cancelled;
+            if (cancelled && current != null) {
+                current.undo();
+            }
+            current = null;
+            return true;
+        }
+    }
+
+    public static final class FakeTrackSource {
+        int duration = 120;
+
+        public void setDuration(final int duration) {
+            this.duration = duration;
+        }
+    }
+
+    public static final class FakeAttr {
+        final String paramId;
+        final FakeTrackSource track;
+        final Map<Integer, Double> values = new TreeMap<>();
+
+        FakeAttr(final String paramId, final FakeTrackSource track) {
+            this.paramId = paramId;
+            this.track = track;
+        }
+
+        public FakeTrackSource track() {
+            return track;
+        }
+
+        public boolean editable() {
+            return true;
+        }
+
+        public boolean readOnly() {
+            return false;
+        }
+
+        public void setValueAuto(final int frame, final Object value) {
+            values.put(frame, ((Number) value).doubleValue());
+        }
     }
 }

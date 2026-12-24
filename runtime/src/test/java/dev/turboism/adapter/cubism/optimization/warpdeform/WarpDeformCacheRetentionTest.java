@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -274,6 +276,123 @@ final class WarpDeformCacheRetentionTest {
         form1 = null;
         assertCollected(form0Ref, "MorphScratch entry 0 form must be released after clearEntries");
         assertCollected(form1Ref, "MorphScratch entry 1 form must be released after clearEntries");
+    }
+
+    @Test
+    void documentClosePropagatesClearCachesToSubtreeParallelExecutorAndPreservesMarker() throws Exception {
+        final ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator();
+        final SubtreeParallelExecutor parallelExecutor = new SubtreeParallelExecutor();
+        final ThreadLocal<Boolean> meshMarker = new ThreadLocal<>();
+        final EditSubtreeCoordinator subtreeCoordinator = new EditSubtreeCoordinator(
+                null,
+                parallelExecutor,
+                new AtomicLong(),
+                new AtomicLong(),
+                new AtomicLong(),
+                new AtomicLong(),
+                meshMarker);
+        final EditOverlayElisionCoordinator overlayCoordinator =
+                new EditOverlayElisionCoordinator(null, subtreeCoordinator);
+        final EditSubtreeBridge subtreeBridge = new EditSubtreeBridge(subtreeCoordinator);
+        final EditOverlayBridge overlayBridge = new EditOverlayBridge(overlayCoordinator);
+        final WarpDeformEditBridge bridge = new WarpDeformEditBridge(subtreeBridge, overlayBridge, null, lifecycle);
+        bridge.install();
+        try {
+            final List<WeakReference<?>> refs = runParallelDagCapturingModelGraph(parallelExecutor);
+            fireLifecycle(lifecycle, ProjectFileOperationType.CLOSE, true);
+            for (int i = 0; i < refs.size(); i++) {
+                assertCollected(refs.get(i), "Document CLOSE must allow GC of SubtreeParallelExecutor reference #" + i);
+            }
+
+            // Executor must remain usable for future documents with its meshThreadMarker intact.
+            final AtomicInteger markedRuns = new AtomicInteger();
+            parallelExecutor.executeBatch(
+                    SubtreeParallelExecutor.MIN_PARALLEL_MESHES, SubtreeParallelExecutor.MIN_PARALLEL_MESHES, idx -> {
+                        if (Boolean.TRUE.equals(meshMarker.get())) {
+                            markedRuns.incrementAndGet();
+                        }
+                    });
+            assertEquals(
+                    SubtreeParallelExecutor.MIN_PARALLEL_MESHES,
+                    markedRuns.get(),
+                    "Document CLOSE must preserve meshThreadMarker on reused SubtreeParallelExecutor");
+        } finally {
+            bridge.close();
+            parallelExecutor.close();
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void editSubtreeBridgeClearCachesAndCloseReleaseParallelExecutorWithoutCoordinator() throws Exception {
+        final SubtreeParallelExecutor parallelExecutor = new SubtreeParallelExecutor();
+        final EditSubtreeBridge subtreeBridge = new EditSubtreeBridge(null, null, null, parallelExecutor);
+        try {
+            final WeakReference<ThreadLocal<Boolean>> markerRef = registerFreshMeshMarker(parallelExecutor);
+            final WeakReference<Object> capturedRef = runParallelBatchCapturingModel(parallelExecutor);
+
+            subtreeBridge.clearCaches();
+            assertCollected(
+                    capturedRef,
+                    "EditSubtreeBridge.clearCaches() must clear SubtreeParallelExecutor references even when coordinator is null");
+            assertTrue(parallelExecutor.isParallelCapable());
+
+            subtreeBridge.close();
+            assertFalse(parallelExecutor.isParallelCapable());
+            assertCollected(
+                    markerRef, "EditSubtreeBridge.close() must close SubtreeParallelExecutor and release marker");
+        } finally {
+            subtreeBridge.close();
+        }
+    }
+
+    private static List<WeakReference<?>> runParallelDagCapturingModelGraph(final SubtreeParallelExecutor executor) {
+        final int[] dirtyDefIndices = {0, 1, 2, 3, 4};
+        final boolean[] dirtyDefFlags = {true, true, true, true, true};
+        final int[][] children = {{1, 2}, {3}, {4}, {}, {}};
+        final int[] parents = {-1, 0, 0, 1, 2};
+        final Object modelGraph = new Object();
+        final AtomicInteger defRuns = new AtomicInteger();
+        final AtomicInteger meshRuns = new AtomicInteger();
+        executor.executeDagAndMeshes(
+                dirtyDefIndices,
+                dirtyDefFlags,
+                children,
+                parents,
+                defIdx -> {
+                    if (modelGraph.hashCode() != Integer.MIN_VALUE) {
+                        defRuns.incrementAndGet();
+                    }
+                },
+                SubtreeParallelExecutor.MIN_PARALLEL_MESHES,
+                meshIdx -> {
+                    if (modelGraph.hashCode() != Integer.MIN_VALUE) {
+                        meshRuns.incrementAndGet();
+                    }
+                });
+        assertEquals(dirtyDefIndices.length, defRuns.get());
+        assertEquals(SubtreeParallelExecutor.MIN_PARALLEL_MESHES, meshRuns.get());
+        return List.of(
+                new WeakReference<>(modelGraph), new WeakReference<>(dirtyDefFlags), new WeakReference<>(children));
+    }
+
+    private static WeakReference<Object> runParallelBatchCapturingModel(final SubtreeParallelExecutor executor) {
+        final Object model = new Object();
+        final AtomicInteger runs = new AtomicInteger();
+        executor.executeBatch(
+                SubtreeParallelExecutor.MIN_PARALLEL_MESHES, SubtreeParallelExecutor.MIN_PARALLEL_MESHES, idx -> {
+                    if (model.hashCode() != Integer.MIN_VALUE) {
+                        runs.incrementAndGet();
+                    }
+                });
+        assertEquals(SubtreeParallelExecutor.MIN_PARALLEL_MESHES, runs.get());
+        return new WeakReference<>(model);
+    }
+
+    private static WeakReference<ThreadLocal<Boolean>> registerFreshMeshMarker(final SubtreeParallelExecutor executor) {
+        final ThreadLocal<Boolean> marker = new ThreadLocal<>();
+        executor.setMeshThreadMarker(marker);
+        return new WeakReference<>(marker);
     }
 
     private static void fireLifecycle(

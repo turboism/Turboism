@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -10,8 +11,9 @@ import java.awt.RenderingHints;
 import java.text.DecimalFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JComponent;
-import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 
 /**
  * Runtime-owned Swing rendering of a {@link PanelView.Chart}: a compact
@@ -47,7 +49,8 @@ final class ChartComponent extends JComponent {
 
     private final PanelView.Chart chart;
     private final boolean showTitle;
-    private final Timer refresh;
+    private final AtomicBoolean repaintQueued = new AtomicBoolean();
+    private Registration dataSubscription;
 
     ChartComponent(final PanelView.Chart chart) {
         this(chart, true);
@@ -57,7 +60,6 @@ final class ChartComponent extends JComponent {
         this.chart = chart;
         this.showTitle = showTitle;
         setPreferredSize(new Dimension(340, ROW_HEIGHT));
-        refresh = new Timer(1000, ignored -> repaint());
     }
 
     /** Test/structural check: whether this chart paints its own title line. */
@@ -68,13 +70,31 @@ final class ChartComponent extends JComponent {
     @Override
     public void addNotify() {
         super.addNotify();
-        refresh.start();
+        if (dataSubscription != null) {
+            dataSubscription.close();
+        }
+        dataSubscription = ChartDataRegistry.subscribe(chart.id(), this::requestRepaint);
+        requestRepaint();
     }
 
     @Override
     public void removeNotify() {
-        refresh.stop();
+        final Registration active = dataSubscription;
+        dataSubscription = null;
+        if (active != null) {
+            active.close();
+        }
         super.removeNotify();
+    }
+
+    private void requestRepaint() {
+        if (!repaintQueued.compareAndSet(false, true)) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            repaintQueued.set(false);
+            repaint();
+        });
     }
 
     @Override

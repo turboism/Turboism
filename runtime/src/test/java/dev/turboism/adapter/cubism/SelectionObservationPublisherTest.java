@@ -251,13 +251,75 @@ class SelectionObservationPublisherTest {
     }
 
     @Test
-    void atMostOnePhysicalReadIsInFlight() throws Exception {
+    void concurrentDemandsNeverOverlapPhysicalReads() throws Exception {
+        final Object previousGate = installHostGate();
         final MutableHostSource source = new MutableHostSource();
-        harness(source);
-        subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
+        try {
+            harness(source);
+            subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
+            for (int index = 0; index < 8; index++) {
+                publisher.requestObservation();
+            }
 
-        Await.condition("demand must produce periodic reads", () -> source.reads.get() >= 2, Duration.ofSeconds(2));
-        assertEquals(1, source.maxConcurrentReads.get(), "reads must not overlap");
+            Await.condition("demand must produce reads", () -> source.reads.get() >= 2, Duration.ofSeconds(2));
+            assertEquals(1, source.maxConcurrentReads.get(), "reads must not overlap");
+        } finally {
+            restoreGate(previousGate);
+        }
+    }
+
+    @Test
+    void hostGateSignalCostsOneReadAndAnIdleSessionReadsNothing() throws Exception {
+        final Object previousGate = installHostGate();
+        final MutableHostSource source = new MutableHostSource();
+        try {
+            harness(source);
+            final List<SelectionChangedEvent> events = new ArrayList<>();
+            final CountDownLatch delivered = new CountDownLatch(1);
+            subscribe("plugin.alpha", events, delivered);
+            awaitBaselineCommit();
+            final int afterBaseline = source.reads.get();
+
+            // With the gate installed the interval never arms: an idle session reads nothing.
+            Thread.sleep(80);
+            assertEquals(afterBaseline, source.reads.get(), "an idle session must not read the host");
+
+            // One host selection change is one observation.
+            source.replaceSelection(List.of("mesh-face"));
+            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+            assertEquals(afterBaseline + 1, source.reads.get(), "one host signal must cost exactly one read");
+        } finally {
+            restoreGate(previousGate);
+        }
+    }
+
+    @Test
+    void hostSignalsDuringAReadCollapseIntoOneFurtherRead() throws Exception {
+        final Object previousGate = installHostGate();
+        final MutableHostSource source = new MutableHostSource();
+        try {
+            harness(source);
+            subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
+            awaitBaselineCommit();
+            source.selectionDelayMillis = 120L;
+            final int before = source.reads.get();
+
+            for (int index = 0; index < 6; index++) {
+                publisher.requestObservation();
+            }
+
+            Await.condition(
+                    "coalesced demands must produce exactly two reads",
+                    () -> source.reads.get() == before + 2,
+                    Duration.ofSeconds(5));
+            Thread.sleep(150);
+            assertEquals(
+                    before + 2,
+                    source.reads.get(),
+                    "six demands during one in-flight read must cost one further read, not six");
+        } finally {
+            restoreGate(previousGate);
+        }
     }
 
     @Test
@@ -269,6 +331,7 @@ class SelectionObservationPublisherTest {
         workspace.openDocument(modelDocument("doc-1", "model-1"));
         final HostSnapshotSource source = HostSessionSnapshotSource.forSession(workspace);
         harness(source);
+        workspace.onMutate = publisher::requestObservation;
         final List<SelectionChangedEvent> events = new ArrayList<>();
         final CountDownLatch delivered = new CountDownLatch(1);
         subscribe("plugin.alpha", events, delivered);
@@ -476,7 +539,9 @@ class SelectionObservationPublisherTest {
     }
 
     @Test
-    void sessionSourcePollTicksInvokeActiveDocumentOnceAndNeverActiveProject() throws Exception {
+    void fallbackKeepsObservationAliveWithoutTheHostGateButReadsOncePerObservation() throws Exception {
+        // No woven gate on this host: the fallback interval is the only trigger, so reads continue.
+        final Object previousGate = removeHostGate();
         final MutableProjectWorkspace workspace = new MutableProjectWorkspace();
         workspace.openDocument(modelDocument("doc-1", "model-1"));
         final AtomicInteger selectionCalls = new AtomicInteger();
@@ -484,24 +549,29 @@ class SelectionObservationPublisherTest {
             selectionCalls.incrementAndGet();
             return HostSnapshotSource.HostSelection.empty();
         });
-        harness(source);
-        subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
+        try {
+            harness(source);
+            subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
 
-        // Wait for several idle poll ticks to complete.
-        Await.condition("expected multiple document reads", () -> selectionCalls.get() >= 3, Duration.ofSeconds(5));
-        publisher.close();
-        lane.close();
+            Await.condition(
+                    "the fallback interval must keep observing without the host gate",
+                    () -> selectionCalls.get() >= 3,
+                    Duration.ofSeconds(5));
+            publisher.close();
+            lane.close();
 
-        assertTrue(selectionCalls.get() >= 3);
-        assertEquals(
-                selectionCalls.get(),
-                workspace.activeDocumentCalls.get(),
-                "each poll tick must invoke activeDocument() exactly once");
-        assertEquals(0, workspace.activeProjectCalls.get(), "poll ticks must not call activeProject()");
-        assertEquals(
-                0,
-                workspace.activeProjectAndDocumentCalls.get(),
-                "poll ticks must not call activeProjectAndDocument()");
+            assertEquals(
+                    selectionCalls.get(),
+                    workspace.activeDocumentCalls.get(),
+                    "each observation must invoke activeDocument() exactly once");
+            assertEquals(0, workspace.activeProjectCalls.get(), "observations must not call activeProject()");
+            assertEquals(
+                    0,
+                    workspace.activeProjectAndDocumentCalls.get(),
+                    "observations must not call activeProjectAndDocument()");
+        } finally {
+            restoreGate(previousGate);
+        }
     }
 
     // -- harness ------------------------------------------------------------
@@ -512,7 +582,42 @@ class SelectionObservationPublisherTest {
         broker = new RuntimeEventBroker(scheduler);
         publisher = new SelectionObservationPublisher(
                 source, lane, scheduler, broker, broker.observationBaseline(SelectionObservation.class), FAST);
+        // The woven host gate reports every selection change; the fixtures stand in for it.
+        final Runnable demand = publisher::requestObservation;
+        if (source instanceof MutableHostSource mutable) {
+            mutable.onMutate = demand;
+        }
+        if (source instanceof BlockingHostSource blocking) {
+            blocking.onMutate = demand;
+        }
         publisher.signalDemand();
+    }
+
+    /** Marks the woven parameter-row gate as installed for the duration of one test. */
+    private static Object installHostGate() {
+        final java.util.Properties properties = System.getProperties();
+        return properties.setProperty(
+                dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY,
+                "test-gate");
+    }
+
+    /** Removes the gate slot so the fallback interval is the only trigger. */
+    private static Object removeHostGate() {
+        return System.getProperties()
+                .remove(
+                        dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge
+                                .SELECTION_UPDATE_PROPERTY);
+    }
+
+    private static void restoreGate(final Object previous) {
+        final java.util.Properties properties = System.getProperties();
+        final String key =
+                dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY;
+        if (previous == null) {
+            properties.remove(key);
+        } else {
+            properties.setProperty(key, String.valueOf(previous));
+        }
     }
 
     private void subscribe(
@@ -595,6 +700,8 @@ class SelectionObservationPublisherTest {
         final AtomicInteger reads = new AtomicInteger();
         final AtomicInteger concurrentReads = new AtomicInteger();
         final AtomicInteger maxConcurrentReads = new AtomicInteger();
+        volatile Runnable onMutate = () -> {};
+        volatile long selectionDelayMillis;
         private final AtomicLong invalidationToken = new AtomicLong();
         private volatile List<String> selectedObjectIds = List.of();
         private volatile HostDocument activeDocument;
@@ -603,6 +710,7 @@ class SelectionObservationPublisherTest {
         void replaceSelection(final List<String> next) {
             selectedObjectIds = List.copyOf(next);
             invalidationToken.incrementAndGet();
+            onMutate.run();
         }
 
         void replaceDocument(final String documentId) {
@@ -624,6 +732,7 @@ class SelectionObservationPublisherTest {
                             Optional.of(model),
                             Optional.empty());
             invalidationToken.incrementAndGet();
+            onMutate.run();
         }
 
         @Override
@@ -646,6 +755,14 @@ class SelectionObservationPublisherTest {
             final int inFlight = concurrentReads.incrementAndGet();
             maxConcurrentReads.accumulateAndGet(inFlight, Math::max);
             try {
+                final long delay = selectionDelayMillis;
+                if (delay > 0L) {
+                    try {
+                        Thread.sleep(delay);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 return new HostSelection(selectedObjectIds, Optional.empty(), Optional.empty(), Optional.empty());
             } finally {
                 concurrentReads.decrementAndGet();
@@ -671,8 +788,11 @@ class SelectionObservationPublisherTest {
         final CountDownLatch releaseReads = new CountDownLatch(1);
         private volatile List<String> selectedObjectIds = List.of();
 
+        volatile Runnable onMutate = () -> {};
+
         void replaceSelection(final List<String> next) {
             selectedObjectIds = List.copyOf(next);
+            onMutate.run();
         }
 
         private <T> T block(final T value) {
@@ -721,13 +841,16 @@ class SelectionObservationPublisherTest {
         final AtomicInteger activeDocumentCalls = new AtomicInteger();
         final AtomicInteger activeProjectAndDocumentCalls = new AtomicInteger();
         private volatile Optional<DocumentSnapshot> document = Optional.empty();
+        volatile Runnable onMutate = () -> {};
 
         void openDocument(final DocumentSnapshot snapshot) {
             document = Optional.of(snapshot);
+            onMutate.run();
         }
 
         void closeDocument() {
             document = Optional.empty();
+            onMutate.run();
         }
 
         @Override

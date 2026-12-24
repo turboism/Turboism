@@ -9,6 +9,8 @@
 [![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-対応状況)
 [![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](../../plugins/acp/README_ja.md)
 [![MCP サーバー](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](../../plugins/mcp/README_ja.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/bect4anknH)
+[![QQ グループ](https://img.shields.io/badge/QQ-726739398-1EBAFC?style=flat-square&logo=qq&logoColor=white)](#コミュニティ)
 
 <p align="center">
   <img src="../assets/readme/Turboism-loading-beta.gif" alt="Turboism ベータ版の起動画面" width="428" height="135">
@@ -156,6 +158,12 @@ cd Turboism
 - [SDK API 契約](../../sdk/api-contracts/) · [現在の公開 SDK サーフェス](../../sdk/api-contracts/current.txt)
 - [プラグイン開発ガイド](../../sdk/plugin-author-guide.md) · [Java プラグインテンプレート](https://github.com/turboism/turboism-plugin-template) · [Python プラグインテンプレート](https://github.com/turboism/turboism-python-plugin-template) · [デモプラグイン](../../plugins/demo/README.md)
 - [リリース手順](../RELEASING.md) · [変更履歴](CHANGELOG.md)
+
+## コミュニティ
+
+- **Discord** — サポートの依頼やフレームワーク・プラグインの相談：https://discord.gg/bect4anknH
+- **QQ グループ** — `726739398`（QQ を利用するコミュニティメンバー向け）。
+- **フィードバック** — 不具合報告や機能要望に必要な情報は[フィードバックとリクエスト](https://turboism.dev/docs/ja/report-a-bug)をご覧ください。
 
 ## ライセンス
 

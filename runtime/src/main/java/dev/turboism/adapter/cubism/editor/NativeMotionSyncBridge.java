@@ -3,9 +3,12 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -19,7 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import javax.swing.SwingUtilities;
 
 /**
  * Reads, replaces, and programmatically bakes Cubism 5.1+ MotionSync settings
@@ -138,8 +146,29 @@ final class NativeMotionSyncBridge {
     private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
     private static final String ALIAS_PARAMETER_CLASS = "cubism.editor-model.parameter.class";
     private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
+    private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
+
+    private static volatile Executor bakeWorkerExecutor;
 
     private NativeMotionSyncBridge() {}
+
+    private static Executor defaultBakeWorkerExecutor() {
+        Executor executor = bakeWorkerExecutor;
+        if (executor == null) {
+            synchronized (NativeMotionSyncBridge.class) {
+                executor = bakeWorkerExecutor;
+                if (executor == null) {
+                    executor = RuntimeThreads.serialLane(
+                            BAKE_WORKER_QUEUE_CAPACITY,
+                            RuntimeThreads.daemonThreads(
+                                    RuntimeThreads.THREAD_NAME_PREFIX + "-motionsync-bake",
+                                    RuntimeThreads.contextClassLoader(NativeMotionSyncBridge.class)));
+                    bakeWorkerExecutor = executor;
+                }
+            }
+        }
+        return executor;
+    }
 
     static MotionSyncSettings read(
             final VerifiedMemberResolver resolver,
@@ -211,100 +240,269 @@ final class NativeMotionSyncBridge {
             final Object model,
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request) {
+        validateBakeRequest(request);
+
+        // Stage 1: brief EDT snapshot of model readiness, sampleRate, detached setting copy, and bakeSetting.
+        final BakeSnapshot snapshot = EditorHostThread.dispatch(
+                BAKE_LABEL,
+                () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
+
+        // Stage 2: run audio analysis, resampling, and frame stepping completely off the Swing EDT.
+        final BakeComputation computed;
+        if (EditorHostThread.isCurrent()) {
+            try {
+                computed = CompletableFuture.supplyAsync(
+                                () -> analyzeOffEdt(resolver, request, snapshot), defaultBakeWorkerExecutor())
+                        .join();
+            } catch (final CompletionException failure) {
+                throw unwrapCompletionException(failure);
+            }
+        } else {
+            computed = analyzeOffEdt(resolver, request, snapshot);
+        }
+
+        // Stage 3: single EDT commit only when an animation target is requested.
+        final int keyframesWritten = request.target().isPresent()
+                ? EditorHostThread.dispatch(
+                        BAKE_LABEL,
+                        () -> commitBakeOnEdt(
+                                modelGuard,
+                                identity,
+                                modelSource,
+                                model,
+                                sdkModel,
+                                request.target().get(),
+                                computed.keyframesByParam(),
+                                request.startFrame(),
+                                computed.frameCount(),
+                                request.options()))
+                : 0;
+
+        return new MotionSyncSettings.BakeResult(
+                request.settingId(),
+                request.framesPerSecond(),
+                request.startFrame(),
+                computed.frameCount(),
+                keyframesWritten,
+                computed.keyframesByParam());
+    }
+
+    /**
+     * Strictly event-driven asynchronous MotionSync bake for EDT or background callers: Stage 1
+     * snapshots on the EDT, Stage 2 executes audio analysis/resampling/stepping on a daemon worker
+     * lane, and Stage 3 commits to the timeline via callback dispatch to the Swing EDT only when a
+     * target is present.
+     */
+    static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CubismModel sdkModel,
+            final MotionSyncSettings.BakeRequest request) {
+        return bakeAsync(
+                resolver, modelGuard, identity, modelSource, model, sdkModel, request, defaultBakeWorkerExecutor());
+    }
+
+    static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CubismModel sdkModel,
+            final MotionSyncSettings.BakeRequest request,
+            final Executor workerExecutor) {
+        validateBakeRequest(request);
+        Objects.requireNonNull(workerExecutor, "workerExecutor");
+
+        // Stage 1: brief EDT snapshot (runs inline when already on the EDT, or dispatches once).
+        final BakeSnapshot snapshot = EditorHostThread.dispatch(
+                BAKE_LABEL,
+                () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
+
+        // Stage 2: off-EDT analysis on the event-driven worker executor.
+        final CompletableFuture<BakeComputation> analysisFuture =
+                CompletableFuture.supplyAsync(() -> analyzeOffEdt(resolver, request, snapshot), workerExecutor);
+
+        // Stage 3: deliver commit to the Swing EDT via invokeLater callback when a target is present.
+        return analysisFuture.thenCompose(computed -> {
+            if (request.target().isEmpty()) {
+                return CompletableFuture.completedFuture(new MotionSyncSettings.BakeResult(
+                        request.settingId(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        computed.frameCount(),
+                        0,
+                        computed.keyframesByParam()));
+            }
+            final CompletableFuture<MotionSyncSettings.BakeResult> commitFuture = new CompletableFuture<>();
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    final int keyframesWritten = commitBakeOnEdt(
+                            modelGuard,
+                            identity,
+                            modelSource,
+                            model,
+                            sdkModel,
+                            request.target().get(),
+                            computed.keyframesByParam(),
+                            request.startFrame(),
+                            computed.frameCount(),
+                            request.options());
+                    commitFuture.complete(new MotionSyncSettings.BakeResult(
+                            request.settingId(),
+                            request.framesPerSecond(),
+                            request.startFrame(),
+                            computed.frameCount(),
+                            keyframesWritten,
+                            computed.keyframesByParam()));
+                } catch (final Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    commitFuture.completeExceptionally(failure);
+                }
+            });
+            return commitFuture;
+        });
+    }
+
+    private static void validateBakeRequest(final MotionSyncSettings.BakeRequest request) {
         Objects.requireNonNull(request, "request");
         if (!Files.isRegularFile(request.audioFile())) {
             throw new IllegalArgumentException(
                     "Audio file does not exist or is not a regular file: " + request.audioFile());
         }
-        return EditorHostThread.dispatch(BAKE_LABEL, () -> {
-            modelGuard.requireCurrent(identity, model);
-            final Object settingSet = resolveSettingSet(resolver, modelSource);
-            final Object nativeSetting = findSettingById(resolver, settingSet, request.settingId());
-            if (nativeSetting == null) {
-                throw new IllegalArgumentException("Unknown MotionSync setting id: " + request.settingId());
+    }
+
+    private static RuntimeException unwrapCompletionException(final CompletionException failure) {
+        final Throwable cause = failure.getCause();
+        if (cause instanceof RuntimeException runtime) {
+            return runtime;
+        }
+        if (cause instanceof Error error) {
+            throw error;
+        }
+        return new IllegalStateException("MotionSync background analysis failed.", cause);
+    }
+
+    private static BakeSnapshot captureBakeSnapshotOnEdt(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final MotionSyncSettings.BakeRequest request) {
+        EditorHostThread.requireHostThread(BAKE_LABEL);
+        modelGuard.requireCurrent(identity, model);
+        final Object settingSet = resolveSettingSet(resolver, modelSource);
+        final Object nativeSetting = findSettingById(resolver, settingSet, request.settingId());
+        if (nativeSetting == null) {
+            throw new IllegalArgumentException("Unknown MotionSync setting id: " + request.settingId());
+        }
+        if (!Boolean.TRUE.equals(resolver.invoke(ALIAS_SOURCE_READY, nativeSetting))) {
+            throw new IllegalStateException("MotionSync setting is not ready for analysis: " + request.settingId());
+        }
+        final Object postProc = resolver.invoke(ALIAS_SOURCE_POST_PROC, nativeSetting);
+        final double sampleRate = ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).doubleValue();
+        final Object detachedSetting = detachNativeSetting(resolver, nativeSetting);
+        final Object bakeSetting = toNativeBakeSetting(resolver, request.options());
+        return new BakeSnapshot(detachedSetting, bakeSetting, sampleRate);
+    }
+
+    private static Object detachNativeSetting(final VerifiedMemberResolver resolver, final Object nativeSetting) {
+        final boolean canDetach = resolver.authorizesFeature(
+                        EditorMotionSyncReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
+                        EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorMotionSyncWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorMotionSyncWriteSelectorContract.CAPABILITY_ID,
+                        EditorMotionSyncWriteSelectorContract.REQUIRED_ALIASES);
+        if (!canDetach) {
+            return nativeSetting;
+        }
+        return toNativeSetting(resolver, readSetting(resolver, nativeSetting));
+    }
+
+    private static BakeComputation analyzeOffEdt(
+            final VerifiedMemberResolver resolver,
+            final MotionSyncSettings.BakeRequest request,
+            final BakeSnapshot snapshot) {
+        final Object analyzer = resolver.construct(ALIAS_ANALYZER_CREATE, snapshot.detachedSetting());
+        final Object analyzedRaw = resolver.invoke(
+                ALIAS_ANALYZER_ANALYZE,
+                analyzer,
+                request.audioFile().toFile(),
+                snapshot.bakeSetting(),
+                snapshot.sampleRate());
+        if (!(analyzedRaw instanceof float[][] analyzed) || analyzed.length == 0) {
+            throw new IllegalStateException("MotionSync audio analysis produced no frames for " + request.audioFile());
+        }
+        final float[][] frames;
+        if (Double.compare(snapshot.sampleRate(), request.framesPerSecond()) != 0) {
+            final Object resampler = resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
+            final Object resampledRaw = resolver.invoke(
+                    ALIAS_RESAMPLER_RESAMPLE, resampler, analyzed, request.framesPerSecond(), snapshot.sampleRate());
+            if (!(resampledRaw instanceof float[][] resampled) || resampled.length == 0) {
+                throw new IllegalStateException("MotionSync frame resampling produced no frames.");
             }
-            if (!Boolean.TRUE.equals(resolver.invoke(ALIAS_SOURCE_READY, nativeSetting))) {
-                throw new IllegalStateException("MotionSync setting is not ready for analysis: " + request.settingId());
+            frames = resampled;
+        } else {
+            frames = analyzed;
+        }
+
+        final int offsetFrames = (int) (MOTIONSYNC_TIME_OFFSET_SECONDS * request.framesPerSecond());
+        final int startFrame = request.startFrame();
+        final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam = new LinkedHashMap<>();
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Float> prevParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
+        @SuppressWarnings("unchecked")
+        final Map<String, Float> workParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
+        recordFrameValues(keyframesByParam, startFrame, prevParams);
+
+        for (int i = 1; i < frames.length; i++) {
+            final float[] sample = frames[i];
+            if (sample == null) {
+                continue;
             }
-
-            final AnimationBakingBridge.SessionToken token =
-                    AnimationBakingBridge.enterBakeSession(modelSource, AnimationBakingBridge.BakeKind.MOTION_SYNC);
-            try {
-                final Object bakeSetting = toNativeBakeSetting(resolver, request.options());
-                final Object postProc = resolver.invoke(ALIAS_SOURCE_POST_PROC, nativeSetting);
-                final double sampleRate =
-                        ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).doubleValue();
-                final Object analyzer = resolver.construct(ALIAS_ANALYZER_CREATE, nativeSetting);
-                final Object analyzedRaw = resolver.invoke(
-                        ALIAS_ANALYZER_ANALYZE, analyzer, request.audioFile().toFile(), bakeSetting, sampleRate);
-                if (!(analyzedRaw instanceof float[][] analyzed) || analyzed.length == 0) {
-                    throw new IllegalStateException(
-                            "MotionSync audio analysis produced no frames for " + request.audioFile());
-                }
-                final float[][] frames;
-                if (Double.compare(sampleRate, request.framesPerSecond()) != 0) {
-                    final Object resampler = resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
-                    final Object resampledRaw = resolver.invoke(
-                            ALIAS_RESAMPLER_RESAMPLE, resampler, analyzed, request.framesPerSecond(), sampleRate);
-                    if (!(resampledRaw instanceof float[][] resampled) || resampled.length == 0) {
-                        throw new IllegalStateException("MotionSync frame resampling produced no frames.");
-                    }
-                    frames = resampled;
-                } else {
-                    frames = analyzed;
-                }
-
-                final int offsetFrames = (int) (MOTIONSYNC_TIME_OFFSET_SECONDS * request.framesPerSecond());
-                final int startFrame = request.startFrame();
-                final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam = new LinkedHashMap<>();
-
-                @SuppressWarnings("unchecked")
-                final Map<String, Float> prevParams =
-                        (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
-                @SuppressWarnings("unchecked")
-                final Map<String, Float> workParams =
-                        (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
-                recordFrameValues(keyframesByParam, startFrame, prevParams);
-
-                for (int i = 1; i < frames.length; i++) {
-                    final float[] sample = frames[i];
-                    if (sample == null) {
-                        continue;
-                    }
-                    final int evalFrame = startFrame + i;
-                    final int outputFrame = evalFrame - offsetFrames;
-                    @SuppressWarnings("unchecked")
-                    final Map<String, Float> evaluated = (Map<String, Float>)
-                            resolver.invoke(ALIAS_ANALYZER_STEP, analyzer, sample, evalFrame, prevParams, workParams);
-                    if (evaluated == null) {
-                        throw new IllegalStateException("MotionSync frame evaluation failed at frame " + evalFrame);
-                    }
-                    if (outputFrame > startFrame) {
-                        recordFrameValues(keyframesByParam, outputFrame, evaluated);
-                    }
-                }
-
-                int keyframesWritten = 0;
-                if (request.target().isPresent()) {
-                    keyframesWritten = writeToAnimationTarget(
-                            sdkModel,
-                            request.target().get(),
-                            keyframesByParam,
-                            startFrame,
-                            frames.length,
-                            request.options());
-                }
-                return new MotionSyncSettings.BakeResult(
-                        request.settingId(),
-                        request.framesPerSecond(),
-                        startFrame,
-                        frames.length,
-                        keyframesWritten,
-                        keyframesByParam);
-            } finally {
-                AnimationBakingBridge.exitBakeSession(token);
+            final int evalFrame = startFrame + i;
+            final int outputFrame = evalFrame - offsetFrames;
+            @SuppressWarnings("unchecked")
+            final Map<String, Float> evaluated = (Map<String, Float>)
+                    resolver.invoke(ALIAS_ANALYZER_STEP, analyzer, sample, evalFrame, prevParams, workParams);
+            if (evaluated == null) {
+                throw new IllegalStateException("MotionSync frame evaluation failed at frame " + evalFrame);
             }
-        });
+            if (outputFrame > startFrame) {
+                recordFrameValues(keyframesByParam, outputFrame, evaluated);
+            }
+        }
+        return new BakeComputation(frames.length, keyframesByParam);
+    }
+
+    private static int commitBakeOnEdt(
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CubismModel sdkModel,
+            final MotionSyncSettings.BakeTarget target,
+            final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam,
+            final int startFrame,
+            final int frameCount,
+            final MotionSyncSettings.BakeOptions options) {
+        EditorHostThread.requireHostThread(BAKE_LABEL);
+        modelGuard.requireCurrent(identity, model);
+        final AnimationTrack track = resolveTargetTrack(sdkModel, target);
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(modelSource, AnimationBakingBridge.BakeKind.MOTION_SYNC);
+        try {
+            return writeToAnimationTarget(track, keyframesByParam, startFrame, frameCount, options);
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
     }
 
     private static void recordFrameValues(
@@ -325,13 +523,8 @@ final class NativeMotionSyncBridge {
         }
     }
 
-    private static int writeToAnimationTarget(
-            final CubismModel sdkModel,
-            final MotionSyncSettings.BakeTarget target,
-            final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam,
-            final int startFrame,
-            final int frameCount,
-            final MotionSyncSettings.BakeOptions options) {
+    private static AnimationTrack resolveTargetTrack(
+            final CubismModel sdkModel, final MotionSyncSettings.BakeTarget target) {
         final AnimationDocument animDoc = sdkModel.animationDocuments().stream()
                 .filter(doc -> target.animationName().equals(doc.animationName()))
                 .findFirst()
@@ -341,33 +534,39 @@ final class NativeMotionSyncBridge {
                 .filter(s -> target.sceneGuid().equals(s.guid()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown animation scene guid: " + target.sceneGuid()));
-        final AnimationTrack track = findTrack(scene.tracks(), target.trackGuid())
+        return findTrack(scene.tracks(), target.trackGuid())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown animation track guid: " + target.trackGuid()));
+    }
 
+    static int writeToAnimationTarget(
+            final AnimationTrack track,
+            final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam,
+            final int startFrame,
+            final int frameCount,
+            final MotionSyncSettings.BakeOptions options) {
+        OptionalInt updatedDuration = OptionalInt.empty();
         if (options.adjustTrackLength()) {
             final int requiredEnd = startFrame + frameCount;
             final int currentEnd = track.startFrame() + track.durationFrames();
             if (requiredEnd > currentEnd) {
-                track.setDurationFrames(requiredEnd - track.startFrame());
+                updatedDuration = OptionalInt.of(requiredEnd - track.startFrame());
             }
         }
 
-        final Map<ParameterId, AnimationAttribute> attrsByParam = new LinkedHashMap<>();
-        for (final AnimationAttribute attr : track.attributes()) {
-            attr.parameterId().ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, attr));
-        }
-        int written = 0;
+        final Map<ParameterId, Map<Integer, Double>> batchKeyframes = new LinkedHashMap<>(keyframesByParam.size());
         for (final Map.Entry<ParameterId, List<MotionSyncSettings.BakedKeyframe>> entry : keyframesByParam.entrySet()) {
-            final AnimationAttribute attr = attrsByParam.get(entry.getKey());
-            if (attr == null) {
+            final List<MotionSyncSettings.BakedKeyframe> list = entry.getValue();
+            if (list.isEmpty()) {
                 continue;
             }
-            for (final MotionSyncSettings.BakedKeyframe kf : entry.getValue()) {
-                attr.setKeyframe(kf.frame(), kf.value());
-                written++;
+            final Map<Integer, Double> frameMap = new LinkedHashMap<>(list.size());
+            for (final MotionSyncSettings.BakedKeyframe kf : list) {
+                frameMap.put(kf.frame(), (double) kf.value());
             }
+            batchKeyframes.put(entry.getKey(), frameMap);
         }
-        return written;
+
+        return track.setParameterKeyframes(batchKeyframes, updatedDuration);
     }
 
     private static Optional<AnimationTrack> findTrack(final List<AnimationTrack> tracks, final String trackGuid) {
@@ -707,4 +906,9 @@ final class NativeMotionSyncBridge {
     }
 
     private record Snapshot(List<MotionSyncSettings.Setting> settings) implements MotionSyncSettings {}
+
+    private record BakeSnapshot(Object detachedSetting, Object bakeSetting, double sampleRate) {}
+
+    private record BakeComputation(
+            int frameCount, Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam) {}
 }

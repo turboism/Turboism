@@ -27,7 +27,9 @@ import java.util.function.Supplier;
  * <p>Woven host bytecode reaches the bridge only through those slots, so the host never holds a
  * reference to this class: {@link #SELECTION_UPDATE_PROPERTY} gates a palette selection update,
  * {@link #INVALIDATE_PROPERTY} drops a controller's state after a structure rebuild, and
- * {@link #STATS_PROPERTY} exposes the counters.</p>
+ * {@link #STATS_PROPERTY} exposes the counters. A pass that changed the host's selected objects
+ * additionally fires {@link ParameterRowSelectionSignals}, which is how the session's selection
+ * observer learns about a host selection change instead of polling for it.</p>
  */
 public final class ParameterRowRepaintBridge implements AutoCloseable {
 
@@ -186,6 +188,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         final ParameterRowRepaintBridge bridge = ACTIVE_BRIDGE.get();
         if (bridge != null) {
             bridge.clearRetainedState();
+            ParameterRowSelectionSignals.fire();
         }
     }
 
@@ -247,25 +250,30 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         final Object doc = args[ARG_DOCUMENT_INDEX];
         final Object model = args[ARG_MODEL_INDEX];
         if (controller == null || doc == null || model == null) {
+            ParameterRowSelectionSignals.fire();
             return false;
         }
         try {
+            final ParameterRowPass.Outcome outcome;
             synchronized (lock) {
                 invocations++;
-                final ParameterRowPass.Outcome outcome = pass.run(controller, doc, model, cache.get(controller));
-                if (outcome == null) {
-                    return false;
+                outcome = pass.run(controller, doc, model, cache.get(controller));
+                if (outcome != null) {
+                    cache.put(controller, outcome.snapshot());
+                    record(outcome);
                 }
-                cache.put(controller, outcome.snapshot());
-                record(outcome);
-                return true;
             }
+            if (outcome == null || outcome.selectionIdentityChanged()) {
+                ParameterRowSelectionSignals.fire();
+            }
+            return outcome != null;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             synchronized (lock) {
                 failures++;
                 cache.remove(controller);
             }
+            ParameterRowSelectionSignals.fire();
             return false;
         }
     }

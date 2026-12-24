@@ -49,7 +49,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
         if (checked.filter(String::isBlank).isPresent()) {
             throw new IllegalArgumentException("short name must not be blank");
         }
-        delegate.setShortName(checked);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setShortName(checked));
     }
 
     @Override
@@ -85,7 +86,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setVisible(final boolean value) {
         facade.requireModelWrite("part.setVisible");
-        delegate.setVisible(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setVisible(value));
     }
 
     @Override
@@ -103,7 +105,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setLocked(final boolean value) {
         facade.requireModelWrite("part.setLocked");
-        delegate.setLocked(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setLocked(value));
     }
 
     @Override
@@ -121,7 +124,9 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setEditColor(final Optional<dev.turboism.sdk.cubism.model.Color> value) {
         facade.requireModelWrite("part.setEditColor");
-        delegate.setEditColor(Objects.requireNonNull(value, "value"));
+        final Optional<dev.turboism.sdk.cubism.model.Color> checked = Objects.requireNonNull(value, "value");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setEditColor(checked));
     }
 
     @Override
@@ -133,7 +138,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setSketch(final boolean value) {
         facade.requireModelWrite("part.setSketch");
-        delegate.setSketch(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setSketch(value));
     }
 
     @Override
@@ -145,7 +151,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setDefaultOrder(final int value) {
         facade.requireModelWrite("part.setDefaultOrder");
-        delegate.setDefaultOrder(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setDefaultOrder(value));
     }
 
     @Override
@@ -179,19 +186,24 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setId(final dev.turboism.sdk.cubism.model.PartId id) {
         facade.requireModelWrite("part.setId");
-        delegate.setId(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override
     public void setMaskIds(final List<dev.turboism.sdk.cubism.id.ArtMeshId> maskIds) {
         facade.requireModelWrite("part.setMaskIds");
-        delegate.setMaskIds(maskIds);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING, delegate.id().value(), () -> delegate.setMaskIds(maskIds));
     }
 
     @Override
     public void setAlphaComposition(final dev.turboism.sdk.cubism.model.AlphaComposition composition) {
         facade.requireModelWrite("part.setAlphaComposition");
-        delegate.setAlphaComposition(composition);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING,
+                delegate.id().value(),
+                () -> delegate.setAlphaComposition(composition));
     }
 
     @Override
@@ -203,7 +215,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setUseOffscreen(final boolean value) {
         facade.requireModelWrite("part.setUseOffscreen");
-        delegate.setUseOffscreen(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING, delegate.id().value(), () -> delegate.setUseOffscreen(value));
     }
 
     @Override
@@ -215,7 +228,10 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setInvertClippingMask(final boolean value) {
         facade.requireModelWrite("part.setInvertClippingMask");
-        delegate.setInvertClippingMask(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING,
+                delegate.id().value(),
+                () -> delegate.setInvertClippingMask(value));
     }
 
     @Override
@@ -227,7 +243,10 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setEnableDrawOrderGroup(final boolean value) {
         facade.requireModelWrite("part.setEnableDrawOrderGroup");
-        delegate.setEnableDrawOrderGroup(value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING,
+                delegate.id().value(),
+                () -> delegate.setEnableDrawOrderGroup(value));
     }
 
     @Override
@@ -239,7 +258,11 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("part.setMultiplyColor");
-        delegate.setMultiplyColor(Objects.requireNonNull(color, "color"));
+        final dev.turboism.sdk.cubism.model.Color checked = Objects.requireNonNull(color, "color");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING,
+                delegate.id().value(),
+                () -> delegate.setMultiplyColor(checked));
     }
 
     @Override
@@ -251,13 +274,19 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("part.setScreenColor");
-        delegate.setScreenColor(Objects.requireNonNull(color, "color"));
+        final dev.turboism.sdk.cubism.model.Color checked = Objects.requireNonNull(color, "color");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING, delegate.id().value(), () -> delegate.setScreenColor(checked));
     }
 
     @Override
     public void setParent(final dev.turboism.sdk.cubism.model.Part parent, final int index) {
         facade.requireModelWrite("part.setParent");
-        delegate.setParent(facade.unwrapPart(owner, parent), index);
+        final dev.turboism.sdk.cubism.model.Part unwrapped = facade.unwrapPart(owner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override

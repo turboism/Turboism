@@ -1,10 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -176,6 +180,182 @@ final class SubtreeParallelExecutorTest {
             assertSame(expected, thrown);
             assertEquals(0, meshRuns.get());
         }
+    }
+
+    @Test
+    void executeBatchReleasesCapturedReferencesAfterCompletion() {
+        try (SubtreeParallelExecutor executor = new SubtreeParallelExecutor()) {
+            final WeakReference<Object> capturedRef = runBatchCapturingObject(executor);
+            assertCollected(capturedRef, "executeBatch must release captured task references after completion");
+
+            final AtomicInteger followUpRuns = new AtomicInteger();
+            executor.executeBatch(
+                    SubtreeParallelExecutor.MIN_PARALLEL_MESHES,
+                    SubtreeParallelExecutor.MIN_PARALLEL_MESHES,
+                    idx -> followUpRuns.incrementAndGet());
+            assertEquals(SubtreeParallelExecutor.MIN_PARALLEL_MESHES, followUpRuns.get());
+        }
+    }
+
+    @Test
+    void executeDagAndMeshesReleasesCapturedReferencesAfterSuccessAndFailure() {
+        try (SubtreeParallelExecutor executor = new SubtreeParallelExecutor()) {
+            final List<WeakReference<?>> successRefs = runDagAndMeshesSuccessCapturingReferences(executor);
+            for (int i = 0; i < successRefs.size(); i++) {
+                assertCollected(
+                        successRefs.get(i),
+                        "executeDagAndMeshes must release reference #" + i + " after successful completion");
+            }
+
+            final List<WeakReference<?>> failureRefs = runDagAndMeshesFailureCapturingReferences(executor);
+            for (int i = 0; i < failureRefs.size(); i++) {
+                assertCollected(
+                        failureRefs.get(i),
+                        "executeDagAndMeshes must release reference #" + i + " after failed completion");
+            }
+        }
+    }
+
+    @Test
+    void clearCachesPreservesMeshThreadMarkerAndCloseReleasesIt() {
+        final SubtreeParallelExecutor executor = new SubtreeParallelExecutor();
+        try {
+            final ThreadLocal<Boolean> activeMarker = new ThreadLocal<>();
+            executor.setMeshThreadMarker(activeMarker);
+            executor.clearCaches();
+
+            final AtomicInteger markedRuns = new AtomicInteger();
+            executor.executeBatch(
+                    SubtreeParallelExecutor.MIN_PARALLEL_MESHES, SubtreeParallelExecutor.MIN_PARALLEL_MESHES, idx -> {
+                        if (Boolean.TRUE.equals(activeMarker.get())) {
+                            markedRuns.incrementAndGet();
+                        }
+                    });
+            assertEquals(
+                    SubtreeParallelExecutor.MIN_PARALLEL_MESHES,
+                    markedRuns.get(),
+                    "clearCaches() must preserve meshThreadMarker for future documents");
+
+            final WeakReference<ThreadLocal<Boolean>> markerRef = registerFreshMeshThreadMarker(executor);
+            executor.clearCaches();
+            assertTrue(executor.isParallelCapable());
+
+            executor.close();
+            assertFalse(executor.isParallelCapable());
+            assertCollected(markerRef, "close() must release meshThreadMarker");
+        } finally {
+            executor.close();
+        }
+    }
+
+    private static WeakReference<Object> runBatchCapturingObject(final SubtreeParallelExecutor executor) {
+        final Object captured = new Object();
+        final AtomicInteger runs = new AtomicInteger();
+        executor.executeBatch(
+                SubtreeParallelExecutor.MIN_PARALLEL_MESHES, SubtreeParallelExecutor.MIN_PARALLEL_MESHES, idx -> {
+                    if (captured.hashCode() != Integer.MIN_VALUE) {
+                        runs.incrementAndGet();
+                    }
+                });
+        assertEquals(SubtreeParallelExecutor.MIN_PARALLEL_MESHES, runs.get());
+        return new WeakReference<>(captured);
+    }
+
+    private static List<WeakReference<?>> runDagAndMeshesSuccessCapturingReferences(
+            final SubtreeParallelExecutor executor) {
+        final int[] dirtyDefIndices = {0, 1, 2, 3, 4};
+        final boolean[] dirtyDefFlags = {true, true, true, true, true};
+        final int[][] children = {{1, 2}, {3}, {4}, {}, {}};
+        final int[] parents = {-1, 0, 0, 1, 2};
+        final int dirtyMeshCount = SubtreeParallelExecutor.MIN_PARALLEL_MESHES;
+
+        final Object deformerCaptured = new Object();
+        final Object meshCaptured = new Object();
+        final AtomicInteger defRuns = new AtomicInteger();
+        final AtomicInteger meshRuns = new AtomicInteger();
+
+        executor.executeDagAndMeshes(
+                dirtyDefIndices,
+                dirtyDefFlags,
+                children,
+                parents,
+                defIdx -> {
+                    if (deformerCaptured.hashCode() != Integer.MIN_VALUE) {
+                        defRuns.incrementAndGet();
+                    }
+                },
+                dirtyMeshCount,
+                meshIdx -> {
+                    if (meshCaptured.hashCode() != Integer.MIN_VALUE) {
+                        meshRuns.incrementAndGet();
+                    }
+                });
+        assertEquals(dirtyDefIndices.length, defRuns.get());
+        assertEquals(dirtyMeshCount, meshRuns.get());
+        return List.of(
+                new WeakReference<>(deformerCaptured),
+                new WeakReference<>(meshCaptured),
+                new WeakReference<>(dirtyDefFlags),
+                new WeakReference<>(children));
+    }
+
+    private static List<WeakReference<?>> runDagAndMeshesFailureCapturingReferences(
+            final SubtreeParallelExecutor executor) {
+        final int[] dirtyDefIndices = {0, 1, 2, 3, 4};
+        final boolean[] dirtyDefFlags = {true, true, true, true, true};
+        final int[][] children = {{1, 2}, {3}, {4}, {}, {}};
+        final int[] parents = {-1, 0, 0, 1, 2};
+        final int dirtyMeshCount = SubtreeParallelExecutor.MIN_PARALLEL_MESHES;
+
+        final Object deformerCaptured = new Object();
+        final Object meshCaptured = new Object();
+        final RuntimeException expected = new IllegalStateException("retention failure");
+
+        final RuntimeException thrown = assertThrows(
+                RuntimeException.class,
+                () -> executor.executeDagAndMeshes(
+                        dirtyDefIndices,
+                        dirtyDefFlags,
+                        children,
+                        parents,
+                        defIdx -> {
+                            if (defIdx == 0 && deformerCaptured.hashCode() != Integer.MIN_VALUE) {
+                                throw expected;
+                            }
+                        },
+                        dirtyMeshCount,
+                        meshIdx -> {
+                            if (meshCaptured.hashCode() != Integer.MIN_VALUE) {
+                                throw new AssertionError("mesh phase should not execute after deformer failure");
+                            }
+                        }));
+        assertSame(expected, thrown);
+        return List.of(
+                new WeakReference<>(expected),
+                new WeakReference<>(deformerCaptured),
+                new WeakReference<>(meshCaptured),
+                new WeakReference<>(dirtyDefFlags),
+                new WeakReference<>(children));
+    }
+
+    private static WeakReference<ThreadLocal<Boolean>> registerFreshMeshThreadMarker(
+            final SubtreeParallelExecutor executor) {
+        final ThreadLocal<Boolean> marker = new ThreadLocal<>();
+        executor.setMeshThreadMarker(marker);
+        return new WeakReference<>(marker);
+    }
+
+    private static void assertCollected(final WeakReference<?> ref, final String message) {
+        for (int attempt = 0; attempt < 40 && ref.get() != null; attempt++) {
+            System.gc();
+            try {
+                Thread.sleep(15L);
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertNull(ref.get(), message);
     }
 
     private static void assertHealthyFramesComplete(

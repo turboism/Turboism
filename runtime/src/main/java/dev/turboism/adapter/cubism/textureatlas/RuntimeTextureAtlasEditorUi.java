@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.ui.panel.RuntimeHostViewPanelRegistry;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Binds the editor-session read service to the active host view and generation. */
@@ -12,6 +15,7 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
     private static final String ANCHOR = HostViewAnchors.TEXTURE_ATLAS_EDITOR;
 
     private final RuntimeHostViewPanelRegistry panels;
+    private final CopyOnWriteArrayList<Consumer<Object>> bindListeners = new CopyOnWriteArrayList<>();
     private long boundGeneration;
     private VerifiedMemberResolver boundResolver;
     private boolean closed;
@@ -43,6 +47,22 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         boundResolver = Objects.requireNonNull(resolver, "resolver");
     }
 
+    /**
+     * Registers a callback invoked whenever a host editor view is bound into this capability.
+     *
+     * @param listener consumer invoked with each newly bound host view
+     * @return registration handle that unregisters the listener when closed
+     */
+    public Registration registerBindListener(final Consumer<Object> listener) {
+        Objects.requireNonNull(listener, "listener");
+        bindListeners.add(listener);
+        return () -> bindListeners.remove(listener);
+    }
+
+    int bindListenerCountForTest() {
+        return bindListeners.size();
+    }
+
     private void bindView(final Object view) {
         final boolean bound;
         synchronized (this) {
@@ -50,6 +70,13 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         }
         if (!bound || view == null) return;
         panels.bind(ANCHOR, view);
+        for (final Consumer<Object> listener : bindListeners) {
+            try {
+                listener.accept(view);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
     }
 
     /** Atomically captured resolver/view pair for the active host generation. */
@@ -83,6 +110,7 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         closed = true;
         boundGeneration = 0;
         boundResolver = null;
+        bindListeners.clear();
         panels.deactivate(ANCHOR);
     }
 }

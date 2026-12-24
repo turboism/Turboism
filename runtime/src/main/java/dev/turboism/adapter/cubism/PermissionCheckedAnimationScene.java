@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -110,7 +111,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void seekTo(final int frame) {
         facade.requireModelWrite("model.animationScene.seekTo");
-        delegate.seekTo(frame);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.seekTo(frame));
     }
 
     @Override
@@ -122,7 +124,7 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void activate() {
         facade.requireModelWrite("model.animationScene.activate");
-        delegate.activate();
+        facade.runSemanticConfirmed(CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), delegate::activate);
     }
 
     @Override
@@ -134,96 +136,122 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     @Override
     public void setDefaultCurveType(final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationScene.setDefaultCurveType");
-        delegate.setDefaultCurveType(curveType);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setDefaultCurveType(curveType));
     }
 
     @Override
     public void rename(final String name) {
         facade.requireModelWrite("model.animationScene.rename");
-        delegate.rename(name);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.rename(name));
     }
 
     @Override
     public void setStartFrame(final int startFrame) {
         facade.requireModelWrite("model.animationScene.setStartFrame");
-        delegate.setStartFrame(startFrame);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setStartFrame(startFrame));
     }
 
     @Override
     public void setDurationFrames(final int durationFrames) {
         facade.requireModelWrite("model.animationScene.setDurationFrames");
-        delegate.setDurationFrames(durationFrames);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setDurationFrames(durationFrames));
     }
 
     @Override
     public void setFramesPerSecond(final double framesPerSecond) {
         facade.requireModelWrite("model.animationScene.setFramesPerSecond");
-        delegate.setFramesPerSecond(framesPerSecond);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setFramesPerSecond(framesPerSecond));
     }
 
     @Override
     public void setWidth(final int width) {
         facade.requireModelWrite("model.animationScene.setWidth");
-        delegate.setWidth(width);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setWidth(width));
     }
 
     @Override
     public void setHeight(final int height) {
         facade.requireModelWrite("model.animationScene.setHeight");
-        delegate.setHeight(height);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setHeight(height));
     }
 
     @Override
     public void setLoopMotion(final boolean loopMotion) {
         facade.requireModelWrite("model.animationScene.setLoopMotion");
-        delegate.setLoopMotion(loopMotion);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setLoopMotion(loopMotion));
     }
 
     @Override
     public void setWorkspaceRange(final int startFrame, final int endFrame) {
         facade.requireModelWrite("model.animationScene.setWorkspaceRange");
-        delegate.setWorkspaceRange(startFrame, endFrame);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setWorkspaceRange(startFrame, endFrame));
     }
 
     @Override
     public void setTag(final String tag) {
         facade.requireModelWrite("model.animationScene.setTag");
-        delegate.setTag(tag);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setTag(tag));
     }
 
     @Override
     public void setMarker(final int frame, final String label) {
         facade.requireModelWrite("model.animationScene.setMarker");
-        delegate.setMarker(frame, label);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setMarker(frame, label));
     }
 
     @Override
     public void removeMarker(final int frame) {
         facade.requireModelWrite("model.animationScene.removeMarker");
-        delegate.removeMarker(frame);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.removeMarker(frame));
     }
 
     @Override
     public AnimationTrack addGroupTrack(final String name) {
         facade.requireModelWrite("model.animationScene.addGroupTrack");
-        return new PermissionCheckedAnimationTrack(facade, delegate.addGroupTrack(name));
+        final AnimationTrack added = facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.addGroupTrack(name));
+        return new PermissionCheckedAnimationTrack(facade, added);
     }
 
     @Override
     public AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
         facade.requireModelWrite("model.animationScene.addTrack");
-        return new PermissionCheckedAnimationTrack(facade, delegate.addTrack(kind, name));
+        final AnimationTrack added = facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.addTrack(kind, name));
+        return new PermissionCheckedAnimationTrack(facade, added);
     }
 
     @Override
     public void removeTrack(final String trackGuid) {
         facade.requireModelWrite("model.animationScene.removeTrack");
-        delegate.removeTrack(trackGuid);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.removeTrack(trackGuid));
     }
 
     @Override
     public void reorderTrack(final String trackGuid, final int targetIndex) {
         facade.requireModelWrite("model.animationScene.reorderTrack");
-        delegate.reorderTrack(trackGuid, targetIndex);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.reorderTrack(trackGuid, targetIndex));
     }
 }

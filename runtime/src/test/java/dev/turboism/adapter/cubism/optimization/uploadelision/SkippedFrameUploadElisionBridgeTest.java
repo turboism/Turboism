@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.uploadelision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -98,10 +100,14 @@ class SkippedFrameUploadElisionBridgeTest {
         }
 
         @SuppressWarnings("unchecked")
-        boolean consult() {
+        boolean consult(final Object targetGl) {
             return ((BiPredicate<Object, Object>)
                             System.getProperties().get(SkippedFrameUploadElisionBridge.PREDICATE_PROPERTY))
-                    .test(wrapper, gl);
+                    .test(wrapper, targetGl);
+        }
+
+        boolean consult() {
+            return consult(gl);
         }
 
         void returned() {
@@ -211,5 +217,75 @@ class SkippedFrameUploadElisionBridgeTest {
             assertFalse(host.consult());
             assertEquals(2, sharedChecksField.getInt(host.context));
         }
+    }
+
+    @Test
+    void closedSharedContextBecomesUnreachableWhileBridgeStaysOpen() throws Exception {
+        try (var host = new Host()) {
+            final ReferenceQueue<Object> queue = new ReferenceQueue<>();
+            final WeakReference<Object> closedContext = observeTemporarySharedContext(host, 42L, queue);
+
+            boolean reclaimed = false;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                System.gc();
+                if (queue.remove(50L) == closedContext || closedContext.get() == null) {
+                    reclaimed = true;
+                    break;
+                }
+            }
+            assertTrue(reclaimed, "closed shared GLContext must become unreachable while the bridge remains open");
+
+            // A new context reusing the same native handle must not falsely hit a stale cache entry.
+            final Object recycledGl = host.gl.getClass().getConstructor().newInstance();
+            final Object recycledContext =
+                    recycledGl.getClass().getField("context").get(recycledGl);
+            recycledContext.getClass().getField("shared").setBoolean(recycledContext, true);
+            recycledContext.getClass().getField("handle").setLong(recycledContext, 42L);
+            recycledContext.getClass().getField("current").set(null, recycledContext);
+
+            assertFalse(host.consult(recycledGl));
+            assertEquals(
+                    1,
+                    recycledContext.getClass().getField("sharedChecks").getInt(recycledContext),
+                    "new context reusing a handle after GC must check sharing once");
+        }
+    }
+
+    @Test
+    void liveSharedContextAvoidsRepeatedChecksAfterLifecycleInvalidation() throws Exception {
+        try (var host = new Host()) {
+            final var sharedField = host.context.getClass().getField("shared");
+            final var sharedChecksField = host.context.getClass().getField("sharedChecks");
+            sharedField.setBoolean(host.context, true);
+
+            assertFalse(host.consult());
+            assertEquals(1, sharedChecksField.getInt(host.context));
+
+            SkippedFrameUploadElisionBridge.invalidateUploads();
+            assertFalse(host.consult());
+            assertFalse(host.consult());
+            assertEquals(
+                    1,
+                    sharedChecksField.getInt(host.context),
+                    "live shared context should still hit WeakHashMap after lifecycle invalidation");
+        }
+    }
+
+    private static WeakReference<Object> observeTemporarySharedContext(
+            final Host host, final long handle, final ReferenceQueue<Object> queue) throws Exception {
+        final Object temporaryGl = host.gl.getClass().getConstructor().newInstance();
+        final Object temporaryContext =
+                temporaryGl.getClass().getField("context").get(temporaryGl);
+        temporaryContext.getClass().getField("shared").setBoolean(temporaryContext, true);
+        temporaryContext.getClass().getField("handle").setLong(temporaryContext, handle);
+        temporaryContext.getClass().getField("current").set(null, temporaryContext);
+
+        assertFalse(host.consult(temporaryGl));
+        assertFalse(host.consult(temporaryGl));
+        assertEquals(1, temporaryContext.getClass().getField("sharedChecks").getInt(temporaryContext));
+
+        // Release the static current-context reference so only the bridge could retain temporaryContext.
+        temporaryContext.getClass().getField("current").set(null, host.context);
+        return new WeakReference<>(temporaryContext, queue);
     }
 }

@@ -266,7 +266,7 @@ class VerifiedMainToolbarHostOperationsTest {
     }
 
     @Test
-    void theToolbarWatchPollsOnlyOnASlowSafetyInterval() throws Exception {
+    void theToolbarWatchUsesEventDrivenObserversWithoutPollingTimers() throws Exception {
         final java.util.concurrent.atomic.AtomicReference<ToolbarLifecycleWatch> watch =
                 new java.util.concurrent.atomic.AtomicReference<>();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
@@ -275,8 +275,8 @@ class VerifiedMainToolbarHostOperationsTest {
         });
         try {
             org.junit.jupiter.api.Assertions.assertTrue(
-                    watch.get().pollDelayMillis() >= 10_000,
-                    "idle toolbar observation must not wake the EDT sub-second");
+                    watch.get().isEventDrivenActive(),
+                    "toolbar watch must run via event-driven AWT/theme listeners rather than a polling timer");
         } finally {
             javax.swing.SwingUtilities.invokeAndWait(() -> watch.get().close());
         }

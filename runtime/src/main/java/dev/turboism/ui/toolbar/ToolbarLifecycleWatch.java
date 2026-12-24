@@ -3,33 +3,33 @@ package dev.turboism.ui.toolbar;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.AWTEvent;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.beans.PropertyChangeListener;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
-/** Bounded native-widget identity observation. Runs only while a toolbar provider is applied. */
+/** Event-driven native-widget identity observation. Runs only while a toolbar provider is applied. */
 final class ToolbarLifecycleWatch implements Registration {
-    /**
-     * Safety-observation interval. Widget replacement and detachment have no event source
-     * Turboism can subscribe to (the identity is resolved reflectively from host objects), so
-     * one slow identity check stays; theme changes arrive through the look-and-feel listener
-     * below, and the polled theme read is a cached lookup.
-     */
-    private static final int SAFETY_POLL_DELAY_MS = 10_000;
+
+    private static final long STRUCTURE_EVENT_MASK = AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
 
     private final Supplier<?> identity;
     private final BooleanSupplier detached;
     private final Runnable reconcile;
-    private final Timer timer;
+    private final AWTEventListener structureWatch;
     private final PropertyChangeListener appearance;
     private Object previous;
     private boolean previousDark;
     private boolean closed;
+    private boolean reconcileQueued;
     private boolean appearanceQueued;
+    private boolean started;
 
     ToolbarLifecycleWatch(Supplier<?> identity, BooleanSupplier detached, Runnable reconcile) {
         this.identity = identity;
@@ -37,7 +37,7 @@ final class ToolbarLifecycleWatch implements Registration {
         this.reconcile = reconcile;
         previous = identity.get();
         previousDark = ToolbarIconLoader.isDarkTheme();
-        timer = new Timer(SAFETY_POLL_DELAY_MS, ignored -> poll());
+        structureWatch = event -> queueReconcile();
         appearance = event -> {
             if ("lookAndFeel".equals(event.getPropertyName())) {
                 SwingUtilities.invokeLater(this::appearanceChanged);
@@ -46,8 +46,23 @@ final class ToolbarLifecycleWatch implements Registration {
     }
 
     void start() {
-        timer.start();
+        if (closed || started) return;
+        started = true;
+        try {
+            Toolkit.getDefaultToolkit().addAWTEventListener(structureWatch, STRUCTURE_EVENT_MASK);
+        } catch (HeadlessException | SecurityException ignored) {
+            // Headless unit tests drive poll() or appearanceChanged() directly.
+        }
         UIManager.addPropertyChangeListener(appearance);
+    }
+
+    private void queueReconcile() {
+        if (closed || reconcileQueued) return;
+        reconcileQueued = true;
+        SwingUtilities.invokeLater(() -> {
+            reconcileQueued = false;
+            poll();
+        });
     }
 
     void poll() {
@@ -63,7 +78,7 @@ final class ToolbarLifecycleWatch implements Registration {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             // A closing/replacing native frame may be temporarily unavailable. Never mutate a
-            // guessed replacement; the next bounded observation or provider disposal resolves it.
+            // guessed replacement; the next AWT structure event or provider disposal resolves it.
         }
     }
 
@@ -83,9 +98,9 @@ final class ToolbarLifecycleWatch implements Registration {
         });
     }
 
-    /** Test visibility: the installed safety-observation interval. */
-    int pollDelayMillis() {
-        return timer.getDelay();
+    /** Test visibility: whether the event-driven AWT/theme observers are active. */
+    boolean isEventDrivenActive() {
+        return started && !closed;
     }
 
     @Override
@@ -93,8 +108,15 @@ final class ToolbarLifecycleWatch implements Registration {
         EdtDispatch.runEventually("main-toolbar observer removal", () -> {
             if (closed) return;
             closed = true;
-            timer.stop();
-            UIManager.removePropertyChangeListener(appearance);
+            if (started) {
+                try {
+                    Toolkit.getDefaultToolkit().removeAWTEventListener(structureWatch);
+                } catch (HeadlessException | SecurityException ignored) {
+                    // Nothing to remove in headless mode.
+                }
+                UIManager.removePropertyChangeListener(appearance);
+                started = false;
+            }
         });
     }
 }
