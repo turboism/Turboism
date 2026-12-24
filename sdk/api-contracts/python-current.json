@@ -21355,10 +21355,229 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "HistoryVocabulary": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "RESOURCE_PATH": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "degradation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "degradation_code"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.DegradationEntry | None"
+              }
+            ],
+            "degradations": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.DegradationEntry]"
+              }
+            ],
+            "properties": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.PropertyEntry]"
+              }
+            ],
+            "property": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "property_name"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.PropertyEntry | None"
+              }
+            ],
+            "required_i18n_keys": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "set[str] | list[str]"
+              }
+            ],
+            "standard": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "HistoryVocabulary"
+              }
+            ],
+            "target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.TargetEntry | None"
+              }
+            ],
+            "targets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.TargetEntry]"
+              }
+            ]
+          }
+        },
+        "HistoryVocabulary.DegradationEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "category": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "code": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "group_behavior": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": true,
+              "order": 3
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "prefer_domain_target": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HistoryVocabulary.GroupFallbackBehavior": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "GROUP_IF_GROUPED": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": false,
+              "order": 2
+            },
+            "GROUP_OR_TRUNCATED": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": false,
+              "order": 1
+            },
+            "NONE": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "HistoryVocabulary.PropertyEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "category": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "operations": {
+              "annotation": "set[HistoryChange.Operation] | list[HistoryChange.Operation]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HistoryVocabulary.TargetEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "category": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "operations": {
+              "annotation": "set[HistoryChange.Operation] | list[HistoryChange.Operation]",
+              "has_default": true,
+              "order": 2
+            },
+            "type": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
         "Availability": {
+          "annotation": null
+        },
+        "DegradationEntry": {
           "annotation": null
         },
         "DetailLevel": {
@@ -21367,21 +21586,32 @@
         "Endpoint": {
           "annotation": null
         },
+        "GroupFallbackBehavior": {
+          "annotation": null
+        },
         "Operation": {
           "annotation": null
         },
         "Outcome": {
           "annotation": null
         },
+        "PropertyEntry": {
+          "annotation": null
+        },
         "State": {
+          "annotation": null
+        },
+        "TargetEntry": {
           "annotation": null
         }
       },
       "exports": [
         "Availability",
         "CubismHistory",
+        "DegradationEntry",
         "DetailLevel",
         "Endpoint",
+        "GroupFallbackBehavior",
         "HistoryAction",
         "HistoryChange",
         "HistoryEditContext",
@@ -21395,13 +21625,16 @@
         "HistoryRelationChange",
         "HistorySnapshot",
         "HistoryTarget",
+        "HistoryVocabulary",
         "Operation",
         "Outcome",
+        "PropertyEntry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "State"
+        "State",
+        "TargetEntry"
       ],
       "functions": {}
     },
